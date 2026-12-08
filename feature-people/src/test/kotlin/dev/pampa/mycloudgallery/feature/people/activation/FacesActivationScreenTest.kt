@@ -14,6 +14,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.faces.contract.FacesActivationConsent
 import dev.pampa.mycloudgallery.core.faces.contract.FacesSwitch
@@ -181,13 +183,22 @@ class FacesActivationScreenTest {
   @Test
   fun ilTestoA13xSiLeggeEIPulsantiRestanoDa48Dp() {
     show(explain, fontScale = 1.3f)
+    text("Nessuna foto e nessun volto escono da casa.")
     val density = rule.density.density
     for (label in listOf("Attiva", "Non ora")) {
       // Con il carattere grande la pagina scorre: i pulsanti si portano in vista prima di misurarli.
       node(label).assertIsDisplayed()
       assertThat(rule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.height / density).isAtLeast(47.5f)
     }
-    text("Nessuna foto e nessun volto escono da casa.")
+    // Ritorno fondo -> testo di consenso con gesto tattile reale sulla lista (genera onPostFling e azzera FluidEdgeOverscrollState).
+    // TODO(R36, MG-02): ripristinare anche il ritorno con `performScrollToNode` appena Fluid Engine R36 chiude `MG-02`.
+    repeat(3) {
+      rule.onNode(hasScrollToNodeAction()).performTouchInput {
+        swipeDown(startY = top + height * 0.25f, endY = bottom - height * 0.1f)
+      }
+      rule.waitForIdle()
+    }
+    rule.onNodeWithText("Nessuna foto e nessun volto escono da casa.", substring = true).assertIsDisplayed()
   }
 
   @Test

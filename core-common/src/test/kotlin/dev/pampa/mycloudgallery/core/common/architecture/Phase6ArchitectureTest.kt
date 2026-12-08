@@ -96,9 +96,15 @@ class Phase6ArchitectureTest {
     ENGINE_NAME.findAll(block).map { "engine/${it.groupValues[1]}" }.toList()
   }
 
-  private fun sources(module: String, sets: List<String>): Sequence<File> =
-    sets.asSequence().map { File(root, "$module/src/$it") }.filter { it.isDirectory }
-      .flatMap { dir -> dir.walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") } }
+  private fun productionSetDirs(module: String): Sequence<File> =
+    File(root, "$module/src").listFiles()?.asSequence()
+      ?.filter { it.isDirectory && it.name !in TEST_ONLY_SETS }
+      ?: emptySequence()
+
+  private fun sources(module: String, sets: List<String>): Sequence<File> {
+    val dirs = if (sets === PRODUCTION_SETS) productionSetDirs(module) else sets.asSequence().map { File(root, "$module/src/$it") }.filter { it.isDirectory }
+    return dirs.flatMap { dir -> dir.walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") } }
+  }
 
   private fun rel(file: File): String = file.relativeTo(root).invariantSeparatorsPath
 
@@ -215,8 +221,27 @@ class Phase6ArchitectureTest {
    */
   @Test
   fun ilCodiceHttpsStaSoloNelPacchettoAmmesso() {
-    val http = productionMentions(HTTP_CLIENT).filter { path -> HTTP_DIRS.none { path.startsWith(it) } && path !in HTTP_RULE_DEFINITIONS }
+    val http = productionMentions(HTTP_CLIENT).filter { path ->
+      HTTP_DIRS.none { path.startsWith(it) } &&
+        path !in HTTP_RULE_DEFINITIONS &&
+        path !in ENGINE_UI_CLOSED_WEB_FILES
+    }
     assertWithMessage("codice HTTP/TLS fuori da core-models/.../download/https/ e feature-map/.../net/").that(http).isEmpty()
+    // Verifica che la scansione di produzione dei moduli engine copra davvero anche i source set di variante compilati in R35
+    // (`devSignals` in debug e `productionSignals` in release di `engine-ui`), allineati agli input di `core-common/build.gradle`.
+    val engineUiScanned = sources("engine/engine-ui", PRODUCTION_SETS).map { rel(it) }.toList()
+    assertWithMessage("engine-ui/src/devSignals deve essere scansionato").that(engineUiScanned.any { "/src/devSignals/" in it }).isTrue()
+    assertWithMessage("engine-ui/src/productionSignals deve essere scansionato").that(engineUiScanned.any { "/src/productionSignals/" in it }).isTrue()
+    // Fluid Engine 4.0 R35 (Fase 0): engine-ui contiene il contenitore web chiuso (senza rete, mai usato da MyCloud Gallery).
+    // Verifichiamo che nessun modulo della galleria lo nomini mai (e che la guardia riconosca tutte le API pubbliche FluidWeb*),
+    // cosi' R8 lo elimina dal DEX di release (`tools/check.ps1` passo 7e).
+    for (sample in listOf("Fluid" + "WebContent", "Fluid" + "WebRequest", "Fluid" + "WebResponse", "rememberFluid" + "WebContentState")) {
+      assertWithMessage("ENGINE_UI_WEB_API deve riconoscere $sample").that(ENGINE_UI_WEB_API.containsMatchIn(sample)).isTrue()
+    }
+    val fluidWebUsers = modules.flatMap { module ->
+      sources(module, ALL_SETS).filter { ENGINE_UI_WEB_API.containsMatchIn(code(it)) }.map { rel(it) }.toList()
+    }
+    assertWithMessage("moduli della galleria che nominano le API web chiuse di engine-ui").that(fluidWebUsers).isEmpty()
     val users = productionMentions(DOWNLOAD_PACKAGE, ALL_SETS).filter { !it.startsWith("$MODELS/") }
     assertWithMessage("moduli che nominano il pacchetto download di core-models").that(users).isEmpty()
     // Le classi `internal` si pretendono nei pacchetti NOSTRI; il client dell'engine (`EngineHttp`) e' pubblico e `open` apposta (lo avvolge feature-update).
@@ -396,6 +421,8 @@ class Phase6ArchitectureTest {
 
     val NEW_MODULES = listOf(MODELS, AI, SEARCH, FEATURE_SEARCH)
     val PRODUCTION_SETS = listOf("main", "debug", "release", "benchmarkRelease")
+    /** Cartelle sotto `src/` che non entrano mai nell'APK (solo test): allineate a `engineProductionSources` in `core-common/build.gradle`. */
+    val TEST_ONLY_SETS = setOf("test", "androidTest", "testDebug", "testRelease", "testFixtures", "sharedTest", "robustness")
     val ALL_SETS = listOf("main", "debug", "release", "benchmarkRelease", "test", "androidTest", "testDebug")
 
     // I nomi vietati sono scritti in due pezzi: questo file non contiene mai il nome intero, cosi' non si segnala da solo.
@@ -427,6 +454,16 @@ class Phase6ArchitectureTest {
 
     /** Il file che DEFINISCE la regola "nessuna rete" (le stringhe con i nomi vietati sono il suo contenuto). */
     val HTTP_RULE_DEFINITIONS = setOf("core-common/src/main/kotlin/dev/pampa/mycloudgallery/core/common/testing/NoNetworkSources.kt")
+
+    /**
+     * Fluid Engine 4.0 R35: `engine-ui` porta il contenitore web chiuso `FluidWebContent` (senza rete, JS spento) in due file di
+     * piattaforma. MyCloud Gallery non lo usa mai (verificato sopra): in release R8 rimuove ogni riferimento a WebView dal DEX.
+     */
+    val ENGINE_UI_CLOSED_WEB_FILES = setOf(
+      "engine/engine-ui/src/main/kotlin/dev/antigravity/fluidengine/ui/fluid/Fluid" + "WebClosedView.kt",
+      "engine/engine-ui/src/main/kotlin/dev/antigravity/fluidengine/ui/fluid/Fluid" + "WebPlatform.kt",
+    )
+    val ENGINE_UI_WEB_API = Regex("""\b(?:remember)?Fluid""" + """Web[A-Za-z0-9_]*\b""")
 
     /** Chi usa l'eccezione di `NoNetworkSources` (la funzione con un pacchetto ammesso). */
     const val NETWORK_EXCEPTION_NAME = "violations" + "Except"

@@ -40,6 +40,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.pampa.mycloudgallery.core.designsystem.a11y.galleryFieldLabel
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import org.junit.Rule
 import org.junit.Test
@@ -116,6 +117,32 @@ class A11yAssertionsTest {
     assertWithMessage(found.joinToString(" | ") + " ARBORE: " + tree).that(found).isEmpty()
     val strict = A11yConfig(density = composeRule.density, allowRolelessRows = false, allowEngineTextFieldLimits = false)
     assertThat(A11yAssertions.check(root(), strict).map { it.rule }).contains("NAME")
+  }
+
+  @Test
+  fun ilCampoSegretoConEtichettaEsternaDichiarataPassaAncheConIlGuscioGraphicsLayerR35() {
+    show {
+      Column {
+        Row {
+          Text("Codice di recupero", modifier = Modifier.galleryFieldLabel())
+          Spacer(Modifier.size(48.dp).semantics { contentDescription = "Mostra" }.clickable(role = Role.Button) {})
+        }
+        FluidTextField(value = "", onValueChange = {}, showClearButton = false)
+      }
+    }
+    val found = A11yAssertions.check(root(), config()).filter { it.rule == "NAME" || it.rule == "ROLE" }
+    assertThat(found).isEmpty()
+  }
+
+  @Test
+  fun unCampoSenzaEtichettaSottoUnTitoloDiSezioneEstraneoVieneTrovato() {
+    show {
+      Column {
+        Text("Titolo sezione")
+        FluidTextField(value = "", onValueChange = {}, showClearButton = false)
+      }
+    }
+    assertThat(rules()).contains("NAME")
   }
 
   @Test

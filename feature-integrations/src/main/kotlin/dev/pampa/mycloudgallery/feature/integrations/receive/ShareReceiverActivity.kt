@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.feature.integrations.receive
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.OnBackPressedCallback
@@ -65,6 +66,9 @@ class ShareReceiverActivity : FragmentActivity() {
     }
     FlowCounters.receive.add(ReceiveCounter.OPENED)
     enableEdgeToEdge()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      window.isNavigationBarContrastEnforced = false
+    }
 
     val resolver = applicationContext.contentResolver
     val ownPackage = packageName

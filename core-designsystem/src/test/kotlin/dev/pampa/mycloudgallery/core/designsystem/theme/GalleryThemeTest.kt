@@ -57,10 +57,18 @@ class GalleryThemeTest {
   }
 
   @Test
+  fun iPresetFluidHannoEtichetteItaliane() {
+    assertThat(GalleryAccent.presets.map { it.label })
+      .containsExactly("Ametista", "Blu", "Arancio", "Verde")
+      .inOrder()
+  }
+
+  @Test
   fun unPresetFluidScelto_sostituisceLAmetista() {
     val settings = EngineSettings(accentMode = AccentMode.CUSTOM_PRESET, customAccentName = "ocean")
 
-    assertThat(resolve(settings, isDark = false).primary).isEqualTo(Color(0xFF5856D6))
+    // F8.91d: "ocean" e' sinonimo storico di Iris (#504CC7 in chiaro).
+    assertThat(resolve(settings, isDark = false).primary).isEqualTo(Color(0xFF504CC7))
   }
 
   @Test

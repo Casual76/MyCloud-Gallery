@@ -259,7 +259,7 @@ fun GalleryTopBar(
           }
         }
         // La coda del vetro, sotto la riga dei controlli: e' dove la fascia sfuma nel contenuto.
-        Spacer(Modifier.height(FluidScreenDefaults.GlassFadeTail))
+        Spacer(Modifier.height(ClassicFadeTail))
       }
     }
   }
@@ -286,6 +286,7 @@ private fun NavigationButton(onNavigate: () -> Unit, icon: GalleryNavigationIcon
 
 private val ActionSpacing = 2.dp
 private val ActionEndInset = 6.dp
+private val ClassicFadeTail = 34.dp
 private val BarGlyph = 22.dp
 private val BarLens = 44.dp
 private const val DisabledAlpha = 0.38f

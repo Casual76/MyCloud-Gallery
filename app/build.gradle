@@ -122,6 +122,14 @@ android {
       minifyEnabled = true
       shrinkResources = true
       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+      // Fluid Engine 4.0 R35 (Fase 0): engine-ui porta androidx.webkit:webkit per FluidWebContent, che MyCloud Gallery non usa mai
+      // (verificato da Phase6ArchitectureTest). Ignorare le regole consumer di webkit permette a R8 di eliminare completamente
+      // `org.chromium.support_lib_boundary` e ogni riferimento a `WebView` anche dalle firme nel DEX di release.
+      optimization {
+        keepRules {
+          ignoreFrom 'androidx.webkit:webkit'
+        }
+      }
       if (hasReleaseKey) {
         signingConfig = signingConfigs.release
       }
@@ -338,6 +346,8 @@ dependencies {
 
   // --- Il design system (engine-ui porta Compose, Material 3, activity-compose e lifecycle) ----------
   implementation project(':engine-ui')
+  // Fluid Engine 4.0 R35 (Fase 0, F8.24): EngineConditions.install(this) in MyCloudGalleryApp alimenta FluidDeviceConditions.
+  implementation project(':engine-net')
 
   // --- Hilt ---------------------------------------------------------------------------------------------
   implementation appDeps.hiltAndroid

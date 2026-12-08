@@ -221,11 +221,12 @@ class BackupCatalogTest : CatalogTestBase() {
     catalog.saveMediaStoreCursor(MediaStoreCursor("external_primary", msVersion = "store-v2"))
     assertThat(candidates()).isEmpty()
     assertThat(catalog.phoneRefOf(id, version)).isNull()
-    // Il media resta da proteggere: i conteggi lo sanno.
-    assertThat(catalog.safetyCounts(camera).noNasCopy).isEqualTo(1)
+    // Con `_ID` scaduto la riga non e' ancora azionabile (v1.1.0-beta.02, actionableSource): rientra nei conteggi appena riletta.
+    assertThat(catalog.safetyCounts(camera).noNasCopy).isEqualTo(0)
 
     // La lettura del telefono lo rilegge con la versione nuova.
     catalog.record(phoneObservation("IMG_1.jpg", 777, smallFull(1), T0 - 1_000, storeVersion = "store-v2"))
+    assertThat(catalog.safetyCounts(camera).noNasCopy).isEqualTo(1)
     assertThat(catalog.phoneRefOf(id, version)).isEqualTo(CatalogPhonePlace("external_primary", 777, "store-v2"))
     assertThat(candidates().single().phone).isEqualTo(CatalogPhonePlace("external_primary", 777, "store-v2"))
     // Un alias vale per il sopravvissuto; una versione di un altro media no.

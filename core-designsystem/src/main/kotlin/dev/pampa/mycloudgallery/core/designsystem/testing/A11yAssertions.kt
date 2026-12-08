@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFieldLabelKey
 
 // Fase 10, P8 (D28, §5.3 del progetto): le regole di TalkBack che i test sui nodi pretendono, scritte UNA volta.
 // Ogni modulo ha un `*AccessibilityTest` che monta le sue schermate (gli stati del catalogo) e chiede a questa utilita'
@@ -377,14 +378,21 @@ object A11yAssertions {
    */
   private fun hasNeighbourLabel(node: SemanticsNode, unmergedById: Map<Int, SemanticsNode>, density: Density): Boolean {
     if (SemanticsProperties.EditableText !in node.config && SemanticsActions.SetText !in node.config) return false
-    val siblings = unmergedById[node.id]?.parent?.children ?: return false
+    val parent = unmergedById[node.id]?.parent ?: return false
     val field = node.boundsInRoot
     val maxGap = LABEL_GAP_DP * density.density
-    return siblings.any { s ->
+    fun matchIn(children: List<SemanticsNode>, requireExplicitLabel: Boolean): Boolean = children.any { s ->
       val b = s.boundsInRoot
       s.id != node.id && SemanticsProperties.Text in s.config && !isActionable(s) && name(s).isNotBlank() &&
+        (!requireExplicitLabel || s.config.getOrNull(GalleryFieldLabelKey) == true) &&
         b.bottom <= field.top + HALF_PIXEL && field.top - b.bottom <= maxGap && b.left < field.right && b.right > field.left
     }
+    if (matchIn(parent.children, requireExplicitLabel = false)) return true
+    // Fluid Engine 4.0 R35: il `graphicsLayer` dello shake di `FluidTextField` inserisce un guscio vuoto (`config` vuota)
+    // tra il campo e un'etichetta esterna dichiarata esplicitamente (`Modifier.galleryFieldLabel()`, es. `SecretFieldLabel`).
+    // Un testo generico (es. un titolo di sezione) NON basta: evita falsi negativi sul controllo `NAME`.
+    val outer = parent.parent
+    return parent.config.none() && outer != null && matchIn(outer.children, requireExplicitLabel = true)
   }
 
   /** Un'ellissi (`maxLines` + `TextOverflow.Ellipsis`) lascia il testo intero a TalkBack: non e' un taglio. */
@@ -406,7 +414,7 @@ object A11yAssertions {
   private const val NEIGHBOUR_LEVELS = 4
   private const val LABEL_GAP_DP = 40f
   private const val BUTTON_LEVELS = 3
-  private val ENGINE_BUTTON_HEIGHTS_DP = listOf(50f, 42f, 32f)
+  private val ENGINE_BUTTON_HEIGHTS_DP = listOf(54f, 48f, 40f)
 
   private val LEAK_PATTERNS: List<Pair<String, Regex>> = listOf(
     "un UUID" to Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"),

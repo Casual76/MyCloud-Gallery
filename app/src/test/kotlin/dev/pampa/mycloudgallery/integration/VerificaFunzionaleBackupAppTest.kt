@@ -139,6 +139,117 @@ class VerificaFunzionaleBackupAppTest {
   }
 
   /**
+   * Prova isolata da `GalleryGraph` (nessun evento `SyncStatus.Idle` iniziale a mascherare il risultato):
+   * 1. Controllo negativo: un `BackupGraph` avviato a freddo con sorgenti gia' salvate sul magazzino NON chiede lavori di backup (`revision == 0`, CA-1).
+   * 2. Corsa di avvio a freddo: se `setSources()` arriva PRIMA che il magazzino abbia emesso il valore iniziale e PRIMA di `start()`, la
+   *    revisione > 0 di `sourcesSelection` imposta `afterReadPending` (barriera Dekker con `partsFlow`) e `start()` chiede il lavoro senza alcuna
+   *    lettura del MediaStore.
+   */
+  @Test
+  fun firstSourceSelectionDuringColdStartIsNeverDropped() = runBlocking {
+    val rig = openRig(photos = 1)
+    val core = rig.gallery.core()
+    val album = dev.pampa.mycloudgallery.core.backup.contract.BackupSource.Folder(BackupRig.PRIMARY, "DCIM/Camera/")
+    val fiveBInputs = dev.pampa.mycloudgallery.backup.FiveBInputs(
+      intents = dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaIntents(),
+      rewriter = { dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaRewriter(rig.store) },
+      fileCheck = {
+        dev.pampa.mycloudgallery.core.metadata.write.WrittenFileCheck { _, _, _ ->
+          dev.pampa.mycloudgallery.core.metadata.write.WrittenCheck.VALID
+        }
+      },
+      bootCounter = dev.pampa.mycloudgallery.core.backup.free.BootCounter { 1L },
+      rowFolders = null,
+    )
+    class DelayedStorage(
+      initial: dev.pampa.mycloudgallery.core.backup.settings.StoredBackupSettings,
+      private val gate: CompletableDeferred<Unit>,
+    ) : dev.pampa.mycloudgallery.core.backup.settings.BackupSettingsStorage {
+      private val state = kotlinx.coroutines.flow.MutableStateFlow(initial)
+      override val data: kotlinx.coroutines.flow.Flow<dev.pampa.mycloudgallery.core.backup.settings.StoredBackupSettings> =
+        kotlinx.coroutines.flow.flow {
+          gate.await()
+          state.collect { emit(it) }
+        }
+      override suspend fun update(
+        transform: (dev.pampa.mycloudgallery.core.backup.settings.StoredBackupSettings) -> dev.pampa.mycloudgallery.core.backup.settings.StoredBackupSettings,
+      ): dev.pampa.mycloudgallery.core.backup.settings.StoredBackupSettings {
+        while (true) {
+          val before = state.value
+          val after = transform(before)
+          if (state.compareAndSet(before, after)) return after
+        }
+      }
+    }
+    fun isolatedGraph(
+      storage: dev.pampa.mycloudgallery.core.backup.settings.BackupSettingsStorage,
+      jobs: BackupJobs,
+      scope: kotlinx.coroutines.CoroutineScope,
+    ): BackupGraph = BackupGraph(
+      context = rig.device.context,
+      scope = scope,
+      database = rig.gallery.database,
+      nas = rig.nas,
+      nasInputs = rig.device.graph.nasInputs,
+      inputs = dev.pampa.mycloudgallery.backup.BackupInputs(
+        settingsStorage = storage,
+        ruleSettings = rig.device.graph.ruleSettings,
+        shareProbe = rig.device.graph.shareProbe,
+        deviceName = { "Pixel di prova" },
+        fence = null,
+        jobs = jobs,
+        fiveB = fiveBInputs,
+      ),
+      catalogProvider = { core.catalog },
+      phoneProvider = { core.phone },
+      similar = checkNotNull(rig.gallery.similarCopies),
+      familyReady = { true },
+      monotonicMs = { System.nanoTime() / 1_000_000 },
+      fiveBInputs = fiveBInputs,
+    )
+
+    // 1. Controllo negativo: caricamento a freddo con sorgenti gia' su disco (revision == 0) -> 0 lavori chiesti.
+    val coldScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+    val coldJobs = RecordingJobs()
+    val coldGate = CompletableDeferred<Unit>()
+    val coldStorage = DelayedStorage(
+      dev.pampa.mycloudgallery.core.backup.settings.StoredBackupSettings(sourceIds = setOf(album.id), deviceFolder = "Pixel di prova"),
+      coldGate,
+    )
+    val coldGraph = isolatedGraph(coldStorage, coldJobs, coldScope)
+    try {
+      coldGate.complete(Unit)
+      coldGraph.settings.awaitLoaded()
+      check(coldGraph.start()) { "il grafo di controllo non parte" }
+      delay(200)
+      assertThat(coldJobs.background.get()).isEqualTo(0)
+    } finally {
+      coldGraph.stop()
+      coldScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
+    // 2. Corsa di avvio a freddo: setSources() prima della prima emissione del magazzino e prima di start() -> lavoro chiesto.
+    val raceScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+    val raceJobs = RecordingJobs()
+    val raceGate = CompletableDeferred<Unit>()
+    val raceStorage = DelayedStorage(
+      dev.pampa.mycloudgallery.core.backup.settings.StoredBackupSettings(sourceIds = emptySet(), deviceFolder = "Pixel di prova"),
+      raceGate,
+    )
+    val raceGraph = isolatedGraph(raceStorage, raceJobs, raceScope)
+    try {
+      raceGraph.settings.setSources(dev.pampa.mycloudgallery.core.backup.contract.BackupSources(setOf(album)))
+      raceGate.complete(Unit)
+      check(raceGraph.start()) { "il grafo in corsa non parte" }
+      until("la prima scelta di una sorgente prima di start() chiede il lavoro senza letture del telefono") { raceJobs.background.get() > 0 }
+      assertThat(raceJobs.started.get()).isEqualTo(0)
+    } finally {
+      raceGraph.stop()
+      raceScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+  }
+
+  /**
    * Aspetta che il problema ricordato (l'ultimo che ha fermato un giro) sia stato tolto **dal ricalcolo dello stato**: serve quando lo stato di prima
    * non era un problema e quindi nessun evento del flusso dice che il ricalcolo e' passato. Rilegge il file ogni 50 ms e **rilancia il ricalcolo a
    * ogni giro**, e questo non e' un vezzo: su Windows `File.delete()` fallisce in silenzio se in quel momento il test stesso ha il file aperto per

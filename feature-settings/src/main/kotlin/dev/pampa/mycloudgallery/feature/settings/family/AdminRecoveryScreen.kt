@@ -226,6 +226,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recoverySearch(state:
           supportingText = stringResource(R.string.recovery_field_password_help),
           keyboardOptions = SecureInput.keyboardOptions(ImeAction.Next),
           visualTransformation = SecureInput.hidden,
+          showClearButton = false,
         )
       }
       FluidTextField(

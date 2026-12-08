@@ -278,4 +278,21 @@ class DefaultBackupSettingsTest {
     assertThat(DeviceFolder("S25 di Mario").toString()).doesNotContain("Mario")
     assertThat(telegram.toString()).doesNotContain("Telegram")
   }
+
+  @Test
+  fun ilCaricamentoDalMagazzinoRestaARevisioneZero_setSourcesAvanzaLaRevisione() = runTest {
+    val storage = MemoryBackupSettingsStorage(StoredBackupSettings(sourceIds = setOf("camera")))
+    val settings = settings(storage)
+    settings.awaitLoaded()
+
+    assertThat(settings.sources.value.sources).containsExactly(BackupSource.Camera)
+    assertThat(settings.sourcesSelection.value).isEqualTo(SourcesSelection(0L, BackupSources.NONE))
+
+    settings.setSources(BackupSources(setOf(BackupSource.Camera, telegram)))
+    assertThat(settings.sourcesSelection.value).isEqualTo(SourcesSelection(1L, BackupSources(setOf(BackupSource.Camera, telegram))))
+
+    // Anche ripetere la stessa scelta avanza la revisione senza essere scartata dal StateFlow.
+    settings.setSources(BackupSources(setOf(BackupSource.Camera, telegram)))
+    assertThat(settings.sourcesSelection.value).isEqualTo(SourcesSelection(2L, BackupSources(setOf(BackupSource.Camera, telegram))))
+  }
 }

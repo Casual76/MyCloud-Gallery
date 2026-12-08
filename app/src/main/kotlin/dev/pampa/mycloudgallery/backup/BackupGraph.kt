@@ -90,6 +90,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -417,12 +418,16 @@ class BackupGraph(
    */
   suspend fun afterPhoneRead() {
     if (parts == null) {
-      // CA-1: a freddo la lettura di primo piano puo' finire PRIMA che il backup sia partito (parte dopo il NAS). La chiamata non si perde: si ricorda e si
-      // ripete appena `start()` ha finito. Prima usciva e basta, e la versione aspettava il giro periodico (sul campo 70 minuti), proprio nel caso che D6 voleva coprire.
-      if (!stopped.get()) afterReadPending.set(true)
-      return
+      // CA-1: a freddo la lettura di primo piano (o la prima scelta delle sorgenti) puo' arrivare PRIMA o IN CONCORRENZA con
+      // `start()`. Barriera Dekker con `partsFlow` (entrambi volatili): scriviamo `afterReadPending = true` e rileggiamo
+      // `parts`; e' impossibile che `start()` veda `afterReadPending == false` mentre qui si vede `parts == null`.
+      if (stopped.get()) return
+      afterReadPending.set(true)
+      if (parts == null) return
+      if (!afterReadPending.compareAndSet(true, false)) return
+    } else {
+      afterReadPending.set(false)
     }
-    afterReadPending.set(false)
     fiveB.settle()
     for (next in nextAll()) {
       when (next) {
@@ -959,20 +964,27 @@ class BackupGraph(
     }
     // Cio' che cambia lo stato: le impostazioni, il motore, i cancelli (emergenza, congelamento), l'accesso ai media e il NAS.
     scope.launch {
-      settings.sources.collect { chosen ->
+      settings.sources.collect {
         nothingToDo = false
         unservedQueue = -1
         kick()
-        // Una cartella appena scelta deve chiedere gli stessi lavori di una nuova lettura del telefono.
-        // I lavori unici e i cancelli mantengono la pausa dell'utente e le regole di sfondo.
-        if (!chosen.isEmpty) try {
-          afterPhoneRead()
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          GalleryLog.w(TAG) { "lavoro dopo la scelta delle cartelle non chiesto: ${e.javaClass.simpleName}" }
-        }
       }
+    }
+    scope.launch {
+      // Una cartella appena scelta dall'utente (`revision > 0`) deve chiedere gli stessi lavori di una nuova lettura del telefono.
+      // Il caricamento iniziale dal DataStore resta a `revision == 0` (CA-1: niente lavori a vuoto senza lettura), mentre una scelta
+      // fatta in concorrenza con l'avvio del grafo viene conservata dallo `StateFlow` senza mai andare persa.
+      settings.sourcesSelection
+        .filter { it.revision > 0L }
+        .collect { chosen ->
+          if (!chosen.sources.isEmpty) try {
+            afterPhoneRead()
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            GalleryLog.w(TAG) { "lavoro dopo la scelta delle cartelle non chiesto: ${e.javaClass.simpleName}" }
+          }
+        }
     }
     scope.launch {
       sourcesFlow.subscriptionCount.map { it > 0 }.distinctUntilChanged().collect { watching -> if (watching) kick() }

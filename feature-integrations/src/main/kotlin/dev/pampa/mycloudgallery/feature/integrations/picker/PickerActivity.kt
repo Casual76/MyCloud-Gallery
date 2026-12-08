@@ -1,5 +1,6 @@
 package dev.pampa.mycloudgallery.feature.integrations.picker
 
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -71,6 +72,9 @@ class PickerActivity : FragmentActivity() {
     }
     IntegrationCounters.add(IntegrationCounter.PICKER_OPENED)
     enableEdgeToEdge()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      window.isNavigationBarContrastEnforced = false
+    }
 
     val model = ViewModelProvider(this, PickerViewModel.factory(request, DocumentsAuthority.of(this)))[PickerViewModel::class.java]
     viewModel = model
@@ -159,6 +163,9 @@ class PickerActivity : FragmentActivity() {
    */
   private fun unlockOnly(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      window.isNavigationBarContrastEnforced = false
+    }
     OverlayShield.protect(window)
     setResult(RESULT_CANCELED)
     val env = PickerEnv(NoThumbnailLoader, NoPlaceholderCache) { null }

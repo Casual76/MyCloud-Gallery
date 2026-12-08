@@ -41,6 +41,7 @@ import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.theme.AccentPreset
+import dev.antigravity.fluidengine.ui.theme.FluidDefaultBrand
 import dev.antigravity.fluidengine.ui.theme.FluidToneTileSize
 import dev.pampa.mycloudgallery.core.designsystem.R
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAccent
@@ -396,7 +397,8 @@ object GalleryIconPalette {
     GalleryIconFamily.People -> preset(ORANGE).resolve(dark)
     GalleryIconFamily.Memories -> GalleryAccent.Amethyst.poles?.let { if (dark) it.tertiaryDark else it.tertiaryLight } ?: scheme.tertiary
     GalleryIconFamily.Places -> preset(GREEN).resolve(dark)
-    GalleryIconFamily.Search -> preset(INDIGO).resolve(dark)
+    // Fluid Engine 4.0 R35 (F8.91d): l'indaco ("ocean") e' ora Iris (`FluidDefaultBrand`), non piu' in `fluidAccentPresets`.
+    GalleryIconFamily.Search -> FluidDefaultBrand.resolve(dark)
     GalleryIconFamily.Network -> lerp(preset(BLUE).resolve(dark), preset(GREEN).resolve(dark), NETWORK_MIX)
     // Il grafite: scuro su chiaro; in scuro un grigio caldo poco piu' chiaro dei gruppi, che non diventi la cosa piu' luminosa della pagina.
     GalleryIconFamily.Security -> if (dark) lerp(scheme.surfaceContainerHighest, scheme.onSurface, GRAPHITE_LIFT) else scheme.inverseSurface
@@ -455,7 +457,6 @@ object GalleryIconPalette {
 
   private const val BLUE = "fluid"
   private const val ORANGE = "ember"
-  private const val INDIGO = "ocean"
   private const val GREEN = "jade"
 
   /** Il verde acqua della rete: a meta' fra il blu e il verde. */

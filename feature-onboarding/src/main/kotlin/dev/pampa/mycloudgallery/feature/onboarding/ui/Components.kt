@@ -52,6 +52,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import dev.pampa.mycloudgallery.core.designsystem.a11y.galleryFieldLabel
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
@@ -488,6 +489,7 @@ internal fun SecretFieldLabel(label: String, revealed: Boolean, onToggle: () -> 
   ) {
     Text(
       text = label,
+      modifier = Modifier.galleryFieldLabel(),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

@@ -16,7 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 
 // Fase 10, P8 (D26, E-AC5): "piu' contrasto" e "meno trasparenza" chiesti dal sistema. Qui si LEGGONO le due impostazioni;
 // `GalleryGlass.kt` fa le superfici piene e `GalleryHighContrast.kt` lo schema a contrasto alto.
@@ -148,3 +151,13 @@ fun rememberGalleryAccessibilityPrefs(): GalleryAccessibilityPrefs {
   }
   return prefs
 }
+
+/**
+ * Chiave semantica esplicita per un'etichetta posta fuori da `FluidTextField` (es. `SecretFieldLabel` con il tasto
+ * «Mostra»/«Nascondi» sulla stessa riga): i controlli di accessibilita' risalgono fuori dal guscio `graphicsLayer`
+ * del campo **solo** verso testi dichiarati esplicitamente con [galleryFieldLabel], mai verso titoli di sezione estranei.
+ */
+val GalleryFieldLabelKey: SemanticsPropertyKey<Boolean> = SemanticsPropertyKey("GalleryFieldLabel")
+
+/** Segna un `Text` come etichetta esterna dichiarata del campo di testo posto subito sotto. */
+fun Modifier.galleryFieldLabel(): Modifier = semantics { this[GalleryFieldLabelKey] = true }

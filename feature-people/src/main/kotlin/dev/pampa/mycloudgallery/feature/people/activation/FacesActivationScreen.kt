@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
@@ -59,10 +61,13 @@ fun FacesActivationScreen(
 ) {
   // L'istante (orologio monotono) in cui la pagina di spiegazione e' sullo schermo: il consenso lo porta con se'. Si ripete se la pagina torna (testo cambiato).
   val shownAt = remember(state is FacesActivationState.Explain) { System.nanoTime() }
+  val resources = LocalContext.current.resources
+  val paragraphs = remember(resources) { FacesActivationText.paragraphs(resources) }
+  val modelsText = remember(resources) { FacesActivationText.models(resources) }
   FluidScreen(title = stringResource(R.string.faces_activation_title), modifier = modifier, onBack = onBack) {
     when (state) {
       null -> loadingBlock(R.string.faces_activation_loading)
-      is FacesActivationState.Explain -> explain(state, shownAt, onActivate, onNotNow, onOpenLicenses)
+      is FacesActivationState.Explain -> explain(state, shownAt, paragraphs, modelsText, onActivate, onNotNow, onOpenLicenses)
       is FacesActivationState.NeedsIndexer -> needsIndexer(state.canBecomeIndexer, onBecomeIndexer, onDone)
       FacesActivationState.NoPrivateArea -> noPrivateArea(onDone)
       FacesActivationState.Activating -> loadingBlock(R.string.faces_activation_activating)
@@ -89,6 +94,8 @@ private fun LazyListScope.loadingBlock(message: Int) {
 private fun LazyListScope.explain(
   state: FacesActivationState.Explain,
   shownAt: Long,
+  paragraphs: List<AnnotatedString>,
+  modelsText: String,
   onActivate: (FacesActivationConsent) -> Unit,
   onNotNow: () -> Unit,
   onOpenLicenses: () -> Unit,
@@ -103,25 +110,21 @@ private fun LazyListScope.explain(
       )
     }
   }
-  item(key = "paragraphs") {
-    val resources = LocalContext.current.resources
-    val paragraphs = remember(resources) { FacesActivationText.paragraphs(resources) }
-    Column(verticalArrangement = Arrangement.spacedBy(ActivationDimens.ParagraphGap)) {
-      paragraphs.forEach { paragraph ->
-        Text(
-          text = paragraph,
-          modifier = Modifier.widthIn(max = ActivationDimens.ReadingWidth).fillMaxWidth(),
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-      }
-      Text(
-        text = FacesActivationText.models(resources),
-        modifier = Modifier.widthIn(max = ActivationDimens.ReadingWidth).fillMaxWidth(),
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-      )
-    }
+  itemsIndexed(paragraphs, key = { index, _ -> "paragraph-$index" }) { _, paragraph ->
+    Text(
+      text = paragraph,
+      modifier = Modifier.widthIn(max = ActivationDimens.ReadingWidth).fillMaxWidth(),
+      style = MaterialTheme.typography.bodyLarge,
+      color = MaterialTheme.colorScheme.onSurface,
+    )
+  }
+  item(key = "models") {
+    Text(
+      text = modelsText,
+      modifier = Modifier.widthIn(max = ActivationDimens.ReadingWidth).fillMaxWidth(),
+      style = MaterialTheme.typography.bodyLarge,
+      color = MaterialTheme.colorScheme.onSurface,
+    )
   }
   item(key = "licenses") {
     val description = stringResource(R.string.faces_activation_licenses_description)

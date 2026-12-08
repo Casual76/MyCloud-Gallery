@@ -8,6 +8,7 @@ import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.model.PersonalFlags
 import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -17,6 +18,11 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class PhoneOnlyWorkTest : CatalogTestBase() {
+
+  @Before
+  fun phoneCursor() = runBlocking {
+    catalog.saveMediaStoreCursor(MediaStoreCursor("external_primary", msVersion = Db.STORE_V1))
+  }
 
   private suspend fun phone(n: Int, source: MediaSource = MediaSource.CAMERA, kind: MediaKind = MediaKind.PHOTO) =
     catalog.record(phoneObservation("IMG_$n.jpg", 100L + n, smallFull(n), T0 - n, source = source, kind = kind)).mediaId!!

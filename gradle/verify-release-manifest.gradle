@@ -211,13 +211,26 @@ ext.releaseManifestPolicy = [
     // Pacchetto U (12/11/2026; engine-update 3.0.4): il ricevitore degli esiti della sessione di PackageInstaller, **non esportato** (lo dichiara il
     // manifest del modulo). Riceve solo il PendingIntent esplicito che la sessione dell'app gli manda; al «serve la conferma» apre la finestra di Android.
     'dev.antigravity.fluidengine.update.AppUpdateInstallResultReceiver',
+    // Migrazione Fluid Engine 4.0 R35 (Fase 0; F8.10): FileProvider **non esportato** di `engine-ui` (`android:exported="false"`,
+    // `android:grantUriPermissions="true"`, sola lettura per `cacheDir/fluid-share/`), usato dalle uscite del foglio di condivisione e da `engine-feedback`.
+    'dev.antigravity.fluidengine.ui.fluid.share.FluidShareFileProvider',
   ],
   // Fase 10 (P3, D10, D40; docs/sicurezza.md 4-bis): i componenti che una libreria dichiara e che l'app NON vuole, tolti dal manifest fuso di ogni variante da
   // `filter<Variante>NativeLibraries` (sotto) prima di `verifyReleaseManifest`. Glance 1.1.1 dichiara **un** componente esportato, `GlanceRemoteViewsService` (con
   // `BIND_REMOTEVIEWS`, che puo' avere solo il sistema): serve alle liste (`LazyColumn`), che il widget non usa; un componente esportato che non serve non si tiene.
   droppedLibraryComponents: [
     'androidx.glance.appwidget.GlanceRemoteViewsService': 'Glance: il servizio delle liste del widget (esportato, BIND_REMOTEVIEWS); il widget non ha liste',
+    // Migrazione Fluid Engine 4.0 R35 (Fase 0, MG-03 in R36): `engine-widget` dichiara `debugImplementation ui-test-manifest`, che
+    // altrimenti esporta `androidx.activity.ComponentActivity` nell'APK di debug (i test Robolectric la registrano da soli).
+    'androidx.activity.ComponentActivity': 'engine-widget (R35, MG-03): ui-test-manifest non deve esporre una Activity nell APK di debug',
   ],
+  // Migrazione Fluid Engine 4.0 R35 (Fase 0): elenco chiuso della visibilita' pacchetti (<queries>) in release.
+  // Gli <intent> generici con mimeType="*/*" ereditati da engine-ui (SEND/SEND_MULTIPLE/VIEW non usati) sono rimossi da FilterNativeLibraries.
+  allowedQueryPackages: [
+    'com.wireguard.android',
+  ],
+  allowedQueryProviders: [],
+  allowedQueryIntents: [],
   // Fase 10 (P3, D6, D8, D10, Q4 (a)): il widget. Il ricevitore e' **uno solo** nel manifest fuso, non esportato; i file `appwidget-provider` (percorsi dalla radice, separati da `|`)
   // dichiarano solo la Home e nessuna sveglia. `widgetCategory` non e' nel manifest ma nel file `xml/` a cui rimanda, quindi si legge il sorgente.
   widgetPolicy: [
@@ -279,6 +292,9 @@ abstract class FilterNativeLibraries extends DefaultTask {
   @Input
   abstract ListProperty<String> getDroppedComponents()
 
+  @Input
+  abstract Property<Boolean> getDropWildcardQueryIntents()
+
   @TaskAction
   void filter() {
     String text = mergedManifest.get().asFile.getText('UTF-8')
@@ -299,6 +315,17 @@ abstract class FilterNativeLibraries extends DefaultTask {
       def component = ~/(?s)[ \t]*<(?:service|receiver|activity|provider)\b[^>]*?android:name\s*=\s*"${java.util.regex.Pattern.quote(name)}"[^>]*?\/>[ \t]*\r?\n?/
       out = out.replaceAll(component, '')
     }
+    // Fase 0 (Fluid Engine 4.0 R35): toglie dai `<queries>` gli `<intent>` ereditati con `android:mimeType="*/*"` (funzioni di condivisione/apertura
+    // di `engine-ui` che MyCloud Gallery non usa). I `<queries>` mirati (`com.wireguard.android` in release, `image/*` in debug) restano intatti.
+    if (dropWildcardQueryIntents.get()) {
+      def queriesBlock = ~/(?s)(<queries\b[^>]*>)(.*?)(<\/queries>)/
+      out = out.replaceAll(queriesBlock) { List<String> m ->
+        String body = m[2].replaceAll(~/(?s)[ \t]*<intent\b[^>]*>(?:(?!<\/intent>).)*?<\/intent>[ \t]*\r?\n?/) { String intentBlock ->
+          (intentBlock =~ /android:mimeType\s*=\s*"\*\/\*"/).find() ? '' : intentBlock
+        }
+        m[1] + body + m[3]
+      }
+    }
     updatedManifest.get().asFile.setText(out, 'UTF-8')
   }
 }
@@ -315,10 +342,11 @@ abstract class FilterNativeLibraries extends DefaultTask {
 ext.registerNativeLibraryFilter = { variant ->
   return tasks.register("filter${variant.name.capitalize()}NativeLibraries", FilterNativeLibraries) {
     group = 'build'
-    description = "Tiene nel manifest fuso di ${variant.name} solo le uses-native-library ammesse (Fase 6, D38) e toglie i permessi non voluti delle librerie (Fase 9, D35)."
+    description = "Tiene nel manifest fuso di ${variant.name} solo le uses-native-library ammesse (Fase 6, D38), toglie i permessi/componenti/query non voluti delle librerie."
     allowed.set(releaseManifestPolicy.allowedNativeLibraries)
     droppedPermissions.set(releaseManifestPolicy.droppedLibraryPermissions.keySet().toList())
     droppedComponents.set(releaseManifestPolicy.droppedLibraryComponents.keySet().toList())
+    dropWildcardQueryIntents.set(true)
   }
 }
 
@@ -372,6 +400,15 @@ abstract class VerifyReleaseManifest extends DefaultTask {
   @InputFiles
   @PathSensitive(PathSensitivity.NONE)
   abstract ConfigurableFileCollection getWidgetProviderFiles()
+
+  @Input
+  abstract ListProperty<String> getAllowedQueryPackages()
+
+  @Input
+  abstract ListProperty<String> getAllowedQueryProviders()
+
+  @Input
+  abstract ListProperty<String> getAllowedQueryIntents()
 
   // Il manifest fuso usa sempre il prefisso `android:`, quindi si legge senza risolvere i namespace.
   static String attr(Object node, String name) {
@@ -613,6 +650,30 @@ abstract class VerifyReleaseManifest extends DefaultTask {
       }
     }
 
+    // Fase 0 (Fluid Engine 4.0 R35): elenco chiuso della visibilita' pacchetti (<queries>) nel manifest di release.
+    root.queries.each { q ->
+      q.'package'.each { pkg ->
+        String name = attr(pkg, 'name')
+        if (!(name in allowedQueryPackages.get())) {
+          problems << "<queries><package> non ammesso in release: ${name}".toString()
+        }
+      }
+      q.provider.each { prov ->
+        String auth = attr(prov, 'authorities')
+        if (!(auth in allowedQueryProviders.get())) {
+          problems << "<queries><provider> non ammesso in release: ${auth}".toString()
+        }
+      }
+      q.intent.each { intent ->
+        String action = intent.action.collect { attr(it, 'name') }.join(',')
+        String mime = intent.data.collect { attr(it, 'mimeType') }.findAll { it != null }.join(',')
+        String sig = mime ? "${action}|${mime}" : action
+        if (!(sig in allowedQueryIntents.get())) {
+          problems << "<queries><intent> non ammesso in release: ${sig}".toString()
+        }
+      }
+    }
+
     if (!problems.isEmpty()) {
       throw new GradleException(
         "Il manifest di release NON passa il controllo di sicurezza:\n  - " + problems.join('\n  - ') +
@@ -650,6 +711,9 @@ ext.registerVerifyReleaseManifest = { variant, mergedManifestArtifact ->
     launcherAliasPolicy.set(releaseManifestPolicy.launcherAliasPolicy)
     widgetPolicy.set(releaseManifestPolicy.widgetPolicy)
     widgetProviderFiles.from(releaseManifestPolicy.widgetPolicy['providerFiles'].split('[|]').collect { rootProject.file(it) })
+    allowedQueryPackages.set(releaseManifestPolicy.allowedQueryPackages)
+    allowedQueryProviders.set(releaseManifestPolicy.allowedQueryProviders)
+    allowedQueryIntents.set(releaseManifestPolicy.allowedQueryIntents)
   }
   // Un APK che non passa il controllo non si produce nemmeno.
   tasks.configureEach { task ->

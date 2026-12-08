@@ -141,6 +141,10 @@ class MainActivity : FragmentActivity() {
     // La pagina da cui parte una finestra nuova (D16): solo alla nascita vera, mai a una ricreazione (la pagina si ritrova dallo stato salvato).
     val start = WindowStartRequest(if (savedInstanceState == null) windowStarts.claim(SystemClock.elapsedRealtime()) else null)
     enableEdgeToEdge()
+    // Fluid Engine 4.0 R35 (Fase 0): evita lo scrim grigio di sistema sotto la barra fluttuante su Android 10+ (F8.x).
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      window.isNavigationBarContrastEnforced = false
+    }
     GalleryLog.d(TAG) { "MainActivity pronta (finestra ${firstRole.name.lowercase()})" }
     val authenticator = BiometricPromptAuthenticator(this)
     val newWindow = AppNewWindowPort(this, windows, windowStarts)

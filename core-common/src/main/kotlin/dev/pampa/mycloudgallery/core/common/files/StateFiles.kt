@@ -12,6 +12,7 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -251,8 +252,10 @@ object StateFiles {
         path.parent?.let { Files.createDirectories(it) }
         try {
           Files.createFile(path)
-        } catch (_: FileAlreadyExistsException) {
-          // C'e' gia': e' cio' che si voleva.
+        } catch (e: FileAlreadyExistsException) {
+          // C'e' gia' un file regolare (non una cartella ne' un link simbolico): e' cio' che si voleva.
+          // Su POSIX (Linux/Android) `open(O_CREAT|O_EXCL)` su una cartella o un symlink restituisce EEXIST.
+          if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw e
         }
       }
     }

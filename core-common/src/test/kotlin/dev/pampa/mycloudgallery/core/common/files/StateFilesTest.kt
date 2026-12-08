@@ -172,7 +172,8 @@ class StateFilesTest {
     }.exceptionOrNull()
 
     assertThat(error).isInstanceOf(IOException::class.java)
-    assertThat(Thread.currentThread().isInterrupted).isTrue()
+    // I10: l'attesa (e quindi l'interruzione dentro `pause`) avviene solo su Windows; su Linux/Android non si riprova mai.
+    assertThat(Thread.currentThread().isInterrupted).isEqualTo(windows)
   }
 
   @Test
@@ -550,6 +551,31 @@ class StateFilesTest {
     assertThat(target.length()).isEqualTo(0L)
     assertThat(StateFiles.delete(target)).isTrue()
     assertThat(target.exists()).isFalse()
+  }
+
+  @Test
+  fun marca_suUnaCartellaEsistenteLanciaIOException() {
+    val dir = File(temp.root, "occupato")
+    dir.mkdirs()
+    File(dir, "dentro").writeText("1")
+
+    val error = runCatching { StateFiles.mark(dir, patience = Patience.NONE) }.exceptionOrNull()
+
+    assertThat(error).isInstanceOf(IOException::class.java)
+    assertThat(dir.isDirectory).isTrue()
+  }
+
+  @Test
+  fun marca_suUnLinkSimbolicoLanciaIOException() {
+    val real = File(temp.root, "reale").apply { writeText("ok") }
+    val link = File(temp.root, "link-marca")
+    val created = runCatching { java.nio.file.Files.createSymbolicLink(link.toPath(), real.toPath()) }.isSuccess
+    org.junit.Assume.assumeTrue("Il sistema di prova non permette di creare link simbolici", created)
+
+    val error = runCatching { StateFiles.mark(link, patience = Patience.NONE) }.exceptionOrNull()
+
+    assertThat(error).isInstanceOf(IOException::class.java)
+    assertThat(java.nio.file.Files.isSymbolicLink(link.toPath())).isTrue()
   }
 
   @Test

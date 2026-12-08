@@ -7,6 +7,7 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
+import dev.antigravity.fluidengine.net.EngineConditions
 import dev.pampa.mycloudgallery.ai.AiStack
 import dev.pampa.mycloudgallery.ai.CutoutShareEnv
 import dev.pampa.mycloudgallery.ai.TextReadingStartup
@@ -157,6 +158,8 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     // di DataTransport e se ne tolgono coda e identificativo. Nessuna classe di ML Kit si carica (MlKitOffAtStartupDeviceTest).
     AvvioTrace.section("MCG:app:letturaTesto") { TextReadingStartup.run(this) }
     AvvioTrace.section("MCG:app:hilt") { super.onCreate() }
+    // Fluid Engine 4.0 R35 (Fase 0, F8.24): tiene aggiornato FluidDeviceConditions (rete, batteria, calore) fuori dal thread principale.
+    AvvioTrace.section("MCG:app:condizioni") { EngineConditions.install(this) }
     graph = AvvioTrace.section("MCG:app:grafo") { graphLazy.get() }
     // Avvio istantaneo: il cancello "dopo il primo disegno" si apre comunque 1,5 s dopo l'avvio del processo (lavori senza schermate).
     AfterFirstDraw.arm(graph.scope, android.os.Process.getStartElapsedRealtime())

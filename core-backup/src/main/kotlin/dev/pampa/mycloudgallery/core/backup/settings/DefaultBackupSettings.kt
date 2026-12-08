@@ -10,7 +10,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/**
+ * Una scelta di sorgenti di backup salvata dall'utente: [revision] parte da `0` al caricamento iniziale dal magazzino
+ * (che non e' una nuova scelta dell'utente, CA-1) e cresce di `1` a ogni [DefaultBackupSettings.setSources].
+ */
+data class SourcesSelection(val revision: Long, val sources: BackupSources)
 
 /**
  * D13 come regola pura: con una recinzione (debug, account di prova) valgono solo le cartelle che ammette per l'account; **senza account si
@@ -51,11 +58,19 @@ class DefaultBackupSettings(
 
   private val chosen = MutableStateFlow(BackupSources.NONE)
   private val effective = MutableStateFlow(BackupSources.NONE)
+  private val userSelection = MutableStateFlow(SourcesSelection(0L, BackupSources.NONE))
   private val folder = MutableStateFlow<DeviceFolder?>(null)
   private val loadedState = MutableStateFlow(false)
 
   /** Le sorgenti scelte e ammesse dalla recinzione. */
   override val sources: StateFlow<BackupSources> = effective.asStateFlow()
+
+  /**
+   * L'ultima scelta di sorgenti salvata esplicitamente dall'utente ([setSources]): [SourcesSelection.revision] resta `0`
+   * durante la prima lettura dal magazzino (CA-1) e avanza solo su scelta dell'utente, cosi' un collector che si iscrive
+   * in concorrenza con la prima scelta non puo' mai perderla.
+   */
+  val sourcesSelection: StateFlow<SourcesSelection> = userSelection.asStateFlow()
 
   override val deviceFolder: StateFlow<DeviceFolder?> = folder.asStateFlow()
 
@@ -83,7 +98,8 @@ class DefaultBackupSettings(
     }
 
   override suspend fun setSources(sources: BackupSources) {
-    apply(storage.update { it.copy(sourceIds = BackupSourceCodec.encode(sources)) })
+    val applied = apply(storage.update { it.copy(sourceIds = BackupSourceCodec.encode(sources)) })
+    userSelection.update { SourcesSelection(it.revision + 1L, applied) }
   }
 
   override suspend fun chooseFolder(folder: DeviceFolder) {
@@ -104,12 +120,14 @@ class DefaultBackupSettings(
     effective.value = restrictedByFence(chosen.value)
   }
 
-  private fun apply(stored: StoredBackupSettings) {
+  private fun apply(stored: StoredBackupSettings): BackupSources {
     val sources = BackupSourceCodec.decode(stored.sourceIds.orEmpty())
+    val allowed = restrictedByFence(sources)
     chosen.value = sources
-    effective.value = restrictedByFence(sources)
+    effective.value = allowed
     folder.value = stored.deviceFolder?.let { name -> runCatching { DeviceFolder(name) }.getOrNull() }
     loadedState.value = true
+    return allowed
   }
 
   /** D13: solo le cartelle che la recinzione ammette per l'account; con una recinzione e senza account, nessuna ([BackupSourceFence]). */

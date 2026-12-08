@@ -9,10 +9,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
@@ -21,6 +23,7 @@ import dev.pampa.mycloudgallery.feature.backup.LARGE_TEXT
 import dev.pampa.mycloudgallery.feature.backup.testing.ReceivedSamples
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /**
  * "Ricevuti in coda" (correzioni 5B, IN-7): ogni stato ha la sua frase, ogni file la sua cartella, la sua miniatura e i tasti che hanno senso. Il telefono
@@ -241,6 +244,7 @@ class ReceivedScreenTest : ComposeBackupTallTest() {
   }
 
   @Test
+  @Config(qualifiers = "w412dp-h3200dp-xhdpi")
   fun iBersagliSonoDa48dpEDistintiAUnoEATreDecimi() {
     val state = mutableStateOf(ReceivedUi(ReceivedSamples.everyStatus))
     show { ReceivedScreen(state = state.value, actions = actions(), onBack = {}) }
@@ -252,6 +256,22 @@ class ReceivedScreenTest : ComposeBackupTallTest() {
     composeRule.runOnIdle { state.value = ReceivedUi(ReceivedSamples.few, discarding = ReceivedSamples.few.first(), notice = ReceivedNotice.Requeued) }
     composeRule.waitForIdle()
     assertBounds("elenco 1,3x con la conferma e la frase")
+  }
+
+  /** Su schermo di telefono realistico (915 dp) i comandi in fondo alla lista lunga restano raggiungibili scorrendo. */
+  @Test
+  @Config(qualifiers = "w412dp-h915dp-xhdpi")
+  fun suSchermoRealisticoISeguentiTastiInFondoSiRaggiungonoScorrendo() {
+    val last = ReceivedSamples.item(99, ReceivedStatus.FAILED, folder = "Archivio/Ultimo")
+    val items = ReceivedSamples.everyStatus + last
+    showList(items)
+    val retryMatcher = hasContentDescription("Riprova: Nella cartella ${last.folder}")
+    val discardMatcher = hasContentDescription("Scarta: Nella cartella ${last.folder}")
+    composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(retryMatcher)
+    composeRule.onNode(retryMatcher).performClick()
+    composeRule.onNode(discardMatcher).performClick()
+    assertThat(retried.map { it.id }).containsExactly(last.id)
+    assertThat(asked.map { it.id }).containsExactly(last.id)
   }
 
   @Test

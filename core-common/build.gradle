@@ -35,6 +35,19 @@ android {
         include 'tools/check.ps1'
         exclude 'engine/**', 'spike/**', '**/build/**'
       }).withPropertyName('galleryPolicyFiles')
+      // Fase 0 (Fluid Engine 4.0 R35): Phase6ArchitectureTest legge tutti i sorgenti di produzione (ogni source set tranne i test:
+      // inclusi `devSignals`, `productionSignals`, ecc.) dei moduli engine inclusi. Allineato a `TEST_ONLY_SETS` del test.
+      inputs.files(fileTree(rootDir) {
+        include 'engine.properties'
+        include 'engine/ENGINE_VERSION'
+        include 'engine/engine-*/src/*/AndroidManifest.xml'
+        include 'engine/engine-*/src/*/kotlin/**/*.kt'
+        include 'engine/engine-*/src/*/java/**/*.java'
+        exclude 'engine/**/build/**',
+          'engine/*/src/test/**', 'engine/*/src/androidTest/**', 'engine/*/src/testDebug/**',
+          'engine/*/src/testRelease/**', 'engine/*/src/testFixtures/**', 'engine/*/src/sharedTest/**',
+          'engine/*/src/robustness/**'
+      }).withPropertyName('engineProductionSources')
     }
   }
 }

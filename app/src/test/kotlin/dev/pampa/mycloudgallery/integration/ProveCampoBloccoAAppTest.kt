@@ -222,9 +222,10 @@ class ProveCampoBloccoAAppTest {
     val backup = rig.open()
     rig.chooseFolder("Pixel di prova")
 
-    // "Cosa salvare": la cartella conta anche lo screenshot; la cartella degli screenshot ha il suo interruttore e non si ripete.
+    // "Cosa salvare": la cartella conta anche lo screenshot; dalla v1.1.0-beta.02 tutte le cartelle presenti sono selezionabili (BackupFolderChoicesTest).
     val folders = checkNotNull(rig.gallery.backupUi).phoneFolders.folders()
-    assertThat(folders.map { (it.source as BackupSource.Folder).relativePath to it.media }).containsExactly(FOLDER to 2)
+    assertThat(folders.map { (it.source as BackupSource.Folder).relativePath to it.media })
+      .containsExactly(FOLDER to 2, "Pictures/Screenshots/" to 1)
 
     // La sorgente Screenshot accesa insieme alla cartella: lo screenshot della cartella va con la cartella, l'altro in `Screenshot/`.
     backup.settings.awaitLoaded()

@@ -1,17 +1,22 @@
 package dev.pampa.mycloudgallery.core.designsystem.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import dev.antigravity.fluidengine.foundation.EngineSettings
+import dev.antigravity.fluidengine.foundation.FluidLanguage
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryAccessibilityDataSensitive
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryAccessibilityPrefs
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryAccessibilityScope
 import dev.pampa.mycloudgallery.core.designsystem.a11y.rememberGalleryAccessibilityPrefs
+import dev.antigravity.fluidengine.ui.fluid.FluidLabels
 import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicyProvider
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidLanguage
 import dev.antigravity.fluidengine.ui.theme.AccentPoles
 import dev.antigravity.fluidengine.ui.theme.AccentPreset
 import dev.antigravity.fluidengine.ui.theme.FluidTheme
-import dev.antigravity.fluidengine.ui.theme.fluidAccentPresets
+import dev.antigravity.fluidengine.ui.theme.fluidAccentPresetsOf
 
 /**
  * Il marchio della galleria.
@@ -44,9 +49,9 @@ object GalleryAccent {
 
   /**
    * I preset fra cui l'utente potra' scegliere: l'Ametista per prima (e' anche quella a cui ripiega
-   * un nome sconosciuto), poi i preset Fluid. La UI di scelta arriva dopo; il tema li risolve gia'.
+   * un nome sconosciuto), poi i preset Fluid con etichette italiane (D-R35-7: app solo italiano).
    */
-  val presets: List<AccentPreset> = listOf(Amethyst) + fluidAccentPresets
+  val presets: List<AccentPreset> = listOf(Amethyst) + fluidAccentPresetsOf(FluidLanguage.Italian)
 }
 
 /**
@@ -79,11 +84,18 @@ fun MyCloudGalleryTheme(
     brand = GalleryAccent.Amethyst,
     presets = GalleryAccent.presets,
   ) {
-    // SOL-2 (review generale): "Rimuovi animazioni" del sistema (scala delle animazioni a zero) deve arrivare a chi guarda `LocalFluidMotionPolicy`: il viewer (le foto in
-    // movimento non partono, il pannello delle info scatta) e i componenti dell'engine. `FluidTheme` non lo installa da solo: prima il valore restava quello di serie
-    // (`durationScale = 1f`) e `reducedMotion` non era mai vero. Si legge la scala dal contesto della composizione (come Compose per le sue animazioni).
-    FluidMotionPolicyProvider {
-      GalleryAccessibilityScope(prefs = accessibility, content = content)
+    // D-R35-7 (Fase 0): l'app e' in italiano e basta (`localeFilters += ['it']`): fissiamo lingua e parole
+    // dell'engine in italiano alla radice cosi' i componenti Fluid restano italiani anche su telefoni con lingua diversa.
+    CompositionLocalProvider(
+      LocalFluidLanguage provides FluidLanguage.Italian,
+      LocalFluidLabels provides FluidLabels.of(FluidLanguage.Italian),
+    ) {
+      // SOL-2 (review generale): "Rimuovi animazioni" del sistema (scala delle animazioni a zero) deve arrivare a chi guarda `LocalFluidMotionPolicy`: il viewer (le foto in
+      // movimento non partono, il pannello delle info scatta) e i componenti dell'engine. `FluidTheme` non lo installa da solo: prima il valore restava quello di serie
+      // (`durationScale = 1f`) e `reducedMotion` non era mai vero. Si legge la scala dal contesto della composizione (come Compose per le sue animazioni).
+      FluidMotionPolicyProvider {
+        GalleryAccessibilityScope(prefs = accessibility, content = content)
+      }
     }
   }
 }

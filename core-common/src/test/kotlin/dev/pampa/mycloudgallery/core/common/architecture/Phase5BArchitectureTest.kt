@@ -313,16 +313,23 @@ class Phase5BArchitectureTest {
     // Migrazione R35 (Fase 5, D-R35-3): l'ospite del ponte NON ha un permesso Android (nessuna app lo dichiara piu' dalla 3.0.0 dell'engine:
     // con un permesso nessun cliente potrebbe chiamarlo). Il cancello e' la firma del chiamante, a ogni `call`.
     assertWithMessage("l'ospite del ponte con PampAI non deve avere un permesso in exportedRequiresPermission").that(pairs).doesNotContainKey(AI_TOOL_HOST)
-    // I due permessi che l'app ha deciso di non chiedere mai hanno un rifiuto con nome e ragione (`forbiddenPermissions`).
+    // L'accesso a tutti i file resta rifiutato per nome e con una ragione (`forbiddenPermissions`). Cantiere 4 (decisione A3, D19/D29 aggiornate):
+    // MANAGE_MEDIA non e' piu' fra i rifiutati.
     val forbiddenBlock = Regex("""forbiddenPermissions\s*:\s*\[([\s\S]*?)\n\s*\]""").find(policy)!!.groupValues[1]
-    for (name in listOf("MANAGE_MEDIA", "MANAGE_EXTERNAL_STORAGE")) {
-      assertWithMessage("la policy non rifiuta per nome $name").that(forbiddenBlock).contains("'android.permission.$name'")
-    }
-    // Nessun permesso nuovo: niente MANAGE_MEDIA, niente accesso a tutti i file, e MANAGE_DOCUMENTS non e' un permesso dell'app.
+    assertWithMessage("la policy non rifiuta per nome MANAGE_EXTERNAL_STORAGE").that(forbiddenBlock).contains("'android.permission.MANAGE_EXTERNAL_STORAGE'")
+    assertWithMessage("MANAGE_MEDIA e' facoltativo (A3), non vietato").that(forbiddenBlock).doesNotContain("'android.permission.MANAGE_MEDIA'")
+    // Niente accesso a tutti i file, e MANAGE_DOCUMENTS non e' un permesso dell'app.
     val permissions = Regex("""allowedPermissions\s*:\s*\[([\s\S]*?)\n\s*\]""").find(policy)!!.groupValues[1]
-    for (forbidden in listOf("MANAGE_MEDIA", "MANAGE_EXTERNAL_STORAGE", "MANAGE_DOCUMENTS", "FOREGROUND_SERVICE_DATA_SYNC", "ALL_FILES")) {
+    for (forbidden in listOf("MANAGE_EXTERNAL_STORAGE", "MANAGE_DOCUMENTS", "ALL_FILES")) {
       assertWithMessage("permesso non approvato nella policy: $forbidden").that(permissions).doesNotContain(forbidden)
     }
+    // Cantiere 4: MANAGE_MEDIA (facoltativo, A3) e il tipo dataSync del servizio in primo piano di WorkManager (W1-C) sono ammessi per nome.
+    for (allowed in listOf("MANAGE_MEDIA", "FOREGROUND_SERVICE_DATA_SYNC")) {
+      assertWithMessage("permesso approvato dal cantiere 4 assente dalla policy: $allowed").that(permissions).contains("'android.permission.$allowed'")
+    }
+    val appManifest = File(root, "app/src/main/AndroidManifest.xml").readText()
+    assertThat(appManifest).contains("android.permission.MANAGE_MEDIA")
+    assertThat(appManifest).doesNotContain("MANAGE_EXTERNAL_STORAGE")
 
     val security = File(root, "docs/sicurezza.md").readText()
     val section = security.substring(security.indexOf("### 4-bis"), security.indexOf("## 5. Stato attuale"))

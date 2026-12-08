@@ -229,4 +229,20 @@ class RecordingBackupActions : BackupActions {
   override fun onPageResumed() {
     resumedCalls++
   }
+
+  /** 08/12/2026: i tocchi su «Ho capito» (foto cancellate prima del backup). */
+  var acknowledgeLostCalls: Int = 0
+    private set
+
+  override fun acknowledgeLostBeforeBackup() {
+    acknowledgeLostCalls++
+  }
+
+  /** 08/12/2026: i tocchi su «Sblocca e riavvia backup». */
+  var unfreezeCalls: Int = 0
+    private set
+
+  override fun unfreezeAndRestart() {
+    unfreezeCalls++
+  }
 }

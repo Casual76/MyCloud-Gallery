@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Cantiere 4 (decisione A3 di Alessio, stile Google Foto): le azioni reversibili sono immediate e l'avviso ha "Annulla". -->
+  <plurals name="notice_hidden_title">
+    <item quantity="one">%1$s elemento nei Nascosti</item>
+    <item quantity="other">%1$s elementi nei Nascosti</item>
+  </plurals>
+  <string name="notice_hidden_message">Fuori dalla Libreria, al riparo in Nascosti.</string>
+  <string name="notice_undo">Annulla</string>
+</resources>

@@ -26,7 +26,10 @@ class Review4bScanTest {
     if (::h.isInitialized) h.close()
   }
 
-  /** 1.000 foto in `Foto/` (soglia max(50, 5%) = 50); restituisce i loro `fileId`, nell'ordine. */
+  /**
+   * 1.000 foto in `Foto/` (08/12/2026: soglia degli spariti max(200, 25%) = 250, distruttiva max(50, 10%) = 100); restituisce i loro
+   * `fileId`, nell'ordine.
+   */
   private suspend fun thousand(): List<Long> {
     h = ScanHarness(writeMetadata = false)
     val ids = (0 until 1_000).map { h.photo("Foto/f$it.jpg", seed = it.toLong()) }
@@ -40,26 +43,39 @@ class Review4bScanTest {
   }
 
   @Test
-  fun r8_sessantaFotoEliminateDallAppNonCongelanoLaShare() = runTest {
+  fun r8_trecentoFotoEliminateDallAppNonCongelanoLaShare() = runTest {
     val ids = thousand()
-    trashByApp(60)
-    h.ownRemovals = OwnRemovals { share -> if (share == "test") ids.take(60).toSet() else emptySet() }
+    trashByApp(300)
+    h.ownRemovals = OwnRemovals { share -> if (share == "test") ids.take(300).toSet() else emptySet() }
     val report = h.scan()
     assertThat(report.freeze).isNull()
     // Spariscono come tutte (la Libreria non le mostra piu'), senza allarme.
-    assertThat(report.vanished).isEqualTo(60)
-    assertThat(h.store.countPresent(h.me, "test")).isEqualTo(940)
+    assertThat(report.vanished).isEqualTo(300)
+    assertThat(h.store.countPresent(h.me, "test")).isEqualTo(700)
   }
 
   @Test
-  fun r8_leStesseSessantaFotoSparitePerAltraViaCongelanoComePrima() = runTest {
+  fun r8_leStesseTrecentoFotoSparitePerAltraViaCongelanoComePrima() = runTest {
     val ids = thousand()
-    trashByApp(60)
+    trashByApp(300)
     // Il diario ricorda altre foto (non queste): la franchigia non vale per file con un'altra identita'.
     h.ownRemovals = OwnRemovals { ids.drop(900).toSet() }
     val freeze = checkNotNull(h.scan().freeze)
     assertThat(freeze.reason).isEqualTo(FreezeReason.VANISHED)
-    assertThat(freeze.diff.vanished).isEqualTo(60)
+    assertThat(freeze.diff.vanished).isEqualTo(300)
+  }
+
+  /** 08/12/2026: le rimozioni dell'app e le lapidi della famiglia sugli stessi file si contano una volta sola (per percorso). */
+  @Test
+  fun lapidiDellaFamigliaERimozioniDellAppNonSiContanoDueVolte() = runTest {
+    val ids = thousand()
+    trashByApp(300)
+    h.ownRemovals = OwnRemovals { ids.take(300).toSet() }
+    val paths = (0 until 300).map { dev.pampa.mycloudgallery.core.model.NasPath.of("Foto/f$it.jpg") }.toSet()
+    h.familyRemovals = dev.pampa.mycloudgallery.core.nasmedia.contract.FamilyRemovals { _, asked -> asked.filterTo(HashSet()) { it in paths } }
+    val report = h.scan()
+    assertThat(report.freeze).isNull()
+    assertThat(report.vanished).isEqualTo(300)
   }
 
   // --- D32 (5B, P14): la franchigia delle versioni (`VersionFranchise` di P8) collegata alla guardia ----------------------------------

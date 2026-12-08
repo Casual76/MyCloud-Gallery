@@ -46,9 +46,11 @@ sealed interface WaitReason {
   /**
    * Una share del NAS e' **congelata** per cambiamenti di massa (D10, C11 di docs/fase4-progetto.md): troppi file spariti,
    * cambiati o diventati "non piu' media" in una scansione (possibile ransomware o errore). Finche' l'utente non ha
-   * controllato ("Ho controllato, continua") o la situazione non torna normale, **nessun lavoro scrive sul NAS**
+   * controllato ("Si', tutto a posto — riprendi") o la situazione non torna normale, **nessun lavoro scrive sul NAS**
    * (indice, prenotazioni, compattazione, pulizie, operazioni in coda, backup): lo vedono i lavori valutati con
-   * [WorkRequest.writesToNas]. La lettura (anche la scansione che serve a scongelare) non e' toccata.
+   * [WorkRequest.writesToNas]. 08/12/2026: il **backup** si ferma solo per un segnale distruttivo ([CHANGED][FreezeReason.CHANGED],
+   * [NOT_MEDIA][FreezeReason.NOT_MEDIA]); per file spariti continua a salvare le foto nuove ([isStoppedBy]). La lettura (anche la scansione
+   * che serve a scongelare) non e' toccata.
    *
    * E' "relativo al NAS" ([isNetworkRelated]): se e' l'unico ostacolo, il Calcolo AI lavora comunque sul suo buffer
    * locale (E-A6). Da risposta Q6 dell'utente, l'avviso va nel riepilogo giornaliero, non in una notifica a se'.
@@ -57,11 +59,11 @@ sealed interface WaitReason {
     override val message =
       when (reason) {
         FreezeReason.VANISHED ->
-          "Scritture sul NAS ferme: sono spariti molti file. Controlla, poi tocca «Ho controllato, continua»"
+          "Scritture sul NAS ferme: sono spariti moltissimi file. Controlla, poi tocca «Sì, tutto a posto — riprendi»"
         FreezeReason.CHANGED ->
-          "Scritture sul NAS ferme: sono cambiati molti file. Controlla, poi tocca «Ho controllato, continua»"
+          "Scritture sul NAS ferme: sono cambiati molti file. Controlla, poi tocca «Sì, tutto a posto — riprendi»"
         FreezeReason.NOT_MEDIA ->
-          "Scritture sul NAS ferme: molti file non sono più foto o video. Controlla, poi tocca «Ho controllato, continua»"
+          "Scritture sul NAS ferme: molti file non sono più foto o video. Controlla, poi tocca «Sì, tutto a posto — riprendi»"
       }
     override val isNetworkRelated = true
   }

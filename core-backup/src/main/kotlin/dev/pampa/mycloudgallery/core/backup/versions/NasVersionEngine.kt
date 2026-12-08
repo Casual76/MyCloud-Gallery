@@ -380,6 +380,13 @@ class NasVersionEngine(
 
   private suspend fun save(job: VersionJob): Step = Step.Next(saveJob(job))
 
+  /** Audit 8 (Cantiere 2): `attachVerifiedCopy` puo' unire il media nel catalogo e ripuntare il diario al sopravvissuto. */
+  private suspend fun syncedIdentity(job: VersionJob): VersionJob {
+    val stored = journal.job(job.id) ?: return job
+    return if (stored.mediaId == job.mediaId && stored.versionId == job.versionId) job
+    else job.copy(mediaId = stored.mediaId, versionId = stored.versionId)
+  }
+
   private fun tempOf(job: VersionJob): SharePath = NasBackupPaths.tempFor(deviceId, job.id.value)
 
   // --- VERSION, PLANNED: lettura completa dei byte della versione (hash, D10) -------------------------------------------------------
@@ -419,8 +426,9 @@ class NasVersionEngine(
         HashRecord.RECORDED, HashRecord.SAME -> Unit
         HashRecord.CONFLICT, HashRecord.UNKNOWN_VERSION -> return gone(job)
       }
-      val hashed = save(job.copy(state = UploadState.HASHED, sha256 = read.sha256, quickHash = read.quickHash))
-      read.memory?.let { round.keepRaw(job, read.sha256, it) }
+      val current = syncedIdentity(job)
+      val hashed = save(current.copy(state = UploadState.HASHED, sha256 = read.sha256, quickHash = read.quickHash))
+      read.memory?.let { round.keepRaw(current, read.sha256, it) }
       return hashed
     }
   }
@@ -440,8 +448,9 @@ class NasVersionEngine(
         HashRecord.RECORDED, HashRecord.SAME -> Unit
         HashRecord.CONFLICT, HashRecord.UNKNOWN_VERSION -> return fail(job, BackupProblemCode.UNEXPECTED)
       }
-      val hashed = save(job.copy(state = UploadState.HASHED, sha256 = read.sha256, quickHash = read.quickHash))
-      read.memory?.let { round.keepRaw(job, read.sha256, it) }
+      val current = syncedIdentity(job)
+      val hashed = save(current.copy(state = UploadState.HASHED, sha256 = read.sha256, quickHash = read.quickHash))
+      read.memory?.let { round.keepRaw(current, read.sha256, it) }
       return hashed
     }
   }
@@ -888,8 +897,9 @@ class NasVersionEngine(
         dropTemp(job, temp) ?: run {
           val at = clock.nasNowMs() ?: return@run Step.Wait()
           if (!catalog.attachVerifiedCopy(VerifiedCopy(job.mediaId, job.versionId, job.share, final, existing.stamp, at))) return@run Step.Wait()
-          afterLinked(job)
-          save(job.copy(state = UploadState.LINKED_EXISTING, finalStamp = existing.stamp))
+          val current = syncedIdentity(job)
+          afterLinked(current)
+          save(current.copy(state = UploadState.LINKED_EXISTING, finalStamp = existing.stamp))
         }
       } else {
         val moved = elsewhere(job, final)
@@ -932,7 +942,8 @@ class NasVersionEngine(
     }
     val at = clock.nasNowMs() ?: return Step.Wait()
     if (!catalog.attachVerifiedCopy(VerifiedCopy(job.mediaId, job.versionId, job.share, final, stamp, at))) return Step.Wait()
-    return save(job.copy(state = UploadState.LINKED, finalStamp = stamp))
+    val current = syncedIdentity(job)
+    return save(current.copy(state = UploadState.LINKED, finalStamp = stamp))
   }
 
   private suspend fun finishLinked(job: VersionJob): Step {

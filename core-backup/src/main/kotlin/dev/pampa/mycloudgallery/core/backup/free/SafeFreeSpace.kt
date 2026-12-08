@@ -38,6 +38,7 @@ import dev.pampa.mycloudgallery.core.model.AccountId
 import dev.pampa.mycloudgallery.core.model.LocationId
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.NasAreaLookup
+import dev.pampa.mycloudgallery.core.model.NasStamp
 import dev.pampa.mycloudgallery.core.nas.contract.NasMediaReader
 import dev.pampa.mycloudgallery.core.nas.contract.NasResult
 import dev.pampa.mycloudgallery.core.nas.contract.Purpose
@@ -52,8 +53,16 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * **"Libera spazio"** (Fase 5B, P9; `docs/fase5-progetto.md` §2.5, D21, D22, D31, E-B8, E-B9, E-B14, E-B22, E-S11, L39): l'unico flusso
- * dell'app che toglie copie dal telefono. **Nessun media lascia il telefono se la sua copia sul NAS non e' stata riletta per intero, qui e
- * da poco**: un hash dell'indice o un timbro non bastano (F4-D8, L28).
+ * dell'app che toglie copie dal telefono. **Nessun media lascia il telefono se la sua copia sul NAS non e' stata riletta per intero** (dal
+ * backup, `verified_at`, o qui): un hash dell'indice non basta (F4-D8, L28).
+ *
+ * **Cantiere 4, decisione A2 di Alessio (`docs/decisioni.md` D21 aggiornata).** Fiducia piena nella verifica del backup: una copia privata con
+ * `verified_at` il cui **timbro sul NAS e' ancora quello registrato** (dimensione, data, `fileId`, in blocco per cartella: [FolderStamps]) non si
+ * rilegge. La rilettura completa (SHA-256) resta solo per una copia il cui timbro e' cambiato, per una copia senza `verified_at`, per le copie
+ * appena fatte dal guardiano e per "Libera subito" (definitivo: niente cestino di Android a fare da rete). La rete di sicurezza del giro normale e'
+ * il cestino di Android (30 giorni). La verifica **non scade piu'** (niente 6 ore, niente riavvio): ogni lotto si ricontrolla comunque subito
+ * prima del dialogo (L39). Il piano e' **istantaneo**: domande in blocco al catalogo e al diario del backup, e "oggi" approssimato se il NAS non e'
+ * ancora stato contattato (solo per i filtri di comodo "ultimi 30 giorni" e "piu' vecchi di un anno").
  *
  * I passi (uno per metodo del contratto [FreeSpace]):
  * 1. [plan]: dal **catalogo locale** ([FreeSpaceCatalog]) le copie del telefono liberabili, con gli esclusi per motivo ([FreeSpaceEvaluator]).
@@ -63,18 +72,22 @@ import kotlinx.coroutines.sync.withLock
  *    "Libera subito") e il giro prende solo i suoi elementi che il piano **ricalcolato adesso** ha ancora identici (LS-13: mai uno in piu');
  *    poi il giro si scrive nel diario ([FreeSpaceDiary]), con l'istante monotono e il conteggio dei riavvii (la validita');
  * 3. il guardiano ([PrivateCopyGuardian]) per i media con la sola copia comune (D9, E-B14); quelli che non riescono escono;
- * 4. la **verifica sul momento**: ogni copia privata da proteggere riletta per intero ([NasRereader]: SHA-256 adesso, timbro uguale prima e
- *    dopo), lo SHA-256 letto passato al catalogo ([FreeSpaceCatalog.markVerified], E-B8); una copia che non torna fa uscire l'elemento;
- * 5. [nextBatch]: **subito prima di ogni dialogo**, il timbro di ogni copia riletta (`stat`) e la riga del telefono (stessa riga, stesso
+ * 4. la **verifica del giro** (A2): ogni copia privata da proteggere, verificata dal backup e con il timbro di adesso uguale a quello registrato
+ *    ([FolderStamps]: un elenco per cartella), passa senza leggere un byte; le altre si rileggono per intero ([NasRereader]: SHA-256 adesso,
+ *    timbro uguale prima e dopo) e lo SHA-256 letto va al catalogo ([FreeSpaceCatalog.markVerified], E-B8); una copia che non torna fa uscire
+ *    l'elemento;
+ * 5. [nextBatch]: **subito prima di ogni dialogo**, il timbro di ogni copia controllata (in blocco per cartella) e la riga del telefono (stessa riga, stesso
  *    timbro: un file modificato sul telefono e' una versione nuova, non al sicuro); un lotto di al massimo 2.000 elementi scritto nel diario
  *    come `IN_DIALOG` **prima** di arrivare alla UI;
  * 6. [recordOutcome]: cio' che Android ha confermato diventa `FREED` (il diario lo sa prima della lettura del telefono); un esito
  *    sconosciuto (app uccisa durante il dialogo) si risolve **solo con una prova**: la riga non c'e' piu' = liberata, c'e' = rimasta,
  *    altrimenti "in dubbio" finche' la lettura del telefono non lo dice. Mai un elemento dato per liberato senza prova.
  *
- * **La validita'** (D21, D31): un giro vale [FreeSpaceRules.VERIFICATION_VALID_MS] di orologio **monotono** dal suo inizio e solo nello
- * stesso avvio del telefono ([BootCounter]); se il conteggio dei riavvii non si legge, solo nello stesso processo. Mai l'orologio del
- * telefono; l'ora del NAS solo per l'istante scritto nel catalogo. Scaduto o riavviato: il giro e' `EXPIRED` e si rifa' dal piano.
+ * **La validita'** (A2, prima D21 e D31): un giro **non scade** (ne' dopo 6 ore ne' dopo un riavvio dell'app o del telefono): un media verificato con
+ * il timbro invariato resta idoneo, e il controllo finale di ogni lotto (riga del telefono, timbro di ogni copia) vale comunque. L'orologio
+ * monotono e il conteggio dei riavvii ([BootCounter]) servono solo a sapere se il dialogo di sistema di un processo morto puo' ancora rispondere
+ * (D-10, [FreeSpaceRules.DIALOG_WINDOW_MS]). Un giro scritto da un diario che non conserva la riga del telefono non riprende dopo la morte del
+ * processo (`EXPIRED`, si rifa' dal piano: adesso e' istantaneo).
  *
  * **Scritture sul telefono: nessuna.** Il telefono si legge soltanto ([PhoneBytes]); l'unico effetto e' un [TrashBatch] che la UI traduce nel
  * dialogo di sistema (`createTrashRequest`, o `createDeleteRequest` per "Libera subito"). **Sul NAS: solo letture** (il guardiano scrive
@@ -110,11 +123,18 @@ class SafeFreeSpace(
    */
   private val reachNas: suspend () -> Unit = {},
   /** Il fuso per "oggi" (Q9); l'istante e' sempre l'ora del NAS. */
-  zone: ZoneId = ZoneId.systemDefault(),
+  private val zone: ZoneId = ZoneId.systemDefault(),
   /** Oggi, per i filtri "ultimi 30 giorni" e "piu' vecchi di un anno": dall'ora del NAS, mai dall'orologio del telefono. */
   private val today: () -> LocalDate? = { clock.nasNowMs()?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() } },
   purpose: Purpose = Purpose.BACKGROUND,
   private val pageSize: Int = DEFAULT_PAGE_SIZE,
+  /**
+   * Cantiere 4 (A2, piano istantaneo): un'ora **approssimata** (ms) per "oggi" quando l'ora del NAS non e' ancora nota (nessuna sessione in
+   * questo processo). `:app` puo' passare l'ultima ora del NAS salvata o l'ora locale. Serve **solo** ai filtri di comodo del piano ("ultimi 30
+   * giorni", "piu' vecchi di un anno"), mai a segnare una copia "verificata adesso" ne' a far partire un giro (che vuole l'ora del NAS, E-B9).
+   * Senza, si usa l'ultima verifica del backup nel catalogo (un'ora del NAS gia' passata: i filtri sbagliano solo verso "resta sul telefono").
+   */
+  private val approxNasNowMs: () -> Long? = { null },
 ) : FreeSpace {
 
   init {
@@ -125,9 +145,12 @@ class SafeFreeSpace(
   private val rules = FreeSpaceEvaluator(backupStore, versions)
   private val rereader = NasRereader(reader, purpose)
 
+  /** A2: i timbri delle copie in blocco per cartella (verifica leggera e controllo finale prima di ogni dialogo). */
+  private val folders = FolderStamps(reader, purpose)
+
   /**
-   * I giri cominciati da questo processo e la loro validita': senza il conteggio dei riavvii (o con un diario che non conserva la validita')
-   * la verifica vale solo qui.
+   * I giri cominciati da questo processo e il loro inizio: senza il conteggio dei riavvii (o con un diario che non lo conserva) un dialogo di
+   * sistema si sa aperto solo da qui (D-10).
    */
   private val liveRuns = HashMap<Long, FreeValidity>()
 
@@ -176,44 +199,33 @@ class SafeFreeSpace(
 
   internal class Draft(val plan: FreeSpacePlan, val items: List<DraftItem>)
 
+  /** Gli esiti delle regole per un media, prima dei filtri che dipendono da "oggi". */
+  private class Seen(val id: MediaId, val localDay: Int?, val outcomes: List<CopyOutcome>)
+
+  /**
+   * Il piano di [filter] dal catalogo locale. **Istantaneo** (cantiere 4): il catalogo si scorre a pagine, il diario del backup si interroga una
+   * volta sola ([OpenItems]) e "oggi" si decide dopo la scansione: dall'ora del NAS se c'e', altrimenti da un'ora approssimata ([approximateToday]),
+   * cosi' all'apertura della pagina i GB liberabili ci sono subito invece di un piano vuoto ("tutto recente" senza l'ora del NAS).
+   */
   private suspend fun draft(filter: FreeSpaceFilter, permanent: Boolean, scene: FreeSpaceScene): Draft {
     val items = ArrayList<DraftItem>()
     val excluded = LinkedHashMap<FreeSpaceExclusion, Int>()
     fun skip(reason: FreeSpaceExclusion) {
       excluded[reason] = (excluded[reason] ?: 0) + 1
     }
-    val guardedMedia = HashSet<MediaId>()
-    var guardBytes = 0L
     val handed = diary.handedPhoneLocations()
+    val open = rules.openItems()
+    val seen = ArrayList<Seen>()
+    var latestVerified: Long? = null
 
     suspend fun consider(fm: FreeSpaceMedia) {
       if (filter.kind == FreeSpaceKind.VIDEOS_ONLY && !fm.media.kind.isVideo) return
-      if (filter.kind == FreeSpaceKind.OLDER_THAN_A_YEAR && !FreeSpaceEvaluator.isOlderThanAYear(fm.localDay, scene.today)) return
-      val outcomes = rules.evaluate(fm, scene, filter.excludeRecentDays)
-      // Un media scelto dall'utente senza una copia sul telefono: non c'e' niente da liberare, e lo si dice.
-      if (outcomes.isEmpty() && filter.selection != null) skip(FreeSpaceExclusion.GONE_FROM_PHONE)
-      for (outcome in outcomes) {
-        when (outcome) {
-          is CopyOutcome.Excluded -> skip(outcome.reason)
-          is CopyOutcome.Ready -> {
-            // Gia' consegnata ad Android in un altro giro (dialogo aperto, esito in dubbio): non due volte. LS-12: con il suo motivo.
-            if (outcome.phoneLocation in handed) {
-              skip(FreeSpaceExclusion.AWAITING_PHONE)
-              continue
-            }
-            if (outcome.guardVersions.isNotEmpty() && fm.id !in guardedMedia) {
-              // D9: il guardiano di un giro copia al massimo 20 GB; un solo media piu' grande parte da solo.
-              if (guardBytes > 0 && guardBytes + outcome.guardBytes > FreeSpaceRules.GUARD_MAX_BYTES) {
-                skip(if (outcome.item.versionId in outcome.guardVersions) FreeSpaceExclusion.NOT_VERIFIED else FreeSpaceExclusion.VERSION_NOT_SAFE)
-                continue
-              }
-              guardedMedia += fm.id
-              guardBytes += outcome.guardBytes
-            }
-            items += DraftItem(outcome)
-          }
-        }
+      for (loc in fm.media.locations) {
+        val at = loc.verifiedAtMillis ?: continue
+        latestVerified = maxOf(latestVerified ?: at, at)
       }
+      // Le regole senza il filtro "ultimi giorni": quello (e "piu' vecchi di un anno") dipende da "oggi", che si decide dopo la scansione.
+      seen += Seen(fm.id, fm.localDay, rules.evaluate(fm, scene, excludeRecentDays = 0, open = open))
     }
 
     val selection = filter.selection
@@ -233,6 +245,41 @@ class SafeFreeSpace(
         after = next
       }
     }
+
+    val today = scene.today ?: approximateToday(latestVerified)
+    val guardedMedia = HashSet<MediaId>()
+    var guardBytes = 0L
+    for (media in seen) {
+      if (filter.kind == FreeSpaceKind.OLDER_THAN_A_YEAR && !FreeSpaceEvaluator.isOlderThanAYear(media.localDay, today)) continue
+      // Un media scelto dall'utente senza una copia sul telefono: non c'e' niente da liberare, e lo si dice.
+      if (media.outcomes.isEmpty() && selection != null) skip(FreeSpaceExclusion.GONE_FROM_PHONE)
+      for (outcome in media.outcomes) {
+        when (outcome) {
+          is CopyOutcome.Excluded -> skip(outcome.reason)
+          is CopyOutcome.Ready -> {
+            if (FreeSpaceEvaluator.isRecent(media.localDay, filter.excludeRecentDays, today)) {
+              skip(FreeSpaceExclusion.RECENT)
+              continue
+            }
+            // Gia' consegnata ad Android in un altro giro (dialogo aperto, esito in dubbio): non due volte. LS-12: con il suo motivo.
+            if (outcome.phoneLocation in handed) {
+              skip(FreeSpaceExclusion.AWAITING_PHONE)
+              continue
+            }
+            if (outcome.guardVersions.isNotEmpty() && media.id !in guardedMedia) {
+              // D9: il guardiano di un giro copia al massimo 20 GB; un solo media piu' grande parte da solo.
+              if (guardBytes > 0 && guardBytes + outcome.guardBytes > FreeSpaceRules.GUARD_MAX_BYTES) {
+                skip(if (outcome.item.versionId in outcome.guardVersions) FreeSpaceExclusion.NOT_VERIFIED else FreeSpaceExclusion.VERSION_NOT_SAFE)
+                continue
+              }
+              guardedMedia += media.id
+              guardBytes += outcome.guardBytes
+            }
+            items += DraftItem(outcome)
+          }
+        }
+      }
+    }
     val plan = FreeSpacePlan(
       filter = filter,
       permanent = permanent,
@@ -242,6 +289,14 @@ class SafeFreeSpace(
     )
     return Draft(plan, items)
   }
+
+  /**
+   * Cantiere 4 (A2): "oggi" quando l'ora del NAS non e' ancora nota. Prima l'ora approssimata di `:app` ([approxNasNowMs]); poi l'ultima verifica
+   * del backup vista nel catalogo ([latestVerifiedNasMs], un'ora del NAS gia' passata: un "oggi" un po' indietro tiene sul telefono qualche media
+   * in piu', mai uno in meno). Null = nessuna delle due: ogni media datato conta come recente (fallire chiusi, come prima).
+   */
+  private fun approximateToday(latestVerifiedNasMs: Long?): LocalDate? =
+    (approxNasNowMs() ?: latestVerifiedNasMs)?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
 
   // --- 2. La conferma, il giro, il guardiano e la verifica ------------------------------------------------------------------
 
@@ -326,9 +381,9 @@ class SafeFreeSpace(
 
   /**
    * LS-2 della verifica funzionale 5B: il giro rimasto aperto (l'ultimo non finito), da riprendere all'apertura della pagina o dal lavoro avviato
-   * dall'utente dopo la morte del processo. **Nei limiti di sempre**: vale 6 ore di orologio monotono dal suo inizio e solo nello stesso avvio
-   * del telefono (con il conteggio dei riavvii; senza, solo nello stesso processo), altrimenti si chiude qui (`EXPIRED`) e si rifa' dal piano.
-   * Prima la pagina ripartiva sempre dal riepilogo e il diario serviva solo dentro la stessa visita. Null = nessun giro aperto.
+   * dall'utente dopo la morte del processo. A2 (cantiere 4): **non scade** ne' dopo 6 ore ne' dopo un riavvio; ogni lotto si ricontrolla prima del
+   * dialogo. Un giro che il diario non sa riprendere (la riga del telefono non conservata) si chiude qui (`EXPIRED`) e si rifa' dal piano.
+   * Null = nessun giro aperto.
    */
   suspend fun active(): FreeSpaceRun? = mutex.withLock {
     val rec = diary.openRuns().lastOrNull() ?: return@withLock null
@@ -402,13 +457,25 @@ class SafeFreeSpace(
     }
   }
 
-  /** Il giro com'e' prima di lavorarci: gli esiti di un processo morto, la validita' (6 ore, stesso avvio), il cancello. */
+  /**
+   * Il giro com'e' prima di lavorarci: gli esiti di un processo morto, il cancello. A2: niente scadenza a 6 ore ne' dopo un riavvio; solo un giro
+   * i cui elementi da consegnare non hanno piu' la riga del telefono (un diario che non la conserva, dopo la morte del processo) si chiude: nessun
+   * suo elemento potrebbe passare il controllo finale.
+   */
   private suspend fun checked(start: FreeRunRecord): FreeRunRecord {
     val rec = settleForeignDialog(start)
     if (rec.state.terminal) return rec
-    if (!isValid(rec)) return end(rec, FreeSpaceRunState.EXPIRED)
+    if (expired(rec) || !resumable(rec)) return end(rec, FreeSpaceRunState.EXPIRED)
     blockOf(scene())?.let { return end(rec, FreeSpaceRunState.BLOCKED, it) }
     return rec
+  }
+
+  /** Ogni elemento ancora da consegnare sa la sua riga del telefono e il suo timbro (il controllo finale li vuole). */
+  private suspend fun resumable(rec: FreeRunRecord): Boolean = itemsOf(rec.id).all { item ->
+    when (item.state) {
+      FreeItemState.GUARD, FreeItemState.PLANNED, FreeItemState.VERIFIED -> item.phone != null && item.phoneStamp != null
+      else -> true
+    }
   }
 
   /** La verifica sul momento, se il giro e' a quel punto; poi il giro com'e'. */
@@ -456,56 +523,74 @@ class SafeFreeSpace(
     data object NasDown : CheckResult
   }
 
-  /** 4. La verifica sul momento: ogni copia privata da proteggere riletta per intero, un elemento alla volta, scritto subito nel diario. */
-  private suspend fun verifyStep(start: FreeRunRecord, deadline: Long): FreeRunRecord {
-    val rec = start
+  /**
+   * 4. La verifica del giro (A2, cantiere 4). Le regole di nuovo, dal catalogo di adesso, con **una** domanda per tutti gli elementi; poi i timbri
+   * delle copie fidate in blocco per cartella ([FolderStamps], nessun byte letto); la rilettura completa solo dove serve ([needsReread], timbro
+   * cambiato). Ogni elemento si scrive nel diario appena deciso.
+   */
+  private suspend fun verifyStep(rec: FreeRunRecord, deadline: Long): FreeRunRecord {
     val items = itemsOf(rec.id)
-    // Le copie gia' rilette in questo giro (altre copie del telefono dello stesso media, E-L3) non si rileggono.
+    // Le copie gia' controllate in questo giro (altre copie del telefono dello stesso media, E-L3) non si ricontrollano.
     val cache = HashMap<LocationId, CheckResult>()
     for (done in items) {
       if (done.state != FreeItemState.VERIFIED) continue
       done.checks.orEmpty().forEach { cache[it.location] = CheckResult.Passed(it) }
     }
-    for (item in items) {
-      if (item.state != FreeItemState.PLANNED) continue
+    val planned = items.filter { it.state == FreeItemState.PLANNED }
+    if (planned.isNotEmpty()) {
       if (clock.monotonicMs() >= deadline) return rec
-      if (!isValid(rec)) return end(rec, FreeSpaceRunState.EXPIRED)
       val scene = scene()
       blockOf(scene)?.let { return end(rec, FreeSpaceRunState.BLOCKED, it) }
-      val nasNow = clock.nasNowMs() ?: return end(rec, FreeSpaceRunState.BLOCKED, FreeSpaceBlock.NAS_UNREACHABLE)
+      if (clock.nasNowMs() == null) return end(rec, FreeSpaceRunState.BLOCKED, FreeSpaceBlock.NAS_UNREACHABLE)
       // Le regole di nuovo, dal catalogo di adesso: un caricamento partito, un errore, una versione nuova fanno uscire l'elemento.
-      val fm = catalog.media(listOf(item.mediaId)).firstOrNull { it.id == item.mediaId }
-      val outcome = outcomeFor(item, fm, scene)
-      val ready = outcome as? CopyOutcome.Ready
-      val reason = when {
-        outcome is CopyOutcome.Excluded -> outcome.reason
-        ready == null -> FreeSpaceExclusion.GONE_FROM_PHONE
-        !sameItem(item, ready) || ready.guardVersions.isNotEmpty() -> FreeSpaceExclusion.NOT_VERIFIED
-        // La copia confermata dall'utente non e' piu' quella che il catalogo conosce: non e' la copia decisa.
-        item.plannedCopy != null && ready.checks.none { it.versionId == item.versionId && it.stamp.sameAs(item.plannedCopy) } ->
-          FreeSpaceExclusion.NOT_VERIFIED
-        else -> null
-      }
-      if (reason != null) {
-        write(rec, listOf(item.dropped(reason)))
-        continue
-      }
-      val passed = ArrayList<FreeCheck>()
-      var failed: FreeSpaceExclusion? = null
-      for (check in ready!!.checks) {
-        val result = cache[check.location] ?: reread(check, nasNow).also { cache[check.location] = it }
-        when (result) {
-          is CheckResult.Passed -> passed += result.check
-          CheckResult.Failed -> {
-            failed = if (check.versionId == item.versionId) FreeSpaceExclusion.NOT_VERIFIED else FreeSpaceExclusion.VERSION_NOT_SAFE
-            break
-          }
-          // E-B9: il NAS non risponde. L'elemento non e' verificato e il giro si ferma: niente di questo giro arriva a un dialogo.
-          CheckResult.NasDown -> return end(rec, FreeSpaceRunState.BLOCKED, FreeSpaceBlock.NAS_UNREACHABLE)
+      val open = rules.openItems()
+      val facts = catalog.media(planned.mapTo(LinkedHashSet()) { it.mediaId }).associateBy { it.id }
+      val decided = ArrayList<Pair<FreeItemRecord, CopyOutcome.Ready>>()
+      val drops = ArrayList<FreeItemRecord>()
+      for (item in planned) {
+        val outcome = outcomeFor(item, facts[item.mediaId], scene, open)
+        val ready = outcome as? CopyOutcome.Ready
+        val reason = when {
+          outcome is CopyOutcome.Excluded -> outcome.reason
+          ready == null -> FreeSpaceExclusion.GONE_FROM_PHONE
+          !sameItem(item, ready) || ready.guardVersions.isNotEmpty() -> FreeSpaceExclusion.NOT_VERIFIED
+          // La copia confermata dall'utente non e' piu' quella che il catalogo conosce: non e' la copia decisa.
+          item.plannedCopy != null && ready.checks.none { it.versionId == item.versionId && it.stamp.sameAs(item.plannedCopy) } ->
+            FreeSpaceExclusion.NOT_VERIFIED
+          else -> null
         }
+        if (reason != null) drops += item.dropped(reason) else decided += item to ready!!
       }
-      val updated = if (failed != null) item.dropped(failed) else item.copy(state = FreeItemState.VERIFIED, checks = passed)
-      write(rec, listOf(updated))
+      if (drops.isNotEmpty()) write(rec, drops)
+      // A2: i timbri di adesso delle copie fidate, in blocco per cartella. Il NAS che non risponde ferma il giro (E-B9).
+      val light = decided.flatMap { (item, ready) -> ready.checks.filter { !needsReread(rec, item, it) && it.location !in cache } }
+        .distinctBy { it.location }
+      val stamps: Map<FolderStamps.Copy, NasStamp?> = if (light.isEmpty()) {
+        emptyMap()
+      } else {
+        folders.stampsOf(light.map { it.copy }) ?: return end(rec, FreeSpaceRunState.BLOCKED, FreeSpaceBlock.NAS_UNREACHABLE)
+      }
+      for ((item, ready) in decided) {
+        if (clock.monotonicMs() >= deadline) return rec
+        blockOf(scene())?.let { return end(rec, FreeSpaceRunState.BLOCKED, it) }
+        val nasNow = clock.nasNowMs() ?: return end(rec, FreeSpaceRunState.BLOCKED, FreeSpaceBlock.NAS_UNREACHABLE)
+        val passed = ArrayList<FreeCheck>()
+        var failed: FreeSpaceExclusion? = null
+        for (check in ready.checks) {
+          val result = cache[check.location] ?: checkCopy(rec, item, check, stamps, nasNow).also { cache[check.location] = it }
+          when (result) {
+            is CheckResult.Passed -> passed += result.check
+            CheckResult.Failed -> {
+              failed = if (check.versionId == item.versionId) FreeSpaceExclusion.NOT_VERIFIED else FreeSpaceExclusion.VERSION_NOT_SAFE
+              break
+            }
+            // E-B9: il NAS non risponde. L'elemento non e' verificato e il giro si ferma: niente di questo giro arriva a un dialogo.
+            CheckResult.NasDown -> return end(rec, FreeSpaceRunState.BLOCKED, FreeSpaceBlock.NAS_UNREACHABLE)
+          }
+        }
+        val updated = if (failed != null) item.dropped(failed) else item.copy(state = FreeItemState.VERIFIED, checks = passed)
+        write(rec, listOf(updated))
+      }
     }
     val after = itemsOf(rec.id)
     val next = rec.copy(state = if (after.any { it.state == FreeItemState.VERIFIED }) FreeSpaceRunState.READY else FreeSpaceRunState.DONE)
@@ -514,12 +599,39 @@ class SafeFreeSpace(
   }
 
   /**
-   * La rilettura completa di una copia: il timbro all'apertura dev'essere quello del catalogo, la dimensione quella della versione, e dopo
-   * la lettura il file non deve essere cambiato. Lo SHA-256 letto va al catalogo **sempre** (uguale: verificata adesso; diverso: fuori da
-   * "al sicuro" e il backup la rifa', E-B8). Assente, aperta dal PC o cambiata: non si sa, quindi non e' verificata.
+   * A2: la copia [check] dell'elemento [item] va riletta per intero? Si' per "Libera subito" (definitivo: niente cestino di Android a fare da rete),
+   * per le copie appena fatte dal guardiano (mai passate dalla verifica del backup) e per una copia senza `verified_at`. Altrimenti basta il timbro.
    */
-  private suspend fun reread(check: PlannedCheck, nasNow: Long): CheckResult =
-    when (val read = rereader.reread(check.share, check.path, expectStamp = check.stamp, expectSize = check.size, stableAfter = true)) {
+  private fun needsReread(rec: FreeRunRecord, item: FreeItemRecord, check: PlannedCheck): Boolean =
+    rec.permanent || item.needsGuardian || check.verifiedAtMillis == null
+
+  /**
+   * Il controllo di una copia. Fidata (verificata dal backup) e con il timbro di adesso ([stamps]) uguale a quello registrato: passa senza leggere
+   * un byte (A2). Sparita: non passa. Con il timbro cambiato dopo il backup: rilettura completa, contro la versione. Da rileggere per
+   * [needsReread]: rilettura completa che vuole il timbro registrato all'apertura, come prima.
+   */
+  private suspend fun checkCopy(
+    rec: FreeRunRecord,
+    item: FreeItemRecord,
+    check: PlannedCheck,
+    stamps: Map<FolderStamps.Copy, NasStamp?>,
+    nasNow: Long,
+  ): CheckResult {
+    if (needsReread(rec, item, check) || check.copy !in stamps) return reread(check, nasNow, expectStamp = check.stamp)
+    val now = stamps[check.copy] ?: return CheckResult.Failed
+    if (now.sameAs(check.stamp)) return CheckResult.Passed(FreeCheck(check.versionId, check.location, check.share, check.path, now))
+    // Il timbro e' cambiato dopo la verifica del backup (il PC l'ha toccata, riscritta): solo i byte riletti adesso dicono se e' ancora lei.
+    return reread(check, nasNow, expectStamp = null)
+  }
+
+  /**
+   * La rilettura completa di una copia: il timbro all'apertura dev'essere [expectStamp] (null = qualunque: il timbro e' gia' noto come cambiato),
+   * la dimensione quella della versione, e dopo la lettura il file non deve essere cambiato. Lo SHA-256 letto va al catalogo **sempre** (uguale:
+   * verificata adesso; diverso: fuori da "al sicuro" e il backup la rifa', E-B8). Assente, aperta dal PC o cambiata: non si sa, quindi non e'
+   * verificata.
+   */
+  private suspend fun reread(check: PlannedCheck, nasNow: Long, expectStamp: NasStamp?): CheckResult =
+    when (val read = rereader.reread(check.share, check.path, expectStamp = expectStamp, expectSize = check.size, stableAfter = true)) {
       is Reread.Ok -> {
         val marked = catalog.markVerified(check.location, read.sha, nasNow)
         if (read.sha == check.expected && marked) CheckResult.Passed(FreeCheck(check.versionId, check.location, check.share, check.path, read.stamp)) else CheckResult.Failed
@@ -534,7 +646,8 @@ class SafeFreeSpace(
     val start = diary.run(run.id) ?: return@withLock null
     var rec = settleForeignDialog(start)
     if (rec.state != FreeSpaceRunState.READY) return@withLock null
-    if (!isValid(rec)) {
+    // A2: il giro normale (cestino 30 gg) non scade; "Libera subito" (permanente) resta legato allo stesso avvio e alle 6 ore monotone.
+    if (expired(rec) || !resumable(rec)) {
       end(rec, FreeSpaceRunState.EXPIRED)
       return@withLock null
     }
@@ -602,16 +715,18 @@ class SafeFreeSpace(
   }
 
   /**
-   * 5. Il controllo finale di [chunk], subito prima del dialogo: per ogni elemento le regole dal catalogo di adesso, la riga del telefono
-   * (stessa riga, stesso timbro) e il **timbro** di ogni copia riletta (`stat`: uguale a quello visto dalla rilettura). Restituisce gli
+   * 5. Il controllo finale di [chunk], subito prima del dialogo: per ogni elemento le regole dal catalogo di adesso (una domanda per tutto il
+   * lotto), la riga del telefono (stessa riga, stesso timbro) e il **timbro** di ogni copia controllata dal giro (L39: uguale a quello visto dalla
+   * verifica), chiesto **in blocco per cartella** ([FolderStamps]: un elenco della cartella invece di uno `stat` per copia). Restituisce gli
    * elementi che escono con il loro motivo, o null se il NAS non risponde (nessun dialogo).
    */
   private suspend fun finalCheck(chunk: List<FreeItemRecord>, scene: FreeSpaceScene): Map<Int, FreeSpaceExclusion>? {
     val out = HashMap<Int, FreeSpaceExclusion>()
-    val facts = catalog.media(chunk.map { it.mediaId }.toSet()).associateBy { it.id }
-    val stamps = HashMap<LocationId, Boolean>()
+    val open = rules.openItems()
+    val facts = catalog.media(chunk.mapTo(LinkedHashSet()) { it.mediaId }).associateBy { it.id }
+    val onNas = ArrayList<FreeItemRecord>()
     for (item in chunk) {
-      val reason = localReason(item, facts[item.mediaId], scene)
+      val reason = localReason(item, facts[item.mediaId], scene, open)
       if (reason != null) {
         out[item.index] = reason
         continue
@@ -626,17 +741,14 @@ class SafeFreeSpace(
         out[item.index] = phoneReason
         continue
       }
-      for (check in item.checks!!) {
-        val same = stamps[check.location] ?: when (val st = rereader.stamp(check.share, check.path)) {
-          is NasResult.Err -> return null
-          is NasResult.Ok -> (st.value?.sameAs(check.stamp) == true).also { stamps[check.location] = it }
-        }
-        if (!same) {
-          // L39: la copia e' cambiata (o sparita) dopo la rilettura.
-          out[item.index] = FreeSpaceExclusion.COPY_CHANGED
-          break
-        }
-      }
+      onNas += item
+    }
+    if (onNas.isEmpty()) return out
+    val stamps = folders.stampsOf(onNas.flatMap { item -> item.checks!!.map { FolderStamps.Copy(it.share, it.path) } }) ?: return null
+    for (item in onNas) {
+      // L39: la copia e' cambiata (o sparita) dopo la verifica.
+      val changed = item.checks!!.any { check -> stamps[FolderStamps.Copy(check.share, check.path)]?.sameAs(check.stamp) != true }
+      if (changed) out[item.index] = FreeSpaceExclusion.COPY_CHANGED
     }
     return out
   }
@@ -647,10 +759,10 @@ class SafeFreeSpace(
    * ancora privata, presente e verificata (una versione nuova nata dopo la verifica fa uscire l'elemento). Null = puo' andare al controllo
    * del NAS.
    */
-  private suspend fun localReason(item: FreeItemRecord, fm: FreeSpaceMedia?, scene: FreeSpaceScene): FreeSpaceExclusion? {
+  private suspend fun localReason(item: FreeItemRecord, fm: FreeSpaceMedia?, scene: FreeSpaceScene, open: OpenItems): FreeSpaceExclusion? {
     val checks = item.checks
     if (item.phone == null || checks.isNullOrEmpty()) return FreeSpaceExclusion.NOT_VERIFIED
-    return when (val outcome = outcomeFor(item, fm, scene)) {
+    return when (val outcome = outcomeFor(item, fm, scene, open)) {
       null -> FreeSpaceExclusion.GONE_FROM_PHONE
       is CopyOutcome.Excluded -> outcome.reason
       is CopyOutcome.Ready -> when {
@@ -678,9 +790,10 @@ class SafeFreeSpace(
     val unavailable = blockOf(scene) == FreeSpaceBlock.NOT_AVAILABLE
     val found = catalog.media(ids).filter { it.id in ids }.associateBy { it.id }
     val handed = diary.handedPhoneLocations()
+    val open = rules.openItems()
     val advice = LinkedHashMap<MediaId, PhoneOnlyAdvice>()
     for (id in ids) {
-      val outcomes = found[id]?.let { rules.evaluate(it, scene, excludeRecentDays = 0) }.orEmpty()
+      val outcomes = found[id]?.let { rules.evaluate(it, scene, excludeRecentDays = 0, open = open) }.orEmpty()
         // Una copia gia' consegnata a un dialogo di sistema aspetta il suo esito.
         .map { if (it is CopyOutcome.Ready && it.phoneLocation in handed) CopyOutcome.Excluded(it.phoneLocation, FreeSpaceExclusion.AWAITING_PHONE) else it }
       advice[id] = PhoneOnlyAssessment.adviceOf(outcomes, unavailable)
@@ -777,8 +890,8 @@ class SafeFreeSpace(
    * di sistema non muore con l'app: resta aperto, e l'utente puo' toccare "Consenti" dopo che il processo nuovo e' ripartito e ha gia' guardato
    * il telefono. Una riga ancora sul telefono quindi **non e' "rimasta" finche' quel dialogo puo' rispondere**: resta in dubbio (sempre fuori da
    * ogni altro dialogo, [FreeSpaceDiary.handedPhoneLocations]) e la lettura del telefono dopo la risolve: liberata se la riga se ne va. Diventa
-   * rimasta quando il dialogo non conta piu': la verifica del giro e' scaduta (6 ore), il telefono si e' riavviato ([isValid]) o l'utente e' tornato
-   * nella pagina a chiedere un piano ([dialogOver], vedi [plan]).
+   * rimasta quando il dialogo non conta piu': sono passate piu' di [FreeSpaceRules.DIALOG_WINDOW_MS] dall'inizio del giro, il telefono si e'
+   * riavviato ([dialogMayAnswer]) o l'utente e' tornato nella pagina a chiedere un piano ([dialogOver], vedi [plan]).
    *
    * Prima diventava subito `KEPT`, che e' finale: sull'S25 il processo e' ripartito con il dialogo aperto, i 5 elementi sono finiti `kept`, poi
    * "Consenti" ha tolto i file dal telefono e il diario diceva "rimasti" per righe che non c'erano piu' (invariante 14). Niente si libera di piu':
@@ -787,7 +900,7 @@ class SafeFreeSpace(
   private suspend fun afterDeadDialog(item: FreeItemRecord, rec: FreeRunRecord, dialogOver: Boolean): FreeItemRecord {
     val now = item.phone?.let { phone.lookup(it) }
     // La stessa riga e' ancora li': il dialogo di allora puo' ancora toglierla.
-    if (now is PhoneLookup.Present && !dialogOver && isValid(rec)) return item.copy(state = FreeItemState.IN_DOUBT)
+    if (now is PhoneLookup.Present && !dialogOver && dialogMayAnswer(rec)) return item.copy(state = FreeItemState.IN_DOUBT)
     return provenBy(item, now)
   }
 
@@ -836,13 +949,28 @@ class SafeFreeSpace(
   }
 
   /**
-   * La verifica del giro vale ancora? Orologio **monotono** (mai indietro, al massimo 6 ore dall'inizio) e **stesso avvio**: lo stesso
-   * conteggio dei riavvii, o, se non si legge, lo stesso processo. Senza validita' nel diario (un adattatore che non la conserva) no.
+   * A2: il giro normale (`permanent = false`, cestino 30 giorni) **non scade** mai (ne' dopo 6 ore ne' dopo un riavvio). "Libera subito"
+   * (`permanent = true`, eliminazione definitiva senza cestino) invece pretende una verifica fresca nello stesso avvio e dentro
+   * [FreeSpaceRules.VERIFICATION_VALID_MS] (6 ore monotone), esattamente come prima.
    */
-  private fun isValid(rec: FreeRunRecord): Boolean {
+  private fun expired(rec: FreeRunRecord): Boolean {
+    if (!rec.permanent) return false
+    val validity = rec.validity ?: liveRuns[rec.id.value] ?: return true
+    val now = clock.monotonicMs()
+    if (now < validity.startMonotonicMs || now - validity.startMonotonicMs > FreeSpaceRules.VERIFICATION_VALID_MS) return true
+    val bootNow = boot.current()
+    return if (validity.bootCount != null && bootNow != null) validity.bootCount != bootNow else rec.id.value !in liveRuns
+  }
+
+  /**
+   * D-10: il dialogo di sistema consegnato da un processo che non c'e' piu' puo' ancora rispondere? Orologio **monotono** (mai indietro, al massimo
+   * [FreeSpaceRules.DIALOG_WINDOW_MS] dall'inizio del giro) e **stesso avvio**: lo stesso conteggio dei riavvii, o, se non si legge, lo stesso
+   * processo. A2: per il giro normale non e' piu' una scadenza della verifica (decide solo come contare una riga ancora sul telefono).
+   */
+  private fun dialogMayAnswer(rec: FreeRunRecord): Boolean {
     val validity = rec.validity ?: liveRuns[rec.id.value] ?: return false
     val now = clock.monotonicMs()
-    if (now < validity.startMonotonicMs || now - validity.startMonotonicMs > FreeSpaceRules.VERIFICATION_VALID_MS) return false
+    if (now < validity.startMonotonicMs || now - validity.startMonotonicMs > FreeSpaceRules.DIALOG_WINDOW_MS) return false
     val bootNow = boot.current()
     return if (validity.bootCount != null && bootNow != null) validity.bootCount == bootNow else rec.id.value in liveRuns
   }
@@ -875,9 +1003,10 @@ class SafeFreeSpace(
     for (item in items) map[item.index] = item
   }
 
-  private suspend fun outcomeFor(item: FreeItemRecord, fm: FreeSpaceMedia?, scene: FreeSpaceScene): CopyOutcome? {
+  private suspend fun outcomeFor(item: FreeItemRecord, fm: FreeSpaceMedia?, scene: FreeSpaceScene, open: OpenItems? = null): CopyOutcome? {
     if (fm == null || fm.id != item.mediaId) return null
-    return rules.evaluate(fm, scene, excludeRecentDays = 0).firstOrNull { it.phoneLocation == item.phoneLocation }
+    val outcomes = if (open == null) rules.evaluate(fm, scene, excludeRecentDays = 0) else rules.evaluate(fm, scene, excludeRecentDays = 0, open = open)
+    return outcomes.firstOrNull { it.phoneLocation == item.phoneLocation }
   }
 
   /** La copia del telefono e' ancora quella del piano: stessa versione e stessa riga del MediaStore. */
@@ -939,7 +1068,8 @@ class SafeFreeSpace(
       freedItems = freed.size,
       freedBytes = freed.sumOf { it.size },
       dropped = items.filter { it.state == FreeItemState.DROPPED }.groupingBy { it.reason!! }.eachCount(),
-      validUntilMonotonicMs = rec.validity?.let { it.startMonotonicMs + FreeSpaceRules.VERIFICATION_VALID_MS },
+      // A2: il giro normale (cestino) non scade; "Libera subito" (definitivo) scade dopo 6 ore monotone.
+      validUntilMonotonicMs = if (rec.permanent) (rec.validity ?: liveRuns[rec.id.value])?.let { it.startMonotonicMs + FreeSpaceRules.VERIFICATION_VALID_MS } else null,
       blocked = rec.blocked ?: blockedRuns[rec.id.value],
       inDoubt = items.count { it.state == FreeItemState.IN_DOUBT },
       kept = items.count { it.state == FreeItemState.KEPT },

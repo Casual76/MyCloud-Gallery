@@ -804,9 +804,9 @@ più su nessun dispositivo (telefoni precedenti).
 | D16 | `BackupStatus` come contratto: terza voce del piede, pagina Backup, riga nel viewer; notifiche solo per primo backup e "Fai ora" | §0.1, §2.6 | Deciso |
 | D17 | Versioni: l'attuale al solito percorso, le precedenti in `<share>/Versioni/…`; verifica, archiviazione, pubblicazione; nessuna cancellazione automatica | §0.1, §2.4 | Deciso (Q2 (a)), 5B |
 | D18 | Modifiche fatte sul telefono → versione; "Ripristina originale" = scambio sul NAS senza caricare; "Salva copia" = media nuovo | §0.1, §2.4 | Deciso, 5B |
-| D19 | Correzioni scritte nel file (JPEG, PNG, WebP con `ExifInterface`); sul telefono solo se già al sicuro e con `createWriteRequest` | §0.1, §2.4 | Deciso (Q6), 5B |
+| D19 | Correzioni scritte nel file (JPEG, PNG, WebP con `ExifInterface`); sul telefono solo se già al sicuro e con `createWriteRequest` | §0.1, §2.4 | Deciso (Q6), 5B. **Aggiornata dal cantiere 4 (A3, 08/12/2026)**: con `MANAGE_MEDIA` facoltativo concesso le richieste di sistema non mostrano il dialogo; il flusso resta `createWriteRequest` |
 | D20 | Video modificato e salvato sopra: versione sul NAS e attività in sospeso "elimina l'originale?" dal foglio di `feature-nas` | §0.1, §2.4 | Deciso, 5B |
-| D21 | "Libera spazio": avviso forte, guardiano, verifica sul momento (6 ore), controllo del timbro, cestino di Android a lotti, "Libera subito" con due gesti | §0.1, §2.5 | Deciso (Q9), 5B |
+| D21 | "Libera spazio": avviso forte, guardiano, verifica sul momento (6 ore), controllo del timbro, cestino di Android a lotti, "Libera subito" con due gesti | §0.1, §2.5 | Deciso (Q9), 5B. **Aggiornata dal cantiere 4 (A2, 08/12/2026)**: fiducia nella verifica del backup con il timbro invariato (in blocco per cartella), rilettura solo dove serve, nessuna scadenza (vedi «Cantiere 4» in fondo) |
 | D22 | "Elimina solo dal telefono" di un media non al sicuro propone "Prima mettilo al sicuro"; "Ovunque" comprende le copie di tutte le versioni | §0.1, §2.5 | Deciso, 5B |
 | D23 | Scegliere foto per le altre app: `PickerActivity` e `MediaDocumentsProvider`; solo-NAS con descrittore a richiesta; mai i nascosti | §0.1, §2.7 | Deciso, 5B; chiude il punto aperto sul selettore del piano |
 | D24 | Ricevere condivisioni: `ShareReceiverActivity`, copia subito con tetti e tipo dai byte, poi "Salva sul NAS" | §0.1, §2.7 | Deciso, 5B |
@@ -814,7 +814,7 @@ più su nessun dispositivo (telefoni precedenti).
 | D26 | Condividere senza posizione: copia in cache senza GPS, ricontrollata con due lettori | §0.1, §2.7 | Deciso, 5B |
 | D27 | Schema v4 in una sola migrazione (3→4 mai distruttiva), anche con le tabelle della 5B | §0.1, §1.3 | Deciso |
 | D28 | Nessuna dipendenza nuova | §0.1 | Deciso |
-| D29 | `BackupJobService` (5A); `PickerActivity`, `ShareReceiverActivity`, `MediaDocumentsProvider`, `FileProvider` (5B); nessun permesso nuovo | §0.1, §6.4 | **Approvata dall'utente (Q5 (a))** |
+| D29 | `BackupJobService` (5A); `PickerActivity`, `ShareReceiverActivity`, `MediaDocumentsProvider`, `FileProvider` (5B); nessun permesso nuovo | §0.1, §6.4 | **Approvata dall'utente (Q5 (a))**. **Aggiornata dal cantiere 4 (A3, 08/12/2026)**: `MANAGE_MEDIA` facoltativo e `FOREGROUND_SERVICE_DATA_SYNC` (backup in primo piano) ammessi; l'accesso a tutti i file resta vietato |
 | D30 | UI come stati e contratti; composable solo con i componenti G2 esistenti | §0.1, §1.5 | Deciso |
 | D31 | Ora: nessuna scadenza nel backup; validità di verifica e conferme con l'orologio monotono; attività in sospeso con l'ora del NAS | §0.1 | Deciso |
 | D32 | Congelamento ed emergenza fermano backup, guardiano, versioni e "Libera spazio"; i movimenti delle versioni non fanno scattare il congelamento | §0.1 | Deciso |
@@ -19626,3 +19626,95 @@ agli script condivisi o all'engine. Non rieseguiti il controllo intero e i bench
 Il precedente diagnostico ha verificato sull'S25 i controlli degli album e un avanzamento reale di preparazione/analisi. ANR su S22 non qualificato:
 nessun S22 o relativo tracciato disponibile. Restano indagini distinte sull'esportazione diagnostica vuota e sul percorso storico D31 dei buffer di analisi;
 non sono dichiarate risolte da questa release.
+
+---
+
+## Cantiere 4 (08/12/2026): «Libera spazio» istantaneo e riduzione radicale delle conferme (decisioni A2 e A3 di Alessio)
+
+Fonte: audit 2 e 5 del ramo `t3/fluid-engine-r35-migration`, decisioni **A2** e **A3** approvate da Alessio. Aggiorna D19, D21, D29 (tabella della Fase 5
+qui sopra) e i limiti L34 e L39 (`docs/sicurezza.md`). Nessuna dipendenza nuova.
+
+**A2 — fiducia piena nella verifica del backup.** Prima la verifica sul momento rileggeva per intero (SHA-256, 16 MB/s) ogni copia privata di ogni
+elemento, scadeva dopo 6 ore di orologio monotono e non sopravviveva a un riavvio: la pagina restava ferma minuti su GB di foto gia' verificate dal
+backup, e un'attesa oltre le 6 ore buttava via tutto. Adesso (`SafeFreeSpace`, `FolderStamps`):
+- una copia privata con `verified_at` (la rilettura del backup, L28) il cui **timbro sul NAS** (dimensione, data, `fileId`) e' ancora quello registrato
+  passa **senza leggere un byte**; il timbro si chiede **in blocco per cartella** (un elenco `QUERY_DIRECTORY` quando la cartella ha almeno 4 copie da
+  guardare, uno `stat` per copia sotto); un nome che l'elenco non riporta identico si chiede con uno `stat` (mai dato per assente a occhio);
+- la rilettura completa resta **solo** per: una copia il cui timbro e' cambiato dopo il backup (riletta senza pretendere il timbro vecchio, contro lo
+  SHA-256 della versione), una copia senza `verified_at`, le copie appena fatte dal guardiano (mai passate dalla verifica del backup) e
+  **«Libera subito»** (definitivo: niente cestino di Android a fare da rete; scelta prudente del cantiere, si cambia in una riga, `needsReread`);
+- la verifica **non scade piu'**: niente 6 ore, niente riavvio dell'app o del telefono. Il controllo del timbro di ogni copia e della riga del
+  telefono **subito prima di ogni dialogo** (L39) resta identico, ora anche lui in blocco per cartella. L'orologio monotono e il conteggio dei
+  riavvii servono solo a D-10 (il dialogo di un processo morto puo' ancora rispondere? `FreeSpaceRules.DIALOG_WINDOW_MS`);
+- il piano e' **istantaneo**: una sola domanda al diario del backup (`counts`) invece di una per versione di ogni media, una sola domanda al catalogo
+  per gli elementi di una tappa e di un lotto; senza l'ora del NAS (nessuna sessione ancora) «oggi» si approssima (l'ora che `:app` puo' passare,
+  `approxNasNowMs`, o l'ultima verifica del backup nel catalogo: un «oggi» un po' indietro tiene sul telefono qualcosa in piu', mai in meno). L'ora
+  approssimata decide solo i filtri di comodo («ultimi 30 giorni», «piu' vecchi di un anno»); la verifica vuole l'ora vera del NAS (E-B9);
+- **rischio accettato**: un byte cambiato sul NAS **conservando** dimensione, data e `fileId` dopo la verifica del backup non lo vede piu' il giro normale
+  (lo vedeva la rilettura completa). La rete di sicurezza e' il cestino di Android (30 giorni) e, per il definitivo, la rilettura completa che resta.
+
+**«Solo dal telefono» in un passo.** Dal viewer o dalla selezione, per media gia' al sicuro, il foglio «Elimina solo dal telefono» toglie la copia del
+telefono direttamente (`QuickFree`): un tocco sul foglio (la conferma, con l'avviso forte C13) e il dialogo di sistema del cestino. Stesso giro del
+servizio, nello stesso ordine; prima si rimbalzava sulla pagina intera «Libera spazio» (6 tocchi).
+
+**A3 — conferme ridotte, stile Google Foto.**
+- **Zero tocchi mangiati**: niente piu' blocco silenzioso di 600 ms prima del primo tocco (`ConfirmTaps`, `CleanupSheetUi`, `PurgeNowSheet`); resta
+  solo la protezione contro il doppio tocco **dopo** un tocco contato (il secondo gesto di «Libera subito» e di «Elimina subito», un secondo invio).
+- **Azioni reversibili subito, con «Annulla»**: «Elimina» del viewer va subito al cestino di Android (niente foglio dell'app prima del dialogo di
+  sistema) e l'avviso ha «Annulla» (ripristino dal cestino); «Nascondi»/«Mostra» del viewer e «Nascondi» della Libreria hanno «Annulla».
+- **`MANAGE_MEDIA` facoltativo** (aggiorna D19 e D29): «Gestione dei contenuti multimediali», Android 12+. Non da' accesso a nessun file in piu': toglie
+  solo il dialogo di conferma di sistema a `createTrashRequest`/`createDeleteRequest`/`createWriteRequest`, che l'app usa comunque. Lo attiva l'utente con
+  un tocco dalla pagina «Libera spazio» (`ManageMediaAccess`, `ACTION_REQUEST_MANAGE_MEDIA`); concesso, un giro confermato nella pagina parte da solo
+  appena pronto. Senza, tutto come prima. `MANAGE_EXTERNAL_STORAGE` resta vietato. Si aggiunge `FOREGROUND_SERVICE_DATA_SYNC` con il tipo `dataSync`
+  sul `SystemForegroundService` di WorkManager (backup in primo piano, W1-C).
+- **Una conferma sola e pulita** per cio' che e' davvero irreversibile; nel cantiere restano com'erano i due gesti di «Libera subito» (R6, contratto
+  `FreeSpacePlan.requiredConfirmations`) e di «Elimina subito» del cestino del NAS (`UserTap` con due tocchi, `:app`): riducerli tocca contratti e test
+  fuori dal perimetro del cantiere (nota per il coordinatore).
+
+**Limiti aggiornati.** L34 (la conferma e' un tocco sullo schermo): invariato nel principio, la conferma nasce sempre da un tocco su un foglio; il primo
+tocco vale subito. L39 (il timbro prima del dialogo): invariato, ora in blocco per cartella; il bit che marcisce **con lo stesso timbro** dopo la verifica
+del backup e' il rischio accettato di A2 (cestino di Android, 30 giorni).
+
+
+---
+
+## Wave 1E (08/12/2026): feedback reale di Alessio — niente spam «eliminate prima del backup», freeze anti-disastro che non ferma il backup, sblocco a 1 tocco
+
+Fonte: tre problemi segnalati da Alessio usando l'app. Aggiorna D10 (Fase 4, congelamento), E-B4 (Fase 5A, foto perse prima del backup) e la proposta
+12 (riepilogo giornaliero). Nessun permesso o componente nuovo, schema Room v8 invariato, nessun nome di file o percorso nei log o nelle notifiche.
+
+**1. `BackupLost`: mai una notifica, «Ho capito» nella pagina Backup.** Scattare qualche foto venuta male ed eliminarla prima del backup e' un
+comportamento normale, non un problema: il riepilogo giornaliero lo ripeteva ogni giorno per 60 giorni («N foto o video sono stati cancellati dal
+telefono prima del backup»). Ora `NasDailySummary` **non ha piu'** `Problem.BackupLost` (via anche il testo della notifica); restano le notifiche dei
+problemi veri (quota, NAS pieno, copie non integre, copia comune persa, backup fermo, aree congelate). Nella pagina Backup la riga «N foto cancellate
+prima del backup» ha **«Ho capito» a vista**: un tocco e sparisce subito; `:app` ricorda quante erano (`BackupRunMemory.lostSeen`, file
+`backup-lost-seen` in `noBackupFilesDir`, tolto dall'azzeramento) e la riga torna **solo se il numero cresce** (una foto persa dopo il tocco); se il numero
+scende (foto ricomparse, righe pulite dopo 60 giorni) la soglia lo segue. Il catalogo non si tocca: i segni dei media e il pannello del viewer restano.
+
+**2. Freeze (`MassChangeGuard`) anti-disastro, mai anti-famiglia; `VANISHED` non ferma mai il backup.**
+- **Soglie distinte** (`MassChangeRule`): i segnali **distruttivi** («non piu' media», «cambiati»: ransomware o corruzione di massa) congelano da
+  `max(50, 10% dei file presenti)`, sulle share piccole (10–99 file) dal 50%; gli **spariti** solo da una soglia anti-disastro: share piccole (meno di
+  100 file) solo con almeno 10 file presenti e il **90%** sparito (mount vuoto o rotto); share medie e grandi `max(200, 25%)` **in un solo giro**, mai
+  oltre il 90% (una share da 150 file svuotata congela comunque). Mai per 2, 5 o 20 foto eliminate. A parita' vince il distruttivo.
+- **Gli spariti non si sommano piu' sulla finestra di 7 giorni** (`ScanWindow`): le pulizie di una settimana fatte da piu' familiari non sono un
+  disastro; la finestra somma solo «cambiati» e «non piu' media» (la guardia lenta contro il ransomware).
+- **Le eliminazioni della famiglia non contano** (`FamilyRemovals`, `IndexFamilyRemovals` di `:app`): oltre al diario di questo telefono
+  (`OwnRemovals`, R8), non sono «spariti» i percorsi il cui record corrente di **un altro dispositivo** nella replica dell'indice firmato e' una lapide
+  (`MetaRecord.Gone`, le `MetaChange.Remove` di Cantiere 2). Sola lettura (`MediaCatalog.unseenNasPaths`, `NasScanStore.unseenPaths`), al piu' 20.000
+  posizioni per giro; un guasto vale «nessuna franchigia».
+- **Il backup non si ferma per `VANISHED`**: il backup aggiunge solo copie nuove nella cartella privata e non cancella niente sul NAS. Nelle regole
+  (`WorkRequest.isStoppedBy`, `BackgroundActivity.addsOnlyNewCopies`: foto e video) e nel cancello del backup e dei file in arrivo
+  (`BackupGateInputs.freezeStopsBackup`, `FreezeReason.stopsBackup`) solo un congelamento distruttivo della share ferma le scritture del backup. Il
+  segnale verso le regole (`MutableNasFreezeSignal`) mette ora i distruttivi prima degli spariti: se un'area e' congelata per un ransomware, anche il
+  backup si ferma. Gli altri lavori che scrivono (indice, preparazione, pulizie, operazioni) restano fermi anche per gli spariti finche' non si sblocca.
+
+**3. Sblocco e riavvio in 1 tocco, mai piu' cercare in Diagnostica.**
+- `NasUnfreezeDialog` non chiede piu' di **riscrivere a mano** il numero dei file: un `GalleryFluidAlert` dice quanti file e perche' (spariti, cambiati,
+  non piu' foto) e il tasto primario **«Si', tutto a posto — riprendi»** manda il conteggio **mostrato** (`UserGesture(headlineCount)`: un congelamento
+  cambiato nel frattempo non si sblocca con il numero vecchio), scongela e fa ripartire **subito** la verifica del NAS (`NasGraph.release`) e il backup
+  (`AppBackupActions.afterUnfreeze`: «Avvia backup ora» se il backup e' attivo; il primo backup resta una scelta dell'utente dal suo foglio).
+- **Pagina Backup**: in cima, in primo piano, «Sblocca e riavvia backup» con almeno un'area congelata (apre subito lo sblocco), «Riprendi backup» in
+  pausa, «Avvia backup ora» quando aspetta o e' fermo (e per i problemi che un giro nuovo puo' superare: NAS che non rispondeva, backup fermo da giorni,
+  errore inatteso, versioni in attesa del PC).
+- **Nuvola della Libreria**: sotto «Lavori fermi» il tasto e' «Sblocca e riavvia» e apre direttamente lo sblocco (prima: «Apri la Diagnostica»). La
+  Diagnostica mantiene la sua voce, per chi vuole i dettagli.

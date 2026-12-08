@@ -11,12 +11,15 @@ import kotlin.time.Duration
 // (guardiano, verifica sul momento, controllo del timbro, lotti, diario `free_space_run`) e' di P9.
 //
 // **Le regole che il contratto rende visibili** (le fa rispettare P9, le provano i suoi test e il "Fatto quando" di 5.5):
-//  - un elemento finisce in un piano solo se ha una copia privata **riletta e verificata** per OGNI versione da proteggere (`SafetyRules`);
+//  - un elemento finisce in un piano solo se ha una copia privata **riletta e verificata** (dal backup, `verified_at`) per OGNI versione da
+//    proteggere (`SafetyRules`);
 //  - la lista nasce dalla scelta dell'utente sul catalogo locale, **mai** da un dato letto dal NAS: una verifica puo' togliere un elemento, mai
 //    aggiungerne (E-S11);
 //  - l'avviso forte sull'assenza di backup esterno e' parte del piano ([FreeSpacePlan.warnings]): la UI lo mostra sempre (C13);
 //  - la conferma ([PhoneConfirmation]) e' legata all'impronta del piano; il definitivo vuole due gesti distinti (R6 della 4B);
-//  - la verifica sul momento vale 6 ore di orologio monotono e non sopravvive a un riavvio (D21, D31);
+//  - cantiere 4, decisione A2 (D21 aggiornata): la verifica del giro si fida della verifica del backup se il timbro della copia sul NAS e' ancora
+//    quello registrato (in blocco per cartella); rilegge per intero solo una copia con il timbro cambiato, mai verificata, appena fatta dal
+//    guardiano, o per "Libera subito". La verifica **non scade** piu' (niente 6 ore, niente riavvio); la rete di sicurezza e' il cestino di Android;
 //  - appena prima di ogni dialogo si controlla il timbro di ogni copia del lotto: diverso o assente, l'elemento esce (L39);
 //  - il dialogo di sistema ha lotti di al massimo 2.000 elementi; per default e' il cestino di Android (30 giorni).
 
@@ -193,7 +196,7 @@ enum class FreeSpaceRunState(override val code: String, val terminal: Boolean = 
   /** Il guardiano crea le copie private dei media con la sola copia comune (D9). */
   GUARDING("guarding"),
 
-  /** La verifica sul momento: rilettura completa di ogni copia privata (D21 punto 3). */
+  /** La verifica del giro: il timbro di ogni copia privata (A2) e, dove serve, la rilettura completa (D21 punto 3). */
   VERIFYING("verifying"),
 
   /** Verificato: i lotti aspettano il dialogo di sistema. */
@@ -205,7 +208,10 @@ enum class FreeSpaceRunState(override val code: String, val terminal: Boolean = 
   /** Il giro non puo' proseguire ([FreeSpaceRun.blocked]). */
   BLOCKED("blocked", terminal = true),
 
-  /** La verifica e' scaduta (6 ore) o il processo e' stato riavviato: si rifa' dal piano. */
+  /**
+   * Il giro non va piu' avanti e si rifa' dal piano (istantaneo): sostituito da un giro nuovo (uno alla volta), o ritrovato da un diario che non sa
+   * piu' la riga del telefono dei suoi elementi. A2: la verifica **non** scade piu' a 6 ore ne' dopo un riavvio (i finti di P0-B lo fanno ancora).
+   */
   EXPIRED("expired", terminal = true),
 
   /** L'utente ha rifiutato il dialogo di sistema: niente altro viene chiesto. */
@@ -234,7 +240,8 @@ enum class FreeSpaceBlock(override val code: String) : StableCode {
  * Un giro di "Libera spazio": cio' che la UI mostra (`Guarding(done, total)`, `Verifying(done, total, bytes)`, `Ready(batches, items, bytes)`,
  * `Confirming(batch, of)`, `Done(freedBytes, items, toAndroidTrash)`, `Blocked(reason)`). Solo numeri e codici.
  *
- * @property validUntilMonotonicMs fino a quando vale la verifica sul momento (orologio **monotono**, 6 ore); null prima che finisca.
+ * @property validUntilMonotonicMs fino a quando vale la verifica (orologio **monotono**); null = non scade (A2: il motore vero non la mette piu';
+ *   i finti di P0-B possono ancora metterla).
  */
 data class FreeSpaceRun(
   val id: FreeSpaceRunId,
@@ -330,8 +337,17 @@ object FreeSpaceRules {
   /** Il dialogo di sistema accetta al massimo 2.000 URI (come il cestino). */
   const val MAX_BATCH: Int = 2_000
 
-  /** La verifica sul momento vale 6 ore di orologio monotono e non sopravvive a un riavvio (D21, D31). */
-  const val VERIFICATION_VALID_MS: Long = 6L * 60 * 60 * 1000
+  /**
+   * D-10: per quanto (orologio monotono, nello stesso avvio) il dialogo di sistema consegnato da un processo morto puo' ancora rispondere: una riga
+   * ancora sul telefono resta "in dubbio" fino a qui, poi e' "rimasta". **Non** e' una scadenza della verifica (A2: la verifica non scade).
+   */
+  const val DIALOG_WINDOW_MS: Long = 6L * 60 * 60 * 1000
+
+  /**
+   * Prima di A2 (cantiere 4) la verifica sul momento valeva 6 ore e non sopravviveva a un riavvio (D21, D31): il motore vero non scade piu'. Resta
+   * per i finti di P0-B (`InMemoryFreeSpace`), che la usano ancora, e vale quanto [DIALOG_WINDOW_MS].
+   */
+  const val VERIFICATION_VALID_MS: Long = DIALOG_WINDOW_MS
 
   /** "Piu' vecchi di un anno" (Q9). */
   const val OLDER_THAN_DAYS: Int = 365
@@ -355,14 +371,15 @@ interface FreeSpace {
 
   /**
    * Comincia un giro per [plan], **confermato**: controlla [confirmation] contro il piano ricalcolato adesso, fa partire il guardiano per i
-   * media con la sola copia comune e poi la verifica sul momento (rilettura completa di ogni copia privata), per un tempo di [budget] (una
-   * tappa del lavoro avviato dall'utente). Restituisce il giro com'e': se non ha finito, [resume] lo continua.
+   * media con la sola copia comune e poi la verifica del giro (A2: il timbro di ogni copia privata verificata dal backup, la rilettura completa
+   * solo dove serve), per un tempo di [budget] (una tappa del lavoro avviato dall'utente). Restituisce il giro com'e': se non ha finito, [resume]
+   * lo continua.
    */
   suspend fun verify(plan: FreeSpacePlan, confirmation: PhoneConfirmation, budget: Duration): FreeSpaceRun
 
   /**
-   * Continua un giro gia' confermato per un'altra tappa di [budget]. La conferma non si chiede di nuovo (e' dentro il giro), ma la verifica
-   * resta valida solo [FreeSpaceRules.VERIFICATION_VALID_MS] dal suo inizio e un riavvio la annulla ([FreeSpaceRunState.EXPIRED]).
+   * Continua un giro gia' confermato per un'altra tappa di [budget]. La conferma non si chiede di nuovo (e' dentro il giro). A2: la verifica non
+   * scade (ne' dopo 6 ore ne' dopo un riavvio); ogni lotto si ricontrolla comunque subito prima del dialogo ([nextBatch]).
    */
   suspend fun resume(run: FreeSpaceRun, budget: Duration): FreeSpaceRun
 

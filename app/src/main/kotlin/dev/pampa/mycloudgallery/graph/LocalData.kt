@@ -298,6 +298,8 @@ class AppLocalDataEraser(private val context: Context, private val graph: AppGra
       NasStages.HEARTBEAT_PREP,
       // Fase 7 (P13): i registri degli album (caricamenti, piani dei trasferimenti, richieste del guardiano, avvisi visti, segni "visto").
       dev.pampa.mycloudgallery.albums.AlbumsWiring.DIR,
+      // Cantiere 3 (C2): punti di ripresa della verifica SHA-256 dei video grandi (`noBackupFilesDir/backup-verify/`).
+      "backup-verify",
     ) + BackupRunMemory.FILES
 
     /** Fase 8 (P13): i file locali delle persone (database, chiavi avvolte, memoria locale, diario della cancellazione, teste personali, battito). */

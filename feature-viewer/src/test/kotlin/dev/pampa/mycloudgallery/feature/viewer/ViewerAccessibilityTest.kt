@@ -128,18 +128,13 @@ class ViewerAccessibilityTest : ViewerTestBase() {
   }
 
   @Test
-  fun foglioDiEliminazionePulitoEIlTitoloVieneDelPulsanteDistruttivo() {
+  fun a3_eliminaNonApreUnFoglioDellApp_eLaSchermataRestaPulita() {
     showA11y()
     composeRule.onNodeWithContentDescription("Elimina dal telefono").performClick()
-    composeRule.waitUntil(10_000L) { composeRule.onAllNodesWithText("Eliminare la foto dal telefono?").fetchSemanticsNodes().isNotEmpty() }
+    composeRule.waitForIdle()
+    // Cantiere 4 (A3): subito il dialogo di sistema del cestino; nessun foglio dell'app da leggere prima, e la schermata resta accessibile.
+    assertThat(intents.trashRequests).hasSize(1)
     A11yAssertions.assertClean(root(), config())
-    // Il foglio dice cosa succede e quanto nel titolo, ed e' un'intestazione: TalkBack parte da li', non dal pulsante distruttivo.
-    val order = A11yAssertions.readingOrder(root())
-    val title = order.indexOfFirst { A11yAssertions.name(it) == "Eliminare la foto dal telefono?" }
-    val destructive = order.indexOfLast { A11yAssertions.isActionable(it) && A11yAssertions.name(it) == "Elimina dal telefono" }
-    assertThat(title).isAtLeast(0)
-    assertThat(A11yAssertions.headingNames(root())).contains("Eliminare la foto dal telefono?")
-    if (destructive >= 0) assertThat(title).isLessThan(destructive)
   }
 
   @Test

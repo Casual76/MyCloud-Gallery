@@ -41,6 +41,8 @@
 
   <!-- Il tasto sotto un problema: le stesse uscite delle voci del piede di prima. -->
   <string name="library_cloud_action_diagnostics">Apri la Diagnostica</string>
+  <!-- 08/12/2026: sotto «Lavori fermi» (un'area del NAS congelata) lo sblocco semplice si apre subito, senza la Diagnostica. -->
+  <string name="library_cloud_action_unfreeze">Sblocca e riavvia</string>
   <string name="library_cloud_action_wireguard">Apri WireGuard</string>
   <string name="library_cloud_action_password">Inserisci la password</string>
   <string name="library_cloud_action_backup">Apri Backup</string>

@@ -67,11 +67,14 @@ class RevisioneACatalogTest : CatalogTestBase() {
     catalog.setPersonalFlags(a, PersonalFlags(hidden = true))
     catalog.record(obs(nas("A/x.jpg"), full(9)))
     catalog.record(obs(nas("B/x.jpg"), full(9)))
-    val merged = catalog.merge(a, b) as MediaCatalog.MergeOutcome.Merged
+    // Audit 8 (Cantiere 2): le due copie del NAS erano nel gruppo provvisorio, che con gli hash completi si e' risolto con l'unione.
+    val survivor = minOf(a, b)
+    val loser = maxOf(a, b)
+    assertThat(catalog.resolve(loser)).isEqualTo(survivor)
 
-    val ids = visible + hidden + listOf(merged.survivor, merged.loser, MediaId.random())
+    val ids = visible + hidden + listOf(survivor, loser, MediaId.random())
     val expected = hiddenOneByOne(ids)
-    assertThat(expected).containsExactlyElementsIn(hidden + listOf(merged.survivor, merged.loser))
+    assertThat(expected).containsExactlyElementsIn(hidden + listOf(survivor, loser))
     assertThat(catalog.hiddenAmong(ids)).isEqualTo(expected)
     assertThat(catalog.hiddenAmong(emptyList())).isEmpty()
   }

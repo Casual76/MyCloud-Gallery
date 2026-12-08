@@ -75,7 +75,9 @@ class NasInputs(
 /**
  * "Una share del NAS e' congelata" per il motore delle regole (P9, `NasFreezeSignal`): lo crea `AppGraph` (il motore nasce
  * prima della galleria) e lo aggiorna [NasGraph] dallo stato di congelamento delle scansioni. Con piu' share congelate vale
- * la ragione piu' grave (sparizioni prima di cambiamenti, poi "non piu' media").
+ * la ragione piu' grave. 08/12/2026 (feedback di Alessio): i segnali **distruttivi** prima ("non piu' media", poi "cambiati": un ransomware),
+ * le sparizioni per ultime. Le regole fermano il backup solo per un segnale distruttivo (`WorkRequest.isStoppedBy`): se un'area e' congelata per file
+ * spariti e un'altra per un ransomware, vince il ransomware e anche il backup si ferma.
  */
 class MutableNasFreezeSignal : NasFreezeSignal {
   private val mutable = MutableStateFlow<FreezeReason?>(null)
@@ -86,6 +88,6 @@ class MutableNasFreezeSignal : NasFreezeSignal {
   }
 
   private companion object {
-    val SEVERITY = listOf(FreezeReason.VANISHED, FreezeReason.CHANGED, FreezeReason.NOT_MEDIA)
+    val SEVERITY = listOf(FreezeReason.NOT_MEDIA, FreezeReason.CHANGED, FreezeReason.VANISHED)
   }
 }

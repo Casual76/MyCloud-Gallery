@@ -88,6 +88,7 @@ import dev.pampa.mycloudgallery.feature.viewer.menu.NasLocationInfo
 import dev.pampa.mycloudgallery.feature.viewer.menu.NasMediaActions
 import dev.pampa.mycloudgallery.feature.viewer.menu.NasMoveDestination
 import dev.pampa.mycloudgallery.work.NasOpsJobs
+import dev.pampa.mycloudgallery.work.NasRetryDelays
 import java.io.File
 import java.util.Locale
 import kotlin.time.Duration
@@ -182,6 +183,12 @@ class NasOrganizer(
   private val clockJump: StateFlow<Long?> = MutableStateFlow(null),
   /** NA-11: il gesto "L'ora del NAS e' giusta, continua". Vero se c'era un salto. */
   private val acceptClock: () -> Boolean = { false },
+  /**
+   * Audit 8 (Cantiere 2): un giro dei dati personali **durevole** fra `delay` (un lavoro di WorkManager scritto subito: sopravvive alla
+   * chiusura dell'app e alla morte del processo). `retry` = rinvio di M3 (accodato dopo un giro in corso), altrimenti una modifica appena
+   * fatta (accorpata: vale l'ultima). Lo lega [NasGraph] (`NasWorkScheduling`); di serie niente (i test).
+   */
+  private val schedulePersonalSync: (delay: Duration, retry: Boolean) -> Unit = { _, _ -> },
 ) {
 
   /**
@@ -482,6 +489,7 @@ class NasOrganizer(
     stopped = true
     watcher?.cancel()
     pendingPersonal?.cancel()
+    pendingPersonalRetry?.cancel()
     partsFlow.value = null
     jobs.cancelAll()
   }
@@ -584,7 +592,13 @@ class NasOrganizer(
     return work.run { maintenance.run(p.areas.map { it.share }, budget) }?.also { lastMaintenance.value = it }
   }
 
-  /** Un giro di sincronizzazione dei dati personali (`INDEX_SYNC` o accorpato dopo una modifica), poi la proiezione sul catalogo. */
+  /**
+   * Un giro di sincronizzazione dei dati personali (`INDEX_SYNC` o accorpato dopo una modifica), poi la proiezione sul catalogo.
+   *
+   * **Audit 8 (Cantiere 2):** se M3 (una testa ogni 5 minuti) ha rimandato la pubblicazione ([PersonalSyncReport.publishRetryAtNas]) il
+   * rinvio non si perde piu': un nuovo giro quando la finestra scade ([schedulePersonalRetry]). Prima la modifica restava sul telefono fino
+   * al giro periodico (6 ore) e l'altro dispositivo continuava a mostrare la foto nascosta qui.
+   */
   suspend fun syncPersonal(budget: Duration): PersonalSyncReport? {
     val p = partsFlow.value ?: return null
     val sync = p.personalSync ?: return null
@@ -594,7 +608,43 @@ class NasOrganizer(
       // Fase 8 (D30): un giro completo di questo processo rende fresca la generazione dei volti.
       if (report.stoppedBy == PersonalStop.COMPLETE) runCatching { onPersonalRoundCompleted() }
       report
-    }?.also { lastPersonal.value = it }
+    }?.also { report ->
+      lastPersonal.value = report
+      report.publishRetryAtNas?.let { schedulePersonalRetry(it) }
+    }
+  }
+
+  private var pendingPersonalRetry: Job? = null
+
+  /** Audit 8: il giro rimandato da M3 alla scadenza ([retryAtNas], ora del NAS): nel processo (accorpato) e con WorkManager (durevole). */
+  private fun schedulePersonalRetry(retryAtNas: Long) {
+    if (stopped) return
+    val wait = NasRetryDelays.delayUntil(retryAtNas, inputs.nasClock.nowMillisOrNull())
+    val fresh = synchronized(personalLock) {
+      if (pendingPersonalRetry?.isActive == true) {
+        false
+      } else {
+        pendingPersonalRetry = scope.launch {
+          delay(wait)
+          synchronized(personalLock) { pendingPersonalRetry = null }
+          if (!stopped) runCatching { syncPersonal(PERSONAL_BUDGET) }
+        }
+        true
+      }
+    }
+    // Un solo rinvio durevole per finestra: quello in attesa nel processo l'ha gia' chiesto.
+    if (fresh) requestDurablePersonalSync(wait, retry = true)
+  }
+
+  /** Audit 8: chiede a WorkManager il giro dei dati personali fra [delay]; un errore (WorkManager non pronto nei test) non ferma niente. */
+  private fun requestDurablePersonalSync(delay: Duration, retry: Boolean) {
+    try {
+      schedulePersonalSync(delay, retry)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      GalleryLog.w(TAG) { "giro dei dati personali non programmato: ${e.javaClass.simpleName}" }
+    }
   }
 
   /** Dopo una scansione o una sincronizzazione dell'indice: le voci per media appena arrivati nel catalogo vanno proiettate. */
@@ -615,9 +665,14 @@ class NasOrganizer(
   /**
    * Un preferito o un nascosto e' cambiato (dalla Libreria o dal viewer): la sincronizzazione parte fra [PERSONAL_COALESCE] (§2.9:
    * le modifiche si accorpano), solo con l'app in primo piano. Il resto lo fa il lavoro `INDEX_SYNC`.
+   *
+   * **Audit 8 (Cantiere 2):** insieme, **subito**, un giro durevole di WorkManager fra [PERSONAL_COALESCE] ([schedulePersonalSync], unico e
+   * accorpato): se l'utente chiude l'app (o Android uccide il processo) prima dei 30 s, il nascosto arriva comunque agli altri dispositivi.
+   * Se il giro nel processo e' gia' passato, quello di WorkManager trova tutto pubblicato e finisce in un attimo.
    */
   fun personalChanged() {
     if (partsFlow.value?.personalSync == null) return
+    requestDurablePersonalSync(PERSONAL_COALESCE, retry = false)
     synchronized(personalLock) {
       if (pendingPersonal?.isActive == true) return
       pendingPersonal = scope.launch {

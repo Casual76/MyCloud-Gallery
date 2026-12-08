@@ -40,7 +40,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationPreset
@@ -76,6 +84,10 @@ import kotlinx.coroutines.delay
 //   Guarding → Verifying → Ready → [dialogo del sistema] Confirming → Done, o Blocked con il suo perche'.
 // "Libera subito…" ha un foglio a due gesti distinti. Solo componenti G2 (la chrome e le schede della pagina Backup): niente testo su vetro, nessun
 // tasto sopra un altro. Solo numeri: mai il nome di un file.
+//
+// Cantiere 4 (decisioni A2 e A3 di Alessio): il riepilogo e' istantaneo (piano dal catalogo, "oggi" approssimato se l'ora del NAS non c'e' ancora),
+// la verifica non ha piu' un conto alla rovescia (non scade), e la pagina offre, con un tocco, "Gestione dei contenuti multimediali" (`MANAGE_MEDIA`,
+// facoltativa): concessa, Android non mostra piu' il suo dialogo di conferma e un giro confermato qui parte da solo appena e' pronto.
 
 /** Le uscite della pagina: tutte partono da un tocco. */
 @Immutable
@@ -90,6 +102,8 @@ internal class FreeSpaceActions(
   val reload: () -> Unit = {},
   val perform: (BackupAction) -> Unit = {},
   val done: () -> Unit = {},
+  /** Cantiere 4 (A3): "Attiva" la gestione dei contenuti multimediali (le Impostazioni di sistema). */
+  val enableManageMedia: () -> Unit = {},
 )
 
 /**
@@ -115,6 +129,20 @@ fun FreeSpaceRoute(
     is FreeSheet.ConfirmNow -> open.plan
   }
   val taps = rememberConfirmTaps(plan, viewModel::monotonicMs)
+  // Cantiere 4 (A3): "Gestione dei contenuti multimediali", facoltativa. Si rilegge a ogni ritorno nella pagina (dalle Impostazioni di sistema).
+  val context = LocalContext.current
+  val manageMedia = remember(context) { ManageMediaAccess.of(context) }
+  var removalPrompt by remember { mutableStateOf(manageMedia.prompt) }
+  var offerManageMedia by remember { mutableStateOf(manageMedia.canOffer) }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    removalPrompt = manageMedia.prompt
+    offerManageMedia = manageMedia.canOffer
+  }
+  // A3: concessa, nessun dialogo di sistema comparira'. Un giro confermato in questa visita (il tocco sul foglio e' la conferma) parte da solo
+  // appena e' pronto, lotto dopo lotto: niente "Libera ora" in piu'. Ogni lotto passa comunque dal controllo finale del servizio.
+  LaunchedEffect(state, removalPrompt) {
+    if (removalPrompt == PhoneRemovalPrompt.NONE && state is FreeSpaceUi.Ready && viewModel.confirmedHere) viewModel.free()
+  }
   // La validita' della verifica si conta con l'orologio monotono: la pagina la rinfresca una volta al minuto.
   val now by produceState(initialValue = viewModel.monotonicMs()) {
     while (true) {
@@ -139,8 +167,10 @@ fun FreeSpaceRoute(
       reload = viewModel::reload,
       perform = viewModel::perform,
       done = onBack ?: viewModel::reload,
+      enableManageMedia = { manageMedia.requestIntent()?.let { context.openSettings(it) } },
     ),
     nowMs = now,
+    manageMediaOffer = offerManageMedia,
     modifier = modifier,
     onBack = onBack,
     hostPadding = hostPadding,
@@ -150,6 +180,18 @@ fun FreeSpaceRoute(
 }
 
 private const val NOW_REFRESH_MS = 60_000L
+
+/** Apre le Impostazioni di sistema ([intent]) dall'activity della pagina; senza activity, in un task nuovo. Nessuna app che le apra: niente. */
+private fun Context.openSettings(intent: Intent) {
+  var current: Context? = this
+  while (current is ContextWrapper && current !is Activity) current = current.baseContext
+  if (current !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  try {
+    (current ?: this).startActivity(intent)
+  } catch (_: ActivityNotFoundException) {
+    // Nessuna scheda di sistema (un telefono senza): si resta con il dialogo di sistema, come prima.
+  }
+}
 
 /** La pagina per uno [state]: nessun effetto. La provano i test e gli screenshot. */
 @Composable
@@ -163,6 +205,7 @@ internal fun FreeSpaceScreen(
   onBack: (() -> Unit)? = null,
   hostPadding: PaddingValues = PaddingValues(),
   backdropOut: ((GlassBackdropState) -> Unit)? = null,
+  manageMediaOffer: Boolean = false,
 ) {
   val sweep = rememberFluidSweepController()
   var previousWasDone by remember { mutableStateOf(state is FreeSpaceUi.Done) }
@@ -196,7 +239,7 @@ internal fun FreeSpaceScreen(
                 busy = true,
               )
             }
-            is FreeSpaceUi.Summary -> summary(state, actions)
+            is FreeSpaceUi.Summary -> summary(state, actions, manageMediaOffer)
             is FreeSpaceUi.Guarding -> progress(state.done, state.total, bytes = null, actions = actions, waitingForBackup = state.waitingForBackup)
             is FreeSpaceUi.Verifying -> progress(state.done, state.total, bytes = state.bytes, actions = actions)
             is FreeSpaceUi.Ready -> ready(state, nowMs, actions)
@@ -265,7 +308,7 @@ internal fun StrongWarning(permanent: Boolean, modifier: Modifier = Modifier) {
  * le scelte con la piastrella, i tasti con l'icona e chi resta sul telefono come piastrelle con il numero. Le frasi lunghe (gli ultimi giorni, il
  * cestino, il perche' di ogni motivo) stanno dietro la «i»; resta in pagina solo cio' che dice uno stato (l'ora del NAS che manca, LS-11).
  */
-private fun LazyListScope.summary(state: FreeSpaceUi.Summary, actions: FreeSpaceActions) {
+private fun LazyListScope.summary(state: FreeSpaceUi.Summary, actions: FreeSpaceActions, manageMediaOffer: Boolean = false) {
   val plan = state.plan
   item(key = "warning") { StrongWarning(permanent = false) }
   item(key = "summary") { FreeHero(plan) }
@@ -299,6 +342,20 @@ private fun LazyListScope.summary(state: FreeSpaceUi.Summary, actions: FreeSpace
         fillWidth = true,
         enabled = plan.itemCount > 0,
         leading = { Icon(imageVector = Icons.Rounded.DeleteForever, contentDescription = null) },
+      )
+    }
+  }
+  // Cantiere 4 (A3): con un tocco, "Gestione dei contenuti multimediali" (Android 12+, facoltativa): poi Android non chiede piu' conferma.
+  if (manageMediaOffer && plan.itemCount > 0) {
+    item(key = "manage-media") {
+      BackupCard(
+        tone = BackupTone.Calm,
+        glyph = Icons.Rounded.Shield,
+        title = stringResource(R.string.backup_free_manage_media_title),
+        detail = stringResource(R.string.backup_free_manage_media_detail),
+        actions = {
+          BackupButton(label = stringResource(R.string.backup_free_manage_media_action), onClick = actions.enableManageMedia, style = FluidButtonStyle.Tinted)
+        },
       )
     }
   }

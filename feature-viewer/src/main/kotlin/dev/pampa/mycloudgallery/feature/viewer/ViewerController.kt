@@ -112,6 +112,22 @@ internal class ViewerController(
    */
   var changingVisibility: Int = 0
 
+  /**
+   * Cantiere 4 (decisione A3 di Alessio, stile Google Foto): l'ultima azione **reversibile** riuscita, per "Annulla" sull'avviso. Un nascondi/mostra
+   * ([UndoAction.Visibility]) o una riga mandata nel cestino di Android ([UndoAction.Trash], 30 giorni). Si dimentica quando l'avviso si spegne.
+   */
+  private var lastUndo: UndoAction? by mutableStateOf(null)
+
+  /** Contatore che sale a ogni azione reversibile riuscita, cosi' due eliminazioni rapide aggiornano closure e timer di "Annulla". */
+  var undoToken: Int by mutableIntStateOf(0)
+    private set
+
+  /** La richiesta al dialogo di sistema del cestino di cui si aspetta la risposta. */
+  private var pendingTrash: PendingTrash? = null
+
+  /** La riga [ref]: va nel cestino ([toTrash]) o ne esce; [onNas] = il viewer sa di una copia sul NAS (l'avviso lo dice). */
+  private class PendingTrash(val ref: MediaRef.Phone, val toTrash: Boolean, val onNas: Boolean)
+
   /** Gli id per cui la parte video di una motion photo non e' stata riconosciuta (E-M16). */
   val motionUnplayable: MutableSet<MediaId> = HashSet()
   var motionUnplayableVersion: Int by mutableIntStateOf(0)
@@ -624,6 +640,11 @@ internal class ViewerController(
         hide -> ViewerMessage.HideFailed
         else -> ViewerMessage.UnhideFailed
       }
+      // A3: riuscito, si puo' annullare dall'avviso (rimette com'era, con la stessa scrittura).
+      if (done) {
+        lastUndo = UndoAction.Visibility(id, hidden = hide)
+        undoToken++
+      }
       when {
         !done -> state.message = message
         // E' gia' sparito dalla vista (il viewer e' passato al vicino senza dire niente): l'avviso adesso.
@@ -655,17 +676,90 @@ internal class ViewerController(
     state.message = if (ViewerSystem.copyUri(context, uri, label, sensitive = request.secure)) ViewerMessage.Copied else ViewerMessage.ActionFailed
   }
 
-  /** Il foglio di conferma di "Elimina dal telefono" (D14). Niente parte finche' l'utente non lo conferma. */
+  /**
+   * "Elimina dal telefono" (D14). Cantiere 4 (decisione A3, stile Google Foto): il cestino di Android si recupera per 30 giorni, quindi **niente
+   * foglio dell'app prima**: il tocco porta subito al dialogo di sistema del cestino (nessuno, con "Gestione dei contenuti multimediali" concessa),
+   * poi l'avviso con "Annulla". Prima c'erano due domande di fila (il foglio dell'app e il dialogo di Android). L'app non cancella mai da sola.
+   */
   fun askDelete() {
-    if (!closing) sheet = ViewerSheet.Delete
+    // Da qui passa solo un media che il viewer non sa sul NAS: l'avviso dopo il cestino lo dice (prima lo diceva il foglio, D14).
+    if (!closing) trashCurrent(onNas = false)
   }
 
-  /** Confermato: il dialogo di sistema del cestino (30 giorni, ripristinabile). L'app non cancella mai da sola. */
-  fun confirmDelete() {
+  /** Il dialogo di sistema del cestino (30 giorni, ripristinabile), per un media che ha anche una copia sul NAS. L'app non cancella mai da sola. */
+  fun confirmDelete() = trashCurrent(onNas = true)
+
+  private fun trashCurrent(onNas: Boolean) {
     sheet = null
     val phone = refOf(state.currentId) as? MediaRef.Phone ?: return
     val sender = services.intents?.trashRequest(listOf(phone), trash = true)
-    if (sender == null) state.message = ViewerMessage.ActionFailed else launchSender(sender)
+    if (sender == null) {
+      state.message = ViewerMessage.ActionFailed
+      return
+    }
+    pendingTrash = PendingTrash(phone, toTrash = true, onNas = onNas)
+    launchSender(sender)
+  }
+
+  /**
+   * La risposta del dialogo di sistema del cestino ([allowed] = l'utente, o Android con la gestione concessa, ha detto di si'). Nel cestino:
+   * l'avviso "Spostato nel cestino" con "Annulla"; tolto dal cestino ("Annulla"): "Ripristinato". Un no non cambia niente e non si dice.
+   */
+  fun onTrashResult(allowed: Boolean) {
+    val pending = pendingTrash ?: return
+    pendingTrash = null
+    if (!allowed) return
+    val message = when {
+      !pending.toTrash -> ViewerMessage.Restored
+      pending.onNas -> ViewerMessage.Trashed
+      else -> ViewerMessage.TrashedNotOnNas
+    }
+    lastUndo = if (pending.toTrash) UndoAction.Trash(pending.ref) else null
+    if (pending.toTrash) undoToken++
+    state.message = message
+    // La riga sparira' dalla vista fra un attimo: l'avviso resta questo (non "eliminato altrove").
+    if (pending.toTrash) pendingMessage = message
+  }
+
+  /** L'azione "Annulla" dell'avviso [message], se l'ultima azione reversibile e' quella che l'avviso racconta; null = nessun "Annulla". */
+  fun undoFor(message: ViewerMessage): (() -> Unit)? {
+    val last = lastUndo ?: return null
+    val matches = when (last) {
+      is UndoAction.Visibility -> message == ViewerMessage.Hidden || message == ViewerMessage.HiddenFamilySees || message == ViewerMessage.Unhidden
+      is UndoAction.Trash -> message == ViewerMessage.Trashed || message == ViewerMessage.TrashedNotOnNas
+    }
+    return if (matches) ({ undo(last) }) else null
+  }
+
+  /** L'avviso si e' spento: "Annulla" non c'e' piu'. */
+  fun forgetUndo() {
+    lastUndo = null
+  }
+
+  /** "Annulla": rimette com'era l'ultima azione reversibile. */
+  private fun undo(action: UndoAction) {
+    lastUndo = null
+    state.message = null
+    when (action) {
+      is UndoAction.Visibility -> {
+        val actions = services.actions ?: return
+        scope.launch {
+          if (!attempt { actions.setHidden(setOf(action.id), !action.hidden) }) {
+            state.message = if (action.hidden) ViewerMessage.UnhideFailed else ViewerMessage.HideFailed
+          }
+        }
+      }
+      is UndoAction.Trash -> {
+        // Fuori dal cestino di Android con lo stesso dialogo di sistema (nessuno, con la gestione concessa).
+        val sender = services.intents?.trashRequest(listOf(action.ref), trash = false)
+        if (sender == null) {
+          state.message = ViewerMessage.ActionFailed
+          return
+        }
+        pendingTrash = PendingTrash(action.ref, toTrash = false, onNas = true)
+        launchSender(sender)
+      }
+    }
   }
 
   fun askMaps() {
@@ -705,4 +799,13 @@ internal class ViewerController(
       UnavailableReason.OFFLINE,
     )
   }
+}
+
+/** Cantiere 4 (A3): un'azione reversibile riuscita, che l'avviso puo' annullare. */
+internal sealed interface UndoAction {
+  /** Nascosto ([hidden] vero) o riportato nella Libreria: "Annulla" fa il contrario. */
+  data class Visibility(val id: MediaId, val hidden: Boolean) : UndoAction
+
+  /** La riga [ref] e' nel cestino di Android: "Annulla" la tira fuori. */
+  data class Trash(val ref: MediaRef.Phone) : UndoAction
 }

@@ -37,7 +37,7 @@
     <item quantity="one">%1$s foto cancellata prima del backup</item>
     <item quantity="other">%1$s foto cancellate prima del backup</item>
   </plurals>
-  <string name="backup_problem_lost_before_backup_detail">Erano sul telefono ma sono sparite prima di essere salvate. Se le hai tolte da poco, le trovi nel cestino di Galleria.</string>
+  <string name="backup_problem_lost_before_backup_detail">Erano sul telefono ma sono sparite prima di essere salvate. Se le hai eliminate tu, tocca «Ho capito»; se no, le trovi nel cestino di Galleria.</string>
   <string name="backup_problem_verify_failed_title">Copie non integre</string>
   <plurals name="backup_problem_verify_failed_title_count">
     <item quantity="one">%1$s copia non integra</item>

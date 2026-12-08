@@ -21,6 +21,10 @@ import org.junit.Test
  * mai tra quelli da liberare"**, con tutte le varianti del progetto: un byte cambiato prima della verifica (anche conservando il timbro),
  * dopo la verifica e prima del controllo finale, la copia tolta (prima e dopo la verifica), il NAS che cade a meta' verifica, l'ora del
  * telefono (e del NAS) spostata. Ogni lotto che esce e' controllato contro la verita' del NAS finto ([FreeSpaceBench.batchViolations]).
+ *
+ * Cantiere 4 (decisione A2): il giro normale (cestino di Android, 30 giorni) si fida della verifica del backup se il timbro della copia e'
+ * invariato; un byte cambiato **conservando** dimensione, data e `fileId` lo vede solo la rilettura completa, che resta per "Libera subito"
+ * (definitivo). Ogni altra variante (timbro nuovo, copia tolta, NAS che cade) resta sul telefono anche nel giro normale.
  */
 class FattoQuando55Test {
 
@@ -45,16 +49,21 @@ class FattoQuando55Test {
     assertThat(done.freedItems).isEqualTo(2)
   }
 
-  @Test
-  fun unByteCambiatoPrimaDellaVerifica_conLoStessoTimbro_laRiletturaLoTrova_eB8() = runTest {
-    val (bad, _, _) = three()
-    val path = bad.privatePaths.getValue(bad.current)
-    // Una modifica sul posto che conserva dimensione e data (I3 della revisione 5A): il timbro non la vede, la rilettura si'.
+  /** Una modifica sul posto che conserva dimensione e data (I3 della revisione 5A): il timbro non la vede, la rilettura si'. */
+  private suspend fun corruptKeepingStamp(made: FreeSpaceBench.Made) {
+    val path = made.privatePaths.getValue(made.current)
     val stamp = bench.nas.reader.stat(FreeSpaceBench.PRIVATE, FreeSpaceBench.pathOf(path), dev.pampa.mycloudgallery.core.nas.contract.Purpose.BACKGROUND)
       .let { (it as dev.pampa.mycloudgallery.core.nas.contract.NasResult.Ok).value!! }
     val corrupted = bench.nas.bytes(FreeSpaceBench.PRIVATE, path)!!.also { it[10] = (it[10] + 1).toByte() }
     bench.nas.modify(FreeSpaceBench.PRIVATE, path, NasContent.of(corrupted), modifiedAt = stamp.modifiedAt)
-    val run = bench.start()
+  }
+
+  @Test
+  fun unByteCambiatoPrimaDellaVerifica_conLoStessoTimbro_liberaSubitoRilegge_eB8() = runTest {
+    val (bad, _, _) = three()
+    corruptKeepingStamp(bad)
+    // "Libera subito" e' definitivo (niente cestino di Android): la verifica rilegge ogni copia per intero e la trova.
+    val run = bench.start(permanent = true)
     assertThat(run.dropped).containsExactly(FreeSpaceExclusion.NOT_VERIFIED, 1)
     // E-B8: la copia esce da "al sicuro" (il backup la rifara' dal telefono, che ce l'ha ancora).
     assertThat(bench.catalog.location(locationOf(bad))!!.verifiedAtMillis).isNull()
@@ -62,6 +71,21 @@ class FattoQuando55Test {
     bench.freeAll(run)
     assertThat(bench.phone.ref(bad.phoneId!!)).isNotNull()
     assertThat(bench.removed).hasSize(2)
+  }
+
+  @Test
+  fun a2_ilCestinoDiAndroid_siFidaDellaVerificaDelBackup_conIlTimbroInvariato() = runTest {
+    val (bad, _, _) = three()
+    corruptKeepingStamp(bad)
+    // A2 (decisione di Alessio): il giro normale non rilegge i byte di una copia verificata dal backup con il timbro invariato. La rete di
+    // sicurezza e' il cestino di Android (30 giorni): il lotto e' un cestino, mai un'eliminazione definitiva.
+    val read = bench.nas.bytesRead.get()
+    val run = bench.start()
+    assertThat(run.state).isEqualTo(FreeSpaceRunState.READY)
+    assertThat(run.readyItems).isEqualTo(3)
+    assertThat(bench.nas.bytesRead.get()).isEqualTo(read)
+    val batch = bench.space.nextBatch(run)!!
+    assertThat(batch.mode).isEqualTo(dev.pampa.mycloudgallery.core.backup.contract.TrashMode.ANDROID_TRASH)
   }
 
   @Test
@@ -117,11 +141,12 @@ class FattoQuando55Test {
   @Test
   fun ilNasCadeAMetaVerifica_nienteDiQuelGiroArrivaAUnDialogo_eB9() = runTest {
     repeat(4) { bench.safe() }
-    val (plan, confirmation) = bench.confirmed()
+    // "Libera subito": la verifica rilegge per intero, con molte chiamate al NAS (il giro normale guarda solo un elenco della cartella).
+    val (plan, confirmation) = bench.confirmed(permanent = true)
     // Conta le chiamate di una verifica pulita, poi fa cadere la connessione a meta'.
     val counter = FaultPlan()
     val probe = FreeSpaceBench().also { other -> repeat(4) { other.safe() } }
-    val (probePlan, probeConfirmation) = probe.confirmed()
+    val (probePlan, probeConfirmation) = probe.confirmed(permanent = true)
     probe.nas.readFaults = counter
     probe.space.verify(probePlan, probeConfirmation, 1.hours)
     val half = counter.operations / 2
@@ -141,6 +166,22 @@ class FattoQuando55Test {
     bench.nas.readFaults = null
     bench.freeAll(bench.start())
     assertThat(bench.removed).hasSize(4)
+  }
+
+  @Test
+  fun a2_ilNasNonRispondeAllElencoDellaCartella_nienteArrivaAUnDialogo_eB9() = runTest {
+    repeat(5) { bench.safe() }
+    val (plan, confirmation) = bench.confirmed()
+    // La verifica leggera chiede i timbri con un elenco della cartella: se il NAS non risponde, il giro si ferma senza decidere niente.
+    bench.nas.failWith = NasError.Timeout
+    val run = bench.space.verify(plan, confirmation, 1.hours)
+    assertThat(run.state).isEqualTo(FreeSpaceRunState.BLOCKED)
+    assertThat(run.blocked).isEqualTo(FreeSpaceBlock.NAS_UNREACHABLE)
+    assertThat(bench.space.nextBatch(run)).isNull()
+    assertThat(bench.removed).isEmpty()
+    bench.nas.failWith = null
+    bench.freeAll(bench.start())
+    assertThat(bench.removed).hasSize(5)
   }
 
   @Test
@@ -185,14 +226,15 @@ class FattoQuando55Test {
     assertThat(again.items.map { it.phone }).containsExactlyElementsIn(first.items.map { it.phone })
     assertThat(bench.refresh(run).state).isEqualTo(FreeSpaceRunState.READY)
 
-    // Il monotono, invece: oltre le 6 ore la verifica non vale piu', qualunque ora dica il NAS.
-    bench.clock.monotonic += FreeSpaceRules.VERIFICATION_VALID_MS + 1
+    // A2 (cantiere 4): neanche l'orologio monotono fa scadere la verifica. Dopo 6 ore il lotto si ricontrolla (timbri, righe) e va, qualunque ora
+    // dica il NAS.
+    bench.clock.monotonic += FreeSpaceRules.DIALOG_WINDOW_MS + 1
     bench.clock.nasNow = bench.clock.nasNow!! - 30L * 86_400_000
-    assertThat(bench.space.nextBatch(run)).isNull()
-    assertThat(bench.refresh(run).state).isEqualTo(FreeSpaceRunState.EXPIRED)
-    // Il dialogo aperto prima della scadenza risponde dopo: la risposta si registra (nessuna traccia persa), il giro resta scaduto.
-    val after = bench.space.recordOutcome(again, bench.dialog(again))
-    assertThat(after.state).isEqualTo(FreeSpaceRunState.EXPIRED)
+    val later = bench.space.nextBatch(run)!!
+    assertThat(later.index).isEqualTo(first.index)
+    assertThat(bench.batchViolations(later)).isEmpty()
+    val after = bench.space.recordOutcome(later, bench.dialog(later))
+    assertThat(after.state).isEqualTo(FreeSpaceRunState.DONE)
     assertThat(after.freedItems).isEqualTo(3)
     assertThat(bench.trackingViolations(settled = true)).isEmpty()
   }

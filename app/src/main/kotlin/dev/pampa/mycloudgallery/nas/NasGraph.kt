@@ -47,6 +47,8 @@ import dev.pampa.mycloudgallery.core.index.publish.ShareLocks
 import dev.pampa.mycloudgallery.core.nasops.contract.CitedTemps
 import dev.pampa.mycloudgallery.core.nasops.contract.OpsGate
 import dev.pampa.mycloudgallery.work.NasOpsJobs
+import dev.pampa.mycloudgallery.work.NasRetryDelays
+import dev.pampa.mycloudgallery.work.NasWorkScheduling
 import dev.pampa.mycloudgallery.debugtools.DeveloperTools
 import dev.pampa.mycloudgallery.feature.nas.R as NasScreensR
 import dev.pampa.mycloudgallery.core.index.quality.ReplicaQualityController
@@ -438,6 +440,15 @@ class NasGraph(
     trashRetentionMillis = { DeveloperTools.trashRetentionMillis(context) },
     work = work,
     jobs = opsJobs,
+    // Audit 8 (Cantiere 2): la sincronizzazione dei dati personali chiesta da una modifica (o rimandata da M3) e' un lavoro di WorkManager,
+    // scritto subito: non si perde se l'utente chiude l'app prima dei 30 s dell'accorpamento.
+    schedulePersonalSync = { delay, retry ->
+      try {
+        if (retry) NasWorkScheduling.personalRetry(context, delay) else NasWorkScheduling.personalSoon(context, delay)
+      } catch (e: Exception) {
+        GalleryLog.w(TAG) { "sincronizzazione personale non programmata: ${e.javaClass.simpleName}" }
+      }
+    },
     foreground = foreground,
     onOperationsClosed = onOperationsClosed,
     areaLabel = { area ->
@@ -621,7 +632,8 @@ class NasGraph(
       ownDecoderFamily = dev.pampa.mycloudgallery.core.prepare.codec.DecoderFamily.ofDevice(),
     )
     val preparer = this.preparer
-    val store = MediaCatalogScanStore(catalog)
+    // Audit 8 (Cantiere 2): le assenze di un giro completo diventano lapidi dell'indice (`MetaChange.Remove`) per gli altri dispositivi.
+    val store = MediaCatalogScanStore(catalog) { share, paths -> stageTombstones(publisher, share, paths) }
     val detector = NasDetector(extractor())
     val scanners = areas.associate { area ->
       area.share.lowercase(Locale.ROOT) to DefaultNasScanner(
@@ -637,6 +649,8 @@ class NasGraph(
         monotonicMs = monotonicMs,
         // R8 (revisione 4B): cio' che l'app stessa ha tolto dalla share (diario locale) non fa scattare il congelamento.
         ownRemovals = organizer.ownRemovals,
+        // 08/12/2026 (feedback di Alessio): ne' cio' che gli altri dispositivi della famiglia hanno gia' tolto (lapidi dell'indice firmato).
+        familyRemovals = IndexFamilyRemovals(replicaStore) { inputs.deviceId() },
         acceptances = freezeAcceptances,
         // Fase 5B (P14, D32): i file che le versioni hanno messo o spostato (franchigia del diario delle versioni) non sono "cambiati".
         ownChanges = OwnChanges { s -> ownChanges.fileIds(s) },
@@ -854,18 +868,77 @@ class NasGraph(
   fun analysisSink(): dev.pampa.mycloudgallery.core.prepare.contract.AnalysisSink =
     ai?.analysisSink?.invoke() ?: dev.pampa.mycloudgallery.core.prepare.contract.AnalysisSink.NONE
 
-  /** Pubblica cio' che aspetta nell'outbox (fine giro, periodico): con D31 accesa solo nelle share di prova, mai sulle vere. */
+  /**
+   * Pubblica cio' che aspetta nell'outbox (fine giro, periodico): con D31 accesa solo nelle share di prova, mai sulle vere.
+   *
+   * **Audit 8 (Cantiere 2): un `TooSoon` non si scarta piu'.** M3 (una testa ogni 5 minuti per share) rispondeva "riprova alle ..." e la
+   * risposta finiva nel nulla: cio' che aspettava (un file nuovo, una lapide) restava nell'outbox fino al giro periodico, ore dopo, e gli
+   * altri dispositivi non lo vedevano. Ora la prima scadenza fra le share diventa un nuovo tentativo ([scheduleOutboxRetry]).
+   */
   suspend fun flushOutbox() {
     val rt = runtimeFlow.value ?: return
-    for (area in rt.areas) runCatching { rt.publisher.flush(area.share, dev.pampa.mycloudgallery.core.index.contract.FlushReason.PERIODIC) }
+    var retryAt: Long? = null
+    for (area in rt.areas) {
+      val outcome = runCatching { rt.publisher.flush(area.share, dev.pampa.mycloudgallery.core.index.contract.FlushReason.PERIODIC) }.getOrNull()
+      NasRetryDelays.retryAtOf(outcome)?.let { at -> retryAt = minOf(retryAt ?: at, at) }
+    }
     // Fase 6 (P11b): anche cio' che aspetta nell'outbox `ai` (il testo letto al volo dal viewer, che nessuna tappa del calcolo pubblica).
     // Revisione A (PR-2): prima le voci in attesa di una share che ora si puo' pubblicare (F4-D31 spento): su un dispositivo che non indicizza
     // nessuna tappa del calcolo le rilascerebbe mai.
-    val aiPublisher = rt.ai?.publisher ?: return
-    for (area in rt.areas) {
-      runCatching { aiPublisher.releasePending(area.share) }
-      runCatching { aiPublisher.flush(area.share, dev.pampa.mycloudgallery.core.index.contract.FlushReason.PERIODIC) }
+    val aiPublisher = rt.ai?.publisher
+    if (aiPublisher != null) {
+      for (area in rt.areas) {
+        runCatching { aiPublisher.releasePending(area.share) }
+        val outcome = runCatching { aiPublisher.flush(area.share, dev.pampa.mycloudgallery.core.index.contract.FlushReason.PERIODIC) }.getOrNull()
+        NasRetryDelays.retryAtOf(outcome)?.let { at -> retryAt = minOf(retryAt ?: at, at) }
+      }
     }
+    retryAt?.let { scheduleOutboxRetry(it) }
+  }
+
+  private val outboxRetryLock = Any()
+  private var outboxRetry: Job? = null
+
+  /**
+   * Audit 8: un nuovo tentativo di pubblicazione quando scade la finestra di M3 ([retryAtNas], ora del NAS). Due strade: nel processo (un
+   * solo tentativo in attesa alla volta, accorpato) e, se il processo muore prima, un lavoro di WorkManager scritto subito
+   * ([NasWorkScheduling.outboxRetry]: la sincronizzazione dell'indice, che a fine tappa pubblica l'outbox).
+   */
+  private fun scheduleOutboxRetry(retryAtNas: Long) {
+    val wait = NasRetryDelays.delayUntil(retryAtNas, inputs.nasClock.nowMillisOrNull())
+    val fresh = synchronized(outboxRetryLock) {
+      if (outboxRetry?.isActive == true) {
+        false
+      } else {
+        outboxRetry = scope.launch {
+          kotlinx.coroutines.delay(wait)
+          synchronized(outboxRetryLock) { outboxRetry = null }
+          if (!stopped.get()) runCatching { flushOutbox() }
+        }
+        true
+      }
+    }
+    // Un solo tentativo durevole per finestra (la preparazione pubblica a ogni lotto: ogni `TooSoon` non deve accodare un lavoro).
+    if (!fresh) return
+    try {
+      NasWorkScheduling.outboxRetry(context, wait)
+    } catch (e: Exception) {
+      GalleryLog.w(TAG) { "nuovo tentativo di pubblicazione non programmato: ${e.javaClass.simpleName}" }
+    }
+  }
+
+  /**
+   * Audit 8 (Cantiere 2): le lapidi dei file che un giro completo ha trovato spariti, nell'outbox di [share] (il pubblicatore scarta quelle
+   * dei percorsi che questo dispositivo non ha mai detto, M3), poi un tentativo di pubblicazione subito: gli altri dispositivi tolgono il
+   * file dalla Libreria al loro prossimo giro dell'indice (secondi), senza aspettare la loro scansione (ore). Mai i percorsi nei log.
+   */
+  private suspend fun stageTombstones(publisher: OutboxIndexPublisher, share: String, paths: List<NasPath>) {
+    val removes = paths.mapNotNull { path ->
+      runCatching { SharePath.parseMediaPath(path.value) }.getOrNull()?.let { dev.pampa.mycloudgallery.core.index.contract.MetaChange.Remove(it) }
+    }
+    if (removes.isEmpty()) return
+    for (chunk in removes.chunked(TOMBSTONE_BATCH)) publisher.stage(share, chunk, emptyList())
+    scope.launch { if (!stopped.get()) runCatching { flushOutbox() } }
   }
 
   /** "Qualita' delle anteprime" (Impostazioni, E-L6). */
@@ -932,6 +1005,9 @@ class NasGraph(
 
   companion object {
     private const val TAG = "NasGraph"
+
+    /** Audit 8: lapidi per chiamata di `stage` (un giro completo ne segna al massimo `DEFAULT_NAS_CAP` per transazione). */
+    private const val TOMBSTONE_BATCH = 500
     const val OUTBOX_DIR = "index-outbox"
     const val REPLICA_DIR = "replica"
     const val PACKS_DIR = "packs"

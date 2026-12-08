@@ -10,6 +10,7 @@ import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanMode
 import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanStop
 import dev.pampa.mycloudgallery.core.nasmedia.contract.UserGesture
 import dev.pampa.mycloudgallery.core.nasmedia.contract.headlineCount
+import dev.pampa.mycloudgallery.core.nasmedia.contract.stopsBackup
 import dev.pampa.mycloudgallery.core.nasmedia.testing.SyntheticNas
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -22,8 +23,8 @@ import org.junit.runner.RunWith
  * Fase 10 P11, voce **S9** della revisione finale (docs/fase10-progetto.md §2.11; C11, D10 della Fase 4, E-S11, F179): "una modifica di massa
  * simulata fa scattare il congelamento". Lo scanner vero sopra il NAS finto, come `tools/security/mass-change.ps1` sul NAS di prova:
  * **2.000 file**, poi una parte rinominata, una cambiata sul posto e una "cifrata" (`.locked`, byte nuovi), ognuna oltre la soglia
- * max(50, 5%) = 100. Il primo giro dopo il cambiamento **congela**: nessuna assenza segnata, nessuna scrittura automatica; il conteggio da
- * riscrivere e' quello mostrato e solo quello scongela ("Ho controllato, continua", doppia conferma).
+ * distruttiva max(50, 10%) = 200 (08/12/2026). Il primo giro dopo il cambiamento **congela** per un segnale distruttivo (che ferma anche il
+ * backup): nessuna assenza segnata, nessuna scrittura automatica; solo il conteggio mostrato scongela ("Si', tutto a posto — riprendi").
  *
  * La seconda prova **rigioca sul NAS finto cio' che il NAS vero ha fatto** (`MCG_S9_LISTING`: l'elenco prima e dopo scritto dalla prova sul
  * NAS di prova di `core-nas`, `SecurityNasIntegrationTest`): nomi, dimensioni, date e `fileId` del NAS vero decidono quali file sono
@@ -45,21 +46,23 @@ class S9MassChangeTest {
     val paths = (0 until 2_000).map { "Massa/f%04d.jpg".format(it) }
     paths.forEachIndexed { i, p -> h.photo(p, seed = i.toLong(), size = 40_000) }
     assertThat(h.scan(ScanMode.Full).detected).isEqualTo(2_000)
-    val threshold = MassChangeRule.effectiveThreshold(2_000)
-    assertThat(threshold).isEqualTo(100)
+    val threshold = MassChangeRule.destructiveThreshold(2_000)
+    assertThat(threshold).isEqualTo(200)
 
-    // 150 rinominati (spariti sotto il vecchio nome), 150 cambiati sul posto, 150 cifrati in `.locked`.
-    paths.subList(0, 150).forEach { h.synthetic.renameFolder("test", it, it.replace("Massa/", "Massa/rinominato-")) }
-    paths.subList(150, 300).forEach { h.synthetic.modifyInPlace("test", it) }
-    h.synthetic.ransomware("test", paths.subList(300, 450), count = 150)
+    // 250 rinominati (spariti sotto il vecchio nome), 250 cambiati sul posto, 250 cifrati in `.locked`.
+    paths.subList(0, 250).forEach { h.synthetic.renameFolder("test", it, it.replace("Massa/", "Massa/rinominato-")) }
+    paths.subList(250, 500).forEach { h.synthetic.modifyInPlace("test", it) }
+    h.synthetic.ransomware("test", paths.subList(500, 750), count = 250)
     val vanishBefore = h.store.vanishCalls
 
     val report = h.scan()
     val freeze = checkNotNull(report.freeze) { "il primo giro dopo il cambiamento di massa non ha congelato" }
     assertThat(report.stoppedBy).isEqualTo(ScanStop.FROZEN)
-    assertWithMessage("spariti").that(freeze.diff.vanished).isAtLeast(threshold)
+    assertWithMessage("spariti").that(freeze.diff.vanished).isAtLeast(250)
     assertWithMessage("non piu' media").that(freeze.diff.notMedia).isAtLeast(threshold)
-    assertThat(freeze.reason).isAnyOf(FreezeReason.VANISHED, FreezeReason.NOT_MEDIA, FreezeReason.CHANGED)
+    // Il segnale distruttivo vince: e' quello che ferma anche il backup.
+    assertThat(freeze.reason).isAnyOf(FreezeReason.NOT_MEDIA, FreezeReason.CHANGED)
+    assertThat(freeze.reason.stopsBackup).isTrue()
     // Nessuna scrittura automatica: nessuna assenza segnata, i 2.000 restano presenti, il congelamento e' salvato.
     assertThat(h.store.vanishCalls).isEqualTo(vanishBefore)
     assertThat(h.store.vanishedTotal).isEqualTo(0)
@@ -73,7 +76,7 @@ class S9MassChangeTest {
     assertThat(h.scanner.freezeState.release(UserGesture(freeze.headlineCount))).isTrue()
     assertThat(h.scan().freeze).isNull()
     println(
-      "MCG-SEC S9 file=2000 soglia=$threshold rinominati=150 cambiati=150 cifrati=150 congelato_al_primo_giro=1 " +
+      "MCG-SEC S9 file=2000 soglia=$threshold rinominati=250 cambiati=250 cifrati=250 congelato_al_primo_giro=1 " +
         "spariti=${freeze.diff.vanished} cambiati_visti=${freeze.diff.changed} non_media=${freeze.diff.notMedia} assenze_segnate=0 " +
         "scongelato_solo_con_il_conteggio_giusto=1",
     )

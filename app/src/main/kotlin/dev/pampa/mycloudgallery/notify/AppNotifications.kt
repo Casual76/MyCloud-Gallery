@@ -152,7 +152,6 @@ class AppNotifications(context: Context) {
         is NasDailySummary.Problem.BackupStalled -> app.resources.getQuantityString(R.plurals.notify_summary_backup_stalled, problem.days, problem.days)
         NasDailySummary.Problem.BackupQuota -> app.getString(R.string.notify_summary_backup_quota)
         NasDailySummary.Problem.BackupNasFull -> app.getString(R.string.notify_summary_backup_nas_full)
-        is NasDailySummary.Problem.BackupLost -> app.resources.getQuantityString(R.plurals.notify_summary_backup_lost, problem.count, problem.count)
         is NasDailySummary.Problem.BackupNotIntact ->
           app.resources.getQuantityString(R.plurals.notify_summary_backup_not_intact, problem.count, problem.count)
         is NasDailySummary.Problem.BackupCommonCopyLost ->

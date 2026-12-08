@@ -55,6 +55,31 @@ internal object PhoneFingerprints {
     } catch (e: IOException) {
       return QuickRead.Unreadable
     }
+    return quickOf(bytes, row, original = { true })
+  }
+
+  /**
+   * Audit 7 (cantiere 1): l'impronta rapida di una foto **senza** `ACCESS_MEDIA_LOCATION`, dai byte come li vede l'app ([PhotoBytesAsSeen]),
+   * **solo** se l'oscuramento non li ha toccati ([RedactionProbe]: sono gli originali, D9 resta). Altrimenti la foto aspetta il permesso
+   * ([QuickRead.OriginalUnavailable]), come prima: mai un'impronta su byte oscurati.
+   */
+  suspend fun quickAsSeen(source: PhotoBytesAsSeen, row: MediaStoreRow): QuickRead {
+    val bytes = try {
+      source.openAsSeen(row)
+    } catch (e: OriginalBytesUnavailableException) {
+      return QuickRead.OriginalUnavailable
+    } catch (e: UnsupportedOperationException) {
+      return QuickRead.OriginalUnavailable
+    } catch (e: FileNotFoundException) {
+      return QuickRead.Unreadable
+    } catch (e: IOException) {
+      return QuickRead.Unreadable
+    }
+    return quickOf(bytes, row, original = { RedactionProbe.untouched(bytes) })
+  }
+
+  /** L'impronta rapida di [bytes] (li chiude): [original] dice, dopo che i byte sono risultati un media, se sono quelli originali. */
+  private suspend fun quickOf(bytes: MediaBytes, row: MediaStoreRow, original: suspend () -> Boolean): QuickRead {
     try {
       val size = bytes.size
       if (size <= 0L) return QuickRead.ZeroBytes
@@ -66,6 +91,7 @@ internal object PhoneFingerprints {
         return QuickRead.Unreadable
       }
       if (!MediaSniffer.looksLikeMedia(head, row.mime)) return QuickRead.NotMedia
+      if (!original()) return QuickRead.OriginalUnavailable
       return QuickRead.Ok(Fingerprint(size, QuickHashAlgorithm.compute(size, head, tail)))
     } catch (e: IOException) {
       return QuickRead.Unreadable

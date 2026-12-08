@@ -100,7 +100,7 @@ class SyntheticNasScaleTest {
     assertThat(renamed.vanished).isEqualTo(0)
     assertThat(renamed.freeze).isNull()
 
-    // D10 alla scala vera: spariti alla soglia si' e sotto no (la soglia segue i file presenti, 5%).
+    // D10 alla scala vera: spariti alla soglia si' e sotto no (08/12/2026: la soglia anti-disastro segue i file presenti, max(200, 25%)).
     val camera = h.nas.let { n ->
       val names = ArrayList<String>()
       n.reader.list("test", dev.pampa.mycloudgallery.core.trust.nas.SharePath.parse("Camera 2024"), dev.pampa.mycloudgallery.core.nas.contract.Purpose.BACKGROUND, 1000) { page ->
@@ -110,10 +110,10 @@ class SyntheticNasScaleTest {
     }
     var cursor = 0
     for (step in listOf("sotto", "sotto", "alla soglia")) {
-      // R9 (revisione 4A): i giri degli ultimi 7 giorni si sommano; qui si prova la soglia di un giro alla volta.
+      // 08/12/2026: gli spariti si giudicano giro per giro (la finestra di 7 giorni somma solo i segnali distruttivi).
       h.advance(MassChangeRule.WINDOW_MILLIS + 60_000)
       val known = h.store.countPresent(h.me, "test")
-      val threshold = MassChangeRule.threshold(known)
+      val threshold = MassChangeRule.vanishedThreshold(known)
       val count = if (step == "alla soglia") threshold else threshold - 1
       camera.subList(cursor, cursor + count).forEach { h.synthetic.deleteFromPc("test", it) }
       cursor += count

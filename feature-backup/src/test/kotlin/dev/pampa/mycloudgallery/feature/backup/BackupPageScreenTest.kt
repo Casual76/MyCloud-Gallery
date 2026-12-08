@@ -95,7 +95,8 @@ class BackupPageScreenTest : ComposeBackupTest() {
     status: BackupStatus,
     sources: List<dev.pampa.mycloudgallery.core.backup.contract.SourceStatus> = BackupSamples.sources,
     sheetOpen: Boolean = false,
-  ) = BackupPageUi(status = status, sources = sources, deviceFolder = BackupSamples.deviceFolder, sheetOpen = sheetOpen)
+    frozenAreas: Int = 0,
+  ) = BackupPageUi(status = status, sources = sources, deviceFolder = BackupSamples.deviceFolder, sheetOpen = sheetOpen, frozenAreas = frozenAreas)
 
   private fun pageActions() = BackupPageActions(
     perform = actions::perform,
@@ -108,6 +109,8 @@ class BackupPageScreenTest : ComposeBackupTest() {
       ui.value = ui.value.copy(sheetOpen = false)
       actions.startFirstBackup(tonight)
     },
+    acknowledgeLost = actions::acknowledgeLostBeforeBackup,
+    unfreeze = actions::unfreezeAndRestart,
   )
 
   private fun start(status: BackupStatus, sources: List<dev.pampa.mycloudgallery.core.backup.contract.SourceStatus> = BackupSamples.sources) {
@@ -214,7 +217,8 @@ class BackupPageScreenTest : ComposeBackupTest() {
     // Fase I (BF-8): la formula comune del motivo (la stessa del foglio, del piede e della Diagnostica). Giro 2 (BF2-3): «In attesa» detto una volta sola.
     composeRule.onNodeWithText("312 in coda · Serve la corrente").assertExists()
     composeRule.onAllNodes(hasText("In attesa della", substring = true)).assertCountEquals(0)
-    composeRule.onNodeWithText("Fai ora").performClick()
+    // 08/12/2026 (feedback di Alessio): con qualcosa in coda «Avvia backup ora» e' in primo piano, a un tocco.
+    button("Avvia backup ora").performClick()
     assertThat(actions.backupNowCalls).isEqualTo(1)
   }
 
@@ -248,14 +252,55 @@ class BackupPageScreenTest : ComposeBackupTest() {
     // R4: "Ferma" e' una pausa, e la pagina dice "In pausa" (non "Fermo", che resta per Android e per l'azzeramento).
     composeRule.onNodeWithText("In pausa").assertExists()
     composeRule.onNodeWithText("Fermo").assertDoesNotExist()
-    button("Riprendi").performClick()
+    // 08/12/2026: il tasto dice che cosa riprende.
+    button("Riprendi backup").performClick()
     assertThat(actions.backupNowCalls).isEqualTo(1)
     set(BackupStatus.Stopped(StopBy.SYSTEM))
     composeRule.onNodeWithText("Fermo").assertExists()
     composeRule.onNodeWithText("Riprende da solo").assertExists()
+    // Riprende da solo, ma «Avvia backup ora» e' in primo piano.
+    button("Avvia backup ora").performClick()
+    assertThat(actions.backupNowCalls).isEqualTo(2)
     set(BackupStatus.Stopped(StopBy.RESET))
-    composeRule.onNodeWithText("Riprendi").assertDoesNotExist()
+    composeRule.onAllNodes(hasText("Riprendi backup") or hasContentDescription("Riprendi backup")).assertCountEquals(0)
+    composeRule.onAllNodes(hasText("Avvia backup ora") or hasContentDescription("Avvia backup ora")).assertCountEquals(0)
     composeRule.onNodeWithText("Fai ora").assertDoesNotExist()
+  }
+
+  /**
+   * 08/12/2026 (feedback di Alessio): con un'area del NAS congelata, in cima alla pagina c'e' sempre «Sblocca e riavvia backup» in primo piano (anche
+   * quando il backup, per file spariti, continua): lo sblocco si apre da qui in un tocco, non cercando la riga in Diagnostica.
+   */
+  @Test
+  fun conUnAreaCongelataInCimaCeSbloccaERiavvia() {
+    ui.value = page(BackupStatus.UpToDate(6_658, null), frozenAreas = 1)
+    show { BackupPageScreen(state = ui.value, actions = pageActions(), onBack = {}) }
+    button("Sblocca e riavvia backup").performClick()
+    assertThat(actions.unfreezeCalls).isEqualTo(1)
+    // «Fai ora» resta, dopo.
+    composeRule.onNodeWithText("Fai ora").assertExists()
+    // Il backup fermo dal congelamento (un ransomware): stesso tasto, primo; la Diagnostica dopo, per i dettagli.
+    composeRule.runOnIdle { ui.value = page(BackupStatus.Problem(BackupProblemCode.FROZEN, 0), frozenAreas = 1) }
+    composeRule.waitForIdle()
+    composeRule.onAllNodes(hasText("Sblocca e riavvia backup") or hasContentDescription("Sblocca e riavvia backup")).assertCountEquals(1)
+    button("Sblocca e riavvia backup").performClick()
+    assertThat(actions.unfreezeCalls).isEqualTo(2)
+    composeRule.onNodeWithText("Apri la Diagnostica").assertExists()
+    // Senza aree congelate, niente tasto di sblocco.
+    composeRule.runOnIdle { ui.value = page(BackupStatus.UpToDate(6_658, null)) }
+    composeRule.waitForIdle()
+    composeRule.onAllNodes(hasText("Sblocca e riavvia backup") or hasContentDescription("Sblocca e riavvia backup")).assertCountEquals(0)
+  }
+
+  /** 08/12/2026: fermo per un problema che un giro nuovo puo' superare (il NAS non rispondeva): anche «Avvia backup ora», a un tocco. */
+  @Test
+  fun unProblemaCheUnGiroNuovoSuperaHaAvviaBackupOra() {
+    start(BackupStatus.Problem(BackupProblemCode.NAS_UNREACHABLE, 0))
+    button("Avvia backup ora").performClick()
+    assertThat(actions.backupNowCalls).isEqualTo(1)
+    // Un problema che chiede prima l'utente (la password) no.
+    set(BackupStatus.Problem(BackupProblemCode.AUTH, 0))
+    composeRule.onAllNodes(hasText("Avvia backup ora") or hasContentDescription("Avvia backup ora")).assertCountEquals(0)
   }
 
   @Test
@@ -427,6 +472,22 @@ class BackupPageScreenTest : ComposeBackupTest() {
     composeRule.onNodeWithContentDescription("100% al sicuro: 40 su 40").assertExists()
     composeRule.onNodeWithContentDescription("Fotocamera, Al sicuro. 40 al sicuro").assertExists()
     composeRule.onAllNodes(hasText("1 foto cancellata prima del backup")).assertCountEquals(1)
+  }
+
+  /**
+   * 08/12/2026 (feedback di Alessio): eliminare una foto venuta male prima del backup e' normale. La riga ha «Ho capito» a vista (senza aprirla): un tocco
+   * e la porta lo sa, una volta (`:app` la nasconde e la ricorda anche dopo un riavvio).
+   */
+  @Test
+  fun leFotoCancellatePrimaDelBackupHannoHoCapitoAVista() {
+    start(BackupStatus.UpToDate(6_658, null))
+    composeRule.onNodeWithText("3 foto cancellate prima del backup").assertExists()
+    composeRule.onNodeWithText("Ho capito").performClick()
+    assertThat(actions.acknowledgeLostCalls).isEqualTo(1)
+    // Il tocco su «Ho capito» non apre la riga e non porta al cestino.
+    assertThat(actions.performed).isEmpty()
+    // Solo la riga delle foto perse ha «Ho capito».
+    composeRule.onAllNodes(hasText("Ho capito")).assertCountEquals(1)
   }
 
   @Test

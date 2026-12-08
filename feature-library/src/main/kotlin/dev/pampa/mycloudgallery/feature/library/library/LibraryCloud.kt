@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Storage
@@ -320,6 +321,11 @@ internal class LibraryCloudActions(
   val onBackup: () -> Unit,
   /** Pacchetto X: il tocco sulla sezione dell'analisi (la pagina "Analisi delle foto"). */
   val onAnalysis: () -> Unit = {},
+  /**
+   * 08/12/2026 (feedback di Alessio): sotto «Lavori fermi» (un'area del NAS congelata) il tasto **«Sblocca e riavvia»** apre subito lo sblocco
+   * semplice (`NasUnfreezeDialog` di `:app`), invece di mandare in Diagnostica a cercare la riga. Null = il tasto resta «Apri la Diagnostica».
+   */
+  val onUnfreeze: (() -> Unit)? = null,
 )
 
 /**
@@ -432,7 +438,7 @@ internal fun LibraryCloudPanel(
       PauseTitle(state = cloud.state, title = cloudTitle(cloud.state, cloud.savedByBackup), detail = noteOf(inTitle).detail)
     }
     for (item in cloud.withAction) {
-      val action = actionLabel(item)
+      val action = actionLabel(item, actions)
       val note = noteOf(item)
       if (item != inTitle) ProblemNote(note = if (note.detail.sameWordsAs(action)) note.copy(detail = null) else note)
       FluidButton(
@@ -444,7 +450,7 @@ internal fun LibraryCloudPanel(
         style = FluidButtonStyle.Tinted,
         size = FluidButtonSize.Large,
         fillWidth = true,
-        leading = { Icon(imageVector = actionGlyph(item), contentDescription = null, modifier = Modifier.size(ButtonGlyph)) },
+        leading = { Icon(imageVector = actionGlyph(item, actions), contentDescription = null, modifier = Modifier.size(ButtonGlyph)) },
       )
     }
     for (item in cloud.activity) {
@@ -811,20 +817,27 @@ private fun noteOf(item: CloudItem): GalleryFooterNote = when (item) {
 }
 
 @Composable
-private fun actionLabel(item: CloudItem): String = stringResource(
+private fun actionLabel(item: CloudItem, actions: LibraryCloudActions): String = stringResource(
   when (item) {
     is CloudItem.Network -> when (item.status.action) {
       LibraryNetworkAction.DIAGNOSTICS -> R.string.library_cloud_action_diagnostics
       LibraryNetworkAction.WIREGUARD -> R.string.library_cloud_action_wireguard
       LibraryNetworkAction.PASSWORD -> R.string.library_cloud_action_password
     }
-    is CloudItem.Nas -> R.string.library_cloud_action_diagnostics
+    is CloudItem.Nas -> if (unfreezes(item, actions)) R.string.library_cloud_action_unfreeze else R.string.library_cloud_action_diagnostics
     is CloudItem.Backup -> R.string.library_cloud_action_backup
   },
 )
 
-/** Il segno del tasto sotto un problema: la Diagnostica lo stetoscopio, WireGuard la VPN, la password la chiave, il backup la nuvola. */
-private fun actionGlyph(item: CloudItem): ImageVector = when (item) {
+/** 08/12/2026: la voce del NAS e' un'area congelata e `:app` sa aprire lo sblocco: il tasto sblocca, non porta in Diagnostica. */
+private fun unfreezes(item: CloudItem, actions: LibraryCloudActions): Boolean =
+  item is CloudItem.Nas && item.status is LibraryNasStatus.Frozen && actions.onUnfreeze != null
+
+/**
+ * Il segno del tasto sotto un problema: la Diagnostica lo stetoscopio, WireGuard la VPN, la password la chiave, il backup la nuvola, lo sblocco di
+ * un'area congelata il lucchetto aperto.
+ */
+private fun actionGlyph(item: CloudItem, actions: LibraryCloudActions): ImageVector = if (unfreezes(item, actions)) Icons.Rounded.LockOpen else when (item) {
   is CloudItem.Network -> when (item.status.action) {
     LibraryNetworkAction.DIAGNOSTICS -> Icons.Rounded.MonitorHeart
     LibraryNetworkAction.WIREGUARD -> Icons.Rounded.VpnLock
@@ -839,7 +852,7 @@ private fun String?.sameWordsAs(action: String): Boolean = this != null && trim(
 
 private fun actionOf(item: CloudItem, actions: LibraryCloudActions): () -> Unit = when (item) {
   is CloudItem.Network -> actions.onNetwork
-  is CloudItem.Nas -> actions.onNas
+  is CloudItem.Nas -> actions.onUnfreeze?.takeIf { unfreezes(item, actions) } ?: actions.onNas
   is CloudItem.Backup -> actions.onBackup
 }
 

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
+import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSettings
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSources
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStatus
@@ -53,7 +54,27 @@ internal data class BackupPageUi(
   val sourcesLoading: Boolean = false,
   /** Conferma del primo backup effettivamente accettata (`true` = stanotte, `false` = avviato ora, `null` = nessuna). */
   val firstBackupConfirmedTonight: Boolean? = null,
+  /** 08/12/2026: le aree del NAS congelate adesso: con almeno una, in cima «Sblocca e riavvia backup». */
+  val frozenAreas: Int = 0,
 )
+
+/**
+ * 08/12/2026 (feedback di Alessio): «Ho capito» sulle foto cancellate prima del backup, **subito** sulla pagina (`:app` lo ricorda poi su file e
+ * smette di mandarle: [hide] serve solo a non aspettare il suo giro). [acknowledged] = quante erano al tocco (meno di zero = nessun tocco): la riga
+ * resta nascosta finche' il numero non cresce.
+ */
+internal object LostAcknowledgement {
+  const val NONE: Int = -1
+
+  fun total(sources: List<SourceStatus>): Int = sources.sumOf { it.problems[BackupProblemCode.LOST_BEFORE_BACKUP] ?: 0 }
+
+  fun hide(sources: List<SourceStatus>, acknowledged: Int): List<SourceStatus> {
+    if (acknowledged < 0) return sources
+    val total = total(sources)
+    if (total == 0 || total > acknowledged) return sources
+    return sources.map { if (BackupProblemCode.LOST_BEFORE_BACKUP in it.problems) it.copy(problems = it.problems - BackupProblemCode.LOST_BEFORE_BACKUP) else it }
+  }
+}
 
 @HiltViewModel
 class BackupPageViewModel @Inject constructor(
@@ -102,12 +123,19 @@ class BackupPageViewModel @Inject constructor(
     PageExtras(ReceivedCounts.of(arrived), live, sources, loaded, confirmed)
   }
 
-  internal val state: StateFlow<BackupPageUi> = combine(base, extras) { ui, extra ->
+  /** 08/12/2026: «Ho capito» toccato adesso (quante foto perse erano), finche' `:app` non smette di mandarle ([LostAcknowledgement]). */
+  private val lostAck = MutableStateFlow(LostAcknowledgement.NONE)
+
+  internal val state: StateFlow<BackupPageUi> = combine(base, extras, port.frozenAreas, lostAck) { ui, extra, frozen, ack ->
+    // Quando `:app` non manda piu' foto perse (le ha nascoste lui, o non ce ne sono) il tocco locale non serve piu': una foto persa domani si vede.
+    if (ack != LostAcknowledgement.NONE && LostAcknowledgement.total(ui.sources) == 0) lostAck.compareAndSet(ack, LostAcknowledgement.NONE)
     ui.copy(
+      sources = LostAcknowledgement.hide(ui.sources, ack),
       received = extra.received,
       live = extra.live,
       sourcesLoading = !extra.loaded || (ui.sources.isEmpty() && !extra.sources.isEmpty),
       firstBackupConfirmedTonight = extra.confirmedTonight,
+      frozenAreas = frozen,
     )
   }.stateIn(
     scope = viewModelScope,
@@ -120,6 +148,7 @@ class BackupPageViewModel @Inject constructor(
       pending.value.size,
       ReceivedCounts.of(receivedItems.value),
       sourcesLoading = !settingsLoaded.value || (port.sources.value.isEmpty() && !chosen.value.isEmpty),
+      frozenAreas = port.frozenAreas.value,
     ),
   )
 
@@ -159,6 +188,19 @@ class BackupPageViewModel @Inject constructor(
 
   /** "Ferma": prima del file successivo, ogni temporaneo resta con il suo punto di ripresa. */
   fun stop() = acts.stop()
+
+  /**
+   * 08/12/2026: «Ho capito» sulla riga delle foto cancellate prima del backup: sparisce subito dalla pagina e `:app` lo ricorda (regge al riavvio).
+   * Torna solo se ne spariscono altre.
+   */
+  fun acknowledgeLost() {
+    val total = LostAcknowledgement.total(port.sources.value)
+    if (total > 0) lostAck.value = maxOf(lostAck.value, total)
+    acts.acknowledgeLostBeforeBackup()
+  }
+
+  /** 08/12/2026: «Sblocca e riavvia backup»: lo sblocco semplice delle aree congelate, subito (`:app`). */
+  fun unfreeze() = acts.unfreezeAndRestart()
 
   /** La pagina e' di nuovo davanti all'utente: lo stato si ricalcola e un problema sistemato fuori dalla pagina non resta (BK-3, BK-13). */
   fun onResumed() = acts.onPageResumed()

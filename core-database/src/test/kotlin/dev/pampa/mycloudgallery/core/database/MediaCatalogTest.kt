@@ -340,17 +340,21 @@ class MediaCatalogTest : CatalogTestBase() {
     val albumOfB = decorate(b)
     catalog.setPersonalFlags(a, PersonalFlags(hidden = true))
 
-    // Le impronte complete dimostrano che sono gli stessi byte.
+    // Audit 8 (Cantiere 2): due copie del NAS con la stessa impronta rapida sono subito una cella sola "da verificare".
+    assertThat(db.mediaDao().get(a.value)!!.groupId).isNotNull()
+    assertThat(db.mediaDao().get(b.value)!!.groupId).isEqualTo(db.mediaDao().get(a.value)!!.groupId)
+
+    // Le impronte complete dimostrano che sono gli stessi byte: il gruppo provvisorio si risolve da solo con l'unione.
     catalog.record(obs(nas("A/x.jpg"), full(9)))
     catalog.record(obs(nas("B/x.jpg"), full(9)))
-    val outcome = catalog.merge(a, b) as MediaCatalog.MergeOutcome.Merged
 
-    val survivor = outcome.survivor
-    assertThat(survivor).isEqualTo(minOf(a, b))
+    val survivor = minOf(a, b)
+    val loser = maxOf(a, b)
     assertThat(db.mediaDao().count()).isEqualTo(1)
     assertThat(catalog.resolve(a)).isEqualTo(survivor)
     assertThat(catalog.resolve(b)).isEqualTo(survivor)
-    assertThat(catalog.media(outcome.loser)!!.id).isEqualTo(survivor)
+    assertThat(catalog.media(loser)!!.id).isEqualTo(survivor)
+    assertThat(catalog.media(survivor)!!.groupId).isNull()
     val merged = catalog.media(survivor)!!
     assertThat(merged.versions).hasSize(1)
     assertThat(merged.locations).hasSize(2)
@@ -361,7 +365,8 @@ class MediaCatalogTest : CatalogTestBase() {
     assertThat(flags.favorite).isTrue()
     assertThat(flags.hidden).isTrue()
     assertThat(db.embeddingDao().forMedia(survivor.value)).hasSize(1)
-    assertThat(catalog.workStates(survivor).filter { it.status == WorkStatus.DONE }).hasSize(5)
+    // Le cinque fasi iniziali, piu' l'hash completo chiesto dal gruppo provvisorio (fatto).
+    assertThat(catalog.workStates(survivor).filter { it.status == WorkStatus.DONE && it.stage != WorkStage.FULL_HASH }).hasSize(5)
   }
 
   @Test
@@ -371,9 +376,12 @@ class MediaCatalogTest : CatalogTestBase() {
     catalog.record(obs(nas("A/x.jpg"), full(9)))
     catalog.record(obs(nas("B/x.jpg"), full(9)))
 
+    // Audit 8 (Cantiere 2): le prime due si sono gia' unite risolvendo il gruppo provvisorio NAS↔NAS.
+    assertThat(db.mediaDao().count()).isEqualTo(1)
+
     val third = catalog.record(obs(nas("C/x.jpg"), full(9)))
 
-    assertThat((third.decision as LinkDecision.NewLocation).alsoIdenticalTo).hasSize(1)
+    assertThat((third.decision as LinkDecision.NewLocation).alsoIdenticalTo).isEmpty()
     assertThat(third.mediaId).isEqualTo(minOf(a, b))
     assertThat(db.mediaDao().count()).isEqualTo(1)
     assertThat(catalog.media(third.mediaId!!)!!.locations).hasSize(3)

@@ -46,6 +46,7 @@ import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -92,6 +93,22 @@ object NasWorkScheduling {
   const val PERSONAL_NOW_WORK = "nas-personal-sync-now"
   const val TAG = "nas"
 
+  // Audit 8 (Cantiere 2): la catena Head-First, la sincronizzazione personale durevole dopo una modifica e i nuovi tentativi dopo M3.
+  /** Le teste prima di tutto: indice e dati personali (1–3 s), poi la scansione SMB in [SCAN_NOW_WORK]. */
+  const val HEAD_NOW_WORK = "nas-head-now"
+
+  /** Il giro dei dati personali chiesto da una modifica (preferito, nascosto): scritto subito, parte fra 30 s (accorpato). */
+  const val PERSONAL_SOON_WORK = "nas-personal-sync-soon"
+
+  /** Il giro dei dati personali rimandato da M3 (una testa ogni 5 minuti): parte quando la finestra scade. */
+  const val PERSONAL_RETRY_WORK = "nas-personal-sync-retry"
+
+  /** La pubblicazione dell'outbox rimandata da M3: una sincronizzazione dell'indice (che a fine tappa pubblica) quando la finestra scade. */
+  const val OUTBOX_RETRY_WORK = "nas-outbox-retry"
+
+  /** Negli input del giro dei dati personali della catena Head-First: a fine giro parte la scansione. */
+  const val KEY_SCAN_AFTER = "nas_scan_after_head"
+
   // Fase I (12/11, punto 7): la ripresa dopo un'attesa delle regole, **una per lavoro** e con un nome suo: mai sulla coda del periodico ne' su quella
   // della tappa dopo (`*_NOW_WORK`), cosi' non sposta niente e si sostituisce solo con se stessa.
   const val SCAN_WAIT_WORK = "nas-scan-wait"
@@ -136,16 +153,80 @@ object NasWorkScheduling {
   }
 
   /**
-   * Una verifica adesso (apertura dell'app, "aggiorna", un'operazione sui file finita), poi la sincronizzazione dell'indice e quella dei
-   * dati personali (4B): senza spostare un giro gia' in coda.
+   * Una verifica adesso (apertura dell'app, "aggiorna", un'operazione sui file finita): senza spostare un giro gia' in coda.
+   *
+   * **Audit 8 (Cantiere 2): Head-First.** Prima le **teste** (sincronizzazione dell'indice, poi dati personali: 1–3 s, le novita' degli
+   * altri dispositivi compaiono subito), poi la scansione SMB lenta in sottofondo ([scanAfterHead], con il suo nome: una scansione gia' in
+   * corso non tiene ferme le teste). Prima era il contrario: la scansione (minuti, su un NAS grande) teneva in coda la sincronizzazione e le
+   * eliminazioni, i nascosti e le foto nuove degli altri dispositivi arrivavano solo dopo. Finita la scansione, una sincronizzazione di coda
+   * ([syncAfterScan]) porta la preparazione dei file appena trovati, come faceva la catena di prima.
    */
   fun scanNow(context: Context) {
     val wm = WorkManager.getInstance(context.applicationContext)
-    wm.beginUniqueWork(SCAN_NOW_WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<NasScanWorker>().setConstraints(connected()).addTag(TAG).build())
-      .then(OneTimeWorkRequestBuilder<IndexSyncWorker>().setConstraints(connected()).addTag(TAG).build())
-      .then(OneTimeWorkRequestBuilder<PersonalSyncWorker>().setConstraints(connected()).addTag(TAG).build())
+    wm.beginUniqueWork(HEAD_NOW_WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<IndexSyncWorker>().setConstraints(connected()).addTag(TAG).build())
+      .then(
+        OneTimeWorkRequestBuilder<PersonalSyncWorker>()
+          .setConstraints(connected())
+          .setInputData(workDataOf(KEY_SCAN_AFTER to true))
+          .addTag(TAG)
+          .build(),
+      )
       .enqueue()
   }
+
+  /** Audit 8: la scansione SMB dopo le teste della catena Head-First (`KEEP`: una gia' in coda o in corso resta quella). */
+  fun scanAfterHead(context: Context) {
+    WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+      SCAN_NOW_WORK,
+      ExistingWorkPolicy.KEEP,
+      OneTimeWorkRequestBuilder<NasScanWorker>().setConstraints(connected()).addTag(TAG).build(),
+    )
+  }
+
+  /**
+   * Audit 8: finita una scansione, una sincronizzazione dell'indice (`KEEP`): i file appena trovati vanno preparati ([prepareAfterSync]) e
+   * le identita' adottate. E' la coda della catena di prima (verifica, poi indice), ora dopo la scansione.
+   */
+  fun syncAfterScan(context: Context, outcome: StageOutcome?) {
+    if (outcome !is StageOutcome.Finished) return
+    WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+      SYNC_NOW_WORK,
+      ExistingWorkPolicy.KEEP,
+      OneTimeWorkRequestBuilder<IndexSyncWorker>().setConstraints(connected()).addTag(TAG).build(),
+    )
+  }
+
+  /**
+   * Audit 8: un preferito o un nascosto appena cambiato arriva agli altri dispositivi **anche se l'app si chiude subito**. Il lavoro e' scritto
+   * adesso e parte fra [delay] (l'accorpamento di 30 s, §2.9): `REPLACE` = vale l'ultima modifica (il timer riparte, come l'accorpamento nel
+   * processo). Stesse regole e stessa rete degli altri lavori del NAS.
+   */
+  fun personalSoon(context: Context, delay: Duration) {
+    WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(PERSONAL_SOON_WORK, ExistingWorkPolicy.REPLACE, delayed<PersonalSyncWorker>(delay))
+  }
+
+  /**
+   * Audit 8: il giro dei dati personali che M3 ha rimandato ([delay] = quando scade la finestra). `APPEND_OR_REPLACE`: chiesto da un giro che
+   * sta girando, va in coda dopo di lui (con `KEEP` sarebbe scartato proprio da chi lo chiede).
+   */
+  fun personalRetry(context: Context, delay: Duration) {
+    WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(PERSONAL_RETRY_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, delayed<PersonalSyncWorker>(delay))
+  }
+
+  /**
+   * Audit 8: la pubblicazione dell'outbox che M3 ha rimandato ([delay] = quando scade la finestra), se il processo muore prima del tentativo
+   * nel processo (`NasGraph`): una sincronizzazione dell'indice, che a fine tappa pubblica l'outbox ([NasStages.sync]).
+   */
+  fun outboxRetry(context: Context, delay: Duration) {
+    WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(OUTBOX_RETRY_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, delayed<IndexSyncWorker>(delay))
+  }
+
+  private inline fun <reified W : ListenableWorker> delayed(delay: Duration): OneTimeWorkRequest =
+    OneTimeWorkRequestBuilder<W>()
+      .setConstraints(connected())
+      .setInitialDelay(delay.inWholeMilliseconds.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+      .addTag(TAG)
+      .build()
 
   /** Le novita' dell'indice possono aver bisogno delle anteprime prima dell'AI; il vecchio cooldown resta intatto. */
   internal fun prepareAfterSync(context: Context, job: DiagJob, outcome: StageOutcome?) {
@@ -258,6 +339,33 @@ object NasWorkScheduling {
 internal fun preparationHasMore(stopped: dev.pampa.mycloudgallery.core.prepare.contract.PrepStop?): Boolean =
   stopped == dev.pampa.mycloudgallery.core.prepare.contract.PrepStop.BUDGET || stopped == dev.pampa.mycloudgallery.core.prepare.contract.PrepStop.RULES
 
+/**
+ * **Audit 8 (Cantiere 2):** quando riprovare dopo un `TooSoon` di M3 (una testa ogni 5 minuti per share: indice, dati personali). Pura, provata su
+ * JVM: la scadenza in ora del NAS diventa un'attesa, con un piccolo margine (l'ora del NAS letta adesso e quella del pubblicatore non sono lo
+ * stesso istante) e un tetto (un'ora del NAS strana non rimanda di giorni). Senza ora del NAS nota si aspetta una finestra intera.
+ */
+object NasRetryDelays {
+  /** Il margine dopo la scadenza. */
+  val MARGIN: Duration = 2.seconds
+
+  /** La finestra di M3 (`TrustLimits.HEAD_MIN_INTERVAL_MILLIS`): l'attesa quando l'ora del NAS non e' nota. */
+  val WINDOW: Duration = 5.minutes
+
+  /** Mai piu' di tanto: una scadenza lontana e' un'ora del NAS sbagliata, non una regola. */
+  val MAX: Duration = 15.minutes
+
+  /** L'attesa fino a [retryAtNas] (ora del NAS), vista adesso [nowNas]: almeno [MARGIN], al piu' [MAX]. */
+  fun delayUntil(retryAtNas: Long, nowNas: Long?): Duration {
+    if (nowNas == null) return WINDOW + MARGIN
+    val left = (retryAtNas - nowNas).coerceAtLeast(0L)
+    return (left.milliseconds + MARGIN).coerceAtMost(MAX)
+  }
+
+  /** La scadenza di un esito di pubblicazione dell'indice, se e' un `TooSoon`. */
+  fun retryAtOf(outcome: dev.pampa.mycloudgallery.core.index.contract.PublishOutcome?): Long? =
+    (outcome as? dev.pampa.mycloudgallery.core.index.contract.PublishOutcome.TooSoon)?.retryAtNasMillis
+}
+
 /** Fase I (punto 7): che cosa fa un lavoro del NAS dopo una tappa. Pura, provata su JVM. */
 sealed interface NasFollowUp {
   /** Finito, niente da fare, o una conferma che chiede la pagina: niente. */
@@ -333,6 +441,9 @@ class NasStages(private val graph: AppGraph, private val nas: NasGraph, private 
       val mobile = scope.network == NetworkClass.MOBILE || scope.network == NetworkClass.ROAMING
       val report = graph.quietly { nas.syncIndex(SLICE, visibleOnly = mobile) } ?: return@run BatchResult(hasMore = false)
       scope.record(report.bytesDownloaded)
+      // Audit 8 (Cantiere 2): a sincronizzazione finita si pubblica anche cio' che aspetta nell'outbox (lapidi, file nuovi rimandati da M3):
+      // e' cosi' che il tentativo durevole dopo un `TooSoon` (`OUTBOX_RETRY_WORK`) pubblica. Mai sui dati mobili (le miniature pesano).
+      if (report.complete && !mobile) nas.flushOutbox()
       BatchResult(hasMore = !report.complete)
     })
     if (outcome is StageOutcome.Finished) syncBeat.beat(graph.platform.deviceNow())
@@ -554,6 +665,12 @@ class NasScanWorker @AssistedInject constructor(
   override val waitWork: String = NasWorkScheduling.SCAN_WAIT_WORK
 
   override suspend fun stage(stages: NasStages): StageOutcome = stages.scan().also { outcome ->
+    // Audit 8 (Head-First): la scansione e' l'ultima della catena; la sincronizzazione di coda porta la preparazione dei file appena trovati.
+    try {
+      NasWorkScheduling.syncAfterScan(applicationContext, outcome)
+    } catch (e: Exception) {
+      GalleryLog.w(tag) { "sincronizzazione dopo la scansione non programmata: ${e.javaClass.simpleName}" }
+    }
     // VE-10 (Fase 5B): a scansione finita le versioni ferme perche' il PC aveva cambiato il file ripartono con il lavoro del loro tipo (la
     // scansione ha registrato il file del PC). Prima aspettavano il giro periodico, fino a 12 ore. Solo il diario: nessun polling.
     if (outcome is StageOutcome.Finished) {
@@ -688,7 +805,21 @@ class PersonalSyncWorker @AssistedInject constructor(
 
   override val triggersSimilarCopies: Boolean = true
 
-  override suspend fun stage(stages: NasStages): StageOutcome? = stages.syncPersonal()
+  /**
+   * Audit 8 (Head-First): nella catena di `scanNow` questo giro e' l'ultima testa; finito (o fallito: la scansione non si perde), parte la
+   * scansione SMB ([NasWorkScheduling.scanAfterHead]).
+   */
+  override suspend fun stage(stages: NasStages): StageOutcome? = try {
+    stages.syncPersonal()
+  } finally {
+    if (inputData.getBoolean(NasWorkScheduling.KEY_SCAN_AFTER, false)) {
+      try {
+        NasWorkScheduling.scanAfterHead(applicationContext)
+      } catch (e: Exception) {
+        GalleryLog.w(tag) { "scansione dopo le teste non programmata: ${e.javaClass.simpleName}" }
+      }
+    }
+  }
 
   override fun continuation() =
     NasWorkScheduling.PERSONAL_NOW_WORK to OneTimeWorkRequestBuilder<PersonalSyncWorker>().addTag(NasWorkScheduling.TAG).build()

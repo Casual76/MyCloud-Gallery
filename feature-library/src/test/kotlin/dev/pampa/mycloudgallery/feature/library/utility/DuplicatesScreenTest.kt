@@ -238,7 +238,8 @@ open class DuplicatesScreenTest : ComposeScreenTest() {
   }
 
   @Test
-  fun r18_UnTocco_PrimaDelTempoMinimoDallaComparsaDelFoglio_NonEliminaNiente() {
+  fun a3_UnTocco_SubitoDopoLaComparsaDelFoglio_ParteSubito_SenzaAttesaSilenziosa() {
+    // Cantiere 4 (decisione A3 di Alessio): niente attesa silenziosa di 600 ms che mangia il primo tocco intenzionale.
     clockStep = 0
     identical.planOverride = samplePlanOf(identical.proposals).let { CleanupPlan(it.groups, emptyList(), it.nas, 0, 0) }
     showPage(controller())
@@ -249,15 +250,9 @@ open class DuplicatesScreenTest : ComposeScreenTest() {
     composeRule.onNodeWithText("Elimina ovunque").performClick()
     composeRule.waitForIdle()
 
-    // L'orologio non e' avanzato: il tocco non vale, il foglio resta e il NAS non e' stato toccato.
-    assertThat(nas.calls).isEmpty()
-    composeRule.onNodeWithText("Elimina ovunque").assertExists()
-
-    // Passato il tempo, lo stesso tocco conta.
-    clockStep = 1_000
-    composeRule.onNodeWithText("Elimina ovunque").performClick()
-    composeRule.waitForIdle()
+    // Anche a orologio fermo (0 ms dalla comparsa) il primo tocco vale subito e il foglio si chiude.
     assertThat(nas.calls).hasSize(1)
+    composeRule.onAllNodesWithText("Elimina ovunque").assertCountEquals(0)
   }
 
   @Test

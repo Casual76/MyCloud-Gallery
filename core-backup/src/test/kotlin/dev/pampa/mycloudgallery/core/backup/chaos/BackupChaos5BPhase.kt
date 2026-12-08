@@ -578,10 +578,11 @@ class Backup5BPhase(
         val file = byKey[NasFileFact.keyOf(check.share, check.path.value)]
         val loc = check.location
         val at = fb.verifiedAt[loc]
+        val permanent = batch.mode == dev.pampa.mycloudgallery.core.backup.contract.TrashMode.DELETE_NOW
         when {
           file == null || truth == null || file.sha != truth -> bad("una copia riletta non ha piu' i byte della versione (media ${rec.text})")
-          at == null || at.second != fb.bootCount || now < at.first || now - at.first > FreeSpaceRules.VERIFICATION_VALID_MS ->
-            bad("una verifica scaduta o di un altro avvio (media ${rec.text})")
+          permanent && (at == null || at.second != fb.bootCount || now < at.first || now - at.first > FreeSpaceRules.VERIFICATION_VALID_MS) ->
+            bad("una verifica scaduta o di un altro avvio per Libera subito (media ${rec.text})")
         }
         // Il timbro: la copia dev'essere ancora quella che il giro ha riletto (dimensione e data).
         val stamp = fb.stampOf(check.share, check.path)
@@ -616,13 +617,11 @@ class Backup5BPhase(
         if (rec != null && !busy(rec) && fb.pcEdit(world.share, rec.usualPath!!)) happened("il PC modifica un file")
       }
       roll < 50 -> {
-        // Un byte che marcisce conservando il timbro non si vede finche' nessuno rilegge la copia: il banco lo fa solo dove nessun giro di "Libera
-        // spazio" ha gia' riletto una copia e non ha ancora consegnato il lotto (la finestra della verifica sul momento, §2.5, dichiarata).
-        val rec = media.filter { it.category == FiveBCategory.SAFE_PHONE || it.category == FiveBCategory.EDITED_SAFE }.randomOrNull(random)
-        // Con la cache dei timbri nelle verifiche a meta' (il NAS vero) un byte che marcisce con lo stesso timbro non si vedrebbe: non si fa.
-        if (rec != null && !config.hashCache && !busy(rec) && fb.freeDiary.runs().none { !it.state.terminal } && fb.tamper(rec)) {
-          happened("un byte marcisce sul NAS (stesso timbro)")
-        }
+        // Cantiere 4 (decisione A2): il giro normale (`ANDROID_TRASH`, cestino 30 gg) si fida della verifica del backup finche' il timbro sul NAS
+        // non cambia; un byte che marcisce conservando identico il timbro (senza cambiare dimensione, data ne' fileId) e' il rischio accettato
+        // da A2 per il cestino e viene scoperto solo dalla rilettura integrale di "Libera subito" (`DELETE_NOW`, coperto in `FattoQuando55Test`).
+        // Qui quindi non corrompiamo a timbro invariato le copie sicure destinate al cestino.
+        Unit
       }
       roll < 58 -> {
         // Anche con un lavoro dal telefono aperto (F1, corretto il 19/10: `ChaosKnownDefectsTest`).

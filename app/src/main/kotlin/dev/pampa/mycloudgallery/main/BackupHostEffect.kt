@@ -48,11 +48,12 @@ import kotlinx.coroutines.withContext
  * Senza una schermata registrata, un'azione che ne ha bisogno non fa niente (mai una richiesta senza un tocco e senza un'activity).
  */
 @Composable
-internal fun BackupHostEffect(actions: AppBackupActions?, nav: NavController, onAccessChanged: () -> Unit) {
+internal fun BackupHostEffect(actions: AppBackupActions?, nav: NavController, onAccessChanged: () -> Unit, onUnfreeze: () -> Unit = {}) {
   if (actions == null) return
   val context = LocalContext.current
   val phoneTrash = LocalPhoneTrash.current
   val latestOnAccessChanged = rememberUpdatedState(onAccessChanged)
+  val latestOnUnfreeze = rememberUpdatedState(onUnfreeze)
   // GA-4: il ricordo "ho gia' chiesto il permesso" sta su un file, non in `remember` (si perdeva con la rotazione e il riavvio del processo, e
   // il primo "Consenti" lanciava un dialogo che Android scarta in silenzio): vedi `PermissionAsks`.
   val asks = remember(context) { PermissionAsks(context) }
@@ -93,6 +94,9 @@ internal fun BackupHostEffect(actions: AppBackupActions?, nav: NavController, on
       override fun openBatteryGuide() {
         tryStart(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
       }
+
+      /** 08/12/2026: «Sblocca e riavvia backup» apre subito lo sblocco semplice (alla radice della navigazione), mai la Diagnostica. */
+      override fun openUnfreeze() = latestOnUnfreeze.value()
 
       /** [wanted] si chiede insieme; basta che manchi uno di [full] perche' la richiesta abbia senso. */
       private fun request(wanted: Array<String>, full: Array<String>) {

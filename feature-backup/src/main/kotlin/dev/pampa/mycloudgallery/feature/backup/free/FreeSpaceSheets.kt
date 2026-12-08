@@ -40,6 +40,8 @@ import kotlinx.coroutines.delay
 //  - "Libera subito": **due gesti distinti** (R6). Il primo porta a un secondo pannello, con l'avviso sul backup esterno, in cui il pulsante
 //    pericoloso sta in un altro punto (sotto "No, tienili") e si accende solo dopo 600 ms; un doppio tocco non conta nemmeno per il contratto
 //    (`PhoneConfirmationSheet` scarta un tocco arrivato meno di 600 ms dopo il precedente).
+//  - Cantiere 4 (A3): il **primo** pulsante di ogni foglio e' acceso subito: nessun tocco mangiato in silenzio. La pausa di 600 ms resta solo
+//    dopo un tocco contato (contro il doppio tocco accidentale), ed e' visibile (pulsante spento), mai muta.
 // La conferma nasce **solo** dal gestore del pulsante (`ConfirmTaps.tap`): mai da una composizione, mai da un dato.
 
 /** I fogli di conferma della pagina: si chiudono con il contenuto che avevano, non a vuoto. */
@@ -126,8 +128,9 @@ internal fun FreeConfirmContent(
 // --- "Libera subito": due gesti distinti -----------------------------------------------------------------------------------------
 
 /**
- * Il contenuto del foglio "Libera subito": il pannello cambia dopo il primo tocco ([ConfirmTaps.taps]). Nel secondo pannello il pulsante che
- * elimina sta **sotto** quello che rinuncia (nel primo e' sopra) e resta spento per 600 ms: il secondo gesto e' un altro gesto, dopo aver letto.
+ * Il contenuto del foglio "Libera subito": il pannello cambia dopo il primo tocco ([ConfirmTaps.taps]). Il primo pulsante e' acceso subito (A3).
+ * Nel secondo pannello il pulsante che elimina sta **sotto** quello che rinuncia (nel primo e' sopra) e resta spento per 600 ms: il secondo gesto
+ * e' un altro gesto, dopo aver letto.
  */
 @Composable
 internal fun FreeConfirmNowContent(
@@ -138,9 +141,11 @@ internal fun FreeConfirmNowContent(
   modifier: Modifier = Modifier,
 ) {
   val second = (taps?.taps ?: 0) >= 1
-  // Un pulsante si accende 600 ms dopo che il pannello e' comparso (e dopo ogni tocco): lo stesso tempo che il contratto chiede fra due tocchi.
-  var armed by remember(taps?.taps) { mutableStateOf(false) }
+  // A3: il primo pannello e' acceso subito. Dopo un tocco contato, il pulsante del secondo gesto si accende 600 ms dopo: lo stesso tempo che il
+  // contratto chiede fra due tocchi (contro il doppio tocco accidentale).
+  var armed by remember(taps?.taps) { mutableStateOf(!second) }
   LaunchedEffect(taps?.taps) {
+    if (!second) return@LaunchedEffect
     armed = false
     delay(PhoneConfirmationRules.MIN_TAP_GAP_MS)
     armed = true

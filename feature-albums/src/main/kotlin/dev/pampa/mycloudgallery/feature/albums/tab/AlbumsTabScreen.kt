@@ -57,6 +57,7 @@ import dev.antigravity.fluidengine.ui.fluid.icons.Add
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
 import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.antigravity.fluidengine.ui.fluid.icons.Refresh
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -137,6 +138,8 @@ private const val COVER_ROWS_AHEAD = 2
  *
  * @param contentPadding lo spazio che la pillola delle schede occupa in basso (il contenuto scorre sotto).
  * @param backdropOut consegna a chi disegna la pillola il fondale di questa pagina, che la pillola rifrange.
+ * @param refresh audit 7 (cantiere 1): tira per aggiornare (dal bordo alto, con la lista in cima, come ogni pagina dell'engine; Ctrl+R) e il comando
+ *   "Aggiorna" nel menu "Altro", per tutti (TalkBack e Switch Access compresi); l'esito si annuncia. Null: il gesto e il comando non ci sono.
  */
 @Composable
 fun AlbumsTabScreen(
@@ -147,6 +150,7 @@ fun AlbumsTabScreen(
   contentPadding: PaddingValues = PaddingValues(),
   backdropOut: (GlassBackdropState) -> Unit = {},
   listState: LazyListState = rememberLazyListState(),
+  refresh: AlbumsTabRefresh? = null,
 ) {
   val ready = state as AlbumsTabState.Ready
   val metrics = rememberFluidScreenMetrics()
@@ -164,8 +168,11 @@ fun AlbumsTabScreen(
   FollowCoverWindow(listState, tiles, columns, thumbnails)
   val newLabel = stringResource(R.string.albums_new)
   val moreLabel = stringResource(R.string.albums_tab_more)
-  val moreActions = listOf(
+  val refreshLabel = stringResource(R.string.albums_refresh)
+  val moreActions = listOfNotNull(
     GalleryMenuEntry.Item(label = stringResource(R.string.albums_all), onClick = handlers::onOpenAllAlbums, icon = FluidIcons.PhotoAlbum),
+    // Audit 7: lo stesso aggiornamento del tiro, raggiungibile senza gesto.
+    refresh?.let { r -> GalleryMenuEntry.Item(label = refreshLabel, onClick = { r.refresh() }, icon = FluidIcons.Refresh) },
   ).toContextActions()
   FluidScreen(
     title = stringResource(R.string.albums_title),
@@ -174,12 +181,17 @@ fun AlbumsTabScreen(
     metrics = metrics,
     contentMaxWidth = AlbumDimens.PageWidth,
     extraBottomPadding = contentPadding.calculateBottomPadding(),
+    isRefreshing = refresh?.refreshing == true,
+    onRefresh = if (refresh != null) ({ refresh.refresh() }) else null,
     toolbar = {
       primary(id = "create", icon = FluidIcons.Add, label = newLabel, onClick = handlers::onCreate)
       action(id = "more", icon = FluidIcons.MoreVert, label = moreLabel, menu = { moreActions })
     },
     // La pillola non e' qui dentro (e' una sola per tutte le schede): questa pagina le consegna solo il suo fondale.
-    overlay = { pageBackdrop -> SideEffect { backdropOut(pageBackdrop) } },
+    overlay = { pageBackdrop ->
+      SideEffect { backdropOut(pageBackdrop) }
+      if (refresh != null) AlbumsRefreshAnnouncer(refresh)
+    },
   ) {
     notices(ready.notices, handlers)
     tileRows(tiles, columns, thumbnails, handlers, nameFit)

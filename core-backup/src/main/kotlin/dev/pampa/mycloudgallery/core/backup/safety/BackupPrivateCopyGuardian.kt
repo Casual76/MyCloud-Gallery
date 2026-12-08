@@ -391,6 +391,13 @@ class BackupPrivateCopyGuardian(
 
   private suspend fun save(item: BackupItem): Step = Step.Next(saveItem(item))
 
+  /** Audit 8 (Cantiere 2): `attachVerifiedCopies` puo' unire il media con un gemello del NAS e ripuntare il diario al sopravvissuto. */
+  private suspend fun syncedIdentity(item: BackupItem): BackupItem {
+    val stored = store.item(item.id) ?: return item
+    return if (stored.mediaId == item.mediaId && stored.versionId == item.versionId) item
+    else item.copy(mediaId = stored.mediaId, versionId = stored.versionId)
+  }
+
   /** Un errore del NAS ferma il giro, non l'elemento (§2.2 "Rete"): si riprende al prossimo, dal diario. */
   private fun stopFor(error: NasError): Step = Step.Stop(RunStop.NAS, SafetyCommon.problemFor(error))
 
@@ -438,29 +445,34 @@ class BackupPrivateCopyGuardian(
       is Reference.Ok -> ref.sha
       is Reference.Exit -> return ref.step
     }
+    // Audit 8 (Cantiere 2): `recordFullHash` dentro `reference()` puo' aver risolto un `PROBABLE_DUPLICATE`, fuso il media e ripuntato
+    // `media_id`/`version_id` nel diario al sopravvissuto. Rilegge l'identita' corrente prima di deduplicare, allegare o salvare.
+    val resolved = if (item.sha256 == null) syncedIdentity(item) else item
     when (
       val found = PrivateCopyFinder.findIdentical(
-        catalog, rereader, item.share, item.size, item.quickHash, sha, DEDUP_LIMIT,
+        catalog, rereader, resolved.share, resolved.size, resolved.quickHash, sha, DEDUP_LIMIT,
       ) { tally.bytesRead += it }
     ) {
       is PrivateCopyFinder.Identical.Stop -> return stopFor(found.error)
       is PrivateCopyFinder.Identical.Copy -> {
         val at = clock.nasNowMs() ?: return Step.Wait
-        catalog.attachVerifiedCopies(listOf(VerifiedCopy(item.mediaId, item.versionId, found.copy.share, found.copy.path, found.stamp, at)))
-        return save(item.copy(state = UploadState.LINKED_EXISTING, sha256 = sha, finalPath = found.copy.path, finalStamp = found.stamp))
+        val attached = catalog.attachVerifiedCopies(listOf(VerifiedCopy(resolved.mediaId, resolved.versionId, found.copy.share, found.copy.path, found.stamp, at)))
+        if (attached <= 0) return Step.Wait
+        val current = syncedIdentity(resolved)
+        return save(current.copy(state = UploadState.LINKED_EXISTING, sha256 = sha, finalPath = found.copy.path, finalStamp = found.stamp))
       }
       PrivateCopyFinder.Identical.None -> Unit
     }
     // §2.2 "Spazio": oltre 1 GB lo spazio deve bastare con 1 GiB di margine (tocca i dischi: solo qui).
-    if (item.size > SPACE_CHECK_BYTES) {
-      when (val space = ops.space(item.share, purpose)) {
+    if (resolved.size > SPACE_CHECK_BYTES) {
+      when (val space = ops.space(resolved.share, purpose)) {
         is NasResult.Err -> return stopFor(space.error)
-        is NasResult.Ok -> if (space.value.callerFreeBytes < item.size + SPACE_MARGIN_BYTES) {
+        is NasResult.Ok -> if (space.value.callerFreeBytes < resolved.size + SPACE_MARGIN_BYTES) {
           return Step.Stop(RunStop.NAS, if (space.value.quotaLimited) BackupProblemCode.QUOTA else BackupProblemCode.NAS_FULL)
         }
       }
     }
-    return save(item.copy(state = UploadState.COPYING, temp = NasBackupPaths.tempFor(deviceId, item.id.value), resumeAt = 0, sha256 = sha))
+    return save(resolved.copy(state = UploadState.COPYING, temp = NasBackupPaths.tempFor(deviceId, resolved.id.value), resumeAt = 0, sha256 = sha))
   }
 
   private sealed interface Reference {
@@ -695,8 +707,9 @@ class BackupPrivateCopyGuardian(
           // Lo stesso file c'era gia': si collega e il proprio temporaneo si toglie (prima, finche' il diario lo cita).
           removeTemp(item.share, temp)?.let { return it }
           val at = clock.nasNowMs() ?: return Step.Wait
-          catalog.attachVerifiedCopies(listOf(VerifiedCopy(item.mediaId, item.versionId, item.share, final, existing.stamp, at)))
-          save(item.copy(state = UploadState.LINKED_EXISTING, finalStamp = existing.stamp))
+          if (catalog.attachVerifiedCopies(listOf(VerifiedCopy(item.mediaId, item.versionId, item.share, final, existing.stamp, at))) <= 0) return Step.Wait
+          val current = syncedIdentity(item)
+          save(current.copy(state = UploadState.LINKED_EXISTING, finalStamp = existing.stamp))
         } else {
           nextName(item)
         }
@@ -746,8 +759,9 @@ class BackupPrivateCopyGuardian(
       }
     }
     val at = clock.nasNowMs() ?: return Step.Wait
-    catalog.attachVerifiedCopies(listOf(VerifiedCopy(item.mediaId, item.versionId, item.share, final, stamp, at)))
-    return save(item.copy(state = UploadState.LINKED, finalStamp = stamp))
+    if (catalog.attachVerifiedCopies(listOf(VerifiedCopy(item.mediaId, item.versionId, item.share, final, stamp, at))) <= 0) return Step.Wait
+    val current = syncedIdentity(item)
+    return save(current.copy(state = UploadState.LINKED, finalStamp = stamp))
   }
 
   /**
@@ -769,8 +783,9 @@ class BackupPrivateCopyGuardian(
         is PrivateCopyFinder.Identical.Stop -> return stopFor(found.error)
         is PrivateCopyFinder.Identical.Copy -> {
           val at = clock.nasNowMs() ?: return Step.Wait
-          catalog.attachVerifiedCopies(listOf(VerifiedCopy(item.mediaId, item.versionId, found.copy.share, found.copy.path, found.stamp, at)))
-          return save(item.copy(state = UploadState.LINKED, finalPath = found.copy.path, finalStamp = found.stamp))
+          if (catalog.attachVerifiedCopies(listOf(VerifiedCopy(item.mediaId, item.versionId, found.copy.share, found.copy.path, found.stamp, at))) <= 0) return Step.Wait
+          val current = syncedIdentity(item)
+          return save(current.copy(state = UploadState.LINKED, finalPath = found.copy.path, finalStamp = found.stamp))
         }
         PrivateCopyFinder.Identical.None -> Unit
       }

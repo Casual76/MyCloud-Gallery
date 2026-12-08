@@ -149,8 +149,10 @@ class AccessTest : PhoneSyncTestBase() {
     assertThat(mediaAt(newVideo)).isNotNull()
     assertThat(mediaAt(newPhoto)).isNull()
     assertThat(sync.status.value).isEqualTo(SyncStatus.Paused(PauseReason.MEDIA_LOCATION_DENIED))
-    // D9: nessuno ha nemmeno provato ad aprire una foto senza il permesso.
+    // D9: nessuno ha chiesto gli originali senza il permesso. Audit 7: la vista oscurata si e' guardata (sonda dell'oscuramento) e, toccata
+    // (l'EXIF finto non si legge: nel dubbio "toccato"), nessuna impronta: la foto aspetta.
     assertThat(store.redactedOpenAttempts).isEqualTo(0)
+    assertThat(store.asSeenOpens).isEqualTo(1)
     assertThat(stateAt(known)).isEqualTo(LocationState.PRESENT)
 
     // Dopo un riavvio il conteggio c'e' ancora: la generazione salvata non ha superato la foto in attesa.

@@ -235,11 +235,22 @@ class PresetMatrixTest {
 
   @Test
   fun nasCongelato_chiScriveSulNasNonParteConNessunPreset_ilCalcoloAiResta_sulBuffer() {
-    // Ne' "Massimo" (che scavalca quasi tutto) ne' la notte ideale: il congelamento non e' una preferenza.
+    // Ne' "Massimo" (che scavalca quasi tutto) ne' la notte ideale: il congelamento distruttivo non e' una preferenza.
     check(
-      "notte, in carica, NAS congelato, lavori che scrivono",
-      state(frozen = FreezeReason.VANISHED),
+      "notte, in carica, NAS congelato (ransomware), lavori che scrivono",
+      state(frozen = FreezeReason.CHANGED),
       Preset.entries.associateWith { Outcome(none, aiOnly) },
+      writes = true,
+    )
+  }
+
+  @Test
+  fun nasCongelatoPerFileSpariti_ilBackupContinua_gliAltriLavoriCheScrivonoNo() {
+    // 08/12/2026 (feedback di Alessio): il backup aggiunge solo copie nuove nella cartella privata; file spariti dal NAS non lo fermano.
+    check(
+      "notte, in carica, NAS congelato per file spariti, lavori che scrivono",
+      state(frozen = FreezeReason.VANISHED),
+      Preset.entries.associateWith { Outcome(setOf(PHOTO_BACKUP, VIDEO_BACKUP), aiOnly) },
       writes = true,
     )
   }
@@ -539,8 +550,10 @@ class PresetMatrixTest {
     fun reason(state: SystemState) =
       (evaluator.evaluate(now(PHOTO_BACKUP, confirmed = true), rules, state, usage()) as RuleDecision.Wait).reason
 
-    // Neanche un "Fai ora" confermato scrive su una share congelata (D10); ne' sul NAS spento, ne' senza rete, ne' su un Wi-Fi sconosciuto.
-    assertThat(reason(state(frozen = FreezeReason.VANISHED))).isEqualTo(WaitReason.Frozen(FreezeReason.VANISHED))
+    // Neanche un "Fai ora" confermato scrive su una share congelata per un segnale distruttivo (D10); ne' sul NAS spento, ne' senza rete, ne'
+    // su un Wi-Fi sconosciuto. 08/12/2026: per file spariti si' (il backup aggiunge solo copie nuove).
+    assertThat(reason(state(frozen = FreezeReason.NOT_MEDIA))).isEqualTo(WaitReason.Frozen(FreezeReason.NOT_MEDIA))
+    assertThat(evaluator.evaluate(now(PHOTO_BACKUP, confirmed = true), rules, state(frozen = FreezeReason.VANISHED), usage()).isRun).isTrue()
     assertThat(reason(state(nas = false))).isEqualTo(WaitReason.NasUnreachable)
     assertThat(reason(state(network = NetworkState.OFFLINE))).isEqualTo(WaitReason.Offline)
     assertThat(reason(state(network = NetworkState(NetworkTransport.WIFI)))).isEqualTo(WaitReason.NetworkNotTrusted)

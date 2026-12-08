@@ -23,6 +23,7 @@ import dev.pampa.mycloudgallery.core.index.replica.store.SegmentState
 import dev.pampa.mycloudgallery.core.index.replica.store.StoreChange
 import dev.pampa.mycloudgallery.core.model.ContentKey
 import dev.pampa.mycloudgallery.core.model.NasStamp
+import dev.pampa.mycloudgallery.core.nas.ops.backup.VersionPaths
 import dev.pampa.mycloudgallery.core.trust.TrustLimits
 import dev.pampa.mycloudgallery.core.trust.data.MetaRecord
 import dev.pampa.mycloudgallery.core.trust.data.SegmentClass
@@ -378,22 +379,42 @@ class LocalReplica(
     }
   }
 
+  /**
+   * Applica al catalogo i percorsi segnati, a lotti. **Audit 8 (Cantiere 2): le versioni archiviate in `Versioni/` per ultime.** Una versione
+   * precedente si innesta nel suo media solo se il catalogo conosce gia' quel media (il file corrente, con lo stesso `MediaId`): i percorsi
+   * sono in ordine di chiave e `versioni/...` puo' cadere in un lotto prima del file corrente (`whatsapp/...`). Qui si applicano prima tutti
+   * gli altri percorsi, poi le versioni. I segni restano finche' un percorso non e' applicato: un processo che muore a meta' non perde niente.
+   */
   private suspend fun flushLocked(shareKey: String): RefreshReport {
     var report = RefreshReport.EMPTY
+    val later = LinkedHashSet<String>()
     while (true) {
-      val chunk = store.dirty(shareKey, REFRESH_BATCH)
-      if (chunk.isEmpty()) return report
-      val rows = store.records(shareKey, chunk).groupBy { it.pathKey }
-      val listing = catalog.listingStamps(shareKey, chunk)
-      val merged = chunk.map { key -> Fusion.merge(key, rows[key].orEmpty(), listing[key]) }
-      val outcomes = catalog.applyMerged(shareKey, merged)
-      store.clearDirty(shareKey, chunk)
-      report += RefreshReport(merged.size, outcomes.groupingBy { it }.eachCount())
+      val chunk = store.dirty(shareKey, REFRESH_BATCH + later.size).filterNot { it in later }.take(REFRESH_BATCH)
+      if (chunk.isEmpty()) break
+      val (versions, files) = chunk.partition { isArchivedVersionKey(it) }
+      later += versions
+      if (files.isNotEmpty()) report += applyKeys(shareKey, files)
     }
+    for (part in later.chunked(REFRESH_BATCH)) report += applyKeys(shareKey, part)
+    return report
   }
 
-  private companion object {
+  /** Un lotto di percorsi: record, elenco della scansione, fusione (D5, D6, D7), catalogo; poi i segni si tolgono. */
+  private suspend fun applyKeys(shareKey: String, chunk: List<String>): RefreshReport {
+    val rows = store.records(shareKey, chunk).groupBy { it.pathKey }
+    val listing = catalog.listingStamps(shareKey, chunk)
+    val merged = chunk.map { key -> Fusion.merge(key, rows[key].orEmpty(), listing[key]) }
+    val outcomes = catalog.applyMerged(shareKey, merged)
+    store.clearDirty(shareKey, chunk)
+    return RefreshReport(merged.size, outcomes.groupingBy { it }.eachCount())
+  }
+
+  internal companion object {
     /** Percorsi per transazione del catalogo (come i lotti da 500–2.000 della scansione). */
     const val REFRESH_BATCH = 2_000
+
+    /** Audit 8: la chiave di un percorso dentro `Versioni/` (alla radice della share o di una cartella delle prove sul campo, D13). */
+    fun isArchivedVersionKey(pathKey: String): Boolean =
+      runCatching { VersionPaths.isInVersions(SharePath.parse(pathKey)) }.getOrDefault(false)
   }
 }

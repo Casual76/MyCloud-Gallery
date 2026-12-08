@@ -270,14 +270,23 @@ internal fun BoxScope.PageNotice(
   )
 }
 
-/** L'avviso breve in alto (si spegne da solo): E-V6, nascosto, copiato. */
+/**
+ * L'avviso breve in alto (si spegne da solo): E-V6, nascosto, copiato. Cantiere 4 (A3, stile Google Foto): [onUndo] e' "Annulla" di un'azione
+ * reversibile appena fatta (nascondi, mostra, cestino di Android): null = nessun pulsante.
+ */
 @Composable
-internal fun MessageNotice(message: ViewerMessage, backdrop: GlassBackdropState, modifier: Modifier = Modifier) {
+internal fun MessageNotice(
+  message: ViewerMessage,
+  backdrop: GlassBackdropState,
+  modifier: Modifier = Modifier,
+  onUndo: (() -> Unit)? = null,
+) {
   GalleryViewerNotice(
     icon = when (message) {
       ViewerMessage.Copied, ViewerMessage.TextCopied, ViewerMessage.Hidden, ViewerMessage.Unhidden, ViewerMessage.Downloaded,
-      ViewerMessage.CutoutCopied, ViewerMessage.CutoutSaved,
+      ViewerMessage.CutoutCopied, ViewerMessage.CutoutSaved, ViewerMessage.Trashed, ViewerMessage.Restored,
       -> Icons.Rounded.CheckCircle
+      ViewerMessage.TrashedNotOnNas -> Icons.Rounded.ReportProblem
       ViewerMessage.ActionFailed, ViewerMessage.HideFailed, ViewerMessage.UnhideFailed, ViewerMessage.FavoriteFailed,
       ViewerMessage.DownloadFailed, ViewerMessage.DownloadNasUnreachable, ViewerMessage.DownloadPhoneFull,
       ViewerMessage.DownloadIntegrity, ViewerMessage.CutoutFailed, ViewerMessage.CutoutSaveFailed,
@@ -288,6 +297,8 @@ internal fun MessageNotice(message: ViewerMessage, backdrop: GlassBackdropState,
     title = stringResource(message.title),
     detail = message.detail?.let { stringResource(it) },
     backdrop = backdrop,
+    actionLabel = onUndo?.let { stringResource(R.string.viewer_notice_undo) },
+    onAction = onUndo,
     modifier = modifier,
   )
 }

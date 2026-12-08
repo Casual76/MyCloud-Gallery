@@ -2,7 +2,10 @@ package dev.pampa.mycloudgallery.feature.library.utility
 
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryDeleteLocation
@@ -19,6 +22,10 @@ import dev.pampa.mycloudgallery.feature.library.trash.UserTap
 // Fase 7, P8 (D25, §2.1.1): il FOGLIO DI ELIMINAZIONE ESISTENTE (`GalleryDeleteSheet`, quello di "Elimina dal telefono" e del viewer) usato dalla
 // pulizia dei doppioni. "Solo dal telefono" / "Ovunque" (una sola scelta per i doppioni identici), l'elenco dei posti con l'effetto di ogni scelta
 // prima di premere, la nota dei 30 giorni nei cestini. Il tocco su "Elimina" e' la conferma; niente parte prima.
+//
+// Cantiere 4 (decisione A3 di Alessio): **zero tocchi mangiati**. Prima un tocco su "Elimina" arrivato meno di 600 ms dopo la comparsa del foglio
+// non contava, in silenzio. Adesso il primo tocco vale subito ([cleanupSheetTap]); resta solo la protezione **dopo** l'invio: un secondo tocco
+// (un doppio tocco accidentale) non manda una seconda conferma ([SentOnce]).
 
 private fun CleanupScope.design(): GalleryDeleteScope = when (this) {
   CleanupScope.PHONE_ONLY -> GalleryDeleteScope.PhoneOnly
@@ -33,8 +40,8 @@ private fun GalleryDeleteScope.cleanup(): CleanupScope = when (this) {
 /**
  * Il foglio, aperto quando [sheet] c'e'. [familyName] dice di chi e' un'area (E-U1).
  *
- * **Qui nasce la prova del tocco** (R18): una macchina nuova a ogni apertura ([SheetTap]), e un tocco su "Elimina" prima di 600 ms dalla comparsa non
- * conta. Il controllore riceve la prova ([onConfirm]), non se la fabbrica.
+ * **Qui nasce la prova del tocco** (R18): una macchina nuova a ogni apertura ([cleanupSheetTap]). A3: il primo tocco su "Elimina" vale subito; dopo
+ * l'invio un altro tocco non conta ([SentOnce]). Il controllore riceve la prova ([onConfirm]), non se la fabbrica.
  */
 @Composable
 internal fun CleanupSheetUi(
@@ -46,19 +53,38 @@ internal fun CleanupSheetUi(
   monotonicMs: () -> Long = SystemClock::elapsedRealtime,
 ) {
   val shown = sheet != null
-  val tap = remember(shown) { SheetTap(monotonicMs()) }
+  val tap = remember(shown) { cleanupSheetTap(monotonicMs()) }
+  val once = remember(shown) { SentOnce() }
   GalleryDeleteSheet(
     visible = shown,
     count = sheet?.count ?: 1,
     scope = (sheet?.chosen ?: CleanupScope.PHONE_ONLY).design(),
     onScopeChange = { onScope(it.cleanup()) },
     locations = if (sheet != null) cleanupLocations(sheet, familyName) else emptyList(),
-    onConfirm = { tap.confirm(monotonicMs())?.let(onConfirm) },
+    onConfirm = { tap.confirm(monotonicMs())?.let { proof -> if (once.first()) onConfirm(proof) } },
     onDismissRequest = onDismiss,
     scopes = sheet?.scopes?.map { it.design() } ?: listOf(GalleryDeleteScope.PhoneOnly),
     // DP-6: "Eliminare 41 copie (3,2 GB)?", "Eliminare 4 scatti (12 MB)?": le copie non sono "foto" (4 scatti con 3 copie facevano "12 foto"), e ci sono i GB.
     title = sheet?.let { sheetTitle(it) },
   )
+}
+
+/**
+ * A3: la macchina del tocco di un foglio appena comparso **senza** attesa prima del primo tocco: la comparsa si considera gia' passata da
+ * [SheetTap.MIN_SHOWN_MS], quindi il primo tocco intenzionale vale subito.
+ */
+internal fun cleanupSheetTap(nowMonotonicMs: Long): SheetTap = SheetTap(nowMonotonicMs - SheetTap.MIN_SHOWN_MS)
+
+/** A3: la protezione **dopo** l'invio. Il primo tocco che conferma passa; i tocchi dopo (un doppio tocco accidentale) no, finche' il foglio e' aperto. */
+internal class SentOnce {
+  private var sent by mutableStateOf(false)
+
+  /** Vero solo la prima volta. */
+  fun first(): Boolean {
+    if (sent) return false
+    sent = true
+    return true
+  }
 }
 
 @Composable

@@ -212,14 +212,15 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
   // Le Raccolte aprono il viewer del grafo vero sull'host della galleria (D12: il viewer non e' una rotta).
   val viewer = LocalViewerHost.current
   val gallery: GalleryHostViewModel? = if (destination == RootDestination.Main) hiltViewModel() else null
-  // Fase 4A (D10): il foglio "Ho controllato, continua", aperto dalla voce del congelamento in Diagnostica.
+  // Fase 4A (D10): lo sblocco di un'area congelata. 08/12/2026 (feedback di Alessio): «Si', tutto a posto — riprendi» in un tocco, e si apre
+  // direttamente da «Sblocca e riavvia backup» della pagina Backup, da «Sblocca e riavvia» della nuvola della Libreria e dalla Diagnostica.
   var unfreeze by remember { mutableStateOf(false) }
   if (unfreeze && gallery != null) NasUnfreezeDialog(gallery, onDismiss = { unfreeze = false })
   // Fase 4B (P16): un file toccato in Cartelle NAS si apre nel viewer della Libreria (se la Libreria lo mostra).
   val openerScope = rememberCoroutineScope()
   val nasOpener = remember(gallery, viewer) { NasFileOpener(openerScope, gallery, viewer) }
   // Fase 5A (P7): le azioni del backup (navigazione, permessi, conferma dei dati mobili) vivono finche' la galleria e' visibile.
-  if (gallery != null) BackupHostEffect(gallery.backupActions, nav, onAccessChanged = gallery::refreshAccess)
+  if (gallery != null) BackupHostEffect(gallery.backupActions, nav, onAccessChanged = gallery::refreshAccess, onUnfreeze = { unfreeze = true })
   // Fase 5B (P14): i fogli alla radice (Versioni, Correggi, "Elimina solo dal telefono", "Elimina…" delle versioni), "Libera spazio" con la
   // selezione e gli intenti verso le altre app ("Modifica con…", "Condividi").
   if (gallery != null) FiveBHostEffect(gallery.fiveB, nav)
@@ -326,6 +327,7 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
               mapHost = mapHost,
               entryPanes = entryPanes,
               albumsHost = albumsHost,
+              onUnfreeze = { unfreeze = true },
             )
           }
           // Fase 3 (P10): le pagine delle Raccolte sul telefono (griglie filtrate, Nascosti, Eliminati di recente).
@@ -550,6 +552,8 @@ private fun MainDestination(
   entryPanes: EntryPanes? = null,
   /** G2: la scheda Album della pillola (l'elenco degli album, le sue miniature e le sue rotte). */
   albumsHost: AlbumsHostViewModel? = null,
+  /** 08/12/2026: apre subito lo sblocco semplice delle aree congelate (`NasUnfreezeDialog`), dalla nuvola della Libreria. */
+  onUnfreeze: () -> Unit = {},
 ) {
   var tab by rememberSaveable { mutableStateOf(GalleryTab.Library) }
   // Fase 10 (P4, D16): una finestra nuova parte dalla pagina scelta (album, ricordo, mappa), con un evento interno e solo dopo il blocco app.
@@ -625,8 +629,10 @@ private fun MainDestination(
     },
     onOpenSettings = { nav.navigate(SettingsGraphRoute) },
     onOpenTransfers = { nav.navigate(TransfersDestination) },
-    // NA-9: "Lavori fermi" e le altre voci del NAS aprono la Diagnostica; l'azione della rete (WireGuard, la password) resta alla capsula della rete.
+    // NA-9: le voci del NAS aprono la Diagnostica; l'azione della rete (WireGuard, la password) resta alla capsula della rete. 08/12/2026: «Lavori
+    // fermi» si sblocca subito, in un tocco (mai cercare la riga in Diagnostica).
     onNasStatusClick = { nav.navigate(DiagnosticsGraphRoute) },
+    onNasUnfreezeClick = onUnfreeze,
     // Fase 5A (D16): la capsula del backup nel piede della Libreria porta alla pagina Backup.
     onBackupStatusClick = { nav.openBackupPage() },
     // Pacchetto X: la riga dell'analisi nella nuvola porta alla pagina dove si vede scorrere.

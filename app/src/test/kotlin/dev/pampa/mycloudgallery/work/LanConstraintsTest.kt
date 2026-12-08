@@ -129,7 +129,11 @@ class LanConstraintsTest {
     scheduler.requestSoon(dev.pampa.mycloudgallery.core.family.contract.SyncReason.APP_OPENED)
     scheduler.setInviteWindow(untilNasMs = 1L)
 
-    val names = listOf(NasWorkScheduling.SCAN_NOW_WORK, WorkManagerTrustSyncScheduler.SOON_WORK, WorkManagerTrustSyncScheduler.INVITE_WORK)
+    // Audit 8 (Head-First): `scanNow` accoda prima le teste (indice, dati personali); la scansione la accoda la loro fine.
+    NasWorkScheduling.scanAfterHead(context)
+    val names = listOf(
+      NasWorkScheduling.HEAD_NOW_WORK, NasWorkScheduling.SCAN_NOW_WORK, WorkManagerTrustSyncScheduler.SOON_WORK, WorkManagerTrustSyncScheduler.INVITE_WORK,
+    )
     for (name in names) {
       val infos = workManager.getWorkInfosForUniqueWork(name).get().filter { !it.state.isFinished }
       assertWithMessage("lavoro $name").that(infos).isNotEmpty()
@@ -141,6 +145,9 @@ class LanConstraintsTest {
     ShadowLog.getLogsForTag("WM-EnqueueRunnable").filter { it.msg.contains("doesn't exist; not enqueuing") }.map { it.msg }
 
   /**
+   * Audit 8 (Cantiere 2): la catena e' Head-First (sincronizzazione dell'indice, poi dati personali; la scansione dopo, col suo nome), quindi
+   * due lavori e una riga sola di WorkManager per la seconda chiamata. Il resto della storia qui sotto vale com'era.
+   *
    * "WM-EnqueueRunnable: Prerequisite ... doesn't exist; not enqueuing" (prova sul campo di Fase 10, 14 righe in 85 minuti): `scanNow` e' l'**unica catena** dell'app (verifica del NAS, poi
    * sincronizzazione dell'indice, poi dati personali: `beginUniqueWork(KEEP).then().then()`). Con la catena gia' in coda (l'app si apre o torna in primo piano, un'operazione sui file finisce) `KEEP` non
    * inserisce la verifica nuova, e WorkManager scrive un errore per ognuno dei due lavori che le vanno dietro e che non ha dove agganciare. Nessuna catena si rompe: quella in coda resta intera, con gli
@@ -151,24 +158,24 @@ class LanConstraintsTest {
   fun scanNowConLaCatenaGiaInCodaLaLasciaIntera_ELeDueRigheDiWorkManagerSonoQuelle() {
     ShadowLog.clear()
     NasWorkScheduling.scanNow(context)
-    val first = workManager.getWorkInfosForUniqueWork(NasWorkScheduling.SCAN_NOW_WORK).get()
-    assertThat(first).hasSize(3)
-    assertThat(first.map { it.state }).containsExactly(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED, WorkInfo.State.BLOCKED)
+    val first = workManager.getWorkInfosForUniqueWork(NasWorkScheduling.HEAD_NOW_WORK).get()
+    assertThat(first).hasSize(2)
+    assertThat(first.map { it.state }).containsExactly(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED)
     assertThat(prerequisiteLines()).isEmpty()
 
     NasWorkScheduling.scanNow(context)
-    val second = workManager.getWorkInfosForUniqueWork(NasWorkScheduling.SCAN_NOW_WORK).get()
+    val second = workManager.getWorkInfosForUniqueWork(NasWorkScheduling.HEAD_NOW_WORK).get()
     assertThat(second.map { it.id }.toSet()).isEqualTo(first.map { it.id }.toSet())
-    assertThat(second.map { it.state }).containsExactly(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED, WorkInfo.State.BLOCKED)
-    assertThat(prerequisiteLines()).hasSize(2)
+    assertThat(second.map { it.state }).containsExactly(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED)
+    assertThat(prerequisiteLines()).hasSize(1)
 
-    // Chiusa la catena (qui annullata: tutti e tre finiti), una chiamata nuova ne accoda una nuova, intera e senza righe d'errore.
+    // Chiusa la catena (qui annullata: tutti e due finiti), una chiamata nuova ne accoda una nuova, intera e senza righe d'errore.
     ShadowLog.clear()
     val ids = first.map { it.id }
-    workManager.cancelUniqueWork(NasWorkScheduling.SCAN_NOW_WORK).result.get()
+    workManager.cancelUniqueWork(NasWorkScheduling.HEAD_NOW_WORK).result.get()
     NasWorkScheduling.scanNow(context)
-    val again = workManager.getWorkInfosForUniqueWork(NasWorkScheduling.SCAN_NOW_WORK).get().filter { !it.state.isFinished }
-    assertThat(again).hasSize(3)
+    val again = workManager.getWorkInfosForUniqueWork(NasWorkScheduling.HEAD_NOW_WORK).get().filter { !it.state.isFinished }
+    assertThat(again).hasSize(2)
     assertThat(again.map { it.id }.toSet()).containsNoneIn(ids)
     assertThat(prerequisiteLines()).isEmpty()
   }
@@ -185,5 +192,12 @@ class LanConstraintsTest {
     val jobs = scheduler.allPendingJobs
     assertThat(jobs.map(JobInfo::getId)).containsAtLeast(JobSchedulerBackupJobs.JOB_USER, JobSchedulerNasOpsJobs.JOB_USER, JobSchedulerNasOpsJobs.JOB_RESUME)
     for (job in jobs) assertNoInternetRequired(job.requiredNetwork, "job ${job.id}")
+  }
+
+  /** A2-A3: `userResumeRequest` propaga il contatore `KEY_NAS_ATTEMPT` per scalare 15 -> 30 -> 60 min. */
+  @Test
+  fun userResumePropagaIlContatoreTentativiNas() {
+    val req = BackupWorkScheduling.userResumeRequest(BackupTrigger.USER_NOW, delayMs = 15L * 60_000L, nasAttempt = 2)
+    assertThat(req.workSpec.input.getInt(BackupWorkScheduling.KEY_NAS_ATTEMPT, 0)).isEqualTo(2)
   }
 }

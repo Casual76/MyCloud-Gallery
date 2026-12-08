@@ -36,6 +36,7 @@ import dev.pampa.mycloudgallery.core.nasmedia.contract.NasScanStore
 import dev.pampa.mycloudgallery.core.nasmedia.contract.NasScanner
 import dev.pampa.mycloudgallery.core.nasmedia.contract.OwnChanges
 import dev.pampa.mycloudgallery.core.nasmedia.contract.OwnRemovals
+import dev.pampa.mycloudgallery.core.nasmedia.contract.FamilyRemovals
 import dev.pampa.mycloudgallery.core.nasmedia.contract.NasSeen
 import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanDiff
 import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanMode
@@ -123,6 +124,11 @@ class DefaultNasScanner(
    * passa una memoria su file ([FileNotMediaMemory]) perche' dopo un avvio a freddo la verifica non riapra tutti i documenti della share.
    */
   private val notMediaMemory: NotMediaMemory = InMemoryNotMediaMemory(),
+  /**
+   * 08/12/2026 (feedback di Alessio): cio' che gli **altri dispositivi della famiglia** hanno gia' tolto dalla share (lapidi dell'indice
+   * firmato): non conta fra gli "spariti" del congelamento, come [ownRemovals].
+   */
+  private val familyRemovals: FamilyRemovals = FamilyRemovals.NONE,
 ) : NasScanner {
 
   private val keeper = CursorKeeper(store, account, share)
@@ -381,27 +387,29 @@ class DefaultNasScanner(
         return
       }
       // R8: i file che l'app stessa ha tolto (cestino del NAS, spostamenti fuori dalla share), riconosciuti per `fileId` dal diario locale,
-      // spariscono come tutti (le assenze si segnano) ma non sono "spariti" per il congelamento.
-      val diff = ScanDiff(r.knownPresent, (unseen - ownRemovedUnseen(r.epoch)).coerceAtLeast(0), r.changed, r.notMedia)
+      // spariscono come tutti (le assenze si segnano) ma non sono "spariti" per il congelamento. 08/12/2026: lo stesso per quelli che gli altri
+      // dispositivi della famiglia hanno gia' tolto (lapidi dell'indice firmato).
+      val diff = ScanDiff(r.knownPresent, (unseen - excusedUnseen(r.epoch, unseen)).coerceAtLeast(0), r.changed, r.notMedia)
       // R9 (revisione 4A): dopo il gesto valgono solo i conteggi che l'utente ha confermato (franchigia), non "tutto"; senza
-      // gesto i conteggi dei giri accettati negli ultimi 7 giorni si sommano a questo (finestra), cosi' le gocce sotto la
-      // soglia a ogni giro arrivano comunque alla soglia.
+      // gesto i conteggi **distruttivi** dei giri accettati negli ultimi 7 giorni si sommano a questo (finestra), cosi' le gocce
+      // sotto la soglia a ogni giro arrivano comunque alla soglia. 08/12/2026: gli **spariti no**, si giudica il giro da solo (le
+      // pulizie normali di una settimana, fatte da piu' familiari, non sono un disastro).
       val allowance = freezeState.acceptance()
       val window = if (allowance == null) r.window else null
       val judged = window?.let { w ->
-        ScanDiff(maxOf(w.knownPresent, diff.knownPresent), w.vanished + diff.vanished, w.changed + diff.changed, w.notMedia + diff.notMedia)
+        ScanDiff(maxOf(w.knownPresent, diff.knownPresent), diff.vanished, w.changed + diff.changed, w.notMedia + diff.notMedia)
       } ?: diff
       val verdict = MassChangeGuard.judge(judged, allowance)
       val nextWindow = if (allowance != null) {
         ScanWindow(
           r.epoch,
           diff.knownPresent,
-          maxOf(0, diff.vanished - allowance.vanished),
+          0,
           maxOf(0, diff.changed - allowance.changed),
           maxOf(0, diff.notMedia - allowance.notMedia),
         )
       } else {
-        ScanWindow(window?.startNasMillis ?: r.epoch, judged.knownPresent, judged.vanished, judged.changed, judged.notMedia)
+        ScanWindow(window?.startNasMillis ?: r.epoch, judged.knownPresent, 0, judged.changed, judged.notMedia)
       }
       when (verdict) {
         is FreezeVerdict.Freeze -> {
@@ -445,23 +453,36 @@ class DefaultNasScanner(
       return fileId in ids
     }
 
-    /** R8: quante posizioni non viste in questo giro sono file che l'app stessa ha tolto dalla share (stesso `fileId` del diario). */
-    private suspend fun ownRemovedUnseen(epoch: Long): Int {
-      val ids = try {
-        ownRemovals.fileIds(share)
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        return 0
-      }
-      if (ids.isEmpty()) return 0
-      var count = 0
+    /**
+     * Quante delle [unseen] posizioni non viste in questo giro non sono "sparite" per il congelamento: R8, i file che l'app stessa ha tolto
+     * dalla share (stesso `fileId` del diario); 08/12/2026, quelli che gli altri dispositivi della famiglia hanno gia' tolto (lapidi
+     * dell'indice, per percorso, al piu' [FAMILY_REMOVALS_CAP] posizioni). Contate una volta sola, per percorso. Un guasto di una delle due
+     * fonti vale "nessuna" per quella fonte (si conta come prima).
+     */
+    private suspend fun excusedUnseen(epoch: Long, unseen: Int): Int {
+      if (unseen <= 0) return 0
+      val excused = HashSet<NasPath>()
+      val ids = guarded { ownRemovals.fileIds(share) }.orEmpty()
       for (chunk in ids.chunked(OWN_REMOVALS_CHUNK)) {
-        count += store.findByFileId(account, share, chunk).values.count { known ->
-          known.state != LocationState.ABSENT && (known.seenAt == null || known.seenAt < epoch)
+        store.findByFileId(account, share, chunk).values.forEach { known ->
+          if (known.state != LocationState.ABSENT && (known.seenAt == null || known.seenAt < epoch)) excused += known.location.path
         }
       }
-      return count
+      val paths = guarded { store.unseenPaths(account, share, epoch, FAMILY_REMOVALS_CAP) }.orEmpty()
+      if (paths.isNotEmpty()) {
+        val asked = paths.toHashSet()
+        guarded { familyRemovals.removed(share, asked) }?.let { removed -> removed.filterTo(excused) { it in asked } }
+      }
+      return excused.size
+    }
+
+    /** Una lettura che non deve fermare il giro: un guasto vale null (nessuna franchigia). */
+    private suspend fun <T> guarded(block: suspend () -> T): T? = try {
+      block()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      null
     }
 
     /** R9: la finestra salvata, se e' ancora aperta (meno di 7 giorni di ora del NAS). */
@@ -640,6 +661,20 @@ class DefaultNasScanner(
         cands += Cand(e, path, nas, key, known[key])
       }
 
+      // Audit 8 (Cantiere 2): in `Versioni/` un file che il catalogo non conosce (in nessuno stato) e' la versione archiviata di un media
+      // modificato da un dispositivo: non diventa un media a se' (sarebbe un doppione), la innesta l'indice. Quelli gia' noti si guardano.
+      if (Exclusions.isVersionsFolder(dir)) {
+        val unknown = cands.filter { it.known == null }
+        if (unknown.isNotEmpty()) {
+          val inCatalog = store.knownAnyState(unknown.map { it.key })
+          val archived = unknown.filterTo(HashSet()) { it.key !in inCatalog }
+          if (archived.isNotEmpty()) {
+            cands.removeAll(archived)
+            skippedSystem += archived.size
+          }
+        }
+      }
+
       // Classificazione: invariati, cambiati, nuovi, in arrivo.
       val unchangedList = ArrayList<Cand>()
       val touchList = ArrayList<Cand>()
@@ -681,7 +716,7 @@ class DefaultNasScanner(
         val r = activeRound
         val allowance = freezeState.acceptance()
         val w = if (allowance == null) r.window else null
-        val threshold = MassChangeRule.effectiveThreshold(maxOf(r.knownPresent, w?.knownPresent ?: 0))
+        val threshold = MassChangeRule.destructiveThreshold(maxOf(r.knownPresent, w?.knownPresent ?: 0))
         val changedSoFar = (w?.changed ?: 0) + r.changed + folderChanged - (allowance?.changed ?: 0)
         val notMediaSoFar = (w?.notMedia ?: 0) + r.notMedia + folderNotMedia - (allowance?.notMedia ?: 0)
         if (changedSoFar >= threshold || notMediaSoFar >= threshold) r.suspect = true
@@ -1095,6 +1130,9 @@ class DefaultNasScanner(
 
     /** R8: i `fileId` tolti dall'app si cercano nel catalogo a blocchi (una query per blocco). */
     const val OWN_REMOVALS_CHUNK = 500
+
+    /** 08/12/2026: quante posizioni non viste si confrontano con le lapidi della famiglia, al piu', per giro. */
+    const val FAMILY_REMOVALS_CAP = 20_000
 
     /** Testa (64 KiB) piu' coda (fino a 128 KiB): sotto questo, il tetto del giro non basta per rilevare un altro file. */
     const val MIN_DETECTION_BYTES = 192L * 1024

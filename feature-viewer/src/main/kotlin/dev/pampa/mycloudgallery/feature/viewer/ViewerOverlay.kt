@@ -382,11 +382,13 @@ private fun ViewerHost(
   LaunchedEffect(state.currentId) {
     if (state.currentId != request.start && !controller.closing) request.anchor.reveal(state.currentId)
   }
-  // Un avviso breve si spegne da solo.
-  LaunchedEffect(state.message) {
-    if (state.message != null) {
-      delay(MessageMillis)
+  // Un avviso breve si spegne da solo. Cantiere 4 (A3): con "Annulla" resta un po' di piu', poi "Annulla" non c'e' piu'.
+  LaunchedEffect(state.message, controller.undoToken) {
+    val shown = state.message
+    if (shown != null) {
+      delay(if (controller.undoFor(shown) != null) UndoMessageMillis else MessageMillis)
       state.message = null
+      controller.forgetUndo()
     }
   }
   // Il pannello informazioni segue lo stato (il tasto, il menu); il dito lo guida da solo e poi lo scrive qui. Durante la chiusura del viewer
@@ -886,8 +888,10 @@ private fun ViewerOverlays(
     }
   }
 
-  // Il launcher del dialogo di sistema del cestino (D14).
-  val trashLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
+  // Il launcher del dialogo di sistema del cestino (D14). Cantiere 4 (A3): la risposta accende l'avviso con "Annulla" (o "Ripristinato").
+  val trashLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+    controller.onTrashResult(result.resultCode == android.app.Activity.RESULT_OK)
+  }
   controller.launchSender = { sender -> trashLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
 
   // I dettagli del catalogo; l'EXIF solo con il pannello aperto.
@@ -1223,7 +1227,7 @@ private fun ViewerOverlays(
     // Un avviso breve (E-V6, nascosto, copiato) in alto, sotto la barra: uno alla volta (l'avviso, poi la lettura, poi quelli del NAS e del backup), che sfuma in entrata e in uscita (B4).
     val message = state.message
     val topNotice: TopNotice? = when {
-      message != null -> TopNotice(key = message) { MessageNotice(message = message, backdrop = backdrop) }
+      message != null -> TopNotice(key = message to controller.undoToken) { MessageNotice(message = message, backdrop = backdrop, onUndo = controller.undoFor(message)) }
       liveText.state is LiveTextState.ReadingNow && liveText.owner == currentId -> TopNotice(key = ReadingKey) { LiveTextReadingNotice(backdrop = backdrop) }
       nasNotice != null -> TopNotice(key = nasNotice) { NasNoticeView(notice = nasNotice, backdrop = backdrop) }
       backupController != null && (backupShare is BackupShareUi.Preparing || backupShare is BackupShareUi.Ready) ->
@@ -1512,6 +1516,9 @@ private val NoticeBottomInset: Dp = GalleryViewerChromeDefaults.BottomMargin + 4
 private val VideoBarExtra: Dp = 56.dp + GalleryViewerChromeDefaults.BarGap
 private val MessageTopInset: Dp = 64.dp
 private const val MessageMillis = 3200L
+
+/** Cantiere 4 (A3): un avviso con "Annulla" resta qualche secondo in piu', il tempo di cambiare idea (come Google Foto). */
+private const val UndoMessageMillis = 6000L
 private const val MILLI = 1000f
 private const val INFO_CLOSED = 0.02f
 private const val INFO_BACK_END = 0.55f

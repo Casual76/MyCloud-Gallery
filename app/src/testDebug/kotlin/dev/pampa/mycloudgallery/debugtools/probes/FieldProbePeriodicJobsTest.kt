@@ -66,7 +66,7 @@ class FieldProbePeriodicJobsTest {
 
     val expected = listOf(
       NasWorkScheduling.TRASH_PURGE_NOW_WORK, NasWorkScheduling.HQ_NOW_WORK, NasWorkScheduling.PREP_NOW_WORK, NasWorkScheduling.SYNC_NOW_WORK,
-      NasWorkScheduling.SCAN_NOW_WORK, BackupWorkScheduling.PHOTOS_WORK, BackupWorkScheduling.VIDEOS_WORK, BackupWorkScheduling.SAFETY_WORK,
+      NasWorkScheduling.HEAD_NOW_WORK, BackupWorkScheduling.PHOTOS_WORK, BackupWorkScheduling.VIDEOS_WORK, BackupWorkScheduling.SAFETY_WORK,
     )
     assertThat(names).containsExactlyElementsIn(expected)
     for (name in expected) {
@@ -86,7 +86,7 @@ class FieldProbePeriodicJobsTest {
     assertThat(names).containsExactly(NasWorkScheduling.TRASH_PURGE_NOW_WORK)
     assertThat(queued(NasWorkScheduling.TRASH_PURGE_NOW_WORK)).hasSize(1)
     assertThat(queued(NasWorkScheduling.HQ_NOW_WORK)).isEmpty()
-    assertThat(queued(NasWorkScheduling.SCAN_NOW_WORK)).isEmpty()
+    assertThat(queued(NasWorkScheduling.HEAD_NOW_WORK)).isEmpty()
     assertThat(queued(BackupWorkScheduling.PHOTOS_WORK)).isEmpty()
   }
 
@@ -129,7 +129,7 @@ class FieldProbePeriodicJobsTest {
       FieldProbeAccounts.active = { account }
       receiver.onReceive(context, Intent(FieldProbePeriodicJobs.ACTION).putExtra(FieldProbePeriodicJobs.EXTRA_JOBS, "all"))
       receiver.onReceive(context, Intent(FieldProbePeriodicJobs.ACTION).putExtra(FieldProbePeriodicJobs.EXTRA_JOBS, "trash,backup"))
-      for (name in listOf(NasWorkScheduling.TRASH_PURGE_NOW_WORK, NasWorkScheduling.SYNC_NOW_WORK, NasWorkScheduling.SCAN_NOW_WORK, BackupWorkScheduling.PHOTOS_WORK)) {
+      for (name in listOf(NasWorkScheduling.TRASH_PURGE_NOW_WORK, NasWorkScheduling.SYNC_NOW_WORK, NasWorkScheduling.HEAD_NOW_WORK, BackupWorkScheduling.PHOTOS_WORK)) {
         assertWithMessage("$account: $name").that(queued(name)).isEmpty()
       }
       assertWithMessage("$account").that(FieldProbePeriodicJobs.refusal(context, FieldProbePeriodicJob.ALL)).isNotNull()

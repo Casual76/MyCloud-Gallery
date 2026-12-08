@@ -37,8 +37,10 @@ import dev.pampa.mycloudgallery.core.backup.settings.DefaultBackupSettings
 import dev.pampa.mycloudgallery.core.backup.store.RoomBackupStore
 import dev.pampa.mycloudgallery.core.backup.upload.BackupEnginePorts
 import dev.pampa.mycloudgallery.core.backup.upload.BackupEngineFactory
+import dev.pampa.mycloudgallery.core.backup.upload.FileVerifyCheckpoints
 import dev.pampa.mycloudgallery.core.backup.upload.PreparingUploadIndexing
 import dev.pampa.mycloudgallery.core.backup.upload.StagedBackupEngine
+import dev.pampa.mycloudgallery.core.backup.upload.TrimmableMemory
 import dev.pampa.mycloudgallery.core.backup.upload.UploadConfig
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
@@ -59,6 +61,7 @@ import dev.pampa.mycloudgallery.core.nas.contract.NasResult
 import dev.pampa.mycloudgallery.core.nas.contract.ShareAccess
 import dev.pampa.mycloudgallery.core.rules.BackgroundActivity
 import dev.pampa.mycloudgallery.core.rules.RuleDecision
+import dev.pampa.mycloudgallery.core.rules.RuleEvaluator
 import dev.pampa.mycloudgallery.core.rules.WorkRequest
 import dev.pampa.mycloudgallery.core.trust.nas.SharePath
 import dev.pampa.mycloudgallery.core.trust.registry.DeviceStatus
@@ -67,6 +70,7 @@ import dev.pampa.mycloudgallery.nas.NasGraph
 import dev.pampa.mycloudgallery.notify.AppFreeSpaceNotices
 import dev.pampa.mycloudgallery.nas.NasInputs
 import dev.pampa.mycloudgallery.notify.NasDailySummary
+import dev.pampa.mycloudgallery.work.SmartPowerSaver
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -149,6 +153,21 @@ class BackupGraph(
 
   private val noBackup: File = context.noBackupFilesDir
 
+  /**
+   * C4 (audit 1): i byte che un file letto dal telefono puo' occupare in memoria, dalla RAM del telefono ([MemoryBudget]: 0 sui telefoni con poca
+   * memoria o fino a 4 GiB, 8-16 MiB sugli altri). Letto una volta per processo.
+   */
+  private val inMemoryMaxBytes: Long = DeviceMemory.inMemoryMaxBytes(context)
+
+  /** C4: il motore di adesso, che lascia la memoria quando Android la chiede. */
+  @Volatile
+  private var trimmable: TrimmableMemory? = null
+
+  private val appContext: Context = context.applicationContext ?: context
+
+  /** C4: `onTrimMemory` e `onLowMemory` dell'applicazione, finche' il backup vive in questo processo (l'azzeramento li toglie). */
+  private val memoryCallbacks = DeviceMemory.trimCallbacks { trimmable?.trimMemory() }
+
   /** Cio' che il backup ricorda fra un lavoro e l'altro (battiti, ultimo giro, ultimo problema). */
   val memory: BackupRunMemory = BackupRunMemory(noBackup)
 
@@ -188,7 +207,10 @@ class BackupGraph(
     // Fase 10 (P13): l'emergenza dell'utente o il manifest firmato (`ReadOnly`, `Stopped`): backup e file in arrivo si fermano allo stesso modo.
     writesStopped = { nas.emergency.stopped || nasInputs.releaseWritesStopped() },
     releaseHoldsWrites = { nasInputs.releaseWritesStopped() },
-    frozen = { share -> nas.frozen.value.containsKey(share.lowercase(Locale.ROOT)) },
+    // 08/12/2026 (feedback di Alessio): il backup aggiunge solo copie nuove nella cartella privata e non cancella niente sul NAS. Lo ferma solo
+    // un congelamento **distruttivo** della sua share ("cambiati", "non piu' media": ransomware); file spariti (foto eliminate da un familiare,
+    // un mount vuoto) no: le foto nuove si salvano lo stesso.
+    frozen = { share -> BackupGateInputs.freezeStopsBackup(nas.frozen.value[share.lowercase(Locale.ROOT)]) },
     readOnly = { share -> share.lowercase(Locale.ROOT) in readOnlyShares },
     paused = memory::isPaused,
   )
@@ -330,6 +352,8 @@ class BackupGraph(
       fence = inputs.fence,
       account = { nasInputs.account() },
       alreadyPlanned = { versionId -> store.openFor(versionId) != null },
+      // C3 (audit 1): le versioni gia' in coda con una query per pagina di candidati, non una per candidato.
+      plannedAmong = { versionIds -> store.openAmong(versionIds) },
     )
     val ports = BackupEnginePorts(
       store = store,
@@ -346,12 +370,22 @@ class BackupGraph(
       indexing = PreparingUploadIndexing(runtime.preparer, runtime.publisher, CatalogUploadRecords(catalog), analysisSink = { nas.analysisSink() }),
       foreground = foreground,
       incoming = fiveB.incomingPorts(),
+      // C2 (audit 1): i punti di ripresa delle riletture di verifica dei file grandi, accanto al diario (nessuna migrazione di Room).
+      verifyCheckpoints = FileVerifyCheckpoints(File(noBackup, VERIFY_DIR)),
     )
     // D13: con la recinzione, il backup scrive solo sotto `mcg-campo/Backup/` delle share di prova.
     val fenceRoot = inputs.fence?.destinationRoot(user)
-    val config = UploadConfig(allowedRoots = listOf(BackupRoots.of(fenceRoot)))
+    val config = UploadConfig(
+      allowedRoots = listOf(BackupRoots.of(fenceRoot)),
+      // C4 (audit 1): la memoria per i file letti dipende dalla RAM del telefono (0 sui telefoni da 3-4 GB), mai un video.
+      inMemoryMaxBytes = inMemoryMaxBytes,
+      // A1-A3 (audit 1): i guasti passeggeri della rete si riprovano nello stesso giro (2, 4, 8 s) prima di dire "NAS irraggiungibile".
+      transientRetries = TRANSIENT_RETRIES,
+    )
     // D24 (P14): i file in arrivo li carica lo stesso motore, con il cancello della share di destinazione e la radice di D13.
     val uploads = BackupEngineFactory.create(session, deviceId, share, ports, config)
+    // C4: il motore lascia la memoria quando Android la chiede (onTrimMemory, [memoryCallbacks]).
+    trimmable = uploads as? TrimmableMemory
     val reader = session.mediaReader()
     val protectedBytes: suspend () -> Long? = { protectedBytes(share) }
     val light = BackupSafetyVerifier(
@@ -458,6 +492,10 @@ class BackupGraph(
     fiveB.clear()
     readOnlyShares.clear()
     inputs.jobs.cancelAll()
+    // C4: niente piu' memoria tenuta dal motore di prima, e la galleria ferma non riceve piu' `onTrimMemory`.
+    trimmable?.trimMemory()
+    trimmable = null
+    runCatching { appContext.unregisterComponentCallbacks(memoryCallbacks) }
     if (engine != null) scope.launch { runCatching { engine.stop(StopBy.RESET) } }
   }
 
@@ -626,6 +664,38 @@ class BackupGraph(
         "SELECT 1 FROM backup_item i JOIN media m ON m.media_id = i.media_id WHERE i.is_open = 1 AND i.kind = 'new_copy' AND m.kind $video LIMIT 1",
       ).use { it.moveToFirst() }
     }.getOrDefault(false)
+  }
+
+  /**
+   * C1 (audit 1): c'e' un video grande da caricare (un elemento aperto nel diario, o il prossimo candidato del piano, da [minBytes] in su)? Il lavoro dei
+   * video prova allora a restare in primo piano. Solo il diario e il catalogo, mai il NAS; un errore vale "no".
+   */
+  suspend fun largeVideoWaiting(minBytes: Long): Boolean = withContext(Dispatchers.IO) {
+    val open = try {
+      database.openHelper.readableDatabase.query(
+        "SELECT 1 FROM backup_item i JOIN media m ON m.media_id = i.media_id " +
+          "WHERE i.is_open = 1 AND i.kind = 'new_copy' AND m.kind = 'video' AND i.size >= ? LIMIT 1",
+        arrayOf<Any?>(minBytes),
+      ).use { it.moveToFirst() }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      false
+    }
+    if (open) return@withContext true
+    val next = try {
+      parts?.planner?.next(BackupKind.VIDEOS, 1, BackupTrigger.SCHEDULED)?.firstOrNull()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
+    next != null && next.size >= minBytes
+  }
+
+  /** C4 (audit 1): a fine tappa (e su `onTrimMemory`) il motore lascia i byte dei file tenuti in memoria. */
+  fun releaseEngineMemory() {
+    trimmable?.trimMemory()
   }
 
   /** Le impostazioni delle regole (D34: "Proteggi subito le foto nuove"), per la corsa delle foto nuove. */
@@ -888,6 +958,12 @@ class BackupGraph(
   /** Lo stato del backup (§1.5): pagina Backup e Impostazioni. */
   val status: StateFlow<BackupStatus> = statusFlow.asStateFlow()
 
+  /**
+   * 08/12/2026 (feedback di Alessio): quante aree del NAS sono congelate adesso, per il tasto «Sblocca e riavvia backup» in cima alla pagina Backup
+   * (anche quando il congelamento, per file spariti, non ferma il backup). Solo un numero.
+   */
+  val frozenAreas: StateFlow<Int> = nas.frozen.map { it.size }.stateIn(scope, SharingStarted.Eagerly, nas.frozen.value.size)
+
   private val sourcesFlow = MutableStateFlow<List<SourceStatus>>(emptyList())
   private val sourceRowsLock = Mutex()
 
@@ -949,8 +1025,15 @@ class BackupGraph(
     kicks.trySend(Unit)
   }
 
+  /** A5 (audit 1): qualcuno guarda lo stato del backup (pagina, piede della Libreria, righe delle sorgenti, notifica di un lavoro)? */
+  private fun observed(): Boolean =
+    statusFlow.subscriptionCount.value + footerFlow.subscriptionCount.value + sourcesFlow.subscriptionCount.value > 0
+
   init {
-    refresher = scope.launch(Dispatchers.Default) {
+    // C4 (audit 1): Android chiede memoria (`onTrimMemory`, `onLowMemory`): il motore lascia subito i byte dei file tenuti fra un passo e l'altro.
+    runCatching { appContext.registerComponentCallbacks(memoryCallbacks) }
+    // A5 (audit 1): i conteggi dello stato leggono il catalogo e il diario: su `Dispatchers.IO`, non sui thread di calcolo.
+    refresher = scope.launch(Dispatchers.IO) {
       kicks.receiveAsFlow().collect {
         try {
           recompute()
@@ -999,7 +1082,19 @@ class BackupGraph(
     scope.launch { nas.frozen.collect { kick() } }
     scope.launch { nas.runtimeState.collect { kick() } }
     scope.launch { similar.progress.collect { kick() } }
-    scope.launch { partsFlow.flatMapLatest { it?.engine?.status ?: emptyFlow() }.collect { kick() } }
+    // A5 (audit 1): l'avanzamento del motore cambia lo stato a ogni pochi MiB. Con qualcuno che guarda lo stato si ricalcola come sempre; senza (un
+    // lavoro di fondo a schermo spento) un ricalcolo dei conteggi (che leggono tutta la libreria) al piu' ogni [UNOBSERVED_RUNNING_GAP_MS] mentre il
+    // giro va avanti. La fine del giro (ogni stato che non e' "in corso") si ricalcola sempre subito.
+    scope.launch {
+      var lastRunningKick = Long.MIN_VALUE
+      partsFlow.flatMapLatest { it?.engine?.status ?: emptyFlow() }.collect { engineStatus ->
+        val now = monotonicMs()
+        if (engineStatus !is BackupStatus.Running || observed() || lastRunningKick == Long.MIN_VALUE || now - lastRunningKick >= UNOBSERVED_RUNNING_GAP_MS) {
+          if (engineStatus is BackupStatus.Running) lastRunningKick = now
+          kick()
+        }
+      }
+    }
     // BK-13: le regole (preset, soglie) cambiano perche' il backup aspetta.
     scope.launch { inputs.ruleSettings.observe().collect { kick() } }
     scope.launch {
@@ -1283,13 +1378,50 @@ class BackupGraph(
     )
   }
 
-  /** Perche' il backup aspetta adesso, dalle regole delle attivita' (nessuna rete, nessun orologio del telefono). */
+  /** Perche' il backup aspetta adesso, dalle regole delle attivita' (con [SmartPowerSaver]: in carica su Wi-Fi di casa il risparmio energetico non conta). */
   suspend fun waitReason(): WaitReason {
-    val decision = nasInputs.rules.evaluate(WorkRequest.Background(BackgroundActivity.PHOTO_BACKUP, writesToNas = true))
+    val request = WorkRequest.Background(BackgroundActivity.PHOTO_BACKUP, writesToNas = true)
+    var decision = nasInputs.rules.evaluate(request)
+    if (SmartPowerSaver.blockedByPowerSaver(decision)) {
+      val now = nasInputs.stateProvider.current()
+      if (SmartPowerSaver.ignoresPowerSaver(now)) {
+        decision = RuleEvaluator().evaluate(request, ruleSettings.current().toRuleSet(), SmartPowerSaver.withoutPowerSaver(now), nasInputs.ledger.currentUsage(), running = false)
+      }
+    }
     return BackupStatusReducers.waitReasonOf(decision)
   }
 
+  /**
+   * Le righe delle sorgenti come le vede la pagina: [rawSourceStatuses] meno le foto **cancellate prima del backup** che l'utente ha gia' visto e
+   * confermato con «Ho capito» (08/12/2026, [acknowledgeLostBeforeBackup]): la riga torna solo quando ne spariscono altre.
+   */
   private suspend fun sourceStatuses(catalog: BackupCatalog?, chosen: BackupSources): List<SourceStatus> {
+    val rows = rawSourceStatuses(catalog, chosen)
+    // Senza il catalogo (righe vuote) non si sa niente: la soglia non si tocca.
+    if (rows.isEmpty()) return rows
+    val seen = memory.lostSeen() ?: return rows
+    val ack = BackupStatusReducers.acknowledgeLost(rows, seen)
+    // La soglia segue il conteggio quando scende (foto ricomparse sul telefono, righe pulite dopo 60 giorni): una foto persa domani si vede.
+    if (ack.seen != seen) memory.setLostSeen(ack.seen)
+    return ack.rows
+  }
+
+  /**
+   * «Ho capito» sulle foto cancellate dal telefono prima del backup (08/12/2026, feedback di Alessio): eliminare una foto venuta male prima del
+   * backup e' normale, non un allarme. Ricorda quante sono adesso (in `noBackupFilesDir`, regge al riavvio) e la riga sparisce subito; torna solo se
+   * ne spariscono altre. Non tocca il catalogo (i segni dei media e il pannello del viewer restano come sono). Vero se il segno e' salvato.
+   */
+  suspend fun acknowledgeLostBeforeBackup(): Boolean {
+    if (stopped.get()) return false
+    val rows = rawSourceStatuses(backupCatalogOrNull(), settings.sources.value)
+    if (rows.isEmpty()) return false
+    val saved = memory.setLostSeen(BackupStatusReducers.lostTotal(rows))
+    runCatching { sourceSnapshot() }
+    kick()
+    return saved
+  }
+
+  private suspend fun rawSourceStatuses(catalog: BackupCatalog?, chosen: BackupSources): List<SourceStatus> {
     catalog ?: return emptyList()
     val all = LinkedHashSet<BackupSource>()
     all += BackupSource.Camera
@@ -1441,6 +1573,15 @@ class BackupGraph(
     /** Quanto un tocco aspetta il calcolo della stima prima di andare avanti senza (BK-8). */
     private const val ESTIMATE_WAIT_MS: Long = 3_000L
     private val REFRESH_GAP: Duration = 1.seconds
+
+    /** A5 (audit 1): senza nessuno che guarda lo stato, un ricalcolo per l'avanzamento del motore al piu' ogni tanto (la fine del giro subito). */
+    private const val UNOBSERVED_RUNNING_GAP_MS: Long = 15_000L
+
+    /** C2 (audit 1): la cartella dei punti di ripresa delle riletture di verifica, in `noBackupFilesDir`. */
+    private const val VERIFY_DIR: String = "backup-verify"
+
+    /** A1-A3 (audit 1): i tentativi nello stesso giro per un guasto passeggero della rete (2, 4, 8 s). */
+    private const val TRANSIENT_RETRIES: Int = 3
     private const val EXCLUSIVE_POLL_MS: Long = 500L
     private const val SUMMARY_REFRESH_MS: Long = 60_000L
 

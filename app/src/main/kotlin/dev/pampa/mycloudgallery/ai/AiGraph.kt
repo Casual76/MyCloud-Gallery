@@ -59,6 +59,7 @@ import java.io.File
 import java.io.IOException
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -582,14 +583,14 @@ class AiGraph(
     val created = AiComputeEngine(computeParts, recipe)
     engine = rt to created
     remaining.observed(created.live.value.analyzed)
-    graphScope.launch {
+    graphScope.launch(start = CoroutineStart.UNDISPATCHED) {
       created.live.collect {
         liveFlow.value = it
         // XS-7: un media finito in piu' = un media in meno da fare (senza ricontare il database).
         remaining.onFinished(it.analyzed)
       }
     }
-    graphScope.launch {
+    graphScope.launch(start = CoroutineStart.UNDISPATCHED) {
       created.status.collect {
         statusFlow.value = it
         statusMemory.save(it)
@@ -622,10 +623,14 @@ class AiGraph(
     quiet { urgentSweep.sweep(checkServable = true) }
     quiet { backlog() }
     stageRunning = true
+    val eng = engineFor(rt)
     try {
       // XS-3: con [only] la tappa lavora solo i media chiesti dall'utente ("Analizza adesso") e poi si ferma.
-      return@withLock engineFor(rt).runAll(budget, control, only)
+      return@withLock eng.runAll(budget, control, only)
     } finally {
+      liveFlow.value = eng.live.value
+      remaining.onFinished(eng.live.value.analyzed)
+      statusFlow.value = eng.status.value
       stageRunning = false
       factRefreshes.trySend(Unit)
       // IX-5: il 440M su GPU pesa circa 800 MB di PSS e non deve restare nel processo della galleria a tappa finita (la prossima lo riapre).

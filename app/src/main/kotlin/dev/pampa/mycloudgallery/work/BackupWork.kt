@@ -12,6 +12,8 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.ForegroundInfo
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -26,13 +28,17 @@ import dev.pampa.mycloudgallery.core.rules.run.StageOutcome
 import dev.pampa.mycloudgallery.gallery.GalleryGraph
 import dev.pampa.mycloudgallery.feature.diagnostics.recording.DiagJob
 import dev.pampa.mycloudgallery.graph.AppGraph
+import dev.pampa.mycloudgallery.notify.BackupProgress
 import dev.pampa.mycloudgallery.core.network.contract.NasRoute
 import dev.pampa.mycloudgallery.core.network.contract.ProbeResult
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -45,7 +51,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - [SafetyVerifyWorker]: il guardiano, le copie non verificate, `FULL_HASH` e la rotazione annuale (Q10), con la regola dell'attivita'
  *   del tipo di media;
  * - [IncomingUploadWorker] (P14, D24): i file ricevuti da un'altra app e messi in coda con "Salva sul NAS" (`PHOTO_BACKUP`);
- * - il primo backup e "Fai ora" non sono lavori di WorkManager: li avvia l'utente ([BackupJobService], UIDT).
+ * - il primo backup e "Fai ora" li avvia l'utente: su Android 14+ come UIDT ([BackupJobService]); su Android 10-13 (o con l'UIDT rifiutato) come
+ *   lavoro accelerato di WorkManager promosso in primo piano ([UserBackupWorker], C1 dell'audit 1), a lavori da 9 minuti che si passano il testimone.
  *
  * **Trigger, nessun polling**: a fine giro di `PhoneSyncWorker`, [QuickPhotoWorker] o [PhotoBackupWorker] ([BackupWorkScheduling.afterPhoneRead])
  * si chiede il lavoro del tipo giusto (lavoro unico, `KEEP`) se ci sono media nuovi in una sorgente; il guardiano dopo la lettura del
@@ -68,6 +75,12 @@ object BackupWorkScheduling {
    */
   const val INCOMING_RETRY_WORK = "backup-incoming-retry"
   const val USER_RESUME_WORK = "backup-user-resume"
+
+  /**
+   * C1 (audit 1): "Inizia ora" e "Fai ora" senza UIDT (Android 10-13, o UIDT rifiutato): il lavoro dell'utente su WorkManager, accelerato e promosso
+   * in primo piano ([UserBackupWorker]), a lavori da 9 minuti che si passano il testimone.
+   */
+  const val USER_NOW_WORK = "backup-user-now"
   const val PHOTOS_PERIODIC_WORK = "backup-photos-periodic"
   const val VIDEOS_PERIODIC_WORK = "backup-videos-periodic"
   const val SAFETY_PERIODIC_WORK = "backup-safety-periodic"
@@ -78,6 +91,12 @@ object BackupWorkScheduling {
 
   /** Campo, gruppo A (D5): la ripresa dei file ricevuti dopo un'attesa della rete ([incomingAfterWait]), negli input del lavoro. */
   const val INPUT_RESUMED = "resumed"
+
+  /** C1: l'utente ha accettato i dati mobili (proposta 10), negli input del lavoro dell'utente ([userNow]). */
+  const val INPUT_CONFIRMED = "confirmed"
+
+  /** A2-A3: quante volte di fila il NAS non ha risposto (il ritardo del lavoro dopo cresce, [nasRetryDelay]), negli input del lavoro. */
+  const val KEY_NAS_ATTEMPT = "nas_attempt"
 
   /** Il giro periodico di chi non e' sveglio: ogni sei ore, le regole decidono se si parte. */
   val PERIOD: kotlin.time.Duration = NasWorkScheduling.PERIOD
@@ -103,29 +122,60 @@ object BackupWorkScheduling {
     INCOMING(INCOMING_WORK),
     INCOMING_RETRY(INCOMING_RETRY_WORK),
     USER_RESUME(USER_RESUME_WORK),
+    USER_NOW(USER_NOW_WORK),
   }
 
   /** RE-11: una rete qualunque, anche senza internet (il NAS e' in LAN): vedi [LanConstraints]. */
   private fun connected(): Constraints = LanConstraints.anyNetwork()
 
-  /** I lavori periodici: idempotente (non sposta quelli gia' pianificati). Le regole decidono comunque se si parte. */
+  /**
+   * I lavori periodici. **C1 (audit 1)**: `UPDATE` e non `KEEP`: un aggiornamento dell'app che cambia la classe, i vincoli o il periodo di un lavoro
+   * periodico arriva davvero ai telefoni (con `KEEP` restava la richiesta della prima installazione per sempre). `UPDATE` non sposta il prossimo giro
+   * e non ferma quello in corso. Le regole decidono comunque se si parte.
+   */
   fun ensure(context: Context) {
     val wm = WorkManager.getInstance(context.applicationContext)
     wm.enqueueUniquePeriodicWork(
       PHOTOS_PERIODIC_WORK,
-      ExistingPeriodicWorkPolicy.KEEP,
+      ExistingPeriodicWorkPolicy.UPDATE,
       PeriodicWorkRequestBuilder<PhotoBackupWorker>(PERIOD.inWholeHours, TimeUnit.HOURS).setConstraints(connected()).addTag(TAG).build(),
     )
     wm.enqueueUniquePeriodicWork(
       VIDEOS_PERIODIC_WORK,
-      ExistingPeriodicWorkPolicy.KEEP,
+      ExistingPeriodicWorkPolicy.UPDATE,
       PeriodicWorkRequestBuilder<VideoBackupWorker>(PERIOD.inWholeHours, TimeUnit.HOURS).setConstraints(connected()).addTag(TAG).build(),
     )
     wm.enqueueUniquePeriodicWork(
       SAFETY_PERIODIC_WORK,
-      ExistingPeriodicWorkPolicy.KEEP,
+      ExistingPeriodicWorkPolicy.UPDATE,
       PeriodicWorkRequestBuilder<SafetyVerifyWorker>(SAFETY_PERIOD.inWholeHours, TimeUnit.HOURS).setConstraints(connected()).addTag(TAG).build(),
     )
+  }
+
+  /**
+   * **A2-A3 (audit 1)**: il lavoro dopo quando il NAS non risponde (spento, irraggiungibile, pieno): fra 15 minuti, poi 30, poi ogni ora. Prima
+   * c'era l'attesa crescente di WorkManager (1, 2, 4, 8... minuti fino a 5 ore): troppi risvegli all'inizio, troppo poco dopo. Il conto
+   * ([KEY_NAS_ATTEMPT]) riparte quando un giro va bene. Pura, provata su JVM.
+   */
+  fun nasRetryDelay(attempt: Int): kotlin.time.Duration {
+    val step = NAS_RETRY_FIRST * (1 shl attempt.coerceIn(0, 4))
+    return if (step > NAS_RETRY_CAP) NAS_RETRY_CAP else step
+  }
+
+  /** A2-A3: il primo ritardo dopo un NAS che non risponde. */
+  val NAS_RETRY_FIRST: kotlin.time.Duration = 15.minutes
+
+  /** A2-A3: il ritardo piu' lungo (niente tempesta di risvegli, niente attese di ore). */
+  val NAS_RETRY_CAP: kotlin.time.Duration = 60.minutes
+
+  /**
+   * A2-A3: il NAS non ha risposto (il motore ha gia' riprovato i guasti passeggeri nello stesso giro): lo stesso lavoro fra [nasRetryDelay], con il
+   * numero del tentativo negli input. Nessun ciclo: un lavoro unico che sostituisce quello in coda.
+   */
+  fun afterNasDown(context: Context, kind: Kind, attempt: Int, extra: Map<String, Any?> = emptyMap()) {
+    val delay = nasRetryDelay(attempt).inWholeMilliseconds
+    // Il numero del tentativo dopo negli input del lavoro (come le attese delle regole); [extra]: gli input che il lavoro deve conservare.
+    enqueue(context, request(kind, delayMs = delay, extra = extra + (KEY_NAS_ATTEMPT to attempt + 1)), kind, ExistingWorkPolicy.APPEND_OR_REPLACE)
   }
 
   /**
@@ -161,6 +211,8 @@ object BackupWorkScheduling {
     delayMs: Long = follow?.delay?.inWholeMilliseconds ?: 0L,
     onWifi: Boolean = false,
     resumed: Boolean = false,
+    extra: Map<String, Any?> = emptyMap(),
+    expedited: Boolean = false,
   ): OneTimeWorkRequest {
     val builder = when (kind) {
       Kind.PHOTOS -> OneTimeWorkRequestBuilder<PhotoBackupWorker>()
@@ -169,15 +221,20 @@ object BackupWorkScheduling {
       Kind.SAFETY -> OneTimeWorkRequestBuilder<SafetyVerifyWorker>()
       Kind.INCOMING, Kind.INCOMING_RETRY -> OneTimeWorkRequestBuilder<IncomingUploadWorker>()
       Kind.USER_RESUME -> OneTimeWorkRequestBuilder<UserResumeWorker>()
+      Kind.USER_NOW -> OneTimeWorkRequestBuilder<UserBackupWorker>()
     }
     val attempt = follow?.attempt ?: 0
     return builder
       .setConstraints(if (onWifi) LanConstraints.unmetered() else constraintsFor(follow))
       .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MS, TimeUnit.MILLISECONDS)
       .apply { if (delayMs > 0L) setInitialDelay(delayMs, TimeUnit.MILLISECONDS) }
+      // C1: un lavoro accelerato parte subito (WorkManager lo chiede ad Android come lavoro accelerato; senza quota diventa un lavoro normale). Un
+      // lavoro accelerato non puo' avere un ritardo.
+      .apply { if (expedited && delayMs <= 0L) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
       .apply {
-        if (resumed || attempt > 0) {
+        if (resumed || attempt > 0 || extra.isNotEmpty()) {
           val data = Data.Builder()
+          data.putAll(extra)
           if (resumed) data.putBoolean(INPUT_RESUMED, true)
           if (attempt > 0) data.putInt(RuleWaits.KEY_ATTEMPT, attempt)
           setInputData(data.build())
@@ -185,6 +242,32 @@ object BackupWorkScheduling {
       }
       .addTag(TAG)
       .build()
+  }
+
+  /**
+   * **C1 (audit 1)**: "Inizia ora" o "Fai ora" sul lavoro dell'utente di WorkManager ([UserBackupWorker]): senza UIDT (Android 10-13) o quando Android
+   * rifiuta l'UIDT. Accelerato (parte subito) quando non c'e' un ritardo, su una rete qualunque (RE-11; i dati mobili solo con la conferma
+   * dell'utente, [confirmed]: altrimenti le regole aspettano il Wi-Fi). Un tocco nuovo non ferma quello in corso ([ExistingWorkPolicy.KEEP]); il
+   * lavoro dopo di un lavoro che continua si mette in coda dietro ([ExistingWorkPolicy.APPEND_OR_REPLACE]).
+   */
+  fun userNow(
+    context: Context,
+    trigger: BackupTrigger,
+    confirmed: Boolean,
+    delayMs: Long = 0L,
+    policy: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE,
+    nasAttempt: Int = 0,
+  ): Boolean = try {
+    val extra = buildMap<String, Any?> {
+      put(INPUT_TRIGGER, trigger.code)
+      put(INPUT_CONFIRMED, confirmed)
+      if (nasAttempt > 0) put(KEY_NAS_ATTEMPT, nasAttempt)
+    }
+    enqueue(context, request(Kind.USER_NOW, delayMs = delayMs, extra = extra, expedited = true), Kind.USER_NOW, policy)
+    true
+  } catch (e: IllegalStateException) {
+    GalleryLog.w(TAG) { "lavoro dell'utente non messo in coda: ${e.javaClass.simpleName}" }
+    false
   }
 
   /**
@@ -241,18 +324,30 @@ object BackupWorkScheduling {
    * restava fermo fino al giro periodico (6 ore). Unico: con [ExistingWorkPolicy.KEEP] una ripresa gia' in attesa basta. "Ferma" lo chiude (il
    * giro trova la pausa), l'azzeramento lo toglie con tutti i lavori.
    */
-  fun userResume(context: Context, trigger: BackupTrigger, delayMs: Long = 0L, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
-    enqueue(context, userResumeRequest(trigger, delayMs), Kind.USER_RESUME, policy)
+  fun userResume(
+    context: Context,
+    trigger: BackupTrigger,
+    delayMs: Long = 0L,
+    policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
+    nasAttempt: Int = 0,
+  ) {
+    enqueue(context, userResumeRequest(trigger, delayMs, nasAttempt), Kind.USER_RESUME, policy)
   }
 
   /** D-6: la richiesta della ripresa del lavoro dell'utente: solo su un Wi-Fi, con il suo trigger. */
-  fun userResumeRequest(trigger: BackupTrigger, delayMs: Long = 0L): OneTimeWorkRequest = OneTimeWorkRequestBuilder<UserResumeWorker>()
-    .setConstraints(LanConstraints.unmetered())
-    .setInputData(Data.Builder().putString(INPUT_TRIGGER, trigger.code).build())
-    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MS, TimeUnit.MILLISECONDS)
-    .apply { if (delayMs > 0L) setInitialDelay(delayMs, TimeUnit.MILLISECONDS) }
-    .addTag(TAG)
-    .build()
+  fun userResumeRequest(trigger: BackupTrigger, delayMs: Long = 0L, nasAttempt: Int = 0): OneTimeWorkRequest =
+    OneTimeWorkRequestBuilder<UserResumeWorker>()
+      .setConstraints(LanConstraints.unmetered())
+      .setInputData(
+        Data.Builder()
+          .putString(INPUT_TRIGGER, trigger.code)
+          .apply { if (nasAttempt > 0) putInt(KEY_NAS_ATTEMPT, nasAttempt) }
+          .build(),
+      )
+      .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MS, TimeUnit.MILLISECONDS)
+      .apply { if (delayMs > 0L) setInitialDelay(delayMs, TimeUnit.MILLISECONDS) }
+      .addTag(TAG)
+      .build()
 
   /**
    * D-6: la ripresa del lavoro dell'utente ha trovato un'attesa delle regole. Per la rete (un Wi-Fi che non e' casa, il NAS che non risponde, la
@@ -296,9 +391,17 @@ object BackupWorkScheduling {
     return asked
   }
 
-  /** D24 (P14): "Salva sul NAS" ha messo dei file in coda: il lavoro degli arrivi (unico, `KEEP`: uno in coda li prende tutti). */
-  fun incoming(context: Context) {
-    enqueue(context, request(Kind.INCOMING), Kind.INCOMING, ExistingWorkPolicy.KEEP)
+  /**
+   * D24 (P14): "Salva sul NAS" ha messo dei file in coda: il lavoro degli arrivi (unico, `KEEP`: uno in coda li prende tutti). C1: [expedited] per
+   * una condivisione grande senza UIDT (Android 10-13) o per il seguito di un lavoro dell'utente: parte subito, promosso in primo piano dove si puo'.
+   */
+  fun incoming(context: Context, expedited: Boolean = false) {
+    enqueue(
+      context,
+      request(Kind.INCOMING, expedited = expedited),
+      Kind.INCOMING,
+      if (expedited) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
+    )
   }
 
   /**
@@ -335,8 +438,17 @@ sealed interface BackupFollowUp {
   /** Le regole non lasciano partire: il motivo, per programmare il lavoro dopo se la regola delle attese ne chiede uno ([RuleWaits]). */
   data class Wait(val reason: WaitReason) : BackupFollowUp
 
-  /** Un errore del NAS: si riprova con l'attesa crescente di WorkManager. */
+  /** Il turno del backup era occupato (BK-6): si riprova con l'attesa crescente di WorkManager. */
   data object Retry : BackupFollowUp
+
+  /**
+   * **A2-A3 (audit 1)**: il NAS non ha risposto (irraggiungibile, pieno, la password), dopo i tentativi nello stesso giro del motore: il lavoro dopo
+   * fra 15 minuti, 30, poi ogni ora ([BackupWorkScheduling.nasRetryDelay]), mai a ciclo continuo e mai dopo ore.
+   */
+  data object NasDown : BackupFollowUp
+
+  /** C1: il lavoro dell'utente va ripreso fra poco (il turno occupato, un file occupato): lo decide chi guida il lavoro ([BackupWorker.later]). */
+  data object Later : BackupFollowUp
 
   /**
    * **D-13** (prove sul campo): un file del backup e' ancora occupato sul NAS (`RunStop.BUSY`: di solito l'handle di una nostra connessione morta).
@@ -358,8 +470,9 @@ sealed interface BackupFollowUp {
         // Serve la conferma dell'utente (dati mobili): la chiede la pagina, non un lavoro.
         is StageOutcome.NeedsConfirmation -> None
         // D-13: un file occupato sul NAS (`BUSY`) non e' "niente da fare": si riprova presto, con l'attesa crescente di chi guida il lavoro.
+        // A2-A3: il NAS che non risponde si riprova con il ritardo che cresce fino a un'ora (non l'attesa di WorkManager fino a 5 ore).
         is StageOutcome.Finished -> when (outcome.last?.stoppedBy) {
-          RunStop.NAS -> Retry
+          RunStop.NAS -> NasDown
           RunStop.BUSY -> Busy
           else -> None
         }
@@ -405,7 +518,17 @@ internal suspend fun <T> attemptStage(tag: String, onError: suspend () -> Unit, 
   StageAttempt.Failed
 }
 
-/** La parte comune dei lavori del backup: niente senza NAS, niente nella variante di misura, tutto dentro `runIfActive`. */
+/**
+ * La parte comune dei lavori del backup: niente senza NAS, niente nella variante di misura, tutto dentro `runIfActive`.
+ *
+ * **Audit 1, cantiere 3:**
+ * - **C1**: ogni lavoro sta sotto i **9 minuti** ([budget], [BackupJobRun.WORK_BUDGET]: un minuto di margine sui 10 che Android concede a un
+ *   lavoro di WorkManager); ogni tappa sa quanto puo' durare (`WorkBudget.forStage`) e si ferma con il punto di ripresa nel diario; il lavoro dopo
+ *   riprende da li'. Un lavoro puo' chiedere di diventare un servizio in primo piano ([promote], `FOREGROUND_SERVICE_TYPE_DATA_SYNC`), con la notifica
+ *   dell'avanzamento (solo numeri, mai nomi di file);
+ * - **A2-A3**: un NAS che non risponde fa ripartire il lavoro fra 15, 30, 60 minuti ([BackupFollowUp.NasDown]), non con l'attesa di WorkManager;
+ * - **A5**: tutto gira su `Dispatchers.IO` (diario, catalogo, NAS, telefono), mai sui thread di calcolo di `CoroutineWorker`.
+ */
 abstract class BackupWorker(
   appContext: Context,
   params: WorkerParameters,
@@ -420,6 +543,9 @@ abstract class BackupWorker(
   /** Il lavoro, per l'anello della Diagnostica (solo il nome fisso, RE-4). */
   protected abstract val diagJob: DiagJob
 
+  /** C1: il tempo di questo lavoro (9 minuti dall'inizio di [doWork]). */
+  protected val budget: WorkBudget = WorkBudget(BackupJobRun.WORK_BUDGET)
+
   /** La tappa del lavoro; null = non parte (niente da fare, NAS o backup non configurati). */
   protected abstract suspend fun stage(stages: BackupStages): BackupFollowUp?
 
@@ -429,10 +555,34 @@ abstract class BackupWorker(
   /** FAB-3: quante attese di fila senza un vincolo esatto ha gia' fatto questa catena (dagli input del lavoro): il ritardo della prossima cresce. */
   protected val waitAttempt: Int get() = inputData.getInt(RuleWaits.KEY_ATTEMPT, 0)
 
+  /** A2-A3: quante volte di fila il NAS non ha risposto a questa catena (dagli input del lavoro). */
+  protected val nasAttempt: Int get() = inputData.getInt(BackupWorkScheduling.KEY_NAS_ATTEMPT, 0)
+
   /** Il lavoro dopo un'attesa delle regole, se serve ([BackupWorkScheduling.afterWait]). */
   protected open fun afterWait(reason: WaitReason) = BackupWorkScheduling.afterWait(applicationContext, kind, reason, waitAttempt)
 
-  final override suspend fun doWork(): Result {
+  /** A2-A3: il NAS non risponde: lo stesso lavoro fra 15, 30, 60 minuti ([BackupWorkScheduling.afterNasDown]). */
+  protected open fun afterNasDown() = BackupWorkScheduling.afterNasDown(applicationContext, kind, nasAttempt)
+
+  /** C1: il lavoro va ripreso fra poco ([BackupFollowUp.Later]); di serie l'attesa crescente di WorkManager. */
+  protected open fun later(): Result = Result.retry()
+
+  /**
+   * C1: la notifica di un lavoro accelerato prima di Android 12 (WorkManager lo fa girare come servizio in primo piano e la chiede qui) e di
+   * [promote]. Solo numeri, mai nomi di file.
+   */
+  override suspend fun getForegroundInfo(): ForegroundInfo = BackupForeground.info(applicationContext, BackupProgress.NONE)
+
+  /**
+   * C1: chiede ad Android di tenere il lavoro come servizio in primo piano (`dataSync`), con la notifica dell'avanzamento: vero se e' andata. Dove
+   * Android non lo concede (in background da Android 12, il servizio non dichiarato) il lavoro continua lo stesso, nei suoi 9 minuti.
+   */
+  protected suspend fun promote(): Boolean = BackupForeground.promote(this, applicationContext)
+
+  final override suspend fun doWork(): Result = withContext(Dispatchers.IO) { work() }
+
+  private suspend fun work(): Result {
+    budget.start()
     val backup = gallery.backup ?: return Result.success()
     if (!gallery.backgroundWorkAllowed) return Result.success()
     // D-7: WorkManager riprende un lavoro interrotto dalla morte del processo in un processo appena nato. Prima di dire "niente da fare" si
@@ -461,6 +611,8 @@ abstract class BackupWorker(
       BackupFollowUp.Continue -> continueLater()
       is BackupFollowUp.Wait -> afterWait(followUp.reason)
       BackupFollowUp.Retry -> return Result.retry()
+      BackupFollowUp.NasDown -> afterNasDown()
+      BackupFollowUp.Later -> return later()
       // D-13: questo lavoro si riprova presto; i lavori degli altri tipi (i video dietro le foto) si chiedono come a fine giro (`KEEP`: questo resta).
       BackupFollowUp.Busy -> {
         askNext(backup)
@@ -494,9 +646,14 @@ class PhotoBackupWorker @AssistedInject constructor(
   override val kind = BackupWorkScheduling.Kind.PHOTOS
   override val diagJob: DiagJob = DiagJob.PHOTO_BACKUP
 
-  override suspend fun stage(stages: BackupStages): BackupFollowUp? = stages.photos()?.let { BackupFollowUp.of(it) }
+  override suspend fun stage(stages: BackupStages): BackupFollowUp? = stages.photos(budget.forStage())?.let { BackupFollowUp.of(it) }
 }
 
+/**
+ * I video del lavoro a tappe. **C1 (audit 1)**: con un video grande da caricare ([LARGE_VIDEO_BYTES]) il lavoro chiede di diventare un servizio in
+ * primo piano anche su Android 14+ (dove Android lo concede: l'app visibile, l'esenzione dalla batteria); in ogni caso la tappa sta nei 9 minuti e il
+ * caricamento e la verifica riprendono dal loro punto (64 MiB) al lavoro dopo.
+ */
 @HiltWorker
 class VideoBackupWorker @AssistedInject constructor(
   @Assisted appContext: Context,
@@ -508,10 +665,25 @@ class VideoBackupWorker @AssistedInject constructor(
   override val kind = BackupWorkScheduling.Kind.VIDEOS
   override val diagJob: DiagJob = DiagJob.VIDEO_BACKUP
 
-  override suspend fun stage(stages: BackupStages): BackupFollowUp? = stages.videos()?.let { BackupFollowUp.of(it) }
+  override suspend fun stage(stages: BackupStages): BackupFollowUp? {
+    val backup = gallery.backup
+    if (backup != null && backup.largeVideoWaiting(LARGE_VIDEO_BYTES)) promote()
+    return stages.videos(budget.forStage())?.let { BackupFollowUp.of(it) }
+  }
+
+  companion object {
+    /** C1: da qui un video e' "grande": il lavoro prova a restare in primo piano (512 MiB). */
+    const val LARGE_VIDEO_BYTES: Long = 512L shl 20
+  }
 }
 
-/** D34, "Proteggi subito le foto nuove": le foto appena scattate si caricano appena c'e' il Wi-Fi di casa, anche fuori dalla fascia notte. */
+/**
+ * D34, "Proteggi subito le foto nuove": le foto appena scattate si caricano appena c'e' il Wi-Fi di casa, anche fuori dalla fascia notte.
+ *
+ * **C1 (audit 1)**: WorkManager avvia il lavoro appena c'e' un Wi-Fi, spesso prima che il percorso verso il NAS e la sessione siano pronti: le
+ * regole dicevano "NAS irraggiungibile" e la foto aspettava un quarto d'ora. Prima di arrendersi il lavoro aspetta il NAS ([awaitNasReady], al
+ * piu' 30 secondi) e riprova la tappa una volta.
+ */
 @HiltWorker
 class QuickPhotoWorker @AssistedInject constructor(
   @Assisted appContext: Context,
@@ -523,7 +695,23 @@ class QuickPhotoWorker @AssistedInject constructor(
   override val kind = BackupWorkScheduling.Kind.QUICK
   override val diagJob: DiagJob = DiagJob.QUICK_PHOTOS
 
-  override suspend fun stage(stages: BackupStages): BackupFollowUp? = stages.quick()?.let { BackupFollowUp.of(it) }
+  override suspend fun stage(stages: BackupStages): BackupFollowUp? {
+    val first = stages.quick(budget.forStage())?.let { BackupFollowUp.of(it) }
+    if (!quickWaitsForNas(first) || budget.exhausted()) return first
+    if (!awaitNasReady(graph)) return first
+    GalleryLog.d(tag) { "NAS pronto dopo l'attesa: la tappa si riprova" }
+    return stages.quick(budget.forStage())?.let { BackupFollowUp.of(it) } ?: first
+  }
+}
+
+/**
+ * C1: la tappa delle foto nuove si e' fermata perche' il NAS (o il percorso verso casa) non era pronto: vale la pena aspettarlo ([awaitNasReady])
+ * prima di arrendersi. Pura, provata su JVM.
+ */
+internal fun quickWaitsForNas(followUp: BackupFollowUp?): Boolean = when (followUp) {
+  is BackupFollowUp.Wait -> followUp.reason == WaitReason.NasUnreachable || BackupWorkScheduling.waitsForHomeNetwork(followUp.reason)
+  BackupFollowUp.NasDown -> true
+  else -> false
 }
 
 /**
@@ -546,13 +734,16 @@ class IncomingUploadWorker @AssistedInject constructor(
 
   override fun afterWait(reason: WaitReason) = BackupWorkScheduling.incomingAfterWait(applicationContext, reason, resumed, waitAttempt)
 
+  /** C1: il seguito di un giro degli arrivi che ha lasciato altro da fare parte subito (accelerato), come il primo. */
+  override fun continueLater() = BackupWorkScheduling.incoming(applicationContext, expedited = true)
+
   override suspend fun stage(stages: BackupStages): BackupFollowUp? {
     // D5 (come D-12): la ripresa parte appena WorkManager vede un Wi-Fi, prima che il percorso verso il NAS e la sessione siano pronti: si aspettano.
     if (resumed) awaitNasReady(graph)
     return incomingStage(stages)
   }
 
-  private suspend fun incomingStage(stages: BackupStages): BackupFollowUp? = stages.incoming()?.let { outcome ->
+  private suspend fun incomingStage(stages: BackupStages): BackupFollowUp? = stages.incoming(maxDuration = budget.forStage())?.let { outcome ->
     // IN-5: sui dati mobili o in roaming le regole chiedono la conferma dell'utente e il file ricevuto aspetta il Wi-Fi: lo si riprova su una rete non
     // a consumo (come "Proteggi subito", BK-2). Gli altri lavori lo lasciano alla pagina; qui l'utente aveva solo condiviso un file.
     if (outcome.stage is StageOutcome.NeedsConfirmation) BackupFollowUp.Wait(WaitReason.NetworkNotTrusted) else BackupFollowUp.of(outcome)
@@ -563,7 +754,7 @@ class IncomingUploadWorker @AssistedInject constructor(
  * **D-6** (prove sul campo): il lavoro dell'utente ("Inizia ora", "Fai ora") ripreso quando torna il Wi-Fi ([BackupWorkScheduling.userResume]).
  * Fa quello che faceva il lavoro dell'utente, a tappe di WorkManager: le foto, poi i video, con le regole di un lavoro dell'utente e il suo
  * trigger. Mai i dati mobili: la conferma non si chiede a nessuno, si aspetta il Wi-Fi. Finisce quando non c'e' piu' niente da fare, con "Ferma"
- * o con il cancello chiuso; da li' il backup torna ai lavori delle regole.
+ * o con il cancello chiuso; da li' il backup torna ai lavori delle regole. C1: le foto e i video si dividono i 9 minuti del lavoro.
  */
 @HiltWorker
 class UserResumeWorker @AssistedInject constructor(
@@ -587,12 +778,94 @@ class UserResumeWorker @AssistedInject constructor(
     // D-12: WorkManager fa partire la ripresa appena c'e' un Wi-Fi, prima che il percorso verso il NAS e la sessione siano pronti: si aspettano
     // (con un tetto), e solo un NAS davvero irraggiungibile fa aspettare il quarto d'ora.
     awaitNasReady(graph)
-    return userResumeStage { kind -> stages.round(kind, trigger) }
+    return userResumeStage(stage = { kind -> stages.round(kind, trigger, maxDuration = budget.forStage()) }, budget = budget)
   }
 
   override fun continueLater() = BackupWorkScheduling.userResume(applicationContext, trigger, policy = ExistingWorkPolicy.APPEND_OR_REPLACE)
 
   override fun afterWait(reason: WaitReason) = BackupWorkScheduling.afterUserWait(applicationContext, trigger, reason)
+
+  /** A2-A3: il NAS non risponde: la ripresa con il Wi-Fi fra 15, 30, 60 minuti. */
+  override fun afterNasDown() = BackupWorkScheduling.userResume(
+    applicationContext,
+    trigger,
+    BackupWorkScheduling.nasRetryDelay(nasAttempt).inWholeMilliseconds,
+    ExistingWorkPolicy.APPEND_OR_REPLACE,
+    nasAttempt = nasAttempt + 1,
+  )
+}
+
+/**
+ * **C1 (audit 1)**: "Inizia ora" e "Fai ora" senza UIDT (Android 10-13, o un UIDT rifiutato da Android): il lavoro dell'utente su WorkManager.
+ * Prima su Android 10-13 era un lavoro normale di `JobScheduler` che faceva **una** tappa delle foto e si faceva riprogrammare con l'attesa
+ * crescente (fino a 5 ore): i video non partivano mai e la caduta della rete lo chiudeva per sempre. Adesso:
+ * - parte subito (lavoro accelerato) e chiede di diventare un servizio in primo piano (`dataSync`) con la notifica dell'avanzamento (solo numeri) e
+ *   "Ferma"; dove Android non lo concede continua lo stesso;
+ * - fa le foto e poi i video ([userBackupRun]: i video hanno sempre il loro turno) in al piu' 9 minuti, poi passa il testimone al lavoro dopo
+ *   ([BackupJobEnd.CONTINUE]), che riprende dal diario;
+ * - una caduta della rete aspetta che torni (D-6) e, se non torna, passa alla ripresa con il Wi-Fi ([BackupWorkScheduling.userResume]).
+ */
+@HiltWorker
+class UserBackupWorker @AssistedInject constructor(
+  @Assisted appContext: Context,
+  @Assisted params: WorkerParameters,
+  gallery: GalleryGraph,
+  graph: AppGraph,
+) : BackupWorker(appContext, params, gallery, graph) {
+  override val tag: String = "UserBackupWorker"
+  override val kind = BackupWorkScheduling.Kind.USER_NOW
+  override val diagJob: DiagJob = DiagJob.BACKUP_USER
+
+  private val trigger: BackupTrigger
+    get() = when (val t = JobSchedulerBackupJobs.triggerOf(inputData.getString(BackupWorkScheduling.INPUT_TRIGGER))) {
+      BackupTrigger.FIRST_BACKUP -> t
+      else -> BackupTrigger.USER_NOW
+    }
+
+  private val confirmed: Boolean get() = inputData.getBoolean(BackupWorkScheduling.INPUT_CONFIRMED, false)
+
+  override suspend fun stage(stages: BackupStages): BackupFollowUp? {
+    val backup = gallery.backup ?: return null
+    promote()
+    return BackupForeground.whileRunning(applicationContext, backup) {
+      val end = userBackupRun(gallery, graph, backup, trigger, confirmed, userInitiated = false, budget = budget).run()
+      GalleryLog.d(tag) { "lavoro dell'utente finito: ${end.name}" }
+      when (end) {
+        BackupJobEnd.DONE -> BackupFollowUp.None
+        BackupJobEnd.CONTINUE -> BackupFollowUp.Continue
+        BackupJobEnd.RESCHEDULE -> BackupFollowUp.Later
+        BackupJobEnd.NAS_DOWN -> BackupFollowUp.NasDown
+        // D-6: la rete non e' tornata in tempo: la ripresa con il Wi-Fi (regole dell'utente, mai i dati mobili senza conferma).
+        BackupJobEnd.AWAIT_NETWORK -> {
+          BackupWorkScheduling.userResume(applicationContext, trigger)
+          BackupFollowUp.None
+        }
+      }
+    }
+  }
+
+  /** C1: il lavoro dopo parte subito, in coda dietro a questo (accelerato, promosso di nuovo dove Android lo concede). */
+  override fun continueLater() {
+    BackupWorkScheduling.userNow(applicationContext, trigger, confirmed)
+  }
+
+  /** C1: il turno occupato o un file occupato: il lavoro dopo fra un minuto (mai a ciclo continuo, mai l'attesa di ore). */
+  override fun later(): Result {
+    BackupWorkScheduling.userNow(applicationContext, trigger, confirmed, delayMs = LATER_MS)
+    return Result.success()
+  }
+
+  override fun afterNasDown() {
+    BackupWorkScheduling.userNow(
+      applicationContext, trigger, confirmed, delayMs = BackupWorkScheduling.nasRetryDelay(nasAttempt).inWholeMilliseconds, nasAttempt = nasAttempt + 1,
+    )
+  }
+
+  override fun afterWait(reason: WaitReason) = BackupWorkScheduling.afterUserWait(applicationContext, trigger, reason)
+
+  private companion object {
+    const val LATER_MS: Long = 60_000L
+  }
 }
 
 /**
@@ -638,13 +911,23 @@ internal val NAS_PROBE_GAP: kotlin.time.Duration = 2.seconds
 
 /**
  * D-6: una tappa della ripresa del lavoro dell'utente: le foto, poi i video (D11). Un tipo senza niente da fare passa all'altro; il primo che
- * lavora, aspetta o trova un errore decide il seguito. "Ferma", il cancello chiuso e i permessi del telefono chiudono la ripresa. Un'attesa della
+ * aspetta o trova un errore decide il seguito. "Ferma", il cancello chiuso e i permessi del telefono chiudono la ripresa. Un'attesa della
  * rete (anche la conferma dei dati mobili o del roaming, che qui non si chiede) e' un'attesa del Wi-Fi. D-13: un tipo fermo su un file occupato
- * passa all'altro, e alla fine la ripresa si riprova presto ([BackupFollowUp.Busy]). Pura, provata su JVM.
+ * passa all'altro, e alla fine la ripresa si riprova presto ([BackupFollowUp.Busy]).
+ *
+ * **C1 (audit 1)**: le foto con altro da fare non tolgono il turno ai video (prima un giro delle foto che lasciava altro da fare chiudeva la tappa
+ * e i video non partivano finche' c'erano foto): con [budget] le foto hanno al piu' una parte del tempo (`BackupJobRun.PHOTO_SHARE`), poi tocca ai
+ * video, e alla fine il lavoro dopo continua ([BackupFollowUp.Continue]). Senza tempo per una tappa il lavoro dopo continua. Pura, provata su JVM.
  */
-internal suspend fun userResumeStage(stage: suspend (BackupKind) -> BackupStageOutcome?): BackupFollowUp? {
+internal suspend fun userResumeStage(stage: suspend (BackupKind) -> BackupStageOutcome?, budget: WorkBudget? = null): BackupFollowUp? {
   var busy = false
-  for (kind in BackupJobRun.KINDS) {
+  var more = false
+  val total = budget?.total
+  for ((index, kind) in BackupJobRun.KINDS.withIndex()) {
+    if (budget != null) {
+      budget.limitTo(if (index < BackupJobRun.KINDS.lastIndex) total?.let { it * BackupJobRun.PHOTO_SHARE } else null)
+      if (budget.exhausted()) return BackupFollowUp.Continue
+    }
     val outcome = stage(kind) ?: return null
     when (outcome.last?.stoppedBy) {
       RunStop.STOPPED, RunStop.GATE, RunStop.PHONE -> return BackupFollowUp.None
@@ -663,10 +946,16 @@ internal suspend fun userResumeStage(stage: suspend (BackupKind) -> BackupStageO
     when (val followUp = BackupFollowUp.of(outcome)) {
       BackupFollowUp.None -> Unit
       BackupFollowUp.Busy -> busy = true
+      // C1: altro da fare per questo tipo: si passa comunque all'altro, il lavoro dopo continua.
+      BackupFollowUp.Continue -> more = true
       else -> return followUp
     }
   }
-  return if (busy) BackupFollowUp.Busy else BackupFollowUp.None
+  return when {
+    more -> BackupFollowUp.Continue
+    busy -> BackupFollowUp.Busy
+    else -> BackupFollowUp.None
+  }
 }
 
 /** Le verifiche (non verificate, `FULL_HASH`, rotazione) e il guardiano delle copie private (D9, D14). */
@@ -681,5 +970,5 @@ class SafetyVerifyWorker @AssistedInject constructor(
   override val kind = BackupWorkScheduling.Kind.SAFETY
   override val diagJob: DiagJob = DiagJob.BACKUP_SAFETY
 
-  override suspend fun stage(stages: BackupStages): BackupFollowUp? = stages.safety()?.let { BackupFollowUp.ofSafety(it) }
+  override suspend fun stage(stages: BackupStages): BackupFollowUp? = stages.safety(budget.forStage())?.let { BackupFollowUp.ofSafety(it) }
 }

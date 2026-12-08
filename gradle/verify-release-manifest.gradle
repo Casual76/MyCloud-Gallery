@@ -12,7 +12,9 @@
 //   - c'e' un componente vietato in release (`forbiddenComponents`): dalla Fase 3, il ProfileInstallReceiver del
 //     profilo di benchmark (torna solo nella variante benchmarkRelease, che non passa da questo controllo);
 //   - c'e' un permesso Android che non e' nell'elenco qui sotto, o uno di quelli che l'app ha deciso di non chiedere mai
-//     (`forbiddenPermissions`, dalla Fase 5B: `MANAGE_MEDIA` e l'accesso a tutti i file, D19);
+//     (`forbiddenPermissions`, dalla Fase 5B: l'accesso a tutti i file, D19). Cantiere 4 (decisione A3, D19/D29 aggiornate): `MANAGE_MEDIA` esce
+//     dai vietati ed entra negli ammessi come permesso **facoltativo** (toglie solo il dialogo di conferma di sistema); `MANAGE_EXTERNAL_STORAGE`
+//     resta vietato;
 //   - un permesso con un tetto di SDK (`permissionMaxSdk`) non dichiara quel `android:maxSdkVersion`;
 //   - un servizio il cui nome finisce per `JobService` non e' protetto da `android.permission.BIND_JOB_SERVICE` (Fase 4B, D29: il
 //     JobService delle operazioni lunghe sui file del NAS non e' esportato e solo il sistema puo' legarlo);
@@ -141,11 +143,21 @@ ext.releaseManifestPolicy = [
     // chiede all'utente, una volta, di consentire l'installazione da questa app (la pagina lo chiede quando serve, con una riga). Nessuna installazione
     // parte senza un tocco su «Aggiorna»; prima della sessione l'app controlla sha256, pacchetto, versionCode crescente e firma uguale.
     'android.permission.REQUEST_INSTALL_PACKAGES',
+
+    // --- Cantiere 4 (decisione A3 di Alessio, aggiorna D19 e D29; docs/sicurezza.md 4-bis). ------------------------------------------------------
+    // :app: "Gestione dei contenuti multimediali" (Android 12+), accesso speciale **facoltativo**, stile Google Foto. Non da' accesso a nessun file
+    // in piu': toglie solo il dialogo di conferma di sistema a createTrashRequest/createDeleteRequest/createWriteRequest, che l'app usa comunque.
+    // Lo attiva l'utente, con un tocco, dalle Impostazioni di sistema (ACTION_REQUEST_MANAGE_MEDIA); senza, tutto funziona con i dialoghi.
+    'android.permission.MANAGE_MEDIA',
+    // WorkManager in primo piano per il backup (W1-C): su Android 14+ il servizio in primo piano dichiara il tipo dataSync
+    // (`SystemForegroundService`, non esportato). Normale, nessuna richiesta all'utente.
+    'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
   ],
   // Permessi che l'app ha deciso di NON chiedere mai (il motivo e' nel messaggio): nessuna libreria deve portarli in silenzio. Gia' fuori
   // dall'elenco qui sopra; qui il rifiuto ha un nome e una ragione (Fase 5B, P0-B, D19 e docs/sicurezza.md §4-bis "Non richiesti").
   forbiddenPermissions: [
-    'android.permission.MANAGE_MEDIA'            : 'le modifiche e le eliminazioni passano dai dialoghi di sistema (createWriteRequest, createTrashRequest, createDeleteRequest): seconda conferma gratuita, nessun permesso speciale',
+    // Cantiere 4 (decisione A3, D19/D29 aggiornate): MANAGE_MEDIA non e' piu' qui. E' ammesso (sopra) come accesso speciale facoltativo che toglie
+    // solo il dialogo di conferma di sistema; l'app resta identica senza. L'accesso a tutti i file resta vietato.
     'android.permission.MANAGE_EXTERNAL_STORAGE' : 'non serve accedere a tutti i file: i media si leggono dal MediaStore e le cartelle le sceglie l utente con i selettori di sistema',
     // Fase 9 (P1, D35): li dichiara MapLibre e li toglie il filtro (`droppedLibraryPermissions`, sotto); se restassero, qui il manifest non passa.
     'android.permission.ACCESS_FINE_LOCATION'   : 'mai la posizione del telefono (Fase 9, D35): la mappa mostra dove sono state scattate le foto',

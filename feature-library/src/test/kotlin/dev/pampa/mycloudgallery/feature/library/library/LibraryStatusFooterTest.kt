@@ -44,7 +44,11 @@ class LibraryStatusFooterTest {
 
   private val nasState = mutableStateOf<LibraryNasStatus>(LibraryNasStatus.Idle)
   private var nasClicks = 0
+  private var unfreezeClicks = 0
   private var started = false
+
+  /** 08/12/2026: lo sblocco semplice che `:app` sa aprire (null = come prima, la Diagnostica). */
+  private var onUnfreeze: (() -> Unit)? = null
 
   private fun showPanel(nas: LibraryNasStatus) {
     if (!started) {
@@ -57,7 +61,7 @@ class LibraryStatusFooterTest {
             cloud = cloud,
             lastSyncNasMillis = null,
             commands = NoLibraryCommands,
-            actions = LibraryCloudActions(onNetwork = {}, onNas = { nasClicks++ }, onBackup = {}),
+            actions = LibraryCloudActions(onNetwork = {}, onNas = { nasClicks++ }, onBackup = {}, onUnfreeze = onUnfreeze),
             close = {},
           )
         }
@@ -88,10 +92,33 @@ class LibraryStatusFooterTest {
   fun iLavoriFermiSiDiconoESiAprono() {
     showPanel(LibraryNasStatus.Frozen(FreezeReason.VANISHED, sinceNasMillis = 0L))
     composeRule.onNodeWithText("Lavori fermi: cambiamenti anomali").assertExists().performClick()
-    composeRule.onNodeWithText("spariti molti file", substring = true).assertExists()
+    composeRule.onNodeWithText("spariti moltissimi file", substring = true).assertExists()
     composeRule.onNodeWithText("Serve il tuo intervento").assertExists()
     composeRule.onNodeWithText("Apri la Diagnostica").performClick()
     assertThat(nasClicks).isEqualTo(1)
+  }
+
+  /**
+   * 08/12/2026 (feedback di Alessio): con lo sblocco disponibile, sotto «Lavori fermi» il tasto e' «Sblocca e riavvia» e apre **subito** lo sblocco
+   * (non la Diagnostica, dove bisognava cercare la riga giusta).
+   */
+  @Test
+  fun iLavoriFermiSiSbloccanoInUnTocco() {
+    onUnfreeze = { unfreezeClicks++ }
+    showPanel(LibraryNasStatus.Frozen(FreezeReason.VANISHED, sinceNasMillis = 0L))
+    composeRule.onNodeWithText("Lavori fermi: cambiamenti anomali").assertExists()
+    assertThat(composeRule.onAllNodesWithText("Apri la Diagnostica").fetchSemanticsNodes()).isEmpty()
+    composeRule.onNodeWithText("Sblocca e riavvia").performClick()
+    assertThat(unfreezeClicks).isEqualTo(1)
+    assertThat(nasClicks).isEqualTo(0)
+  }
+
+  /** Lo sblocco vale solo per i lavori fermi: le altre voci del NAS portano ancora alla Diagnostica. */
+  @Test
+  fun loSbloccoNonCambiaLeAltreVociDelNas() {
+    onUnfreeze = { unfreezeClicks++ }
+    showPanel(LibraryNasStatus.AreasUnavailable(setOf(NasArea.COMMON)))
+    assertThat(composeRule.onAllNodesWithText("Sblocca e riavvia").fetchSemanticsNodes()).isEmpty()
   }
 
   @Test

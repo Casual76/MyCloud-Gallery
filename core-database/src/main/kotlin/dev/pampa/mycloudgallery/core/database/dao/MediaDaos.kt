@@ -300,11 +300,18 @@ interface LocationDao {
    * in carica calcola l'hash completo e il catalogo decide. Le piu' vecchie prima, al massimo [limit].
    *
    * Solo una query: lo schema non cambia (l'esistenza del gemello usa l'indice `size, quick_hash`).
+   *
+   * **Audit 8 (Cantiere 2, zero doppioni).** Un media in un gruppo provvisorio `PROBABLE_DUPLICATE` (telefono↔NAS, NAS↔NAS) entra
+   * **qualunque sia la sua dimensione**: il gruppo si risolve solo quando *tutti* i membri hanno l'hash completo, e una foto di 5 MB
+   * nata prima della sua copia sul NAS non lo aveva mai (la lettura del telefono lo calcola solo quando le regole lo chiedono). Con
+   * la soglia > [minSize] quel gruppo restava "da verificare" per sempre.
    */
   @Query(
     "SELECT l.* FROM media_location l JOIN media_version v ON v.version_id = l.version_id " +
       "WHERE l.location_type = 'phone' AND l.state = 'present' AND l.media_store_id IS NOT NULL " +
-      "AND v.full_hash IS NULL AND v.size > :minSize " +
+      "AND v.full_hash IS NULL " +
+      "AND (v.size > :minSize OR EXISTS (SELECT 1 FROM media m JOIN media_group g ON g.group_id = m.group_id " +
+      "WHERE m.media_id = v.media_id AND g.kind = 'probable_duplicate')) " +
       "AND EXISTS (SELECT 1 FROM media_version o WHERE o.size = v.size AND o.quick_hash = v.quick_hash " +
       "AND o.media_id != v.media_id) " +
       "ORDER BY l.location_id LIMIT :limit",

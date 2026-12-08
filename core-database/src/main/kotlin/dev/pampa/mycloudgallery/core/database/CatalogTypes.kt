@@ -16,6 +16,7 @@ import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.model.NasPath
 import dev.pampa.mycloudgallery.core.model.NasStamp
 import dev.pampa.mycloudgallery.core.model.VersionId
+import dev.pampa.mycloudgallery.core.model.VersionKind
 import dev.pampa.mycloudgallery.core.model.QuickHash
 import dev.pampa.mycloudgallery.core.model.WorkErrorCode
 import dev.pampa.mycloudgallery.core.model.domain.AdoptRefusal
@@ -190,8 +191,21 @@ data class KnownNasLocation(
   val adoptedQuickHash: QuickHash? = null,
 )
 
-/** Una richiesta di adozione d'identita' (D7): il posto del file e l'identita' pubblicata da un altro dispositivo. */
-data class IdentityClaim(val location: LocationKey, val remote: RemoteIdentity)
+/**
+ * Una richiesta di adozione d'identita' (D7): il posto del file e l'identita' pubblicata da un altro dispositivo.
+ *
+ * **Audit 8 (Cantiere 2, versioni mai doppie).** [archivedVersion] = il file sta nella cartella `Versioni/` della share (lo decide chi
+ * chiama con `VersionPaths`, che il catalogo non vede): e' una versione **precedente** di un media, non un media a se'. Con
+ * [versionKind] e [parentVersionId] del record (i campi `vkind` e `parent` gia' nel formato dell'indice) il catalogo la innesta come
+ * versione del media remoto, se qui c'e' ([MediaCatalog.adoptIdentities]); altrimenti non la rinomina mai con l'id di quel media.
+ */
+data class IdentityClaim(
+  val location: LocationKey,
+  val remote: RemoteIdentity,
+  val archivedVersion: Boolean = false,
+  val versionKind: VersionKind? = null,
+  val parentVersionId: VersionId? = null,
+)
 
 /** L'esito di un'adozione d'identita' ([MediaCatalog.adoptIdentities]). */
 sealed interface AdoptOutcome {
@@ -230,6 +244,14 @@ data class NasLocationInfo(
   val indexOnly: Boolean get() = lastSeenAt <= 0L
 
   override fun toString(): String = "NasLocationInfo($locationId, $state)"
+}
+
+/**
+ * Audit 8 (Cantiere 2): l'esito di [MediaCatalog.markVanishedInSharePaths]: quante posizioni sono diventate assenti ([count], per il
+ * tetto per chiamata) e i percorsi di quelle viste da una scansione ([paths], per le lapidi dell'indice). Mai nei log: solo [count].
+ */
+data class NasVanished(val count: Int, val paths: List<NasPath>) {
+  override fun toString(): String = "NasVanished($count)"
 }
 
 /** Uno spostamento riconosciuto dalla scansione senza leggere il file (E-N1): la posizione passa a [to] con [stamp]. */

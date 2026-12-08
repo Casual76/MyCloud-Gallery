@@ -125,13 +125,14 @@ class ProveCampoLiberaSpazioTest {
     assertThat(again.items).hasSize(2)
     assertThat(bench.trackingViolations(settled = true)).isEmpty()
 
-    // Senza tornare nella pagina: a verifica scaduta.
+    // Senza tornare nella pagina: passata la finestra in cui il dialogo di un processo morto puo' ancora rispondere (non e' piu' una scadenza
+    // della verifica, A2).
     val expired = FreeSpaceBench()
     repeat(2) { expired.safe() }
     expired.space.nextBatch(expired.start())
     expired.restart()
     expired.space.settle()
-    expired.clock.advance(FreeSpaceRules.VERIFICATION_VALID_MS + 60_000L)
+    expired.clock.advance(FreeSpaceRules.DIALOG_WINDOW_MS + 60_000L)
     expired.space.settle()
     assertThat(expired.diary.everything().map { it.second.state }).containsExactly(FreeItemState.KEPT, FreeItemState.KEPT)
     assertThat(expired.trackingViolations(settled = true)).isEmpty()

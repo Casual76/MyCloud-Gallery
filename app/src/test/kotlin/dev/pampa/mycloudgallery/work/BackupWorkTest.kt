@@ -22,6 +22,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -45,8 +46,8 @@ class BackupWorkTest {
     assertThat(BackupFollowUp.of(outcome(finished, RunStop.COMPLETE))).isEqualTo(BackupFollowUp.None)
     assertThat(BackupFollowUp.of(outcome(finished, RunStop.STOPPED))).isEqualTo(BackupFollowUp.None)
     assertThat(BackupFollowUp.of(outcome(finished, RunStop.GATE))).isEqualTo(BackupFollowUp.None)
-    // Il NAS non risponde (pieno, quota, irraggiungibile): si riprova con l'attesa crescente di WorkManager.
-    assertThat(BackupFollowUp.of(outcome(finished, RunStop.NAS))).isEqualTo(BackupFollowUp.Retry)
+    // A2-A3 (audit 1): il NAS non risponde (pieno, quota, irraggiungibile): il lavoro dopo fra 15, 30, 60 minuti (non l'attesa di WorkManager).
+    assertThat(BackupFollowUp.of(outcome(finished, RunStop.NAS))).isEqualTo(BackupFollowUp.NasDown)
     assertThat(BackupFollowUp.of(outcome(StageOutcome.Yielded(YieldReason.TIME_SLICE, NextStage.IMMEDIATELY, stats), RunStop.BUDGET)))
       .isEqualTo(BackupFollowUp.Continue)
     assertThat(BackupFollowUp.of(outcome(StageOutcome.Waiting(WaitReason.NeedsPower, emptyList(), stats))))
@@ -141,12 +142,135 @@ class BackupWorkTest {
     ).inOrder()
   }
 
+  /**
+   * **C1 (audit 1)**: un lavoro senza UIDT (Android 10-13) non fa piu' una sola tappa delle foto per poi aspettare (fino a 5 ore) l'attesa crescente di
+   * `JobScheduler`: lavora a tappe nel suo tempo (9 minuti) e, finito il lavoro, dice "fatto".
+   */
   @Test
-  fun unLavoroNormaleFaUnaTappaPerTipoESiFaRiprogrammare() = runBlocking {
+  fun c1_unLavoroSenzaUidtLavoraATappeNelSuoTempo() = runBlocking {
     val script = Script(mapOf(BackupKind.PHOTOS to mutableListOf(yielded(), done()), BackupKind.VIDEOS to mutableListOf(done())))
-    assertThat(BackupJobRun(script::stage, userInitiated = false).run()).isEqualTo(BackupJobEnd.RESCHEDULE)
-    assertThat(script.asked).containsExactly(BackupKind.PHOTOS)
-    Unit
+    assertThat(BackupJobRun(script::stage, userInitiated = false).run()).isEqualTo(BackupJobEnd.DONE)
+    assertThat(script.asked).containsExactly(BackupKind.PHOTOS, BackupKind.PHOTOS, BackupKind.VIDEOS).inOrder()
+  }
+
+  /**
+   * **C1**: con foto senza fine (ogni tappa 2 minuti) le foto si fermano a due terzi dei 9 minuti e i video hanno **sempre** il loro turno; a tempo
+   * finito il lavoro dice [BackupJobEnd.CONTINUE] (il lavoro dopo parte subito, non con l'attesa di `JobScheduler`).
+   */
+  @Test
+  fun c1_iVideoNonSonoMaiSaltatiEIlLavoroContinuaSubito() = runBlocking {
+    val time = TestTimeSource()
+    val endless = Script(mapOf(BackupKind.PHOTOS to MutableList(100) { yielded() }, BackupKind.VIDEOS to MutableList(100) { yielded() }))
+    val budgets = ArrayList<Duration?>()
+    lateinit var run: BackupJobRun
+    run = BackupJobRun(
+      stage = { kind ->
+        budgets += run.budget.forStage()
+        time += 2.minutes
+        endless.stage(kind)
+      },
+      userInitiated = false,
+      time = time,
+    )
+    assertThat(run.run()).isEqualTo(BackupJobEnd.CONTINUE)
+    assertThat(endless.asked).containsExactly(
+      BackupKind.PHOTOS, BackupKind.PHOTOS, BackupKind.PHOTOS, BackupKind.VIDEOS, BackupKind.VIDEOS,
+    ).inOrder()
+    // Ogni tappa sa quanto puo' durare: mai oltre la sua finestra, meno il margine per chiudere pulito.
+    val first = checkNotNull(budgets.first())
+    assertThat(first).isAtLeast(6.minutes - WorkBudget.STAGE_MARGIN - 1.seconds)
+    assertThat(first).isAtMost(6.minutes - WorkBudget.STAGE_MARGIN + 1.seconds)
+    assertThat(budgets.filterNotNull().all { it <= BackupJobRun.WORK_BUDGET }).isTrue()
+
+    // I video finiscono subito: il tempo che avanza torna alle foto.
+    val time2 = TestTimeSource()
+    val photosLeft = Script(mapOf(BackupKind.PHOTOS to MutableList(100) { yielded() }, BackupKind.VIDEOS to mutableListOf(done())))
+    val again = BackupJobRun(
+      stage = { kind ->
+        time2 += 2.minutes
+        photosLeft.stage(kind)
+      },
+      userInitiated = false,
+      time = time2,
+    )
+    assertThat(again.run()).isEqualTo(BackupJobEnd.CONTINUE)
+    assertThat(photosLeft.asked).containsExactly(
+      BackupKind.PHOTOS, BackupKind.PHOTOS, BackupKind.PHOTOS, BackupKind.VIDEOS, BackupKind.PHOTOS,
+    ).inOrder()
+  }
+
+  /**
+   * **C1**: anche senza UIDT (Android 10-13) un lavoro dell'utente aspetta che la rete torni (D-6), dentro il suo tempo, e se non torna passa alla
+   * ripresa con il Wi-Fi ([BackupJobEnd.AWAIT_NETWORK]): prima su Android 10-13 finiva `DONE` e nessuno lo faceva ripartire.
+   */
+  @Test
+  fun c1_ancheSenzaUidtIlLavoroDellUtenteAspettaLaRete() = runBlocking {
+    val time = TestTimeSource()
+    val asked = ArrayList<Duration>()
+    val back = Script(mapOf(BackupKind.PHOTOS to mutableListOf(waitingFor(WaitReason.Offline), done()), BackupKind.VIDEOS to mutableListOf(done())))
+    val run = BackupJobRun(back::stage, userInitiated = false, userJob = true, time = time, networkChange = { within ->
+      asked += within
+      true
+    })
+    assertThat(run.run()).isEqualTo(BackupJobEnd.DONE)
+    assertThat(back.asked).containsExactly(BackupKind.PHOTOS, BackupKind.PHOTOS, BackupKind.VIDEOS).inOrder()
+    // L'attesa sta nel tempo del lavoro (9 minuti meno il margine), non nei 10 minuti di pazienza di un lavoro UIDT.
+    assertThat(asked).containsExactly(BackupJobRun.WORK_BUDGET - WorkBudget.STAGE_MARGIN)
+
+    val never = Script(mapOf(BackupKind.PHOTOS to mutableListOf(waitingFor(WaitReason.NasUnreachable)), BackupKind.VIDEOS to mutableListOf(done())))
+    assertThat(BackupJobRun(never::stage, userInitiated = false, userJob = true).run()).isEqualTo(BackupJobEnd.AWAIT_NETWORK)
+  }
+
+  /** **C1**: il tempo di un lavoro e la finestra di una tappa. */
+  @Test
+  fun c1_ilTempoDiUnLavoroELaFinestraDiUnaTappa() {
+    val time = TestTimeSource()
+    val budget = WorkBudget(9.minutes, time)
+    budget.start()
+    assertThat(budget.remaining()).isEqualTo(9.minutes)
+    assertThat(budget.forStage()).isEqualTo(9.minutes - WorkBudget.STAGE_MARGIN)
+    budget.limitTo(6.minutes)
+    time += 5.minutes
+    assertThat(budget.forStage()).isEqualTo(30.seconds)
+    assertThat(budget.exhausted()).isFalse()
+    time += 20.seconds
+    assertThat(budget.exhausted()).isTrue()
+    budget.limitTo(null)
+    assertThat(budget.exhausted()).isFalse()
+    // Nessun tetto (UIDT).
+    assertThat(WorkBudget.unlimited().forStage()).isNull()
+    assertThat(WorkBudget.unlimited().exhausted()).isFalse()
+    // La tappa: mai oltre gli otto minuti di sempre, mai sotto il minimo; l'attesa del turno nel tempo del lavoro.
+    assertThat(BackupStages.stageDurationFor(null)).isEqualTo(8.minutes)
+    assertThat(BackupStages.stageDurationFor(20.minutes)).isEqualTo(8.minutes)
+    assertThat(BackupStages.stageDurationFor(3.minutes)).isEqualTo(3.minutes)
+    assertThat(BackupStages.stageDurationFor(Duration.ZERO)).isEqualTo(BackupStages.MIN_STAGE)
+    assertThat(BackupStages.waitWithin(15.minutes, null)).isEqualTo(15.minutes)
+    assertThat(BackupStages.waitWithin(15.minutes, 4.minutes)).isEqualTo(4.minutes)
+  }
+
+  /** **A2-A3**: il NAS che non risponde fa ripartire il lavoro fra 15, 30, 60 minuti, poi ogni ora: mai a ciclo continuo, mai dopo ore. */
+  @Test
+  fun a2_ilLavoroDopoUnNasCheNonRispondeArrivaFraUnQuartoDOraFinoAUnOra() {
+    assertThat(BackupWorkScheduling.nasRetryDelay(0)).isEqualTo(15.minutes)
+    assertThat(BackupWorkScheduling.nasRetryDelay(1)).isEqualTo(30.minutes)
+    assertThat(BackupWorkScheduling.nasRetryDelay(2)).isEqualTo(60.minutes)
+    assertThat(BackupWorkScheduling.nasRetryDelay(3)).isEqualTo(60.minutes)
+    assertThat(BackupWorkScheduling.nasRetryDelay(50)).isEqualTo(60.minutes)
+    assertThat(BackupWorkScheduling.nasRetryDelay(-1)).isEqualTo(15.minutes)
+  }
+
+  /** **C1**: "Proteggi subito" aspetta il NAS prima di arrendersi solo quando la tappa si e' fermata per il NAS o per la rete di casa. */
+  @Test
+  fun c1_leFotoNuoveAspettanoIlNasSoloSeServe() {
+    assertThat(quickWaitsForNas(BackupFollowUp.Wait(WaitReason.NasUnreachable))).isTrue()
+    assertThat(quickWaitsForNas(BackupFollowUp.Wait(WaitReason.Offline))).isTrue()
+    assertThat(quickWaitsForNas(BackupFollowUp.Wait(WaitReason.NetworkNotTrusted))).isTrue()
+    assertThat(quickWaitsForNas(BackupFollowUp.NasDown)).isTrue()
+    assertThat(quickWaitsForNas(BackupFollowUp.Wait(WaitReason.NeedsPower))).isFalse()
+    assertThat(quickWaitsForNas(BackupFollowUp.Wait(WaitReason.PowerSaver))).isFalse()
+    assertThat(quickWaitsForNas(BackupFollowUp.None)).isFalse()
+    assertThat(quickWaitsForNas(null)).isFalse()
   }
 
   @Test
@@ -161,7 +285,9 @@ class BackupWorkTest {
   @Test
   fun unErroreDelNasSiRiprovaEUnaAttesaDelleRegoleFinisce() = runBlocking {
     val nas = Script(mapOf(BackupKind.PHOTOS to mutableListOf(outcome(finished, RunStop.NAS)), BackupKind.VIDEOS to mutableListOf(done())))
-    assertThat(BackupJobRun(nas::stage, userInitiated = true).run()).isEqualTo(BackupJobEnd.RESCHEDULE)
+    assertThat(BackupJobRun(nas::stage, userInitiated = true).run()).isEqualTo(BackupJobEnd.NAS_DOWN)
+    val nasNonUidt = Script(mapOf(BackupKind.PHOTOS to mutableListOf(outcome(finished, RunStop.NAS)), BackupKind.VIDEOS to mutableListOf(done())))
+    assertThat(BackupJobRun(nasNonUidt::stage, userInitiated = false, userJob = true).run()).isEqualTo(BackupJobEnd.NAS_DOWN)
     val waiting = Script(
       mapOf(
         BackupKind.PHOTOS to mutableListOf(outcome(StageOutcome.Waiting(WaitReason.Thermal(ThermalStatus.CRITICAL), emptyList(), stats))),
@@ -313,6 +439,18 @@ class BackupWorkTest {
 
     val notStarting = Script(mapOf(BackupKind.PHOTOS to mutableListOf(null), BackupKind.VIDEOS to mutableListOf(done())))
     assertThat(userResumeStage(notStarting::stage)).isNull()
+
+    // C1 (audit 1): le foto con altro da fare non tolgono il turno ai video; il lavoro dopo continua.
+    val photosLeft = Script(mapOf(BackupKind.PHOTOS to mutableListOf(yielded()), BackupKind.VIDEOS to mutableListOf(done())))
+    assertThat(userResumeStage(photosLeft::stage)).isEqualTo(BackupFollowUp.Continue)
+    assertThat(photosLeft.asked).containsExactly(BackupKind.PHOTOS, BackupKind.VIDEOS).inOrder()
+    // C1: senza tempo per una tappa il lavoro dopo continua, senza tappe.
+    val time = TestTimeSource()
+    val spent = WorkBudget(9.minutes, time).also { it.start() }
+    time += 9.minutes
+    val none = Script(mapOf(BackupKind.PHOTOS to mutableListOf(done()), BackupKind.VIDEOS to mutableListOf(done())))
+    assertThat(userResumeStage(none::stage, spent)).isEqualTo(BackupFollowUp.Continue)
+    assertThat(none.asked).isEmpty()
   }
 
   @Test
@@ -323,11 +461,12 @@ class BackupWorkTest {
     Unit
   }
 
+  /** Un lavoro dell'utente ha un tetto di tappe per tipo; C1: le foto senza fine non tolgono il turno ai video, poi il lavoro si riprogramma. */
   @Test
   fun unLavoroDellUtenteHaUnTettoDiTappe() = runBlocking {
     val endless = Script(mapOf(BackupKind.PHOTOS to MutableList(100) { yielded() }, BackupKind.VIDEOS to mutableListOf(done())))
     assertThat(BackupJobRun(endless::stage, userInitiated = true, maxSlices = 3).run()).isEqualTo(BackupJobEnd.RESCHEDULE)
-    assertThat(endless.asked).hasSize(3)
+    assertThat(endless.asked).containsExactly(BackupKind.PHOTOS, BackupKind.PHOTOS, BackupKind.PHOTOS, BackupKind.VIDEOS).inOrder()
   }
 
   // --- R1 della revisione 5A: un errore inatteso non e' ne' un successo silenzioso ne' un RESCHEDULE a oltranza ----------------------

@@ -494,10 +494,11 @@ class Phase6ArchitectureTest {
         ).containsExactly("libOpenCL.so", "libvndksupport.so")
         assertWithMessage("le uses-native-library di core-ai devono essere facoltative").that(declared.all { "android:required=\"false\"" in it }).isTrue()
         // Migrazione R35 (Fase 5, D-R35-1): ML Kit non c'e' piu', quindi nemmeno la rimozione di `MlKitInitProvider` (resta vietato per nome in
-        // `releaseManifestPolicy.forbiddenComponents`, difesa in profondita'). Le rimozioni rimaste sono solo cio' che porta LiteRT.
+        // `releaseManifestPolicy.forbiddenComponents`, difesa in profondita'). Cantiere 3: `FOREGROUND_SERVICE_DATA_SYNC` ora lo dichiara `:app`
+        // per il backup in primo piano (`UserBackupWorker`, Android 14+); in `core-ai` resta la rimozione di `android.hardware.npu` portata da LiteRT.
         val removed = elements.filter { "tools:node=\"remove\"" in it }.map { NAME.find(it)?.groupValues?.get(1) }
         assertWithMessage("core-ai toglie componenti di ML Kit: la libreria non c'e' piu'").that(removed.filter { it != null && GOOGLE_OCR_PACKAGES.containsMatchIn(it) }).isEmpty()
-        assertWithMessage("core-ai non toglie piu' cio' che porta LiteRT").that(removed).contains("android.permission.FOREGROUND_SERVICE_DATA_SYNC")
+        assertWithMessage("core-ai non toglie piu' cio' che porta LiteRT").that(removed).contains("android.hardware.npu")
       } else {
         assertWithMessage("$module dichiara permessi o componenti").that(elements).isEmpty()
       }

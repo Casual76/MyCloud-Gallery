@@ -26,8 +26,9 @@ enum class MediaAccess {
  * Lo stato dell'accesso, **mai memorizzato**: si rilegge a ogni `onResume` e a ogni giro, perche' l'utente puo'
  * cambiarlo in qualunque momento dalle impostazioni di Android (E-P1, E-P15).
  *
- * @property mediaLocation `ACCESS_MEDIA_LOCATION`: senza, le foto nuove restano "in attesa" e non nasce mai
- *   un'impronta su byte oscurati (D9, E-P21).
+ * @property mediaLocation `ACCESS_MEDIA_LOCATION`: senza, non nasce mai un'impronta su byte oscurati (D9, E-P21). Audit 7: una foto
+ *   nuova i cui byte l'oscuramento non tocca (nessun GPS, nessun luogo nell'XMP: screenshot, download, scatti senza posizione) entra
+ *   subito, senza coordinate; solo quelle con la posizione nei byte restano "in attesa".
  * @property volumes i volumi visibili adesso.
  */
 data class PhoneAccess(
@@ -77,7 +78,7 @@ enum class PauseReason {
   /** Permessi ritirati o mai dati (E-P15). */
   NO_PERMISSION,
 
-  /** `ACCESS_MEDIA_LOCATION` negato: le foto nuove restano in attesa, i video e le foto note vanno avanti (E-P21). */
+  /** `ACCESS_MEDIA_LOCATION` negato: le foto nuove con la posizione nei byte restano in attesa, il resto va avanti (E-P21, audit 7). */
   MEDIA_LOCATION_DENIED,
 
   /** Telefono non ancora sbloccato dopo il riavvio (E-P2, E-P10, E-P13): `Blocked(STORAGE_LOCKED)` della Fase 2. */
@@ -107,7 +108,7 @@ sealed interface SyncStatus {
  * Il bilancio di un giro, solo numeri (finisce nella Diagnostica).
  *
  * @property pendingMediaLocation le foto nuove in attesa del permesso della posizione (E-P21): la Libreria le
- *   conta e le spiega in un banner.
+ *   conta e le spiega in un banner. Audit 7: solo quelle con la posizione nei byte (le altre entrano subito).
  * @property ignored zero byte, falsi media e byte iniziali non da media (E-M12): contati, mai in Libreria.
  * @property completed falso se il giro e' stato interrotto (budget, permessi, disco): ripartira' da dove era.
  */

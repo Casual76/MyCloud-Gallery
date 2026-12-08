@@ -89,7 +89,6 @@ class BackupNotificationTest {
       NasDailySummary.Problem.BackupStalled(4),
       NasDailySummary.Problem.BackupQuota,
       NasDailySummary.Problem.BackupNasFull,
-      NasDailySummary.Problem.BackupLost(3),
       NasDailySummary.Problem.BackupNotIntact(2),
       NasDailySummary.Problem.BackupCommonCopyLost(1),
     )
@@ -99,7 +98,8 @@ class BackupNotificationTest {
     assertThat(body).contains("Il backup è fermo da 4 giorni")
     assertThat(body).contains("quota sul NAS")
     assertThat(body).contains("il NAS è pieno")
-    assertThat(body).contains("3 foto o video sono stati cancellati dal telefono prima del backup")
+    // 08/12/2026 (feedback di Alessio): le foto cancellate dal telefono prima del backup non sono mai nel riepilogo.
+    assertThat(body).doesNotContain("cancellat")
     assertThat(body).contains("2 copie sul NAS non sono integre")
     assertThat(body).contains("Una foto o un video aveva l'unica copia nell'area comune")
     // Una sola notifica al giorno, sul canale dei problemi del NAS, che apre solo l'app.

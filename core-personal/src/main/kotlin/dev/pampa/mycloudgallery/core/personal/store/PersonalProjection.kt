@@ -75,7 +75,13 @@ object NoProjection : PersonalProjection {
  *
  * L'identita' del media: l'id del catalogo (un'identita' assorbita da un'unione vale per il sopravvissuto, `MediaCatalog.resolve`);
  * se non lo conosce, l'impronta della voce (dimensione e `qh1`): si usa **solo se indica un media solo**. Due media con la stessa
- * impronta rapida (L32: differiscono solo nel mezzo) non si confondono mai, nemmeno per un "nascosto".
+ * impronta rapida (L32: differiscono solo nel mezzo) non si confondono per un preferito, ne' per **togliere** un nascosto.
+ *
+ * **Audit 8 (Cantiere 2): un "nascosto" acceso non si perde mai per ambiguita' (fail-closed).** Prima dell'unione (stessa foto sul telefono
+ * e sul NAS, due media con la stessa impronta in attesa dell'hash completo; o un id che qui non c'e' ancora) `singleOrNull()` dava null e
+ * la voce restava "da risolvere": la foto nascosta sull'altro dispositivo restava **visibile** qui. Ora un nascosto acceso vale per il media
+ * dell'id **e per tutti** i media con la sua impronta (E-H1: nel dubbio si nasconde; e' la stessa regola dell'unione). Spegnerlo resta
+ * preciso (l'id, o un'impronta che indica un media solo): mai mostrare qualcosa per ambiguita'.
  */
 class CatalogPersonalProjection(
   private val catalog: MediaCatalog,
@@ -95,11 +101,18 @@ class CatalogPersonalProjection(
       PersonalFields.HIDDEN -> false
       else -> return ProjectionResult.NOT_PROJECTED
     }
+    // Una lapide su un flag vuol dire "spento".
+    val on = (entry.value as? PersonalValue.Flag)?.on ?: false
+    // Audit 8: un nascosto acceso vale per tutti i candidati (l'id e ogni media con la stessa impronta): fail-closed.
+    if (!favorite && on) {
+      val targets = hiddenTargets(key.subject, entry.fingerprint)
+      if (targets.isEmpty()) return if (mediaIdOrNull(key.subject) == null) ProjectionResult.NOT_PROJECTED else ProjectionResult.UNRESOLVED
+      catalog.setPersonalFlags(targets) { flags -> flags.copy(hidden = true) }
+      return ProjectionResult.APPLIED
+    }
     // Un soggetto che non e' un'identita' di media (testo ostile) non ha niente da proiettare; uno valido ma sconosciuto si riprova.
     val id = resolve(key.subject, entry.fingerprint)
       ?: return if (mediaIdOrNull(key.subject) == null) ProjectionResult.NOT_PROJECTED else ProjectionResult.UNRESOLVED
-    // Una lapide su un flag vuol dire "spento".
-    val on = (entry.value as? PersonalValue.Flag)?.on ?: false
     catalog.setPersonalFlags(listOf(id)) { flags -> if (favorite) flags.copy(favorite = on) else flags.copy(hidden = on) }
     return ProjectionResult.APPLIED
   }
@@ -222,10 +235,25 @@ class CatalogPersonalProjection(
   }
 
   override suspend fun mediaWithFingerprint(fingerprint: PersonalFingerprint): MediaId? =
+    mediaAllWithFingerprint(fingerprint).singleOrNull()
+
+  /** Tutti i media (alias risolti) con una versione di quell'impronta, in ordine d'identita' (deterministico su ogni dispositivo). */
+  private suspend fun mediaAllWithFingerprint(fingerprint: PersonalFingerprint): List<MediaId> =
     database.versionDao().byQuickFingerprint(fingerprint.size, fingerprint.quickHash.hex)
       .mapNotNull { catalog.resolve(MediaId(it.mediaId)) }
       .distinct()
-      .singleOrNull()
+      .sorted()
+
+  /**
+   * Audit 8: i media da nascondere per una voce "nascosto" accesa: quello dell'id (se qui c'e') e **tutti** quelli con l'impronta della voce,
+   * anche piu' d'uno (prima dell'unione la stessa foto e' piu' media). Vuoto solo se non se ne trova nessuno.
+   */
+  private suspend fun hiddenTargets(subject: String, fingerprint: PersonalFingerprint?): List<MediaId> {
+    val out = LinkedHashSet<MediaId>()
+    mediaIdOrNull(subject)?.let { id -> catalog.resolve(id)?.let(out::add) }
+    fingerprint?.let { out += mediaAllWithFingerprint(it) }
+    return out.toList()
+  }
 
   override suspend fun localFlags(): List<LocalFlag> {
     val out = ArrayList<LocalFlag>()

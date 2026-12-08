@@ -58,6 +58,8 @@ import kotlin.math.roundToInt
  *   il piano non propone niente (chiuso).
  * @param account l'account NAS di questo dispositivo, per la recinzione.
  * @param alreadyPlanned la versione ha gia' un elemento aperto nel diario (`BackupStore.openFor`).
+ * @param plannedAmong C3 (audit 1): le versioni di una pagina di candidati che hanno gia' un elemento aperto, con **una** query per pagina
+ *   (`RoomBackupStore.openAmong`) invece di [alreadyPlanned] per ogni candidato. Null = si usa [alreadyPlanned].
  */
 class DefaultBackupPlanner(
   private val catalog: BackupCatalog,
@@ -73,6 +75,7 @@ class DefaultBackupPlanner(
   private val account: () -> String? = { null },
   private val alreadyPlanned: suspend (VersionId) -> Boolean = { false },
   private val pageSize: Int = DEFAULT_PAGE,
+  private val plannedAmong: (suspend (List<VersionId>) -> Set<VersionId>)? = null,
 ) : BackupPlanner {
 
   init {
@@ -98,10 +101,12 @@ class DefaultBackupPlanner(
     val onlyCommonCopy = HashMap<MediaId, Boolean>()
     val chosen = ArrayList<BackupCandidate>()
     forEachPage(sources, kind) { page ->
+      // C3: le versioni gia' in coda nel diario, con una query per pagina (non una per candidato).
+      val planned = plannedAmong?.let { lookup -> lookup(page.map { it.versionId }) }
       for (candidate in ordered(page)) {
         // Le pagine scendono nel tempo: oltre l'orizzonte sono tutte piu' vecchie.
         if (horizon != null && candidate.sortTime < horizon) return@forEachPage false
-        if (!accepts(candidate, kind, sources, onlyCommonCopy)) continue
+        if (!accepts(candidate, kind, sources, onlyCommonCopy, planned)) continue
         chosen += candidate
         if (chosen.size >= wanted) return@forEachPage false
       }
@@ -136,10 +141,11 @@ class DefaultBackupPlanner(
     kind: BackupKind,
     sources: BackupSources,
     onlyCommonCopy: MutableMap<MediaId, Boolean>,
+    planned: Set<VersionId>?,
   ): Boolean {
     if (candidate.backupKind != kind || candidate.source !in sources) return false
     if (!sourceAllowed(candidate.source)) return false
-    if (alreadyPlanned(candidate.versionId)) return false
+    if (planned?.contains(candidate.versionId) ?: alreadyPlanned(candidate.versionId)) return false
     // §2.11 punto 3: la sola copia nell'area comune non si ricarica; ci pensa il guardiano quando serve (D9).
     val common = onlyCommonCopy.getOrPut(candidate.mediaId) { catalog.mediaSafety(candidate.mediaId)?.status == SafetyStatus.ONLY_COMMON_COPY }
     return !common

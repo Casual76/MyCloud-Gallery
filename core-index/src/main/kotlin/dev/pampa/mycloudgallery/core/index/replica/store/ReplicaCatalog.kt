@@ -5,6 +5,7 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.NasStamp
 import dev.pampa.mycloudgallery.core.model.StableCode
 import dev.pampa.mycloudgallery.core.model.VersionId
+import dev.pampa.mycloudgallery.core.model.VersionKind
 import dev.pampa.mycloudgallery.core.trust.data.MetaRecord
 import dev.pampa.mycloudgallery.core.trust.nas.SharePath
 
@@ -13,12 +14,20 @@ import dev.pampa.mycloudgallery.core.trust.nas.SharePath
 // (`adoptIdentity` con il rifiuto di D7, `nasRefs`), P11 la lega. Le regole di D7 sono in `replica/IdentityRules`:
 // l'adattatore le applica dentro la transazione del catalogo, [MemoryReplicaCatalog] le usa nei test.
 
-/** L'identita' condivisa di un file del NAS secondo l'indice (D7): il `MediaId` minore fra i record validi. */
+/**
+ * L'identita' condivisa di un file del NAS secondo l'indice (D7): il `MediaId` minore fra i record validi.
+ *
+ * Audit 8 (Cantiere 2): anche il posto della versione nella catena del media secondo lo **stesso** record ([versionKind], [parentVersionId]:
+ * i campi `vkind` e `parent` gia' nel formato), cosi' una versione archiviata in `Versioni/` resta una versione dello stesso media anche
+ * sugli altri dispositivi (il catalogo la innesta invece di farne un doppione).
+ */
 data class SharedIdentity(
   val mediaId: MediaId,
   val versionId: VersionId,
   /** La chiave di contenuto (`qh1` + dimensione) del record da cui viene l'identita'. */
   val content: ContentKey,
+  val versionKind: VersionKind = VersionKind.ORIGINAL,
+  val parentVersionId: VersionId? = null,
 ) {
   override fun toString(): String = "SharedIdentity(${content})"
 }

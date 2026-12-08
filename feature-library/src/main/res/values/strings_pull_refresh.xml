@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Audit 7 (cantiere 1): tira per aggiornare dai due bordi e il comando per TalkBack e Switch Access (GridPullRefresh.kt). -->
+  <string name="library_refresh_command">Aggiorna la libreria</string>
+  <string name="library_refresh_running">Aggiornamento della libreria in corso</string>
+  <string name="library_refresh_done">Libreria aggiornata</string>
+  <string name="library_refresh_still_running">L\'aggiornamento continua in sottofondo</string>
+</resources>

@@ -21,6 +21,9 @@ class FakeBackupOverview(
   override val status: MutableStateFlow<BackupStatus> = MutableStateFlow(status)
 
   override val sources: MutableStateFlow<List<SourceStatus>> = MutableStateFlow(sources)
+
+  /** 08/12/2026: le aree del NAS congelate, decise dal test. */
+  override val frozenAreas: MutableStateFlow<Int> = MutableStateFlow(0)
 }
 
 /** Le cartelle del telefono, con una lettura che il test puo' far fallire. */

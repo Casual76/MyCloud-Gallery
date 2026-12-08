@@ -371,6 +371,21 @@ interface BackupStore {
   suspend fun itemsToResume(limit: Int): List<BackupItem>
 
   /**
+   * **C3 (audit 1)**: gli elementi da riprendere dei tipi [kinds] e, se [media] non e' null, dei soli media di quel tipo (i video sono i media
+   * `video`; le motion photo, i RAW e le animate vanno con le foto, come `BackupKind.of`), dal piu' vecchio, al massimo [limit], solo quelli con
+   * l'id oltre [afterId] (il cursore del giro: gli elementi gia' visti e rimasti ad aspettare non tornano nello stesso giro). Cosi' un arretrato di
+   * foto non toglie mai il posto ai video (prima: i primi 10.000 aperti di ogni tipo, poi il filtro in memoria).
+   *
+   * Di serie (i diari in memoria dei test) il diario non sa il tipo di media: restituisce **tutti** gli aperti dei tipi chiesti oltre il cursore,
+   * senza tetto, e il tipo di media lo filtra il motore ([resumesByMedia] falso). Il diario su Room lo fa nella query, con il tetto.
+   */
+  suspend fun itemsToResume(limit: Int, kinds: Set<UploadKind>, media: BackupKind?, afterId: Long = 0L): List<BackupItem> =
+    itemsToResume(Int.MAX_VALUE).filter { it.kind in kinds && it.id.value > afterId }
+
+  /** C3: vero se [itemsToResume] con il tipo di media filtra davvero per tipo di media e rispetta il tetto (il motore non rifiltra). */
+  val resumesByMedia: Boolean get() = false
+
+  /**
    * Riscrive un elemento (il passo si scrive **prima** di farlo). Una transizione fuori da [UploadStateMachine], un elemento
    * sconosciuto o un cambio di tipo, media, versione, share o temporaneo gia' scritto sono errori di programmazione
    * (`IllegalStateException`/`IllegalArgumentException`).

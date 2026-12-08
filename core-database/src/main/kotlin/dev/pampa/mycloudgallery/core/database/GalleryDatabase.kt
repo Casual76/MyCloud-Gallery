@@ -307,6 +307,11 @@ abstract class GalleryDatabase : RoomDatabase() {
      * mancante deve far fallire l'avvio (e i test), non cancellare album, preferiti e stati di lavoro.
      *
      * [name] `null` = database in memoria (test).
+     *
+     * **WAL esplicito** (Audit 8, Cantiere 2): `JournalMode.AUTOMATIC` (il default di Room) su un telefono "low-RAM" / Android Go
+     * ripiega sul giornale di rollback, dove ogni scrittura del catalogo (lotti di 500 della scansione, replica dell'indice,
+     * dati personali) blocca le letture della Libreria. Con [JOURNAL_MODE] la scelta e' la stessa su ogni dispositivo. Per un
+     * database in memoria (test) Room la ignora.
      */
     fun build(context: Context, name: String? = NAME): GalleryDatabase {
       val builder = if (name == null) {
@@ -314,8 +319,11 @@ abstract class GalleryDatabase : RoomDatabase() {
       } else {
         Room.databaseBuilder(context, GalleryDatabase::class.java, name)
       }
-      return builder.addMigrations(*GalleryMigrations.ALL).build()
+      return builder.setJournalMode(JOURNAL_MODE).addMigrations(*GalleryMigrations.ALL).build()
     }
+
+    /** Audit 8: il giornale del database della galleria, sempre WAL (mai il ripiego automatico dei dispositivi con poca RAM). */
+    val JOURNAL_MODE: RoomDatabase.JournalMode = RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING
   }
 }
 

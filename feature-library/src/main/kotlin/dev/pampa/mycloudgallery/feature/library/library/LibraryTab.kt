@@ -30,8 +30,8 @@ import dev.pampa.mycloudgallery.core.library.contract.ViewerRequest
  *   conosce, manda la richiesta con la geometria della miniatura (`ViewerAnchor`);
  * - [onOpenSettings]: dal menu della vista;
  * - [tabBarScroll]: la connessione con cui la pillola si ripiega scorrendo verso i piu' vecchi (scelta 5 dell'utente);
- * - [onNasStatusClick]: "Apri la Diagnostica" sotto un problema del NAS nel pop-up della nuvola (i dettagli e "Ho controllato,
- *   continua");
+ * - [onNasStatusClick]: "Apri la Diagnostica" sotto un problema del NAS nel pop-up della nuvola (i dettagli);
+ * - [onNasUnfreezeClick]: 08/12/2026, "Sblocca e riavvia" sotto «Lavori fermi» (lo sblocco semplice, subito);
  * - [onBackupStatusClick]: "Apri Backup" sotto un problema del backup, e il tocco su un lavoro del backup, nel pop-up (Fase 5A, D16);
  * - [network]: lo stato della rete per la nuvola (B2), ridotto da `:app` dall'indicatore globale; null = la rete non dice niente;
  * - [onNetworkClick]: il tasto sotto un problema della rete (WireGuard, la password, la Diagnostica: cio' che dice `:app`);
@@ -59,6 +59,11 @@ fun LibraryTab(
   search: LibrarySearchLayer? = null,
   /** Fase 2 (Blocco 2C): apre il Centro Trasferimenti dalla chrome (pillola attività o menu vista) anche a riposo. */
   onOpenTransfers: (() -> Unit)? = null,
+  /**
+   * 08/12/2026 (feedback di Alessio): «Sblocca e riavvia» sotto «Lavori fermi» nel pop-up della nuvola apre subito lo sblocco semplice delle aree
+   * congelate (`:app`); null = il tasto resta «Apri la Diagnostica».
+   */
+  onNasUnfreezeClick: (() -> Unit)? = null,
 ) {
   LibraryModalHost(modifier) {
     LibraryEffects(state)
@@ -70,8 +75,14 @@ fun LibraryTab(
       state = state,
       tabBarScroll = tabBarScroll,
       network = network,
-      cloudActions = remember(onNetworkClick, onNasStatusClick, onBackupStatusClick, onAnalysisStatusClick) {
-        LibraryCloudActions(onNetwork = onNetworkClick, onNas = onNasStatusClick, onBackup = onBackupStatusClick, onAnalysis = onAnalysisStatusClick)
+      cloudActions = remember(onNetworkClick, onNasStatusClick, onBackupStatusClick, onAnalysisStatusClick, onNasUnfreezeClick) {
+        LibraryCloudActions(
+          onNetwork = onNetworkClick,
+          onNas = onNasStatusClick,
+          onBackup = onBackupStatusClick,
+          onAnalysis = onAnalysisStatusClick,
+          onUnfreeze = onNasUnfreezeClick,
+        )
       },
       search = search,
       onOpenTransfers = onOpenTransfers,

@@ -89,12 +89,14 @@ class GalleryHostViewModel @Inject constructor(
   /** Il backup c'e': solo allora Impostazioni mostra la voce "Backup" e il piede della Libreria porta alla sua pagina. */
   val backupAvailable: Boolean get() = gallery.backup != null
 
-  /** Le aree congelate adesso (D10): per il foglio "Ho controllato, continua". */
+  /** Le aree congelate adesso (D10): per il dialogo di sblocco «Si', tutto a posto — riprendi». */
   val frozenAreas: StateFlow<Map<String, Freeze>> = gallery.nas?.frozen ?: MutableStateFlow(emptyMap())
 
   /**
-   * "Ho controllato, continua" (D10, doppia conferma): scongela le aree il cui conteggio coincide con quello che l'utente
-   * ha riscritto. Vero se almeno una e' stata scongelata. Il gesto viene da qui (un tocco), mai da un dato del NAS.
+   * «Si', tutto a posto — riprendi» (D10; 08/12/2026): scongela le aree il cui conteggio coincide con quello **mostrato** nel dialogo di sblocco
+   * (`UserGesture(headlineCount)`: un congelamento cambiato nel frattempo non si scongela con il numero di prima). Vero se almeno una e' stata
+   * scongelata: allora riparte subito anche il **backup** ([AppBackupActions.afterUnfreeze]); la verifica del NAS la richiede gia' `NasGraph.release`.
+   * Il gesto viene da qui (un tocco), mai da un dato del NAS.
    */
   fun releaseFreeze(confirmedCount: Int, done: (Boolean) -> Unit) {
     val nas = gallery.nas ?: return done(false)
@@ -103,6 +105,7 @@ class GalleryHostViewModel @Inject constructor(
       for ((share, freeze) in nas.frozen.value) {
         if (freeze.headlineCount == confirmedCount && nas.release(share, UserGesture(confirmedCount))) released = true
       }
+      if (released) backupActions?.afterUnfreeze()
       done(released)
     }
   }

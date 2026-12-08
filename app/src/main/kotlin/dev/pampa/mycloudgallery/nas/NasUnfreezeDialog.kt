@@ -1,60 +1,79 @@
 package dev.pampa.mycloudgallery.nas
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
-import dev.antigravity.fluidengine.ui.fluid.FluidTextField
 import dev.pampa.mycloudgallery.R
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidAlert
+import dev.pampa.mycloudgallery.core.model.FreezeReason
 import dev.pampa.mycloudgallery.core.nasmedia.contract.headlineCount
 import dev.pampa.mycloudgallery.main.GalleryHostViewModel
 
 /**
- * "Ho controllato, continua" (D10, §1.4; Fluid Engine 4.0 R35 `F8.136`): la doppia conferma dello scongelamento.
- * Mostra quanti file sono cambiati nella situazione anomala e chiede di **riscrivere quel numero**: solo cosi' le
- * scritture automatiche ripartono e le assenze si possono di nuovo segnare. Usa [GalleryFluidAlert] (sicuro su C439
- * sia nell'host sia sul ripiego) e [FluidTextField] con `shakeOnError`. Nessun nome di share o cartella: solo il numero.
+ * Lo sblocco di un'area del NAS congelata (D10, §1.4), **semplificato il 08/12/2026 sul feedback di Alessio**: prima chiedeva di riscrivere a mano il
+ * numero dei file in un campo di testo, e per arrivarci bisognava cercare la riga giusta in Diagnostica. Ora e' un [GalleryFluidAlert] chiaro: quanti
+ * file risultano cambiati, spariti o non piu' foto, e un solo tasto primario **«Si', tutto a posto — riprendi»** che manda il conteggio **mostrato**
+ * ([headlineCount]: un congelamento cambiato nel frattempo non si scongela con il numero di quello vecchio), scongela e fa ripartire subito la verifica
+ * del NAS e il backup ([GalleryHostViewModel.releaseFreeze]). Si apre in un tocco dalla pagina Backup («Sblocca e riavvia backup»), dalla nuvola
+ * della Libreria e dalla Diagnostica. Nessun nome di share o cartella: solo il numero.
  */
 @Composable
 fun NasUnfreezeDialog(host: GalleryHostViewModel, onDismiss: () -> Unit) {
   val frozen by host.frozenAreas.collectAsStateWithLifecycle()
-  val count = frozen.values.minByOrNull { it.sinceNasMillis }?.headlineCount
+  val current = frozen.values.minByOrNull { it.sinceNasMillis }
   NasUnfreezePrompt(
-    count = count,
+    count = current?.headlineCount,
+    reason = current?.reason,
     onRelease = host::releaseFreeze,
     onDismiss = onDismiss,
   )
 }
 
+/**
+ * Il dialogo per un congelamento di [count] file per [reason] (null = niente da sbloccare: si chiude da solo, senza mostrarsi). [onRelease] riceve il
+ * conteggio mostrato e risponde se lo sblocco e' riuscito: si chiude solo allora; se no resta aperto e lo dice.
+ */
 @Composable
 internal fun NasUnfreezePrompt(
   count: Int?,
   onRelease: (Int, (Boolean) -> Unit) -> Unit,
   onDismiss: () -> Unit,
+  reason: FreezeReason? = null,
 ) {
   if (count == null) {
     LaunchedEffect(Unit) { onDismiss() }
     return
   }
-  var typed by remember { mutableStateOf("") }
-  var wrong by remember { mutableStateOf(false) }
-  var errorTrigger by remember { mutableIntStateOf(0) }
+  var failed by remember { mutableStateOf(false) }
+  var busy by remember { mutableStateOf(false) }
+  val what = pluralStringResource(
+    when (reason) {
+      FreezeReason.VANISHED -> R.plurals.nas_unfreeze_vanished
+      FreezeReason.NOT_MEDIA -> R.plurals.nas_unfreeze_not_media
+      FreezeReason.CHANGED, null -> R.plurals.nas_unfreeze_changed
+    },
+    count,
+    count,
+  )
+  val message = listOfNotNull(
+    what,
+    stringResource(R.string.nas_unfreeze_text),
+    if (failed) stringResource(R.string.nas_unfreeze_failed) else null,
+  ).joinToString("\n\n")
   GalleryFluidAlert(
     onDismissRequest = onDismiss,
     title = stringResource(R.string.nas_unfreeze_title),
-    message = pluralStringResource(R.plurals.nas_unfreeze_text, count, count),
+    icon = Icons.Rounded.LockOpen,
+    message = message,
     actions = listOf(
       FluidAlertAction(
         label = stringResource(R.string.nas_unfreeze_cancel),
@@ -64,41 +83,17 @@ internal fun NasUnfreezePrompt(
       FluidAlertAction(
         label = stringResource(R.string.nas_unfreeze_confirm),
         onClick = {
-          val number = typed.toIntOrNull()
-          if (number != count) {
-            wrong = true
-            errorTrigger++
-          } else {
-            onRelease(number) { released ->
-              if (released) {
-                onDismiss()
-              } else {
-                wrong = true
-                errorTrigger++
-              }
+          if (!busy) {
+            busy = true
+            failed = false
+            onRelease(count) { released ->
+              busy = false
+              if (released) onDismiss() else failed = true
             }
           }
         },
         emphasis = FluidAlertAction.Emphasis.Preferred,
       ),
     ),
-  ) {
-    FluidTextField(
-      value = typed,
-      onValueChange = { value ->
-        typed = value.filter(Char::isDigit).take(MAX_DIGITS)
-        wrong = false
-      },
-      modifier = Modifier.fillMaxWidth(),
-      label = stringResource(R.string.nas_unfreeze_field),
-      isError = wrong,
-      supportingText = if (wrong) stringResource(R.string.nas_unfreeze_wrong) else null,
-      singleLine = true,
-      showClearButton = false,
-      errorTrigger = errorTrigger,
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
-  }
+  )
 }
-
-private const val MAX_DIGITS = 9

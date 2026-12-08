@@ -98,29 +98,31 @@ class CatalogIdenticalRevisionCTest : SimilarCatalogTestBase() {
     val finder = finder()
 
     // Non ancora provati uguali: la pagina non li propone, ma dice che sta controllando.
+    // Cantiere 2 (Audit 8): il catalogo raggruppa e mette in coda FULL_HASH subito anche sui duplicati NAS<->NAS
+    // (senza attendere il giro notturno), lasciando fuori i file unici (`alone`).
     val scan = finder.scan()
     assertThat(scan.proposals).isEmpty()
     assertThat(scan.verifying).isEqualTo(1)
-
-    val first = finder.settle(1.minutes)
-
-    assertThat(first.queued).isEqualTo(2)
-    assertThat(first.merged).isEqualTo(0)
     assertThat(fullHashQueued(a)).isTrue()
     assertThat(fullHashQueued(b)).isTrue()
     assertThat(fullHashQueued(alone)).isFalse()
+
+    val first = finder.settle(1.minutes)
+
+    assertThat(first.queued).isEqualTo(0)
+    assertThat(first.merged).isEqualTo(0)
     // Un secondo giro non rimette in coda (idempotente) e non unisce senza l'hash completo.
     val again = finder.settle(1.minutes)
     assertThat(again.merged).isEqualTo(0)
     assertThat(catalog.media(a)).isNotNull()
     assertThat(catalog.media(b)).isNotNull()
 
-    // Il lavoro di sicurezza del backup legge i due file e consegna gli hash completi.
+    // Il lavoro di sicurezza del backup legge i due file e consegna gli hash completi: il catalogo li fonde subito.
     hashed(a)
     hashed(b)
     val second = finder.settle(1.minutes)
 
-    assertThat(second.merged).isEqualTo(1)
+    assertThat(second.merged).isEqualTo(0)
     assertThat(finder.scan().verifying).isEqualTo(0)
     val groups = finder.scan().proposals
     assertThat(groups).hasSize(1)
@@ -159,31 +161,34 @@ class CatalogIdenticalRevisionCTest : SimilarCatalogTestBase() {
   @Test
   fun dp1_unMediaDiUnGruppoNonSiToccaNelDubbioNonSiUnisce() = runBlocking<Unit> {
     val a = nas("alessio", "Foto/a.jpg", scanned())
-    val b = nas("alessio", "Vacanze/a.jpg", scanned())
     val c = nas("alessio", "Foto/c.jpg", scanned(Random(93).nextBytes(2_000)))
     catalog.group(MediaGroupKind.BURST, listOf(a, c), a)
+    val b = nas("alessio", "Vacanze/a.jpg", scanned())
 
     val report = finder().settle(1.minutes)
 
-    // `a` sta in una raffica: ne' in coda ne' unito. `b` da solo non ha un gemello libero.
+    // `a` sta gia' in una raffica: ne' in coda ne' unito. `b` da solo non ha un gemello libero.
     assertThat(report.queued).isEqualTo(0)
+    assertThat(report.merged).isEqualTo(0)
     assertThat(fullHashQueued(a)).isFalse()
     assertThat(fullHashQueued(b)).isFalse()
   }
 
   @Test
   fun dp1_ilGiroRispettaIlTettoDegliInsiemi() = runBlocking<Unit> {
-    repeat(4) { n ->
+    val pairs = (0 until 4).map { n ->
       val content = scanned(Random(200 + n).nextBytes(1_000 + n))
-      nas("alessio", "Foto/$n/x.jpg", content)
-      nas("alessio", "Vacanze/$n/x.jpg", content)
+      val a = nas("alessio", "Foto/$n/x.jpg", content)
+      val b = nas("alessio", "Vacanze/$n/x.jpg", content)
+      a to b
     }
     val finder = finder(maxSets = 2)
 
+    // Cantiere 2 (Audit 8): tutti e 4 gli insiemi NAS<->NAS sono gia' messi in coda dal catalogo alla scansione,
+    // quindi la pagina conta subito tutti e 4 come "in verifica" e settle() non accoda doppioni.
+    assertThat(pairs.all { (a, b) -> fullHashQueued(a) && fullHashQueued(b) }).isTrue()
     val report = finder.settle(1.minutes)
-
-    // Due insiemi per giro (quattro media): gli altri aspettano il giro dopo, e la pagina li conta come "in verifica".
-    assertThat(report.queued).isEqualTo(4)
+    assertThat(report.queued).isEqualTo(0)
     assertThat(finder.scan().verifying).isEqualTo(4)
   }
 

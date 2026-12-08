@@ -66,6 +66,9 @@ class AppBackupOverview(backup: BackupGraph) : BackupOverview, BackupEntryStatus
   override val status: StateFlow<BackupStatus> = backup.status
   override val sources: StateFlow<List<SourceStatus>> = backup.sources
   override val live = backup.live
+
+  /** 08/12/2026: le aree del NAS congelate adesso, per «Sblocca e riavvia backup» in cima alla pagina. */
+  override val frozenAreas: StateFlow<Int> = backup.frozenAreas
 }
 
 /**
@@ -307,6 +310,12 @@ interface BackupActionsHost {
   fun openStorageSettings()
 
   fun openBatteryGuide()
+
+  /**
+   * 08/12/2026 (feedback di Alessio): apre **subito** lo sblocco semplice delle aree congelate (`NasUnfreezeDialog`: «Si', tutto a posto —
+   * riprendi»), senza passare dalla Diagnostica. Di serie niente (un ospite che non sa aprirlo).
+   */
+  fun openUnfreeze() = Unit
 }
 
 /**
@@ -423,6 +432,49 @@ class AppBackupActions(
   /** "Fai ora" / "Riprendi" (proposta 10). */
   override fun backupNow() {
     startUser(BackupTrigger.USER_NOW, confirmed = false)
+  }
+
+  /**
+   * 08/12/2026 (feedback di Alessio): «Ho capito» sulle foto cancellate dal telefono prima del backup. La riga sparisce e non torna finche' non ne
+   * spariscono altre ([BackupGraph.acknowledgeLostBeforeBackup], in `noBackupFilesDir`: regge al riavvio). Parte solo da un tocco.
+   */
+  override fun acknowledgeLostBeforeBackup() {
+    scope.launch {
+      try {
+        backup.acknowledgeLostBeforeBackup()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        GalleryLog.w(TAG) { "«Ho capito» non salvato: ${e.javaClass.simpleName}" }
+      }
+    }
+  }
+
+  /** 08/12/2026: «Sblocca e riavvia backup» in cima alla pagina Backup: lo sblocco semplice si apre subito (mai la Diagnostica da cercare). */
+  override fun unfreezeAndRestart() {
+    host?.openUnfreeze()
+  }
+
+  /**
+   * 08/12/2026: un'area del NAS e' appena stata sbloccata da un tocco («Si', tutto a posto — riprendi»): il backup riparte **subito**. Se c'e' gia' una
+   * cartella del dispositivo (il backup e' attivo) e' un «Avvia backup ora» (lavoro dell'utente; sui dati mobili le regole chiedono prima la conferma);
+   * se no (primo backup non ancora scelto) solo un ricalcolo e il giro delle regole: il primo backup lo avvia sempre l'utente dal suo foglio.
+   */
+  fun afterUnfreeze() {
+    if (backup.settings.deviceFolder.value != null) {
+      backupNow()
+      return
+    }
+    backup.kick()
+    scope.launch {
+      try {
+        BackupWorkScheduling.afterPhoneRead(context, backup)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        GalleryLog.w(TAG) { "backup non richiesto dopo lo sblocco: ${e.javaClass.simpleName}" }
+      }
+    }
   }
 
   override fun stop() {

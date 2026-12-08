@@ -4,6 +4,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.BackupClock
 import dev.pampa.mycloudgallery.core.backup.contract.BackupDiaryCounts
 import dev.pampa.mycloudgallery.core.backup.contract.BackupItem
 import dev.pampa.mycloudgallery.core.backup.contract.BackupItemId
+import dev.pampa.mycloudgallery.core.backup.contract.BackupKind
 import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStore
 import dev.pampa.mycloudgallery.core.backup.contract.GuardSource
@@ -13,6 +14,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.UploadKind
 import dev.pampa.mycloudgallery.core.backup.contract.UploadState
 import dev.pampa.mycloudgallery.core.backup.contract.UploadStateMachine
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
+import dev.pampa.mycloudgallery.core.database.dao.BackupQueries
 import dev.pampa.mycloudgallery.core.database.entity.BackupItemEntity
 import dev.pampa.mycloudgallery.core.database.transaction
 import dev.pampa.mycloudgallery.core.model.FileStamp
@@ -70,6 +72,34 @@ class RoomBackupStore(private val database: GalleryDatabase, private val clock: 
   override suspend fun itemsToResume(limit: Int): List<BackupItem> {
     require(limit > 0) { "Limite non positivo." }
     return dao.itemsToResume(limit).map { it.toItem() }
+  }
+
+  /** C3 (audit 1): il tipo di media si filtra nella query (`EXISTS`/`NOT EXISTS` un media `video`), con il tetto: il motore non rifiltra. */
+  override suspend fun itemsToResume(limit: Int, kinds: Set<UploadKind>, media: BackupKind?, afterId: Long): List<BackupItem> {
+    require(limit > 0) { "Limite non positivo." }
+    if (kinds.isEmpty()) return emptyList()
+    val codes = kinds.map { it.code }
+    val rows = when (media) {
+      null -> dao.itemsToResumeOfKinds(codes, afterId, limit)
+      BackupKind.VIDEOS -> dao.itemsToResumeVideos(codes, afterId, limit)
+      BackupKind.PHOTOS -> dao.itemsToResumePhotos(codes, afterId, limit)
+    }
+    return rows.map { it.toItem() }
+  }
+
+  override val resumesByMedia: Boolean get() = true
+
+  /**
+   * C3: fra [versionIds], le versioni che hanno gia' un elemento aperto che non e' un file in arrivo (come [openFor]): una query per pagina di
+   * candidati del piano, a lotti di `BackupQueries.MAX_IDS`.
+   */
+  suspend fun openAmong(versionIds: Collection<VersionId>): Set<VersionId> {
+    if (versionIds.isEmpty()) return emptySet()
+    val out = HashSet<VersionId>()
+    for (chunk in versionIds.map { it.value }.distinct().chunked(BackupQueries.MAX_IDS)) {
+      dao.openVersionsAmong(chunk).mapTo(out) { VersionId(it) }
+    }
+    return out
   }
 
   override suspend fun update(item: BackupItem) {

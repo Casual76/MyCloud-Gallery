@@ -541,10 +541,11 @@ class BackupCatalogTest : CatalogTestBase() {
     // La deduplica del primo backup: la copia del vecchio archivio, riletta con lo SHA-256 del telefono, passa al media del telefono.
     catalog.attachCopies(listOf(AttachedCopy(phone, catalog.versionOf(phone), nasLocation(archived), FileStamp(2_000, T0, null), T0)))
     assertThat(catalog.safety(phone)!!.status).isEqualTo(SafetyStatus.SAFE)
-    // Il media del vecchio archivio resta senza posizioni (e' la deduplica, qui non toccata): invisibile nella Libreria, "perso" per i conteggi.
-    assertThat(catalog.media(twin)!!.locations).isEmpty()
-    assertThat(catalog.safety(twin)!!.status).isEqualTo(SafetyStatus.LOST)
-    assertThat(db.mediaDao().get(twin.value)!!.presence).isEqualTo("none")
+    // Audit 8 (Cantiere 2): il media del vecchio archivio non resta piu' orfano (senza posizioni, "perso" per sempre): la deduplica lo unisce,
+    // nella stessa transazione, al media del telefono. Un'identita' sola (l'altra e' un alias), nessun media senza copie.
+    assertThat(catalog.resolve(twin)).isEqualTo(catalog.resolve(phone))
+    assertThat(db.mediaDao().count()).isEqualTo(2)
+    assertThat(catalog.media(twin)!!.locations).isNotEmpty()
     // Nessuno dei due e' un candidato: "Fai ora" non puo' farci niente.
     assertThat(candidates(screenshots)).isEmpty()
 

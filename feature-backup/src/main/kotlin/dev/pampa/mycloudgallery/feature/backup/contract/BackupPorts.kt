@@ -30,7 +30,16 @@ interface BackupOverview {
 
   /** Una riga per sorgente, nell'ordine in cui si mostrano (fotocamera e screenshot per prime, poi le cartelle aggiuntive). */
   val sources: StateFlow<List<SourceStatus>>
+
+  /**
+   * 08/12/2026 (feedback di Alessio): quante aree del NAS sono congelate adesso (solo un numero). Con almeno una la testata mostra in primo piano
+   * «Sblocca e riavvia backup» (anche quando il congelamento, per file spariti, non ferma il backup). Di serie nessuna.
+   */
+  val frozenAreas: StateFlow<Int>
+    get() = NoFrozenAreas
 }
+
+private val NoFrozenAreas: StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(0)
 
 /**
  * Una cartella del telefono che si puo' scegliere come sorgente (§2.1: "Impostazioni → Backup elenca le altre cartelle del MediaStore con

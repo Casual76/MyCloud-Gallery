@@ -4,8 +4,8 @@
   <!-- Il riepilogo giornaliero dei problemi (proposta 12; congelamento compreso, risposta Q6). -->
   <string name="notify_summary_title">Riepilogo di MyCloud Gallery</string>
   <plurals name="notify_summary_frozen">
-    <item quantity="one">Un\'area del NAS ha cambiamenti anomali: le scritture automatiche sono ferme. Controlla in Diagnostica.</item>
-    <item quantity="other">%1$d aree del NAS hanno cambiamenti anomali: le scritture automatiche sono ferme. Controlla in Diagnostica.</item>
+    <item quantity="one">Un\'area del NAS ha cambiamenti anomali: le scritture automatiche sono ferme. Per riprendere tocca «Sblocca e riavvia» nella nuvola della Libreria.</item>
+    <item quantity="other">%1$d aree del NAS hanno cambiamenti anomali: le scritture automatiche sono ferme. Per riprendere tocca «Sblocca e riavvia» nella nuvola della Libreria.</item>
   </plurals>
   <string name="notify_summary_silent">Il NAS non ha risposto nelle ultime 24 ore: la Libreria mostra quello che conosceva.</string>
   <plurals name="notify_summary_stalled">
@@ -13,15 +13,23 @@
     <item quantity="other">Le verifiche del NAS sono ferme da %1$d giorni.</item>
   </plurals>
 
-  <!-- "Ho controllato, continua" (D10): la doppia conferma con il numero. -->
+  <!-- Lo sblocco di un'area congelata (D10), semplificato il 08/12/2026: un solo tasto, nessun numero da riscrivere a mano. -->
   <string name="nas_unfreeze_title">Riprendere il lavoro sul NAS?</string>
-  <plurals name="nas_unfreeze_text">
-    <item quantity="one">Sul NAS è cambiato in modo anomalo un file. Se hai controllato dal PC e va tutto bene, riscrivi il numero per riprendere.</item>
-    <item quantity="other">Sul NAS sono cambiati in modo anomalo %1$d file. Se hai controllato dal PC e va tutto bene, riscrivi il numero per riprendere.</item>
+  <plurals name="nas_unfreeze_vanished">
+    <item quantity="one">Sul NAS è sparito in una volta un file.</item>
+    <item quantity="other">Sul NAS sono spariti in una volta %1$d file.</item>
   </plurals>
-  <string name="nas_unfreeze_field">Numero dei file</string>
-  <string name="nas_unfreeze_wrong">Il numero non corrisponde.</string>
-  <string name="nas_unfreeze_confirm">Ho controllato, continua</string>
+  <plurals name="nas_unfreeze_changed">
+    <item quantity="one">Sul NAS è cambiato in modo anomalo un file.</item>
+    <item quantity="other">Sul NAS sono cambiati in modo anomalo %1$d file.</item>
+  </plurals>
+  <plurals name="nas_unfreeze_not_media">
+    <item quantity="one">Sul NAS un file non è più una foto o un video.</item>
+    <item quantity="other">Sul NAS %1$d file non sono più foto o video.</item>
+  </plurals>
+  <string name="nas_unfreeze_text">Se è opera tua o della tua famiglia, o se hai controllato dal PC e va tutto bene, riprendi: il NAS si sblocca e la verifica e il backup ripartono subito.</string>
+  <string name="nas_unfreeze_failed">Non è stato possibile sbloccare adesso: la situazione sul NAS è cambiata o il NAS non risponde. Riprova tra poco.</string>
+  <string name="nas_unfreeze_confirm">Sì, tutto a posto — riprendi</string>
   <string name="nas_unfreeze_cancel">Annulla</string>
   <!-- Giro 1 della fase I (CU-22): la piastrella del cestino del NAS nelle Raccolte, corta e diversa da «Eliminati di recente» del telefono. -->
   <string name="collections_nas_trash">Cestino del NAS</string>

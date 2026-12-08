@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -61,6 +62,7 @@ import dev.antigravity.fluidengine.ui.fluid.action.FluidDropletActionButton
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
 import dev.pampa.mycloudgallery.core.backup.contract.BackupKind
+import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSetupStep
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStatus
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSummary
@@ -164,9 +166,42 @@ internal class SafeShare(val safe: Int, val total: Int) {
   }
 }
 
+/**
+ * Il modello della testata per [status], con le aree del NAS congelate adesso ([frozenAreas]). 08/12/2026 (feedback di Alessio): con un'area congelata
+ * il primo tasto, in primo piano, e' sempre **«Sblocca e riavvia backup»** (lo sblocco semplice si apre subito, mai la Diagnostica da cercare), anche
+ * quando il congelamento, per file spariti, non ferma il backup.
+ */
+@Composable
+internal fun heroModel(status: BackupStatus, actions: BackupPageActions, share: SafeShare? = null, frozenAreas: Int = 0): HeroModel {
+  val base = statusHero(status, actions, share)
+  if (frozenAreas <= 0) return base
+  val unfreeze = unfreezeAction(actions)
+  if (base.actions.any { it.label == unfreeze.label }) return base
+  return HeroModel(
+    mark = base.mark,
+    label = base.label,
+    line = base.line,
+    detail = base.detail,
+    busy = base.busy,
+    steps = base.steps,
+    actions = listOf(unfreeze) + base.actions,
+    calmAction = false,
+  )
+}
+
+/** 08/12/2026: «Sblocca e riavvia backup». */
+@Composable
+private fun unfreezeAction(actions: BackupPageActions): HeroAction =
+  HeroAction(stringResource(R.string.backup_hero_unfreeze), Icons.Rounded.LockOpen, actions.unfreeze)
+
+/** 08/12/2026: «Avvia backup ora», sempre in primo piano quando il backup aspetta o e' fermo (un tocco, mai cercarlo altrove). */
+@Composable
+private fun startNowAction(actions: BackupPageActions): HeroAction =
+  HeroAction(stringResource(R.string.backup_hero_start_now), Icons.Rounded.CloudUpload, actions.backupNow)
+
 /** Il modello della testata per [status]: un ramo per ogni caso del contratto (un caso nuovo non compila finche' non ha il suo). */
 @Composable
-internal fun heroModel(status: BackupStatus, actions: BackupPageActions, share: SafeShare? = null): HeroModel = when (status) {
+private fun statusHero(status: BackupStatus, actions: BackupPageActions, share: SafeShare?): HeroModel = when (status) {
   is BackupStatus.NotConfigured -> {
     val missing = BackupSetupStep.entries.filter { it in status.missing }
     HeroModel(
@@ -211,12 +246,12 @@ internal fun heroModel(status: BackupStatus, actions: BackupPageActions, share: 
     actions = listOf(HeroAction(stringResource(R.string.backup_do_now), Icons.Rounded.CloudUpload, actions.backupNow)),
     calmAction = true,
   )
+  // 08/12/2026 (feedback di Alessio): con qualcosa in coda «Avvia backup ora» e' in primo piano, a un tocco.
   is BackupStatus.Waiting -> HeroModel(
     mark = GalleryIconStatus.Waiting,
     label = stringResource(R.string.backup_hero_waiting),
     line = stringResource(R.string.backup_hero_waiting_line, BackupText.count(status.items), waitText(status.reason)),
-    actions = listOf(HeroAction(stringResource(R.string.backup_do_now), Icons.Rounded.CloudUpload, actions.backupNow)),
-    calmAction = true,
+    actions = listOf(startNowAction(actions)),
   )
   // Fase I (BF-1): dopo «Inizia ora» o «Fai ora», finche' Android non avvia il lavoro: «Sto partendo», non «In attesa · al prossimo giro».
   is BackupStatus.Running -> if (status.starting) {
@@ -247,14 +282,14 @@ internal fun heroModel(status: BackupStatus, actions: BackupPageActions, share: 
       mark = GalleryIconStatus.Paused,
       label = stringResource(R.string.backup_hero_paused),
       detail = stringResource(R.string.backup_status_stopped_user),
-      actions = listOf(HeroAction(stringResource(R.string.backup_resume), Icons.Rounded.PlayArrow, actions.backupNow)),
+      actions = listOf(HeroAction(stringResource(R.string.backup_hero_resume_backup), Icons.Rounded.PlayArrow, actions.backupNow)),
     )
+    // 08/12/2026: fermo (Android ha fermato il lavoro): riprende da solo, ma «Avvia backup ora» e' in primo piano.
     StopBy.SYSTEM -> HeroModel(
       mark = GalleryIconStatus.Paused,
       label = stringResource(R.string.backup_hero_stopped),
       line = stringResource(R.string.backup_hero_resumes_alone),
-      actions = listOf(HeroAction(stringResource(R.string.backup_do_now), Icons.Rounded.CloudUpload, actions.backupNow)),
-      calmAction = true,
+      actions = listOf(startNowAction(actions)),
     )
     // Un reset riparte dalla configurazione, non da «Riprendi».
     StopBy.RESET -> HeroModel(
@@ -347,15 +382,29 @@ private fun problemHero(status: BackupStatus.Problem, actions: BackupPageActions
   // Un'azione che e' solo una frase («Chiedi all'admin del NAS») sta con il perche'.
   val hint = resolved.firstOrNull { !it.second.isButton }?.let { stringResource(it.second.label) }
   val detail = listOfNotNull(text.detail?.let { stringResource(it) }, hint).joinToString(ParagraphSeparator).ifEmpty { null }
-  return HeroModel(
-    mark = text.mark,
-    label = label,
-    detail = detail,
-    actions = resolved.filter { it.second.isButton }.map { (action, texts) ->
-      HeroAction(stringResource(texts.label), texts.icon) { actions.perform(action) }
-    },
-  )
+  val own = resolved.filter { it.second.isButton }.map { (action, texts) ->
+    HeroAction(stringResource(texts.label), texts.icon) { actions.perform(action) }
+  }
+  // 08/12/2026 (feedback di Alessio): un'area congelata si sblocca da qui, in un tocco: «Sblocca e riavvia backup» e' il primo tasto, in primo piano (la
+  // Diagnostica resta dopo, per chi vuole i dettagli; non serve piu' cercarci la riga giusta).
+  if (status.code == BackupProblemCode.FROZEN) {
+    return HeroModel(mark = text.mark, label = label, detail = detail, actions = listOf(unfreezeAction(actions)) + own)
+  }
+  // 08/12/2026: fermo per un problema che un giro nuovo puo' superare: anche «Avvia backup ora», a un tocco.
+  val restart = if (status.code in RestartableProblems) listOf(startNowAction(actions)) else emptyList()
+  return HeroModel(mark = text.mark, label = label, detail = detail, actions = own + restart)
 }
+
+/**
+ * 08/12/2026: i problemi che fermano un giro e che un giro nuovo, chiesto dall'utente, puo' superare (il NAS che non rispondeva, il backup fermo da
+ * giorni, un errore inatteso, le versioni che aspettavano il PC). Gli altri chiedono prima qualcosa all'utente (password, spazio, permessi, l'admin).
+ */
+internal val RestartableProblems: Set<BackupProblemCode> = setOf(
+  BackupProblemCode.NAS_UNREACHABLE,
+  BackupProblemCode.STALE,
+  BackupProblemCode.UNEXPECTED,
+  BackupProblemCode.SOURCE_CHANGED,
+)
 
 @Composable
 private fun heroStep(step: BackupSetupStep): HeroStep = when (step) {

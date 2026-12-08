@@ -3,6 +3,8 @@ package dev.pampa.mycloudgallery.backup
 import dev.pampa.mycloudgallery.core.backup.contract.BackupGate
 import dev.pampa.mycloudgallery.core.backup.contract.BackupGateState
 import dev.pampa.mycloudgallery.core.common.featureflags.FeatureFlags
+import dev.pampa.mycloudgallery.core.nasmedia.contract.Freeze
+import dev.pampa.mycloudgallery.core.nasmedia.contract.stopsBackup
 
 /**
  * Cio' che il cancello del backup guarda (Fase 5A, P7): quattro domande sincrone, risposte da `:app`. Funzioni e non valori, perche'
@@ -12,7 +14,8 @@ import dev.pampa.mycloudgallery.core.common.featureflags.FeatureFlags
  * @property privateShare l'area privata dichiarata per l'account del dispositivo (`LocalDeviceProfile.privateShare`), null = nessuna.
  * @property account l'account NAS di questo dispositivo, null = non noto (R2: serve a sapere se e' un account di prova).
  * @property writesStopped "Ferma le scritture sul NAS" di Diagnostica (emergenza, C11): puo' solo restringere.
- * @property frozen la share e' congelata per cambiamenti di massa (F4-D10, E-B19): la chiave e' il nome della share.
+ * @property frozen la share e' congelata per cambiamenti di massa (F4-D10, E-B19) **in un modo che ferma il backup** ([freezeStopsBackup]: dal
+ *   08/12/2026 solo un segnale distruttivo; file spariti no): la chiave e' il nome della share.
  * @property readOnly l'account legge l'area ma non ci scrive (E-N9, E-I19): lo dice il NAS (prova della share o rifiuto di una scrittura).
  * @property paused R4: l'utente ha toccato "Ferma" e non ha ancora ripreso (`BackupRunMemory.isPaused`).
  */
@@ -30,7 +33,16 @@ class BackupGateInputs(
    * cancello: serve a chi deve dire la causa o non mettere in coda cio' che non partirebbe fino all'aggiornamento (la coda dei file in arrivo). Di serie mai.
    */
   val releaseHoldsWrites: () -> Boolean = { false },
-)
+) {
+  companion object {
+    /**
+     * 08/12/2026 (feedback di Alessio, docs/decisioni.md): il congelamento [freeze] di una share ferma il backup (e i file in arrivo) **solo** se e'
+     * distruttivo ("cambiati", "non piu' media": ransomware). Il backup aggiunge copie nuove e non cancella niente sul NAS: file spariti (foto
+     * eliminate da un familiare, un mount vuoto) non fermano il salvataggio delle foto nuove. Nessun congelamento: falso.
+     */
+    fun freezeStopsBackup(freeze: Freeze?): Boolean = freeze?.reason?.stopsBackup == true
+  }
+}
 
 /**
  * **Il cancello del backup** (§1.4, D12, D32): dice se il backup puo' scrivere nella share adesso, nell'ordine in cui le ragioni pesano.

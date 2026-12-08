@@ -39,6 +39,26 @@ class ExclusionsTest {
     listOf("Camera", "2024", "Vacanze", "Recycle", "eaDir").forEach { assertThat(SystemNames.isSystemFolder(it)).isFalse() }
   }
 
+  /** Audit 8 (Cantiere 2): `Versioni/` (alla radice della share o di una cartella delle prove sul campo, D13) non e' una cartella di foto. */
+  @Test
+  fun laCartellaDelleVersioniPrecedentiSiRiconosceComunqueSiaScritta() {
+    listOf(
+      SharePath.of("Versioni"),
+      SharePath.of("Versioni", "Backup"),
+      SharePath.of("versioni", "Backup", "S25", "2026"),
+      SharePath.of("VERSIONI", "Foto"),
+      SharePath.of("mcg-prova", "Versioni"),
+      SharePath.of("mcg-prova", "Versioni", "Backup"),
+    ).forEach { assertThat(Exclusions.isVersionsFolder(it)).isTrue() }
+    listOf(
+      SharePath.of("Foto"),
+      SharePath.of("Foto", "Versioni"),
+      SharePath.of("Versioni vecchie"),
+      SharePath.of("mcg-prova", "Foto", "Versioni"),
+    ).forEach { assertThat(Exclusions.isVersionsFolder(it)).isFalse() }
+    assertThat(Exclusions.isVersionsFolder(null)).isFalse()
+  }
+
   @Test
   fun iFileNascostiPerConvenzioneSiSaltano() {
     listOf("._IMG_0001.jpg", ".DS_Store", "Thumbs.db", "desktop.ini").forEach { assertThat(SystemNames.isSystemFile(it)).isTrue() }

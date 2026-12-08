@@ -323,8 +323,8 @@ class NasOrganizeIntegrationTest {
     return Triple(phone, gallery, startedNas(gallery))
   }
 
-  /** 60 foto nell'area comune e il primo giro intero; poi [gone] spariscono dal PC: il giro dopo congela la share (D10). */
-  private suspend fun NasGraph.freezeCommonArea(gallery: GalleryGraph, gone: Int = 35): Int {
+  /** 60 foto nell'area comune e il primo giro intero; poi [gone] spariscono dal PC: il giro dopo congela la share (D10, soglia >=90% su share < 200 file). */
+  private suspend fun NasGraph.freezeCommonArea(gallery: GalleryGraph, gone: Int = 55): Int {
     val paths = (1..60).map { n -> "Foto/IMG_%04d.jpg".format(n) }
     paths.forEachIndexed { i, path -> backend.put(TestNas.COMMON, path, jpeg(tone = 3 + i * 4), lastWriteMs = time.now() - 2 * DAY) }
     checkNotNull(scan(ScanMode.Full, 5.minutes))

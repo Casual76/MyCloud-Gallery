@@ -253,6 +253,11 @@ class CatalogNasScanStore(
     entries.values.count { inShare(it, account, share) && it.state != LocationState.ABSENT && it.seenAt < epoch }
   }
 
+  override suspend fun unseenPaths(account: AccountId, share: String, epoch: Long, limit: Int): List<NasPath> = synchronized(this) {
+    entries.values.filter { inShare(it, account, share) && it.state != LocationState.ABSENT && it.seenAt < epoch }
+      .sortedBy { it.seenAt }.take(limit).map { it.location.path }
+  }
+
   override suspend fun retireExcluded(account: AccountId, share: String, folders: List<NasPath>, keys: List<LocationKey>): Int {
     // Come il catalogo vero (R9): su una share congelata niente esce dalla Libreria.
     if (synchronized(this) { cursors[shareKey(account, share)]?.freeze != null }) return 0
@@ -298,6 +303,9 @@ class CatalogNasScanStore(
     synchronized(this) { adoptions += Adoption(local, remoteMedia, remoteVersion) }
     return true
   }
+
+  /** Audit 8: i posti noti in qualunque stato (anche assenti), come il catalogo vero (`MediaCatalog.knownLocationKeys`). */
+  override suspend fun knownAnyState(keys: Collection<LocationKey>): Set<LocationKey> = synchronized(this) { keys.filterTo(HashSet()) { it in entries } }
 
   // --- Per i test ---------------------------------------------------------------------------------------------------------
 

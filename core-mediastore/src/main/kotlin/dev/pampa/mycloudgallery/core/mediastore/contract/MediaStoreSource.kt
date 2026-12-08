@@ -6,6 +6,7 @@ import dev.pampa.mycloudgallery.core.model.FileStamp
 import dev.pampa.mycloudgallery.core.model.Location
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** Se una riga del MediaStore e' un'immagine o un video (`MEDIA_TYPE_IMAGE`, `MEDIA_TYPE_VIDEO`). */
 enum class RowType { IMAGE, VIDEO }
@@ -116,7 +117,37 @@ interface MediaStoreSource {
 
   /**
    * Emette quando il MediaStore cambia (`ContentObserver` su immagini e video, con i discendenti, accorpato a 1,5 s
-   * finche' il processo vive). Un segnale senza dati: la sincronizzazione rilegge per generazione.
+   * finche' il processo vive). Un segnale senza dati: la sincronizzazione rilegge per generazione. E' la rete di
+   * sicurezza: copre anche cancellazioni, modifiche e avvisi senza riga ([liveChanges] e' il percorso rapido).
    */
   fun changes(): Flow<Unit>
+
+  /**
+   * Audit 7 (cantiere 1): gli avvisi **con le righe** che Android indica (`onChange(selfChange, uri, flags)`: un nuovo scatto, uno
+   * screenshot, un download), **sul fronte di salita**: il primo avviso dopo un momento di quiete esce subito, quelli ravvicinati di una
+   * raffica si accorpano in un'uscita sola alla fine della finestra breve. La sincronizzazione legge subito quelle righe per `_ID` e le
+   * registra, senza aspettare l'accorpamento di [changes] (che resta e rilegge per generazione).
+   *
+   * Di default nessun avviso: chi non sa dire le righe (i null-object, i finti di altri moduli) ha solo [changes].
+   */
+  fun liveChanges(): Flow<MediaStoreChange> = emptyFlow()
+}
+
+/**
+ * Una riga indicata da un avviso del MediaStore. [volume] e' null quando l'avviso usa l'alias `external` (tutti i volumi esterni
+ * condividono gli `_ID`): la riga si cerca allora su ogni volume montato. Nessun nome ne' percorso: solo l'`_ID`.
+ */
+data class ChangedRow(val volume: String?, val id: Long) {
+  init {
+    require(id > 0) { "Un _ID MediaStore e' positivo." }
+  }
+}
+
+/** Un avviso (o una raffica accorpata) di righe cambiate: [rows] non e' mai vuoto. */
+class MediaStoreChange(val rows: Set<ChangedRow>) {
+  init {
+    require(rows.isNotEmpty()) { "Un avviso mirato ha almeno una riga." }
+  }
+
+  override fun toString(): String = "MediaStoreChange(${rows.size} righe)"
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 08/12/2026, feedback di Alessio (docs/decisioni.md): sbloccare e riavviare il backup in un tocco, e «Ho capito» sulle foto cancellate prima del
+     backup. Solo testi fissi: mai nomi di share, cartelle o file. -->
+<resources>
+  <!-- In cima alla pagina Backup, con un'area del NAS congelata: apre subito lo sblocco semplice. -->
+  <string name="backup_hero_unfreeze">Sblocca e riavvia backup</string>
+  <!-- In cima alla pagina Backup quando il backup aspetta, e' fermo o ha qualcosa in coda. -->
+  <string name="backup_hero_start_now">Avvia backup ora</string>
+  <!-- In cima alla pagina Backup dopo «Ferma». -->
+  <string name="backup_hero_resume_backup">Riprendi backup</string>
+  <!-- Sulla riga «Foto cancellate prima del backup»: la riga sparisce finché non ne spariscono altre. -->
+  <string name="backup_problem_acknowledge">Ho capito</string>
+</resources>

@@ -56,12 +56,17 @@ object UploadStages {
     yieldTo: () -> Boolean = { false },
   ): BackupStageOutcome {
     var last: BackupRunResult? = null
-    val outcome = staged.run({ scope, _ ->
-      val control = control(scope, yieldTo)
-      val result = if (kind == null) engine.resumeAll(slice, control) else engine.run(kind, slice, trigger, control)
-      last = result
-      BatchResult(hasMore = result.stoppedBy == RunStop.BUDGET && !yieldTo())
-    })
+    val outcome = try {
+      staged.run({ scope, _ ->
+        val control = control(scope, yieldTo)
+        val result = if (kind == null) engine.resumeAll(slice, control) else engine.run(kind, slice, trigger, control)
+        last = result
+        BatchResult(hasMore = result.stoppedBy == RunStop.BUDGET && !yieldTo())
+      })
+    } finally {
+      // C4 (audit 1): a fine tappa i byte tenuti in memoria dal motore si lasciano sempre (anche dopo un errore o un annullamento).
+      (engine as? TrimmableMemory)?.trimMemory()
+    }
     return BackupStageOutcome(outcome, last)
   }
 

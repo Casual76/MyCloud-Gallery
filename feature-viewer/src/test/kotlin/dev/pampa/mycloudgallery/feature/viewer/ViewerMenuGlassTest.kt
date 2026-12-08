@@ -125,8 +125,8 @@ class ViewerMenuGlassTest : ViewerTestBase() {
     composeRule.onNodeWithText("Elimina dal telefono").performScrollTo().assertIsDisplayed().performClick()
     composeRule.mainClock.advanceTimeBy(800)
     composeRule.waitForIdle()
-    // La voce ha fatto la sua azione: il foglio di conferma dell'eliminazione.
-    assertThat(menuShows("Eliminare la foto dal telefono?") || menuShows("Eliminare il video dal telefono?")).isTrue()
+    // La voce ha fatto la sua azione: cantiere 4 (A3), subito il dialogo di sistema del cestino (niente foglio dell'app prima).
+    assertThat(intents.trashRequests).hasSize(1)
     assertThat(closed).isEqualTo(0)
   }
 }

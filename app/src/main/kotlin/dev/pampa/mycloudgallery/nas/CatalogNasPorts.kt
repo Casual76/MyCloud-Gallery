@@ -14,7 +14,10 @@ import dev.pampa.mycloudgallery.core.index.publish.CatalogFile
 import dev.pampa.mycloudgallery.core.index.publish.ShareCatalog
 import dev.pampa.mycloudgallery.core.index.replica.store.IdentityOutcome
 import dev.pampa.mycloudgallery.core.index.replica.store.MergedFile
+import dev.pampa.mycloudgallery.core.index.replica.Fusion
+import dev.pampa.mycloudgallery.core.index.replica.PathKeys
 import dev.pampa.mycloudgallery.core.index.replica.store.ReplicaCatalog
+import dev.pampa.mycloudgallery.core.index.replica.store.ReplicaStore
 import dev.pampa.mycloudgallery.core.model.AccountId
 import dev.pampa.mycloudgallery.core.model.Fingerprint
 import dev.pampa.mycloudgallery.core.model.GeoPoint
@@ -28,8 +31,10 @@ import dev.pampa.mycloudgallery.core.model.NasPath
 import dev.pampa.mycloudgallery.core.model.NasStamp
 import dev.pampa.mycloudgallery.core.model.VersionId
 import dev.pampa.mycloudgallery.core.model.WorkErrorCode
+import dev.pampa.mycloudgallery.core.nas.ops.backup.VersionPaths
 import dev.pampa.mycloudgallery.core.model.domain.Observation
 import dev.pampa.mycloudgallery.core.model.domain.RemoteIdentity
+import dev.pampa.mycloudgallery.core.nasmedia.contract.FamilyRemovals
 import dev.pampa.mycloudgallery.core.nasmedia.contract.Freeze
 import dev.pampa.mycloudgallery.core.nasmedia.contract.KnownNasFile
 import dev.pampa.mycloudgallery.core.nasmedia.contract.NasKnownElsewhere
@@ -54,7 +59,15 @@ import dev.pampa.mycloudgallery.core.trust.nas.SharePath
  * scorciatoia del timbro, assenze con tetto e mai su una share congelata (il catalogo lo rifiuta da se'), spostamenti dal
  * `FileId`, esclusioni, metadati in una transazione, adozione d'identita' (D7).
  */
-class MediaCatalogScanStore(private val catalog: MediaCatalog) : NasScanStore {
+class MediaCatalogScanStore(
+  private val catalog: MediaCatalog,
+  /**
+   * Audit 8 (Cantiere 2): i file che un giro completo ha appena segnato assenti in una share (solo quelli visti da una scansione), per le
+   * **lapidi** dell'indice (`MetaChange.Remove`): senza, un file eliminato qui restava "presente" per gli altri dispositivi finche' la loro
+   * scansione lenta non se ne accorgeva. Lo lega `NasGraph` (outbox del pubblicatore). Mai nei log; un errore non ferma la scansione.
+   */
+  private val onVanished: suspend (share: String, paths: List<NasPath>) -> Unit = { _, _ -> },
+) : NasScanStore {
 
   override suspend fun cursor(account: AccountId, share: String): NasScanCursor? = catalog.nasScanState(account, share)?.toCursor()
 
@@ -79,8 +92,20 @@ class MediaCatalogScanStore(private val catalog: MediaCatalog) : NasScanStore {
   override suspend fun confirmAllPresent(seen: List<NasSeen>, seenAt: Long, cursor: NasScanCursor?): List<Boolean> =
     catalog.confirmAllPresentNas(seen.map { SeenNasFile(it.location, it.stamp) }, seenAt, cursor?.toState())
 
-  override suspend fun markVanishedInShare(account: AccountId, share: String, epoch: Long, cap: Int): Int =
-    catalog.markVanishedInShare(account, share, epoch, cap)
+  override suspend fun markVanishedInShare(account: AccountId, share: String, epoch: Long, cap: Int): Int {
+    val vanished = catalog.markVanishedInSharePaths(account, share, epoch, cap)
+    if (vanished.paths.isNotEmpty()) {
+      try {
+        onVanished(share, vanished.paths)
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // Le lapidi sono un'accelerazione: la scansione degli altri dispositivi arriva comunque. Mai il percorso nel log.
+        dev.pampa.mycloudgallery.core.common.log.GalleryLog.w(TAG) { "lapidi non accodate: ${e.javaClass.simpleName}" }
+      }
+    }
+    return vanished.count
+  }
 
   override suspend fun markShareUnavailable(account: AccountId, share: String) {
     // Con tetto per transazione: si ripete finche' il catalogo ne trova (60 mila posizioni non tengono il database).
@@ -96,6 +121,10 @@ class MediaCatalogScanStore(private val catalog: MediaCatalog) : NasScanStore {
     catalog.relocateNas(moves.map { NasRelocation(it.locationId, it.to, it.stamp) }, seenAt, cursor?.toState())
 
   override suspend fun countUnseen(account: AccountId, share: String, epoch: Long): Int = catalog.countUnseenNas(account, share, epoch)
+
+  /** 08/12/2026: i percorsi delle posizioni non viste dal giro, in sola lettura, per le lapidi della famiglia ([IndexFamilyRemovals]). */
+  override suspend fun unseenPaths(account: AccountId, share: String, epoch: Long, limit: Int): List<NasPath> =
+    catalog.unseenNasPaths(account, share, epoch, limit)
 
   override suspend fun retireExcluded(account: AccountId, share: String, folders: List<NasPath>, keys: List<LocationKey>): Int =
     catalog.retireNas(account, share, folders, keys)
@@ -113,6 +142,9 @@ class MediaCatalogScanStore(private val catalog: MediaCatalog) : NasScanStore {
       },
     )
   }
+
+  /** Audit 8 (Cantiere 2): i posti che il catalogo conosce in qualunque stato (la scansione non fa media nuovi in `Versioni/`). */
+  override suspend fun knownAnyState(keys: Collection<LocationKey>): Set<LocationKey> = catalog.knownLocationKeys(keys)
 
   /**
    * D7: il media appena registrato ([local]) prende le identita' pubblicate da un altro dispositivo. La porta parla di
@@ -146,6 +178,50 @@ class MediaCatalogScanStore(private val catalog: MediaCatalog) : NasScanStore {
     freeze = freeze?.let { NasFreeze(it.reason, it.sinceNasMillis, it.diff.knownPresent, it.diff.vanished, it.diff.changed, it.diff.notMedia) },
     window = window?.let { NasScanWindow(it.startNasMillis, it.knownPresent, it.vanished, it.changed, it.notMedia) },
   )
+
+  private companion object {
+    const val TAG = "NasScanStore"
+  }
+}
+
+/**
+ * 08/12/2026 (feedback di Alessio, "il freeze e' anti-disastro, mai anti-famiglia"): le eliminazioni fatte dagli **altri dispositivi della famiglia**,
+ * per il congelamento della scansione ([FamilyRemovals]). Un percorso e' "tolto dalla famiglia" se il record **corrente** (D5: il `seq` piu' alto) di
+ * un altro dispositivo per quel percorso e' una **lapide** (`MetaRecord.Gone`, le `MetaChange.Remove` di Cantiere 2: quel dispositivo ha visto
+ * sparire il file in una sua scansione e l'ha pubblicato nell'indice firmato). Solo record della replica (segmenti firmati di dispositivi del
+ * registro, gia' verificati al loro arrivo), mai un elenco qualunque letto dal NAS; i dati di **questo** dispositivo non contano (le sue rimozioni le
+ * dice [OwnRemovals][dev.pampa.mycloudgallery.core.nasmedia.contract.OwnRemovals], dal diario). Sola lettura, a blocchi; mai percorsi nei log.
+ */
+class IndexFamilyRemovals(
+  private val store: ReplicaStore,
+  private val ownDeviceId: () -> String?,
+) : FamilyRemovals {
+
+  override suspend fun removed(share: String, paths: Collection<NasPath>): Set<NasPath> {
+    if (paths.isEmpty()) return emptySet()
+    val me = ownDeviceId()
+    val byKey = HashMap<String, NasPath>(paths.size * 2)
+    for (path in paths) {
+      val sharePath = runCatching { SharePath.parseMediaPath(path.value) }.getOrNull() ?: continue
+      byKey[PathKeys.of(sharePath)] = path
+    }
+    if (byKey.isEmpty()) return emptySet()
+    val shareKey = PathKeys.share(share)
+    val out = HashSet<NasPath>()
+    for (chunk in byKey.keys.chunked(CHUNK)) {
+      val rows = store.records(shareKey, chunk).groupBy { it.pathKey }
+      for ((key, list) in rows) {
+        val removedByOther = Fusion.latestByDevice(list).any { it.deviceId != me && it.record is MetaRecord.Gone }
+        if (removedByOther) byKey[key]?.let(out::add)
+      }
+    }
+    return out
+  }
+
+  private companion object {
+    /** Percorsi per lettura della replica. */
+    const val CHUNK = 500
+  }
 }
 
 /**
@@ -198,8 +274,11 @@ class CatalogReplicaPort(
     for ((i, file) in files.withIndex()) {
       val winner = file.winner
       val identity = file.identity
-      val path = (file.path ?: winner?.path)?.let { runCatching { NasPath.of(it.value) }.getOrNull() }
+      val sharePath = file.path ?: winner?.path
+      val path = sharePath?.let { runCatching { NasPath.of(it.value) }.getOrNull() }
       if (path == null) continue
+      // Audit 8 (Cantiere 2): una copia in `Versioni/` e' una versione precedente di un media, mai un media a se'.
+      val archived = isArchivedVersion(sharePath)
       val location = Location.Nas(owner, name, path, winner?.file?.stamp?.fileId)
       val existing = catalog.nasLocationAt(location)
       if (winner == null || identity == null) {
@@ -208,15 +287,18 @@ class CatalogReplicaPort(
         continue
       }
       val remote = RemoteIdentity(identity.mediaId, identity.versionId, Fingerprint(winner.file.stamp.size, winner.file.quickHash))
+      val claim = IdentityClaim(location.key, remote, archived, identity.versionKind, identity.parentVersionId)
       when {
+        // Audit 8: la versione archiviata di un media che qui non c'e' (ancora) non nasce come media a se': sarebbe un doppione.
+        existing == null && archived && catalog.resolve(identity.mediaId) == null -> outcomes[i] = IdentityOutcome.DEFERRED
         existing == null -> {
           created += i to observationOf(location, winner)
           createdMeta[i] = metadataOf(winner.file)
-          claims += i to IdentityClaim(location.key, remote)
+          claims += i to claim
         }
         // La scansione l'ha visto sparire: un record dell'indice non lo fa tornare.
         existing.state == LocationState.ABSENT && !existing.indexOnly -> outcomes[i] = IdentityOutcome.DEFERRED
-        else -> claims += i to IdentityClaim(location.key, remote)
+        else -> claims += i to claim
       }
     }
     if (retire.isNotEmpty()) catalog.markNasVanished(retire)
@@ -230,11 +312,19 @@ class CatalogReplicaPort(
     }
     if (claims.isNotEmpty()) {
       val createdIndexes = created.mapTo(HashSet()) { it.first }
-      val results = catalog.adoptIdentities(claims.map { it.second })
-      claims.forEachIndexed { j, (i, _) -> outcomes[i] = outcomeOf(results[j], fresh = i in createdIndexes) }
+      // Audit 8: prima i file dei media, poi le loro versioni archiviate: l'innesto trova gia' il media con l'id condiviso.
+      val (versions, mediaFiles) = claims.partition { it.second.archivedVersion }
+      for (pass in listOf(mediaFiles, versions)) {
+        if (pass.isEmpty()) continue
+        val results = catalog.adoptIdentities(pass.map { it.second })
+        pass.forEachIndexed { j, (i, _) -> outcomes[i] = outcomeOf(results[j], fresh = i in createdIndexes) }
+      }
     }
     return outcomes
   }
+
+  /** Audit 8: il percorso sta nella cartella delle versioni precedenti della share (`Versioni/`, D17; D13 per le prove sul campo). */
+  private fun isArchivedVersion(path: SharePath?): Boolean = path != null && runCatching { VersionPaths.isInVersions(path) }.getOrDefault(false)
 
   override suspend fun dropShare(share: String) {
     val owner = account() ?: return

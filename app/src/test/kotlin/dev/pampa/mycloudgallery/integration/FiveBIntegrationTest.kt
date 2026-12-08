@@ -186,6 +186,8 @@ class FiveBIntegrationTest {
     assertThat(stored).hasSize(2)
     val damaged = stored.first()
     val original = checkNotNull(backend.bytes(TestNas.ADMIN_USER, damaged))
+    // Una modifica reale dal PC cambia la data del file sul NAS (Cantiere 4 / A2: il timbro cambiato fa scattare la rilettura).
+    time.advance(1_000L)
     backend.put(TestNas.ADMIN_USER, damaged, original.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() })
     val damagedMedia = ids.single { id -> catalog.media(id)!!.locations.any { (it.location as? Location.Nas)?.path?.value == damaged } }
     val healthy = ids.single { it != damagedMedia }

@@ -8,8 +8,9 @@ import org.junit.Test
 
 /**
  * I tocchi di conferma (D21, R6 della 4B; contratto `PhoneConfirmation` di P0-B): una conferma nasce **solo** da un tocco dell'utente su un
- * pulsante di un foglio. "Libera spazio" ne vuole uno; "Libera subito" **due, distinti**: un tocco arrivato meno di 600 ms dopo il precedente (o
- * dopo la comparsa del foglio) non conta. In piu', un controllo sui sorgenti: nessuna riga di questo modulo chiede la conferma fuori da un `onClick`.
+ * pulsante di un foglio. "Libera spazio" ne vuole uno; "Libera subito" **due, distinti**: un tocco arrivato meno di 600 ms dopo il precedente
+ * non conta. Cantiere 4 (A3): il **primo** tocco vale subito, anche appena comparso il foglio (zero tocchi mangiati). In piu', un controllo sui
+ * sorgenti: nessuna riga di questo modulo chiede la conferma fuori da un `onClick`.
  */
 class ConfirmTapsTest {
 
@@ -28,17 +29,23 @@ class ConfirmTapsTest {
   }
 
   @Test
+  fun a3_ilPrimoToccoValeSubito_ancheAppenaCompareIlFoglio() {
+    // Un piano normale: il tocco a 0 ms dalla comparsa del foglio conferma (prima nessun blocco qui, e cosi' resta).
+    val normal = taps(permanent = false)
+    assertThat(normal.tap()).isNotNull()
+    // "Libera subito": il primo gesto, a 0 ms dalla comparsa, conta (prima era mangiato in silenzio per 600 ms).
+    val now0 = taps(permanent = true)
+    assertThat(now0.tap()).isNull()
+    assertThat(now0.taps).isEqualTo(1)
+  }
+
+  @Test
   fun liberaSubitoVuoleDueGestiDistinti() {
     val taps = taps(permanent = true)
     assertThat(taps.required).isEqualTo(2)
 
-    // Un tocco troppo vicino alla comparsa del foglio non conta (R6).
+    // Il primo gesto vale subito (A3): il foglio cambia pannello, ancora nessuna conferma.
     now += 100
-    assertThat(taps.tap()).isNull()
-    assertThat(taps.taps).isEqualTo(0)
-
-    // Il primo gesto vero: il foglio cambia pannello, ancora nessuna conferma.
-    now += PhoneConfirmationRules.MIN_TAP_GAP_MS
     assertThat(taps.tap()).isNull()
     assertThat(taps.taps).isEqualTo(1)
 
@@ -57,13 +64,12 @@ class ConfirmTapsTest {
   @Test
   fun rinunciareRicominciaDaCapo_NessunaConfermaRestaInGiro() {
     val taps = taps(permanent = true)
-    now += PhoneConfirmationRules.MIN_TAP_GAP_MS
     taps.tap()
     assertThat(taps.taps).isEqualTo(1)
     taps.reset()
     assertThat(taps.taps).isEqualTo(0)
-    // Dopo la rinuncia si ricomincia dal primo gesto: un solo tocco non basta per "Libera subito".
-    now += PhoneConfirmationRules.MIN_TAP_GAP_MS
+    // Dopo la rinuncia si ricomincia dal primo gesto (che vale subito): un solo tocco non basta per "Libera subito".
+    now += 10
     assertThat(taps.tap()).isNull()
     assertThat(taps.taps).isEqualTo(1)
   }

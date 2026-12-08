@@ -67,7 +67,12 @@ class NasPiecesTest {
   fun leRegoleVedonoLaRagionePiuGraveFraLeAreeCongelate() {
     val signal = MutableNasFreezeSignal()
     assertThat(signal.frozen.value).isNull()
+    // 08/12/2026: i segnali distruttivi (ransomware) vincono sugli spariti: sono gli unici che fermano anche il backup.
     signal.update(listOf(FreezeReason.NOT_MEDIA, FreezeReason.VANISHED, FreezeReason.CHANGED))
+    assertThat(signal.frozen.value).isEqualTo(FreezeReason.NOT_MEDIA)
+    signal.update(listOf(FreezeReason.VANISHED, FreezeReason.CHANGED))
+    assertThat(signal.frozen.value).isEqualTo(FreezeReason.CHANGED)
+    signal.update(listOf(FreezeReason.VANISHED))
     assertThat(signal.frozen.value).isEqualTo(FreezeReason.VANISHED)
     signal.update(emptyList())
     assertThat(signal.frozen.value).isNull()

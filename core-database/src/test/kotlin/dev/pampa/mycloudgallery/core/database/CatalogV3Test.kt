@@ -376,15 +376,25 @@ class CatalogV3Test : CatalogTestBase() {
       .single().mediaId!!
     assertThat(a).isNotEqualTo(b)
 
+    // Audit 8 (Cantiere 2): NAS↔NAS con la stessa impronta rapida e' subito una cella sola "da verificare" (mai un'unione senza hash).
+    val group = db.mediaDao().get(a.value)!!.groupId!!
+    assertThat(db.mediaDao().group(group)!!.kind).isEqualTo(MediaGroupKind.PROBABLE_DUPLICATE.code)
+    assertThat(db.mediaDao().groupMembers(group).map { it.mediaId }).containsExactly(a.value, b.value)
+    assertThat(catalog.pendingWork(WorkStage.FULL_HASH, WorkPlace.NAS, 10)).containsExactly(a, b)
+
     val unproven = catalog.adoptIdentity(nas("Copia/A.jpg", share = "NAS").key, RemoteIdentity(a, VersionId.random(), quick(1)))
     assertThat(unproven).isEqualTo(AdoptOutcome.Refused(AdoptRefusal.NOT_PROVEN_IDENTICAL))
     assertThat(AdoptRefusal.NOT_PROVEN_IDENTICAL.isConflict).isFalse()
 
+    // Gli hash completi letti qui risolvono il gruppo: un media solo con due copie, sopravvive il minore.
     catalog.recordAll(listOf(nasObs("Foto/A.jpg", full(1)), nasObs("Copia/A.jpg", full(1), share = "NAS")), seenAt = epoch)
-    val merged = catalog.adoptIdentity(nas("Copia/A.jpg", share = "NAS").key, RemoteIdentity(a, VersionId.random(), full(1)))
-    assertThat(merged).isEqualTo(AdoptOutcome.Merged(minOf(a, b)))
     assertThat(db.mediaDao().count()).isEqualTo(1)
     assertThat(catalog.media(minOf(a, b))!!.locations).hasSize(2)
+    assertThat(catalog.media(minOf(a, b))!!.groupId).isNull()
+    assertThat(catalog.resolve(maxOf(a, b))).isEqualTo(minOf(a, b))
+    val after = catalog.adoptIdentity(nas("Copia/A.jpg", share = "NAS").key, RemoteIdentity(a, VersionId.random(), full(1)))
+    assertThat(after).isNotInstanceOf(AdoptOutcome.Refused::class.java)
+    assertThat(db.mediaDao().count()).isEqualTo(1)
   }
 
   // --- Code di lavoro -----------------------------------------------------------------------------------------------
@@ -406,12 +416,16 @@ class CatalogV3Test : CatalogTestBase() {
 
   // --- Revisione 4A: R6 (impronte adottate), R9 (niente esce da una share congelata), R10 (chiavi ancora in uso) ---------
 
+  /**
+   * R6 + Audit 8 (Cantiere 2): un'impronta adottata dall'indice **non unisce** mai la copia del telefono (D8: serve l'hash completo letto qui)
+   * ma il collasso visivo c'e' **subito**: una cella sola "da verificare" con `FULL_HASH` in coda sul NAS. Prima nessun gruppo, per sempre.
+   */
   @Test
-  fun r6_unImprontaAdottataNonLegaUnMediaDelTelefonoESiSegnaFinoAllaLetturaQui() = runBlocking<Unit> {
+  fun r6_unImprontaAdottataNonUnisceMaRaggruppaSubitoESiSegnaFinoAllaLetturaQui() = runBlocking<Unit> {
     val content = Db.content(6)
     val quickFp = Fingerprint.ofContent(content).copy(fullHash = null)
     val phoneVideo = catalog.recordAll(listOf(video(phone("VID_6.mp4", 6), quickFp)), MediaCatalog.WhenUndecided.KEEP_SEPARATE).single().mediaId!!
-    // Un record dell'indice dice che il video del NAS ha la stessa impronta: adottata senza leggere, niente gruppo provvisorio.
+    // Un record dell'indice dice che il video del NAS ha la stessa impronta: adottata senza leggere, separata ma nel gruppo provvisorio.
     val adopted = catalog.recordAll(
       listOf(video(nas("Video/VID_6.mp4"), quickFp)),
       MediaCatalog.WhenUndecided.KEEP_SEPARATE,
@@ -419,9 +433,12 @@ class CatalogV3Test : CatalogTestBase() {
       fingerprintAdopted = true,
     ).single()
     assertThat(adopted.mediaId).isNotEqualTo(phoneVideo)
-    assertThat(db.mediaDao().get(phoneVideo.value)!!.groupId).isNull()
-    assertThat(db.mediaDao().get(adopted.mediaId!!.value)!!.groupId).isNull()
-    assertThat(catalog.indexRows(listOf(phoneVideo, adopted.mediaId!!)).map { it.mediaId }).containsExactly(phoneVideo.value, adopted.mediaId!!.value)
+    assertThat(db.mediaDao().count()).isEqualTo(2)
+    val group = db.mediaDao().get(phoneVideo.value)!!.groupId!!
+    assertThat(db.mediaDao().group(group)!!.kind).isEqualTo(MediaGroupKind.PROBABLE_DUPLICATE.code)
+    assertThat(db.mediaDao().get(adopted.mediaId!!.value)!!.groupId).isEqualTo(group)
+    assertThat(catalog.indexRows(listOf(phoneVideo, adopted.mediaId!!)).map { it.mediaId }).containsExactly(phoneVideo.value)
+    assertThat(catalog.pendingWork(WorkStage.FULL_HASH, WorkPlace.NAS, 10)).containsExactly(adopted.mediaId!!)
     val known = catalog.knownNasFiles(ME, "alessio", NasPath.of("Video"))
     assertThat(known.values.single().adoptedQuickHash).isEqualTo(quickFp.quickHash)
 

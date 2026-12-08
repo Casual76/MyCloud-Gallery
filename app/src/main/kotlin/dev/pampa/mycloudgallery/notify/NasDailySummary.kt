@@ -26,8 +26,12 @@ import java.io.File
  * - [Problem.Stalled]: la verifica o la sincronizzazione dell'indice non finiscono un giro da [STALL_DAYS] giorni (E-P15).
  *
  * Fase 5A (P7, §2.6, E-P15): il riepilogo dice anche del **backup**, sempre e solo con numeri: [Problem.BackupStalled] (fermo da 3 giorni con
- * qualcosa in coda), [Problem.BackupQuota], [Problem.BackupNasFull], [Problem.BackupLost] (perse prima del backup), [Problem.BackupNotIntact]
- * (copie non integre) e [Problem.BackupCommonCopyLost] (copia dell'area comune persa). Nessuna notifica a se': una al giorno.
+ * qualcosa in coda), [Problem.BackupQuota], [Problem.BackupNasFull], [Problem.BackupNotIntact] (copie non integre) e
+ * [Problem.BackupCommonCopyLost] (copia dell'area comune persa). Nessuna notifica a se': una al giorno.
+ *
+ * **08/12/2026 (feedback di Alessio, docs/decisioni.md): le foto cancellate dal telefono prima del backup non sono mai una notifica.** Scattare
+ * qualche foto venuta male ed eliminarla subito e' un comportamento normale: prima il riepilogo lo ripeteva ogni giorno per 60 giorni ("N foto o
+ * video sono stati cancellati dal telefono prima del backup"). Ora lo dice soltanto la pagina Backup, una volta, con «Ho capito».
  *
  * La regola e' pura ([problems]); il lavoro ([NasDailySummaryWorker]) legge gli ingressi e notifica.
  */
@@ -48,9 +52,6 @@ object NasDailySummary {
 
     /** L'ultimo giro si e' fermato perche' il NAS e' pieno (E-R9). */
     data object BackupNasFull : Problem
-
-    /** [count] media cancellati dal telefono prima del backup (E-B4). */
-    data class BackupLost(val count: Int) : Problem
 
     /** [count] copie sul NAS che alla rilettura non sono integre (E-B8, E-B18). */
     data class BackupNotIntact(val count: Int) : Problem
@@ -96,7 +97,7 @@ object NasDailySummary {
       BackupProblemCode.NAS_FULL -> out += Problem.BackupNasFull
       else -> Unit
     }
-    if (facts.lostBeforeBackup > 0) out += Problem.BackupLost(facts.lostBeforeBackup)
+    // 08/12/2026: `facts.lostBeforeBackup` (foto cancellate dal telefono prima del backup) non entra mai: e' un comportamento normale, non un problema.
     if (facts.notIntact > 0) out += Problem.BackupNotIntact(facts.notIntact)
     if (facts.commonCopyLost > 0) out += Problem.BackupCommonCopyLost(facts.commonCopyLost)
     return out

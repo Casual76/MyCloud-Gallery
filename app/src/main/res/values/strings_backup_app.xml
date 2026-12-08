@@ -42,10 +42,8 @@
   </plurals>
   <string name="notify_summary_backup_quota">Il backup si è fermato: hai raggiunto la quota sul NAS.</string>
   <string name="notify_summary_backup_nas_full">Il backup si è fermato: il NAS è pieno.</string>
-  <plurals name="notify_summary_backup_lost">
-    <item quantity="one">Una foto o un video è stato cancellato dal telefono prima del backup.</item>
-    <item quantity="other">%1$d foto o video sono stati cancellati dal telefono prima del backup.</item>
-  </plurals>
+  <!-- 08/12/2026 (feedback di Alessio): le foto cancellate dal telefono prima del backup non sono piu' una notifica (le dice la pagina Backup, con
+       «Ho capito»). -->
   <plurals name="notify_summary_backup_not_intact">
     <item quantity="one">Una copia sul NAS non è integra: controlla in Diagnostica.</item>
     <item quantity="other">%1$d copie sul NAS non sono integre: controlla in Diagnostica.</item>

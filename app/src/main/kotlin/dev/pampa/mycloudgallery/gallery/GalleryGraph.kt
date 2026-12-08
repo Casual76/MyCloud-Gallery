@@ -261,6 +261,11 @@ class GalleryGraph(
   val graphicDecoder: FluidGraphicFormatDecoder = FluidGraphicFormatDecoder(context)
   val albumCoverCrops: AlbumCoverCropStore = AlbumCoverCropStore(context)
 
+  /** Cantiere 1 (Audit 7): aggiornamento manuale condiviso fra Libreria e scheda Album (una sola istanza per processo). */
+  val libraryRefresh: dev.pampa.mycloudgallery.main.LibraryRefresh by lazy {
+    dev.pampa.mycloudgallery.main.LibraryRefresh(context.applicationContext ?: context, this)
+  }
+
   // --- Il NAS nella Libreria (Fase 4A, P11) ------------------------------------------------------------------------
 
   /**

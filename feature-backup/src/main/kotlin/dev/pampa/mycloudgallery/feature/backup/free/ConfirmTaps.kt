@@ -14,8 +14,12 @@ import dev.pampa.mycloudgallery.core.backup.contract.PhoneConfirmationSheet
 // conferma del telefono nasce **solo** da un tocco dell'utente su un pulsante di un foglio di riepilogo: questo e' l'unico punto di
 // feature-backup dove nasce, e la fa nascere il gestore del pulsante, mai una composizione o un dato (`Phase5BArchitectureTest`, e
 // `ConfirmationTapTest` di questo modulo, che prova che nessun'altra riga la chiede). Per un piano normale basta un tocco; per
-// "Libera subito" ne servono due, **distinti** (R6): un tocco arrivato meno di 600 ms dopo il precedente, o dopo la comparsa del foglio,
-// non conta, e fra i due il foglio cambia pannello (con l'avviso sul backup esterno).
+// "Libera subito" ne servono due, **distinti** (R6): un tocco arrivato meno di 600 ms dopo il precedente non conta, e fra i due il foglio
+// cambia pannello (con l'avviso sul backup esterno).
+//
+// Cantiere 4 (decisione A3 di Alessio, stile Google Foto): **zero tocchi mangiati**. Prima anche il primo tocco arrivato meno di 600 ms dopo la
+// comparsa del foglio non contava, in silenzio: l'utente toccava e non succedeva niente. Adesso il primo tocco intenzionale vale subito; resta
+// solo la protezione contro il doppio tocco accidentale **dopo** un tocco contato (il secondo gesto di "Libera subito").
 
 /**
  * I tocchi di conferma di [plan]: avvolge `PhoneConfirmationSheet` (la macchina a tocchi del contratto) in uno stato che Compose osserva.
@@ -24,7 +28,8 @@ import dev.pampa.mycloudgallery.core.backup.contract.PhoneConfirmationSheet
 @Stable
 internal class ConfirmTaps(private val plan: ConfirmablePlan, private val clock: () -> Long) {
 
-  private val sheet = PhoneConfirmationSheet(plan, shownAtMonotonicMs = clock())
+  // A3: nessun istante di comparsa, quindi nessun blocco prima del primo tocco. Il contratto scarta solo un tocco troppo vicino al precedente.
+  private val sheet = PhoneConfirmationSheet(plan, shownAtMonotonicMs = null)
 
   /** Quanti tocchi sono stati contati: il foglio mostra il pannello giusto (il secondo di "Libera subito" dopo il primo tocco). */
   var taps: Int by mutableIntStateOf(0)
@@ -34,8 +39,8 @@ internal class ConfirmTaps(private val plan: ConfirmablePlan, private val clock:
   val required: Int get() = plan.requiredConfirmations
 
   /**
-   * Un tocco dell'utente sul pulsante di conferma. Restituisce la conferma solo all'ultimo tocco richiesto; un tocco troppo vicino al
-   * precedente (un doppio tocco) non conta.
+   * Un tocco dell'utente sul pulsante di conferma. Restituisce la conferma solo all'ultimo tocco richiesto. Il primo tocco vale sempre, subito
+   * (A3); un tocco troppo vicino al precedente contato (un doppio tocco) non conta.
    */
   fun tap(): PhoneConfirmation? {
     val confirmation = sheet.tap(clock())

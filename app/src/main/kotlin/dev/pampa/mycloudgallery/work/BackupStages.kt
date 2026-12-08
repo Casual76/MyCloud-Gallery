@@ -15,11 +15,16 @@ import dev.pampa.mycloudgallery.core.backup.upload.BackupStageOutcome
 import dev.pampa.mycloudgallery.core.backup.upload.UploadStages
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.rules.BackgroundActivity
+import dev.pampa.mycloudgallery.core.rules.NetworkClass
+import dev.pampa.mycloudgallery.core.rules.NetworkClassifier
 import dev.pampa.mycloudgallery.core.rules.RuleDecision
 import dev.pampa.mycloudgallery.core.rules.RuleEvaluator
+import dev.pampa.mycloudgallery.core.rules.SystemState
 import dev.pampa.mycloudgallery.core.rules.SystemStateProvider
+import dev.pampa.mycloudgallery.core.rules.WaitReason
 import dev.pampa.mycloudgallery.core.rules.WorkRequest
 import dev.pampa.mycloudgallery.core.rules.run.BatchResult
+import dev.pampa.mycloudgallery.core.rules.run.StageConfig
 import dev.pampa.mycloudgallery.core.rules.run.StageOutcome
 import dev.pampa.mycloudgallery.core.rules.run.StageRules
 import dev.pampa.mycloudgallery.core.rules.run.StageStats
@@ -48,6 +53,49 @@ class QuickPhotoStageRules(
     QuickPhotoProtection.evaluate(evaluator, settings.current(), state.current(), ledger.currentUsage(), running)
 
   override suspend fun isPluggedIn(): Boolean = state.current().power.pluggedIn
+}
+
+/**
+ * **A4 (audit 1, regola approvata da Alessio)**: il risparmio energetico ferma il backup **solo a batteria**. In carica e sul Wi-Fi di casa il
+ * telefono non consuma la batteria e la rete e' quella giusta: il risparmio energetico non ferma il backup (ne' le verifiche). A batteria con il
+ * risparmio energetico acceso il backup resta in pausa, come sempre (E-P10). Pura, provata su JVM.
+ */
+object SmartPowerSaver {
+
+  /** In carica e sul Wi-Fi di casa: il risparmio energetico non conta per il backup. */
+  fun ignoresPowerSaver(state: SystemState): Boolean =
+    state.power.pluggedIn && NetworkClassifier.classify(state.network) == NetworkClass.HOME_WIFI
+
+  /** Il verdetto aspetta (o ferma) **anche** per il risparmio energetico. */
+  fun blockedByPowerSaver(decision: RuleDecision): Boolean = when (decision) {
+    is RuleDecision.Wait -> decision.reason == WaitReason.PowerSaver || WaitReason.PowerSaver in decision.alsoBlockedBy
+    is RuleDecision.Stop -> decision.reason == WaitReason.PowerSaver || WaitReason.PowerSaver in decision.alsoBlockedBy
+    else -> false
+  }
+
+  /** Lo stato con il risparmio energetico spento: le regole rivalutate senza (le altre ragioni restano tutte). */
+  fun withoutPowerSaver(state: SystemState): SystemState = state.copy(power = state.power.copy(powerSaveMode = false))
+}
+
+/**
+ * A4: le regole di una tappa del backup con [SmartPowerSaver]. Se il verdetto di [inner] aspetta anche per il risparmio energetico e il telefono e'
+ * in carica sul Wi-Fi di casa, le regole si rivalutano ([reevaluate]) con lo stesso stato e il risparmio energetico spento: ogni altra ragione
+ * (fascia, batteria, rete, caldo, tetti, congelamento, versione fermata) vale come prima. Altrimenti il verdetto e' quello di [inner].
+ */
+class SmartPowerSaverStageRules(
+  private val inner: StageRules,
+  private val state: SystemStateProvider,
+  private val reevaluate: suspend (request: WorkRequest, state: SystemState, running: Boolean) -> RuleDecision,
+) : StageRules {
+  override suspend fun decide(request: WorkRequest, running: Boolean): RuleDecision {
+    val decision = inner.decide(request, running)
+    if (!SmartPowerSaver.blockedByPowerSaver(decision)) return decision
+    val now = state.current()
+    if (!SmartPowerSaver.ignoresPowerSaver(now)) return decision
+    return reevaluate(request, SmartPowerSaver.withoutPowerSaver(now), running)
+  }
+
+  override suspend fun isPluggedIn(): Boolean = inner.isPluggedIn()
 }
 
 /** Che cosa ha fatto una tappa delle verifiche e del guardiano, solo numeri. */
@@ -80,18 +128,42 @@ class SafetyStageOutcome(
  */
 class BackupStages(private val graph: AppGraph, private val backup: BackupGraph) {
 
-  /** RE-3: il motore delle regole preceduto dall'attesa della rete (un solo punto per tutti i lavori a tappe). */
-  private fun rules(): StageRules = graph.stageRules()
+  /**
+   * RE-3: il motore delle regole preceduto dall'attesa della rete (un solo punto per tutti i lavori a tappe). A4: in carica sul Wi-Fi di casa il
+   * risparmio energetico non ferma il backup ([SmartPowerSaverStageRules]).
+   */
+  private fun rules(): StageRules = SmartPowerSaverStageRules(graph.stageRules(), graph.stateProvider) { request, state, running ->
+    RuleEvaluator().evaluate(request, backup.ruleSettings.current().toRuleSet(), state, graph.trafficLedger.currentUsage(), running)
+  }
 
-  private fun staged(request: WorkRequest, rules: StageRules = rules()) = StagedRun(
+  /** A4: le regole di "Proteggi subito le foto nuove" (D34), con la stessa regola del risparmio energetico. */
+  private fun quickRules(): StageRules = SmartPowerSaverStageRules(
+    graph.settled(QuickPhotoStageRules(backup.ruleSettings, RuleEvaluator(), graph.stateProvider, graph.trafficLedger)),
+    graph.stateProvider,
+  ) { _, state, running ->
+    QuickPhotoProtection.evaluate(RuleEvaluator(), backup.ruleSettings.current(), state, graph.trafficLedger.currentUsage(), running)
+  }
+
+  /**
+   * Una tappa (`StagedRun`). C1 (audit 1): con [maxDuration] la tappa dura al piu' tanto (mai oltre gli otto minuti di sempre): un lavoro di
+   * WorkManager sta sotto i 9 minuti in tutto, con un margine sui 10 che Android concede, e si ferma pulito (punto di ripresa nel diario).
+   */
+  private fun staged(request: WorkRequest, rules: StageRules = rules(), maxDuration: Duration? = null) = StagedRun(
     request = request,
     rules = rules,
     ledger = graph.trafficLedger,
     checkpoints = NoCheckpoints,
+    config = StageConfig(stageDuration = stageDurationFor(maxDuration)),
   )
 
   /** Una tappa di backup di [kind] (lavoro normale, o `trigger` dell'utente con [confirmed]). Null: niente da fare / il backup non parte. */
-  suspend fun round(kind: BackupKind, trigger: BackupTrigger, userEstimate: Long? = null, confirmed: Boolean = false): BackupStageOutcome? {
+  suspend fun round(
+    kind: BackupKind,
+    trigger: BackupTrigger,
+    userEstimate: Long? = null,
+    confirmed: Boolean = false,
+    maxDuration: Duration? = null,
+  ): BackupStageOutcome? {
     if (!backup.start()) return null
     val parts = backup.parts ?: return null
     val activity = if (kind == BackupKind.PHOTOS) BackgroundActivity.PHOTO_BACKUP else BackgroundActivity.VIDEO_BACKUP
@@ -101,11 +173,7 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
     } else {
       WorkRequest.Background(activity, writesToNas = true)
     }
-    val stageRules = if (trigger == BackupTrigger.QUICK_NEW_PHOTOS) {
-      graph.settled(QuickPhotoStageRules(backup.ruleSettings, RuleEvaluator(), graph.stateProvider, graph.trafficLedger))
-    } else {
-      rules()
-    }
+    val stageRules = if (trigger == BackupTrigger.QUICK_NEW_PHOTOS) quickRules() else rules()
     // Il primo backup lo avvia l'utente (cartella del dispositivo, D7); la scansione dell'area privata deve essere finita (§2.11 punto 1).
     if (backup.settings.deviceFolder.value == null || !backup.privateAreaScanned()) return null
     // BK-7: un'area segnata "in sola lettura" si rimette alla prova prima di guardare il cancello. Prima la prova veniva dopo, e il cancello
@@ -125,7 +193,7 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
     // agli altri lavori di cedere il passo; se anche cosi' il turno e' occupato il lavoro dice "occupato" e si fa riprogrammare, non "niente da
     // fare". Gli altri lavori non cedono il passo a nessuno e, occupati, riprovano con l'attesa di WorkManager.
     val outcome = backup.exclusive(
-      waitFor = if (userInitiated) BackupGraph.USER_EXCLUSIVE_WAIT else BackupGraph.EXCLUSIVE_WAIT,
+      waitFor = waitWithin(if (userInitiated) BackupGraph.USER_EXCLUSIVE_WAIT else BackupGraph.EXCLUSIVE_WAIT, maxDuration),
       forUser = userInitiated,
     ) {
       // Niente da fare (nessun media nuovo in una sorgente, niente a meta' nel diario): il backup e' al passo. D-11: se non c'e' niente nemmeno
@@ -137,7 +205,14 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
       }
       // BK-5: la coda di adesso sul catalogo e' il punto da cui l'avanzamento conta i media messi al sicuro da questo giro.
       backup.roundStarting()
-      UploadStages.stage(staged(request, stageRules), parts.engine, kind, trigger, yieldTo = if (userInitiated) NEVER else backup::userIsWaiting)
+      try {
+        UploadStages.stage(
+          staged(request, stageRules, maxDuration), parts.engine, kind, trigger, yieldTo = if (userInitiated) NEVER else backup::userIsWaiting,
+        )
+      } finally {
+        // C4 (audit 1): a fine tappa il motore lascia i byte dei file tenuti in memoria (mai fino al lavoro dopo).
+        backup.releaseEngineMemory()
+      }
     } ?: return busy()
     afterRound(kind, outcome)
     // RE-4: l'esito della tappa nell'anello della Diagnostica (solo il lavoro e numeri; un giro a vuoto non scrive niente).
@@ -172,16 +247,20 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
    * conferma: il file aspetta il Wi-Fi, vedi [BackupWorkScheduling.afterWait]). [userInitiated] dice solo se e' il lavoro UIDT (attesa del turno piu'
    * lunga); [stop] e' il "Ferma" dei file ricevuti (IN-7): il giro finisce al passo dopo, i file restano in coda.
    */
-  suspend fun incoming(userInitiated: Boolean = false, stop: () -> Boolean = { false }): BackupStageOutcome? {
+  suspend fun incoming(userInitiated: Boolean = false, stop: () -> Boolean = { false }, maxDuration: Duration? = null): BackupStageOutcome? {
     if (!backup.start()) return null
     val parts = backup.parts ?: return null
     val request = WorkRequest.UserInitiated(BackgroundActivity.PHOTO_BACKUP, null, false, writesToNas = true)
     val outcome = backup.exclusive(
-      waitFor = if (userInitiated) BackupGraph.USER_EXCLUSIVE_WAIT else BackupGraph.EXCLUSIVE_WAIT,
+      waitFor = waitWithin(if (userInitiated) BackupGraph.USER_EXCLUSIVE_WAIT else BackupGraph.EXCLUSIVE_WAIT, maxDuration),
       forUser = true,
     ) {
       if (!backup.hasOpenIncoming()) return@exclusive idle()
-      UploadStages.stage(staged(request), parts.engine, BackupKind.PHOTOS, BackupTrigger.INCOMING, yieldTo = stop)
+      try {
+        UploadStages.stage(staged(request, maxDuration = maxDuration), parts.engine, BackupKind.PHOTOS, BackupTrigger.INCOMING, yieldTo = stop)
+      } finally {
+        backup.releaseEngineMemory()
+      }
     } ?: return busy()
     outcome.last?.let { last ->
       GalleryLog.d(TAG) { "arrivi: fatti=${last.done} collegati=${last.linked} persi=${last.gone} falliti=${last.failed} aperti=${last.waiting} stop=${last.stoppedBy.code}" }
@@ -198,12 +277,13 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
     return outcome
   }
 
-  suspend fun photos(): BackupStageOutcome? = round(BackupKind.PHOTOS, BackupTrigger.SCHEDULED)
+  suspend fun photos(maxDuration: Duration? = null): BackupStageOutcome? = round(BackupKind.PHOTOS, BackupTrigger.SCHEDULED, maxDuration = maxDuration)
 
-  suspend fun videos(): BackupStageOutcome? = round(BackupKind.VIDEOS, BackupTrigger.SCHEDULED)
+  suspend fun videos(maxDuration: Duration? = null): BackupStageOutcome? = round(BackupKind.VIDEOS, BackupTrigger.SCHEDULED, maxDuration = maxDuration)
 
   /** "Proteggi subito le foto nuove" (D34, Q7 (a)): solo foto della fotocamera, Wi-Fi di casa, anche fuori fascia. */
-  suspend fun quick(): BackupStageOutcome? = round(BackupKind.PHOTOS, BackupTrigger.QUICK_NEW_PHOTOS)
+  suspend fun quick(maxDuration: Duration? = null): BackupStageOutcome? =
+    round(BackupKind.PHOTOS, BackupTrigger.QUICK_NEW_PHOTOS, maxDuration = maxDuration)
 
   /** Bilancio di un giro: memoria (ultimo problema, ultimo giro finito, battito), indice, cancelli e stato che le schermate leggono. */
   private suspend fun afterRound(kind: BackupKind, outcome: BackupStageOutcome) {
@@ -262,11 +342,13 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
    * Il guardiano, poi le verifiche (non verificate, `FULL_HASH`, rotazione) leggere e pesanti. Le verifiche non vengono mai fermate dal
    * congelamento (leggono soltanto); il guardiano scrive nell'area privata, quindi si ferma con il cancello e con il congelamento (D10).
    */
-  suspend fun safety(): SafetyStageOutcome? {
+  suspend fun safety(maxDuration: Duration? = null): SafetyStageOutcome? {
     if (!backup.start()) return null
     val parts = backup.parts ?: return null
     backup.refreshArea()
-    return backup.exclusive {
+    // C1: il guardiano e le due verifiche dividono il tempo del lavoro (una tappa ciascuno, al piu' un terzo del tempo che resta).
+    val each = maxDuration?.let { it / 3 }
+    return backup.exclusive(waitFor = waitWithin(BackupGraph.EXCLUSIVE_WAIT, maxDuration)) {
       val stages = ArrayList<StageOutcome>()
       var created = 0
       var verified = 0
@@ -279,7 +361,7 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
       guardThenVerify(
         guard = {
           if (backup.gate.stateOf(parts.share).open && backup.guardianHasWork()) {
-            val run = staged(WorkRequest.Background(BackgroundActivity.PHOTO_BACKUP, writesToNas = true))
+            val run = staged(WorkRequest.Background(BackgroundActivity.PHOTO_BACKUP, writesToNas = true), maxDuration = each)
             stages += run.run({ scope, _ ->
               // Fase 7 (D28): con richieste dopo una condivisione il giro e' lo stesso, e a giro finito le richieste si tolgono.
               val report = backup.safeCopyRequests.runRequested(SLICE) ?: parts.guardian.ensure(GuardScope.All, SLICE)
@@ -301,7 +383,7 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
         verify = {
           for ((verifier, activity) in listOf(parts.lightVerifier to BackgroundActivity.PHOTO_BACKUP, parts.heavyVerifier to BackgroundActivity.VIDEO_BACKUP)) {
             val totals = VerifyTotals()
-            stages += verifyStage(verifier, activity, totals)
+            stages += verifyStage(verifier, activity, totals, each)
             verified += totals.verified
             mismatched += totals.mismatched
             problem = problem ?: totals.problem
@@ -327,11 +409,16 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
     }
   }
 
-  private suspend fun verifyStage(verifier: SafetyVerifier, activity: BackgroundActivity, totals: VerifyTotals): StageOutcome {
+  private suspend fun verifyStage(
+    verifier: SafetyVerifier,
+    activity: BackgroundActivity,
+    totals: VerifyTotals,
+    maxDuration: Duration? = null,
+  ): StageOutcome {
     val order = listOf(VerifyScope.Unverified, VerifyScope.FullHash, VerifyScope.Rotation)
     var index = 0
     // Una rilettura non scrive sul NAS: nessuna richiesta `writesToNas`, il congelamento non la ferma (leggere durante un incidente serve).
-    val run = staged(WorkRequest.Background(activity))
+    val run = staged(WorkRequest.Background(activity), maxDuration = maxDuration)
     return run.run({ scope, _ ->
       while (index < order.size) {
         val report = verifier.verify(order[index], SLICE)
@@ -375,6 +462,17 @@ class BackupStages(private val graph: AppGraph, private val backup: BackupGraph)
 
     /** Un lotto: abbastanza lungo per lavorare, abbastanza breve per fermarsi presto se le regole cambiano (come i lavori del NAS). */
     val SLICE: Duration = 60.seconds
+
+    /** C1: la tappa piu' corta che valga la pena di cominciare. */
+    val MIN_STAGE: Duration = 20.seconds
+
+    /** C1: quanto dura una tappa con un tempo a disposizione: mai oltre gli otto minuti di sempre, mai sotto [MIN_STAGE]. Pura. */
+    fun stageDurationFor(maxDuration: Duration?): Duration =
+      maxDuration?.coerceIn(MIN_STAGE, StageConfig.DEFAULT_STAGE_DURATION) ?: StageConfig.DEFAULT_STAGE_DURATION
+
+    /** C1: l'attesa del turno non supera il tempo del lavoro (un lavoro di WorkManager non aspetta 15 minuti un turno). Pura. */
+    fun waitWithin(wait: Duration, maxDuration: Duration?): Duration =
+      if (maxDuration == null) wait else minOf(wait, maxDuration.coerceAtLeast(Duration.ZERO))
 
     /** Nessuno cede il passo: i lavori dell'utente non lo fanno fra loro. */
     private val NEVER: () -> Boolean = { false }

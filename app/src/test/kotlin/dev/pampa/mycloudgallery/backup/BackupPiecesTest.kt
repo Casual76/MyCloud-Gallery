@@ -306,8 +306,8 @@ class BackupPiecesTest {
     assertThat(NasDailySummary.backupProblems(facts(problem = BackupProblemCode.NAS_FULL), now)).containsExactly(NasDailySummary.Problem.BackupNasFull)
     // Gli altri problemi che fermano un giro non entrano nel riepilogo (li raccontano la pagina e la Diagnostica).
     assertThat(NasDailySummary.backupProblems(facts(problem = BackupProblemCode.NAS_UNREACHABLE), now)).isEmpty()
+    // 08/12/2026 (feedback di Alessio): le foto cancellate prima del backup (`lost`) non entrano mai nel riepilogo.
     assertThat(NasDailySummary.backupProblems(facts(lost = 3, notIntact = 2, common = 1), now)).containsExactly(
-      NasDailySummary.Problem.BackupLost(3),
       NasDailySummary.Problem.BackupNotIntact(2),
       NasDailySummary.Problem.BackupCommonCopyLost(1),
     ).inOrder()

@@ -127,10 +127,10 @@ internal abstract class LibraryCloudPopupWordsBase(private val dark: Boolean, pr
 
     composeRule.onAllNodesWithText("Lavori fermi: cambiamenti anomali", substring = true).onFirst().assertExists()
     // I4: la frase che spiega sta dietro il tocco della capsula (la «i»).
-    composeRule.onAllNodesWithText("Finché non controlli", substring = true).assertCountEquals(0)
+    composeRule.onAllNodesWithText("Finché non sblocchi", substring = true).assertCountEquals(0)
     composeRule.onAllNodesWithText("Lavori fermi: cambiamenti anomali", substring = true).onFirst().performClick()
     settle()
-    composeRule.onAllNodesWithText("Finché non controlli, sul NAS non si scrive e non si cancella niente.", substring = true).onFirst().assertExists()
+    composeRule.onAllNodesWithText("Finché non sblocchi, sul NAS non si cancella e non si sposta niente.", substring = true).onFirst().assertExists()
     composeRule.onAllNodesWithText("Apri la Diagnostica").onFirst().assertExists()
     composeRule.onAllNodesWithText("Tocca per i dettagli", substring = true).assertCountEquals(0)
     shoot("pop-up-lavori-fermi")

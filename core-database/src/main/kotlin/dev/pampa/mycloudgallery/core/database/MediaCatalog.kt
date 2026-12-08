@@ -256,10 +256,12 @@ class MediaCatalog(
    * e il `HeadMark` del segmento applicato, con i DAO di [GalleryDatabase]): o tutto o niente.
    *
    * **Impronte adottate** (R6 della revisione 4A, D8). Con [fingerprintAdopted] l'impronta rapida delle osservazioni non e'
-   * stata letta qui ma viene da un record dell'indice di un altro dispositivo: niente legami per contenuto (nessun media del
-   * telefono ne' del NAS con la stessa impronta, nessuno spostamento riconosciuto dall'impronta, nessun gruppo provvisorio) e
-   * la posizione resta segnata "adottata" ([KnownNasLocation.adoptedQuickHash]) finche' la scansione non rileva il file
-   * qui. Senza, le posizioni del NAS registrate perdono il segno: l'impronta e' quella letta adesso.
+   * stata letta qui ma viene da un record dell'indice di un altro dispositivo: mai un'unione ne' uno spostamento riconosciuto
+   * dall'impronta, e la posizione resta segnata "adottata" ([KnownNasLocation.adoptedQuickHash]) finche' la scansione non rileva
+   * il file qui. **Audit 8 (Cantiere 2)**: con la stessa impronta rapida di un media del telefono o di un'altra copia del NAS il
+   * file nasce comunque separato ma **subito** nel gruppo provvisorio `PROBABLE_DUPLICATE` (una cella "da verificare", `FULL_HASH`
+   * in coda): l'unione arriva solo con l'hash completo letto qui. Prima nessun gruppo: il doppione restava per sempre. Senza
+   * [fingerprintAdopted] le posizioni del NAS registrate perdono il segno: l'impronta e' quella letta adesso.
    */
   suspend fun recordAll(
     observations: List<Observation>,
@@ -494,11 +496,31 @@ class MediaCatalog(
    * **Con la share congelata (D10) non segna nulla e restituisce 0**, anche se chi chiama se ne dimentica: le posizioni
    * restano "da verificare" (E-S11, C11). [cursor], se c'e', si salva insieme.
    */
-  suspend fun markVanishedInShare(account: AccountId, share: String, epoch: Long, cap: Int, cursor: NasScanState? = null): Int {
+  suspend fun markVanishedInShare(account: AccountId, share: String, epoch: Long, cap: Int, cursor: NasScanState? = null): Int =
+    vanishUnseenInShare(account, share, epoch, cap, cursor).size
+
+  /**
+   * **Audit 8 (Cantiere 2): le eliminazioni arrivano agli altri dispositivi.** Come [markVanishedInShare] (stesse regole: giro completo,
+   * tetto, mai con la share congelata), ma dice **quali** file sono diventati assenti: i percorsi della share, per le lapidi dell'indice
+   * (`MetaChange.Remove`) che chi pubblica mette in coda. Solo i file visti da una scansione (`last_seen_at` > 0): quelli nati dall'indice
+   * non sono mai stati detti da questo dispositivo (il pubblicatore scarterebbe comunque la lapide, M3). Mai nei log.
+   */
+  suspend fun markVanishedInSharePaths(account: AccountId, share: String, epoch: Long, cap: Int, cursor: NasScanState? = null): NasVanished {
+    val rows = vanishUnseenInShare(account, share, epoch, cap, cursor)
+    val paths = rows.mapNotNull { entity -> if (entity.lastSeenAt <= 0L) null else (entity.toDomain().location as? Location.Nas)?.path }
+    return NasVanished(count = rows.size, paths = paths)
+  }
+
+  /** Audit 8: quali di questi posti del catalogo esistono, **in qualunque stato** (anche assenti): `NasScanStore.knownAnyState`. */
+  suspend fun knownLocationKeys(keys: Collection<LocationKey>): Set<LocationKey> =
+    keys.distinct().filterTo(HashSet()) { locationDao.byKey(it.value) != null }
+
+  /** Il corpo comune di [markVanishedInShare] e [markVanishedInSharePaths]: le righe segnate assenti (vuoto con la share congelata). */
+  private suspend fun vanishUnseenInShare(account: AccountId, share: String, epoch: Long, cap: Int, cursor: NasScanState?): List<MediaLocationEntity> {
     require(cap > 0) { "Il tetto e' positivo." }
     return write { tx ->
       val shareKey = Location.Nas.shareKeyOf(share)
-      if (nasScanDao.get(account.value, shareKey)?.freezeReason != null) return@write 0
+      if (nasScanDao.get(account.value, shareKey)?.freezeReason != null) return@write emptyList()
       val now = clock()
       val unseen = locationDao.notSeenInShareSince(account.value, shareKey, epoch, cap)
       unseen.forEach { entity ->
@@ -506,7 +528,7 @@ class MediaCatalog(
         tx.touch(mediaOf(LocationId(entity.locationId)))
       }
       cursor?.let { nasScanDao.upsert(it.toEntity()) }
-      unseen.size
+      unseen
     }
   }
 
@@ -623,6 +645,17 @@ class MediaCatalog(
   /** Quante posizioni (presenti o non raggiungibili) della share il giro iniziato a [epoch] non ha visto (D10). */
   suspend fun countUnseenNas(account: AccountId, share: String, epoch: Long): Int =
     locationDao.countNotSeenInShare(account.value, Location.Nas.shareKeyOf(share), epoch)
+
+  /**
+   * 08/12/2026 (feedback di Alessio, `NasScanStore.unseenPaths`): i percorsi delle stesse posizioni di [countUnseenNas], al piu' [limit] (le viste meno
+   * di recente prima), **in sola lettura**. La scansione li confronta con le lapidi dell'indice: cio' che un altro dispositivo della famiglia ha gia'
+   * tolto non conta fra gli "spariti" del congelamento. Mai nei log.
+   */
+  suspend fun unseenNasPaths(account: AccountId, share: String, epoch: Long, limit: Int): List<NasPath> {
+    require(limit > 0) { "Il tetto e' positivo." }
+    return locationDao.notSeenInShareSince(account.value, Location.Nas.shareKeyOf(share), epoch, limit)
+      .mapNotNull { entity -> (entity.toDomain().location as? Location.Nas)?.path }
+  }
 
   /**
    * Esclusioni (D11, E-N14, E-N15; `NasScanStore.retireExcluded`): le posizioni non assenti sotto [folders] o con una di
@@ -817,12 +850,15 @@ class MediaCatalog(
    */
   suspend fun attachCopies(copies: List<AttachedCopy>): Int = write { tx ->
     var attached = 0
+    // Audit 8: i media spodestati si sistemano a fine lotto, cosi' un'unione a meta' lotto non fa sparire la versione delle copie dopo.
+    val displaced = ArrayList<Displaced>()
     for (copy in copies) {
       // Dopo un'unione la versione passa al sopravvissuto: vale il media a cui appartiene adesso.
       val owner = versionDao.get(copy.versionId.value)?.mediaId ?: continue
-      attachInTransaction(tx, MediaId(owner), copy.versionId, copy.location, copy.stamp, copy.verifiedAtMillis)
+      attachInTransaction(tx, MediaId(owner), copy.versionId, copy.location, copy.stamp, copy.verifiedAtMillis, displaced)
       attached++
     }
+    displaced.forEach { settleDisplaced(tx, it) }
     attached
   }
 
@@ -833,6 +869,8 @@ class MediaCatalog(
     location: Location,
     stamp: FileStamp,
     verifiedAtMillis: Long?,
+    /** Audit 8: dove mettere i media spodestati da sistemare dopo (un lotto); null = subito. */
+    displacedOut: MutableList<Displaced>? = null,
   ): LocationId {
     val now = clock()
     val version = requireMedia(mediaId).version(versionId)
@@ -840,6 +878,10 @@ class MediaCatalog(
     require(verifiedAtMillis == null || version.fingerprint.fullHash != null) { "Si verifica solo contro un hash completo noto." }
     val existing = locationDao.byKey(location.key.value)
     advancePhoneObservation(location)
+    // Audit 8 (Cantiere 2): chi aveva quel posto prima (la scansione o l'indice l'hanno visto per primi), se era un altro media.
+    val displaced = existing?.let { row ->
+      mediaOf(LocationId(row.locationId)).takeIf { it != mediaId }?.let { Displaced(mediaId, versionId, version.fingerprint, it, VersionId(row.versionId)) }
+    }
     val id = if (existing == null) {
       locationDao.insert(locationEntity(0, versionId, location, stamp, LocationState.PRESENT, null, verifiedAtMillis, now))
     } else {
@@ -849,8 +891,74 @@ class MediaCatalog(
     }
     tx.touch(mediaId)
     tx.refChanged(mediaId)
+    displaced?.let { if (displacedOut != null) displacedOut += it else settleDisplaced(tx, it) }
     return LocationId(id)
   }
+
+  /**
+   * Audit 8: un posto preso da [attachInTransaction] a un altro media. [owner] e [versionId] sono chi l'ha preso e la versione scritta
+   * ([written] i suoi byte, letti prima di ogni unione); [media] e [version] chi c'era prima.
+   */
+  private class Displaced(val owner: MediaId, val versionId: VersionId, val written: Fingerprint, val media: MediaId, val version: VersionId)
+
+  /**
+   * **Audit 8 (Cantiere 2): mai un media orfano, mai due identita' per lo stesso file.** [attachInTransaction] ha appena preso il posto
+   * che era di `d.media` (versione `d.version`): la scansione o l'indice avevano visto quel file per primi e ne avevano fatto un media a
+   * se'. Prima il posto passava e basta: quel media restava senza copie (invisibile ma vivo, con i suoi preferiti, i suoi album, il suo
+   * "nascosto" e l'identita' che gli altri dispositivi avevano gia' adottato), e i `MediaId` divergevano fra dispositivi.
+   *
+   * Adesso, **nella stessa transazione**:
+   * 1. l'app sa quali byte ha scritto in quel posto (`d.written`, quelli di `d.versionId`): se la versione spodestata ha la stessa impronta
+   *    rapida, sono quei byte, e impara l'hash completo ([learnFullHash]: puo' gia' risolvere un gruppo `PROBABLE_DUPLICATE`);
+   * 2. si prova l'unione di sempre ([mergeInTransaction]: originali con hash completi uguali, sopravvive l'identita' minore, il perdente
+   *    resta come alias in `media_alias` e porta con se' preferiti, nascosti — nel dubbio si nasconde — album e riferimenti);
+   * 3. se le regole la rifiutano (es. si attacca una versione modificata e il media spodestato aveva solo quei byte) e il media spodestato
+   *    e' rimasto **senza copie**, con una sola versione compatibile, si assorbe in `d.owner`: la sua versione diventa quella scritta, la sua
+   *    identita' un alias, i suoi dati personali e riferimenti passano al media che ha preso il posto (stessa strada dell'unione, [executeMerge]).
+   *
+   * Un media spodestato che ha ancora altre copie e' un media vero: resta com'e' (nessuna unione senza prova).
+   */
+  private suspend fun settleDisplaced(tx: Tx, d: Displaced) {
+    learnFullHash(tx, d.version, d.written)
+    val survivor = resolve(d.owner) ?: return
+    val other = resolve(d.media) ?: return
+    if (survivor == other) return
+    if (mergeInTransaction(tx, survivor, other) is MergeOutcome.Merged) return
+    absorbOrphan(tx, survivor, d.versionId, d.written, other)
+  }
+
+  /** Il passo 3 di [settleDisplaced]: [orphan] (senza copie, una versione con i byte [written] di [versionId]) si assorbe in [into]. */
+  private suspend fun absorbOrphan(tx: Tx, into: MediaId, versionId: VersionId, written: Fingerprint, orphan: MediaId) {
+    val intoGraph = mediaDao.graph(into.value) ?: return
+    val orphanGraph = mediaDao.graph(orphan.value) ?: return
+    val survivor = intoGraph.toDomain()
+    val loser = orphanGraph.toDomain()
+    if (loser.locations.isNotEmpty() || loser.versions.size != 1) return
+    // La versione scritta, o (dopo un'unione dello stesso lotto) quella del sopravvissuto con gli stessi byte.
+    val target = survivor.versions.firstOrNull { it.id == versionId }
+      ?: survivor.versions.firstOrNull { it.fingerprint.match(written) != FingerprintMatch.DIFFERENT }
+      ?: return
+    val only = loser.versions.single()
+    if (only.fingerprint.match(target.fingerprint) == FingerprintMatch.DIFFERENT) return
+    val plan = MergePlan.Merge(
+      survivor = survivor.id,
+      loser = loser.id,
+      versionMapping = mapOf(only.id to target.id),
+      movedVersions = emptyList(),
+      // La corrente resta quella di [into]: il file del posto e' una sua versione, non la sua versione nuova.
+      merged = survivor.copy(
+        source = if (survivor.source.isSpecific || !loser.source.isSpecific) survivor.source else loser.source,
+        owner = mergedOwner(survivor.owner, loser.owner),
+        createdAtMillis = minOf(survivor.createdAtMillis, loser.createdAtMillis),
+        groupId = survivor.groupId ?: loser.groupId,
+      ),
+    )
+    executeMerge(tx, plan, intoGraph.media, orphanGraph.media)
+  }
+
+  /** Il proprietario di un media unito, come `MergeRules`: se uno dei due era di questo account resta suo (un obbligo in piu', mai uno in meno). */
+  private fun mergedOwner(a: AccountId?, b: AccountId?): AccountId? =
+    if (localAccount == a || localAccount == b) localAccount else a ?: b
 
   /** Uno spostamento fatto dall'app (condivisione nell'area comune, 7.4): stessa posizione, altro posto. */
   suspend fun relocate(locationId: LocationId, to: Location, stamp: FileStamp, verifiedAtMillis: Long?): Unit = write { tx ->
@@ -2181,15 +2289,22 @@ class MediaCatalog(
     seenAt: Long?,
     fingerprintAdopted: Boolean = false,
   ): RecordOutcome {
-    val decided = LinkingRules.decide(observation, loadContext(observation, byContent = !fingerprintAdopted))
-    val decision = if (whenUndecided == WhenUndecided.KEEP_SEPARATE) keepSeparate(decided) else decided
+    // Audit 8 (Cantiere 2): un'impronta adottata dall'indice cerca anche lei i media con la stessa impronta rapida (telefono o NAS),
+    // ma **mai** uno spostamento riconosciuto dall'impronta (R6, D8: niente posizioni sparite) e mai un'unione (l'impronta adottata
+    // non ha l'hash completo: al piu' `NeedsFullHash`, quindi un media separato nel gruppo provvisorio). Prima `byContent = false`
+    // spegneva per sempre il collasso visivo fra la copia del telefono e quella del NAS vista solo dall'indice.
+    val decided = LinkingRules.decide(observation, loadContext(observation, byContent = true, moves = !fingerprintAdopted))
+    // Un'impronta adottata non aspetta mai l'hash completo (non lo calcola chi la registra): nel dubbio un media separato.
+    val separate = whenUndecided == WhenUndecided.KEEP_SEPARATE || fingerprintAdopted
+    val decision = if (separate) keepSeparate(decided) else decided
     val target = apply(tx, decision, observation, seenAt ?: clock())
     // Una posizione del telefono registrata presente: se il media era "perso prima del backup" non lo e' piu' (refreshDerived).
     if (target != null && observation.location is Location.Phone) {
       advancePhoneObservation(observation.location)
       tx.phoneSeen += target.second.value
     }
-    if (whenUndecided == WhenUndecided.KEEP_SEPARATE && target != null && !fingerprintAdopted) {
+    // Audit 8: il gruppo provvisorio (una cella "da verificare", `FULL_HASH` in coda) nasce subito, anche per le impronte adottate.
+    if (separate && target != null) {
       undecidedCandidates(decided)?.let { groupProbableDuplicates(tx, target.first, observation, it) }
     }
     // R6: il segno "impronta adottata" segue l'ultima osservazione della posizione del NAS.
@@ -2226,7 +2341,7 @@ class MediaCatalog(
     val others = candidates.map { it.mediaId }.distinct().filter { it != mediaId }
       .mapNotNull { id -> resolve(id)?.let { mediaDao.graph(it.value)?.toDomain() } }
       .distinctBy { it.id }
-      .filter { media -> media.locations.any { it.location.type != type } }
+      .filter { media -> media.locations.any { isProbableTwinPlace(type, it) } }
     val eligible = others.filter { media ->
       val group = media.groupId ?: return@filter true
       groupKind(tx, group.value) == MediaGroupKind.PROBABLE_DUPLICATE.code
@@ -2246,6 +2361,15 @@ class MediaCatalog(
       .filter { media -> media.locations.any { it.isNas } && media.currentVersion.fingerprint.fullHash == null }
       .forEach { requestStage(tx, it, WorkStage.FULL_HASH) }
   }
+
+  /**
+   * Audit 8 (Cantiere 2): dove deve stare un gemello probabile per meritare la cella unica "da verificare". Telefono contro NAS come
+   * sempre (D21, E-L9) e **anche NAS↔NAS**: la stessa foto in due cartelle o in due share (o vista dalla scansione e dall'indice di un
+   * altro dispositivo) converge subito in un gruppo provvisorio con `FULL_HASH` in coda, non alla manutenzione notturna. Telefono contro
+   * telefono resta alla manutenzione in carica (`deferredFullHashes`): due copie nel rullino sono una scelta dell'utente.
+   */
+  private fun isProbableTwinPlace(observed: LocationType, place: MediaLocation): Boolean =
+    place.location.type != observed || observed == LocationType.NAS
 
   /** Il tipo di un gruppo (codice), letto una volta per transazione; null se il gruppo non c'e'. */
   private suspend fun groupKind(tx: Tx, groupId: String): String? =
@@ -2350,6 +2474,12 @@ class MediaCatalog(
     val owner = versionDao.get(remote.versionId.value)?.let { row ->
       if (row.mediaId == localId.value) local else mediaDao.graph(row.mediaId)?.toDomain()
     }
+    // Audit 8 (Cantiere 2): una copia archiviata in `Versioni/` e' una versione di un media, mai un media a se' ne' il suo omonimo.
+    if (claim.archivedVersion && here?.id != localId) {
+      // Il media remoto non e' (ancora) qui: niente rinomina con il suo id (ruberebbe l'identita' al file corrente). Si riprova.
+      if (here == null) return AdoptOutcome.Refused(AdoptRefusal.NOT_PROVEN_IDENTICAL)
+      if (graftVersion(tx, claim, LocationId(entity.locationId), local, here, owner)) return AdoptOutcome.Merged(here.id)
+    }
     return when (val decision = IdentityRules.decide(local, LocationId(entity.locationId), remote, here, owner)) {
       AdoptionDecision.AlreadyShared -> AdoptOutcome.AlreadyShared(localId)
       AdoptionDecision.KeepLocal -> AdoptOutcome.KeptLocal(localId)
@@ -2375,7 +2505,73 @@ class MediaCatalog(
     }
   }
 
-  private suspend fun loadContext(observation: Observation, byContent: Boolean = true): LinkContext {
+  /**
+   * **Audit 8 (Cantiere 2): le versioni non sono mai doppie su un altro dispositivo.** Il file di [locationId] sta in `Versioni/` e un altro
+   * dispositivo dice che e' la versione `remote.versionId` del media `remote.mediaId`, che qui e' [target]. Il media locale [local] (nato
+   * dall'indice o dalla scansione per quel file) si **innesta** in [target]: la sua versione passa a [target] con il tipo e il genitore
+   * del record (`vkind`, `parent`), poi la sua identita' resta come alias (stessa strada dell'unione, [executeMerge]: dati personali —
+   * nel dubbio si nasconde — riferimenti, vettori, stati di lavoro). La versione corrente di [target] non cambia: e' il file al suo posto.
+   *
+   * - l'originale secondo il record ([VersionKind.ORIGINAL]) diventa l'originale di [target] e quello di prima (qui nato "originale" dal
+   *   file modificato) una sua modifica: la stessa catena del dispositivo che ha modificato. Con copie sul telefono [target] tiene il suo
+   *   originale (D8: i byte del telefono decidono) e la copia archiviata entra come modifica;
+   * - una modifica o una correzione entra come [VersionKind.EDITED] (il record non dice che cosa corregge), figlia del genitore del record
+   *   se qui c'e', altrimenti dell'originale;
+   * - l'id della versione converge al minore (come `IdentityRules`).
+   *
+   * Solo se e' sicuro: [local] ha solo quel file sul NAS (nessuna copia sul telefono, una versione, una posizione), il record descrive i suoi
+   * byte, l'id della versione remota non e' gia' legato qui e [target] non ha gia' una versione con quei byte (allora e' una copia, non una
+   * versione: decidono le regole di sempre). Falso = niente scritto.
+   */
+  private suspend fun graftVersion(tx: Tx, claim: IdentityClaim, locationId: LocationId, local: Media, target: Media, owner: Media?): Boolean {
+    if (owner != null) return false
+    if (local.versions.size != 1 || local.locations.size != 1 || local.locations.single().id != locationId) return false
+    if (local.locations.any { it.isPhone }) return false
+    val archived = local.versions.single()
+    if (archived.fingerprint.match(claim.remote.fingerprint) == FingerprintMatch.DIFFERENT) return false
+    if (target.versions.any { it.fingerprint.match(archived.fingerprint) != FingerprintMatch.DIFFERENT }) return false
+    val targetGraph = mediaDao.graph(target.id.value) ?: return false
+    val localGraph = mediaDao.graph(local.id.value) ?: return false
+
+    val reroot = claim.versionKind == VersionKind.ORIGINAL && target.locations.none { it.isPhone }
+    val oldOriginal = target.originalVersion
+    val parent = if (reroot) null else claim.parentVersionId?.takeIf { p -> target.versions.any { it.id == p } } ?: oldOriginal.id
+    val kind = if (reroot) VersionKind.ORIGINAL else VersionKind.EDITED
+    val moved = archived.copy(kind = kind, parentId = parent, corrections = emptySet())
+    val versions = target.versions.map { v ->
+      if (reroot && v.id == oldOriginal.id) v.copy(kind = VersionKind.EDITED, parentId = archived.id, corrections = emptySet()) else v
+    } + moved
+    val plan = MergePlan.Merge(
+      survivor = target.id,
+      loser = local.id,
+      versionMapping = emptyMap(),
+      movedVersions = listOf(moved),
+      merged = target.copy(
+        source = if (target.source.isSpecific || !local.source.isSpecific) target.source else local.source,
+        owner = mergedOwner(target.owner, local.owner),
+        createdAtMillis = minOf(target.createdAtMillis, local.createdAtMillis),
+        versions = versions,
+        locations = target.locations + local.locations,
+        groupId = target.groupId ?: local.groupId,
+      ),
+    )
+    executeMerge(tx, plan, targetGraph.media, localGraph.media)
+    // Il tipo delle versioni (l'unione sposta media e genitore, non il tipo): la catena resta quella di [plan].
+    versionDao.get(archived.id.value)?.let { versionDao.update(it.copy(kind = kind.code, parentVersionId = parent?.value, corrections = "")) }
+    if (reroot) {
+      versionDao.get(oldOriginal.id.value)?.let {
+        versionDao.update(it.copy(kind = VersionKind.EDITED.code, parentVersionId = archived.id.value, corrections = ""))
+      }
+    }
+    // L'id della versione converge al minore, come per l'adozione (i riferimenti seguono: `IdentityDao.renameVersion`).
+    val remoteVersion = claim.remote.versionId
+    if (remoteVersion != archived.id && remoteVersion.value < archived.id.value) identityDao.renameVersion(archived.id.value, remoteVersion.value)
+    tx.touch(target.id)
+    tx.markChanged(target.id, structural = true)
+    return true
+  }
+
+  private suspend fun loadContext(observation: Observation, byContent: Boolean = true, moves: Boolean = true): LinkContext {
     val key = observation.location.key.value
     val fingerprint = observation.fingerprint
     val atSameKey = locationDao.byKey(key)?.let { known(it) }
@@ -2384,13 +2580,17 @@ class MediaCatalog(
         locationDao.byMediaStoreId(phone.volume, id).firstOrNull { it.locationKey != key }?.let { known(it) }
       }
     }
-    // R6: un'impronta adottata dall'indice non lega niente per contenuto (D8: serve l'impronta letta qui).
     if (!byContent) return LinkContext(atSameKey, atSameMediaStoreId)
     val sameContent = versionDao.byQuickFingerprint(fingerprint.size, fingerprint.quickHash.hex)
       .map { ContentCandidate(MediaId(it.mediaId), it.toDomain()) }
-    val vanished = locationDao.vanishedWithContent(observation.location.type.code, fingerprint.size, fingerprint.quickHash.hex)
-      .filter { it.locationKey != key }
-      .map { known(it) }
+    // R6 (D8): un'impronta adottata dall'indice non riconosce spostamenti (serve l'impronta letta qui): [moves] falso.
+    val vanished = if (!moves) {
+      emptyList()
+    } else {
+      locationDao.vanishedWithContent(observation.location.type.code, fingerprint.size, fingerprint.quickHash.hex)
+        .filter { it.locationKey != key }
+        .map { known(it) }
+    }
     return LinkContext(atSameKey, atSameMediaStoreId, sameContent, vanished)
   }
 
@@ -2588,12 +2788,20 @@ class MediaCatalog(
     val plan = MergeRules.plan(first.toDomain(), second.toDomain(), localAccount)
     if (plan is MergePlan.Refused) return MergeOutcome.Refused(plan.reason)
     plan as MergePlan.Merge
+    val survivorRow = if (first.media.mediaId == plan.survivor.value) first.media else second.media
+    val loserRow = if (first.media.mediaId == plan.loser.value) first.media else second.media
+    return executeMerge(tx, plan, survivorRow, loserRow)
+  }
 
+  /**
+   * Esegue un piano d'unione gia' deciso: da `MergeRules` ([mergeInTransaction]) o, Audit 8, dall'assorbimento di un media rimasto orfano
+   * ([absorbOrphan]) e dall'innesto di una versione archiviata in `Versioni/` ([graftVersion]). **Una sola strada** per versioni, posizioni,
+   * dati personali (nel dubbio si nasconde), riferimenti, vettori, stati di lavoro e alias: nessuna tabella resta indietro.
+   */
+  private suspend fun executeMerge(tx: Tx, plan: MergePlan.Merge, survivorRow: MediaEntity, loserRow: MediaEntity): MergeOutcome {
     val now = clock()
     val survivor = plan.survivor.value
     val loser = plan.loser.value
-    val survivorRow = if (first.media.mediaId == survivor) first.media else second.media
-    val loserRow = if (first.media.mediaId == loser) first.media else second.media
     val current = plan.merged.currentVersionId
 
     // 1. Le versioni del perdente con gli stessi byte di una del sopravvissuto: chi le usa passa all'altra.

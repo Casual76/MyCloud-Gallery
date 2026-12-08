@@ -31,12 +31,14 @@ import kotlinx.coroutines.launch
  * - il giro va avanti nello scope del grafo ([scope]), un solo conduttore alla volta ([FreeSpaceDriver]), anche a pagina chiusa;
  * - il tocco di conferma (e la pagina che ritrova un giro a meta') chiede il **lavoro avviato dall'utente** ([startWork]: `BackupJobService` con
  *   un id suo, UIDT su Android 14+, con la sua notifica); il lavoro **ospita** il giro ([host]) e, se il processo muore, Android lo rilancia e
- *   il giro si ritrova dal diario ([active], `SafeFreeSpace.active`): nello stesso avvio e entro le 6 ore dall'inizio, altrimenti scade;
+ *   il giro si ritrova dal diario ([active], `SafeFreeSpace.active`). Cantiere 4 (A2): la verifica non scade piu' (ne' dopo 6 ore ne' dopo un
+ *   riavvio): ogni lotto si ricontrolla comunque subito prima del dialogo;
  * - a "pronto", con l'app non davanti all'utente, la notifica "Pronto: N elementi, X GB. Tocca per liberare" ([notices]); al ritorno l'app apre
  *   "Libera spazio" ([openRequest]). Il cestino si chiede sempre dalla pagina, con un tocco (il dialogo del sistema vuole un'activity viva).
  *
- * **Niente cambia nella sicurezza**: ogni passo e' del motore (`SafeFreeSpace`): conferma, guardiano, verifica sul momento, timbro, lotti.
- * Qui si decide solo **dove** gira e chi lo racconta.
+ * **Niente cambia nella sicurezza**: ogni passo e' del motore (`SafeFreeSpace`): conferma, guardiano, verifica del giro (A2: timbri in blocco per
+ * cartella, rilettura completa solo dove serve), controllo finale, lotti. Qui si decide solo **dove** gira e chi lo racconta. Con "Gestione dei
+ * contenuti multimediali" concessa (A3, `ManageMediaAccess`) i lotti passano dallo stesso `createTrashRequest`, ma Android non mostra il dialogo.
  */
 class FiveBFreeSpaceRuns(
   service: FreeSpace,

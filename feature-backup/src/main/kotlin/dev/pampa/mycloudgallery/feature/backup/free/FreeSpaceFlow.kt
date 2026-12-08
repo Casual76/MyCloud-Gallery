@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 
 // Fase 5B (P12, docs/fase5-progetto.md §1.5 `FreeSpaceState`, §2.5, D21; contratto `FreeSpace` di P0-B, logica di P9): la MACCHINA di "Libera
 // spazio" lato UI. Porta il giro del contratto (piano → conferma → guardiano → verifica sul momento → lotti → dialogo del sistema) negli stati
-// della pagina. **Non decide niente**: ogni regola (cosa entra nel piano, la validita' di 6 ore, il controllo del timbro prima di ogni dialogo, i
+// della pagina. **Non decide niente**: ogni regola (cosa entra nel piano, la verifica del giro, il controllo del timbro prima di ogni dialogo, i
 // lotti da 2.000) e' del servizio; qui si chiama il servizio nell'ordine del §2.5 e si racconta cio' che risponde. Nessun file si tocca da qui:
 // l'unico effetto e' il dialogo del sistema, che parte solo da [free], cioe' da un tocco, e che il servizio ha gia' ricontrollato.
 //

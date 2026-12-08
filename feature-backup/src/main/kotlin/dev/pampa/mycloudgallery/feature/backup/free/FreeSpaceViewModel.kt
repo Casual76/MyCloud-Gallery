@@ -131,6 +131,13 @@ class FreeSpaceViewModel @Inject constructor(
     sheetFlow.value = FreeSheet.None
   }
 
+  /**
+   * Cantiere 4 (A3): l'utente ha confermato un giro **in questa visita** della pagina. Con "Gestione dei contenuti multimediali" concessa (nessun
+   * dialogo di sistema) i lotti di quel giro partono da soli appena pronti: la conferma c'e' gia'.
+   */
+  internal var confirmedHere: Boolean = false
+    private set
+
   /** La conferma nata dal tocco sul foglio: parte il guardiano e la verifica. */
   fun confirm(confirmation: PhoneConfirmation) {
     val plan = when (val open = sheetFlow.value) {
@@ -139,6 +146,7 @@ class FreeSpaceViewModel @Inject constructor(
       is FreeSheet.ConfirmNow -> open.plan
     }
     sheetFlow.value = FreeSheet.None
+    confirmedHere = true
     machine?.start(plan, confirmation)
   }
 

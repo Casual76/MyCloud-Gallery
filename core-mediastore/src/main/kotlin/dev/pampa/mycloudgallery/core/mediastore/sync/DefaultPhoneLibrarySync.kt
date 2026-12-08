@@ -8,6 +8,7 @@ import dev.pampa.mycloudgallery.core.database.MediaCatalog
 import dev.pampa.mycloudgallery.core.database.MediaStoreCursor
 import dev.pampa.mycloudgallery.core.database.PhoneSuspect
 import dev.pampa.mycloudgallery.core.database.PhoneStamp
+import dev.pampa.mycloudgallery.core.mediastore.contract.ChangedRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreSource
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -76,11 +78,20 @@ import kotlinx.coroutines.withContext
  * - *Accesso parziale* (E-P1): si leggono solo le righe selezionate, **mai** un'assenza; il cursore torna a "scansione
  *   completa da fare" per quando l'accesso tornera' completo. [partialSelection] dice alla Libreria cosa e' accessibile.
  *
+ * **Il percorso rapido** (audit 7, cantiere 1). Gli avvisi del MediaStore che indicano la riga ([MediaStoreSource.liveChanges]: un nuovo
+ * scatto, uno screenshot, un download) si accodano e le righe si leggono **subito per `_ID`** ([MediaStoreRowLookup.rowsById]) e si
+ * registrano ([syncLive]), senza aspettare l'accorpamento da 1,5 s ne' il giro per generazione (che resta, come rete di sicurezza). Durante un
+ * giro lungo (la prima lettura, un incrementale grosso) le righe accodate si servono fra un lotto e l'altro e ogni
+ * [PhoneSyncConfig.liveCheckEvery] righe lette di un lotto: una foto appena scattata non resta dietro lotti da 500. Solo con l'accesso
+ * completo; il cursore non si tocca (l'incrementale dopo le ritrova con la scorciatoia del timbro).
+ *
  * **Righe che non entrano.** `IS_PENDING` e cestinate non arrivano dalla query; zero byte, byte non da media e nomi
- * impossibili si contano ([IgnoreReason], E-M12). Le foto senza `ACCESS_MEDIA_LOCATION` non si aprono: restano "in
- * attesa" (E-P21, D9) e la generazione salvata non le supera, cosi' il conteggio sopravvive a un riavvio e, quando il
- * permesso torna, l'incrementale le ritrova. Se il posto era gia' noto resta vivo con il suo timbro di prima: nessuna
- * assenza per una foto che c'e'.
+ * impossibili si contano ([IgnoreReason], E-M12). Le foto senza `ACCESS_MEDIA_LOCATION` (audit 7): si leggono i byte come li vede l'app
+ * ([PhotoBytesAsSeen]) e, se l'oscuramento della posizione non li ha toccati ([RedactionProbe]: nessun GPS, nessun luogo nell'XMP), sono gli
+ * originali ed entrano **subito** (senza coordinate: il luogo lo legge META quando il permesso arriva). Le altre (uno scatto con il GPS) restano
+ * "in attesa" (E-P21, D9: mai un'impronta su byte oscurati) e la generazione salvata non le supera, cosi' il conteggio sopravvive a un riavvio
+ * e, quando il permesso torna, l'incrementale le ritrova. Se il posto era gia' noto resta vivo con il suo timbro di prima: nessuna assenza per
+ * una foto che c'e'.
  *
  * **Permessi.** Senza accesso: `Paused(NO_PERMISSION)` e nessuna scrittura (E-P15). L'accesso si rilegge a ogni giro e
  * a ogni lotto di una scansione completa: se cambia, la scansione si ferma e il giro dopo decide.
@@ -114,6 +125,10 @@ class DefaultPhoneLibrarySync(
   private val rereads: RereadLedger? = null,
   private val pointCheck: MediaStorePointCheck? = source as? MediaStorePointCheck,
   private val fileProbe: PhoneFileProbe? = source as? PhoneFileProbe,
+  /** Audit 7: la lettura per `_ID` del percorso rapido; senza, gli avvisi mirati non fanno niente (resta il giro per generazione). */
+  private val rowLookup: MediaStoreRowLookup? = source as? MediaStoreRowLookup,
+  /** Audit 7: i byte come li vede l'app, per le foto senza `ACCESS_MEDIA_LOCATION`; senza, quelle foto aspettano tutte il permesso. */
+  private val asSeen: PhotoBytesAsSeen? = source as? PhotoBytesAsSeen,
 ) : PhoneLibrarySync {
 
   private val statusFlow = MutableStateFlow<SyncStatus>(SyncStatus.Idle(atMs = 0))
@@ -166,7 +181,50 @@ class DefaultPhoneLibrarySync(
   private val attachLock = Any()
   private var attached: Job? = null
 
+  /** Audit 7: le righe indicate da Android e non ancora servite (in ordine d'arrivo, senza doppioni). */
+  private val liveLock = Any()
+  private val liveQueue = LinkedHashSet<ChangedRow>()
+
   override suspend fun syncNow(reason: SyncReason): SyncReport = runWithin(reason, budget = null)
+
+  /**
+   * Audit 7 (cantiere 1): accoda le righe che un avviso del MediaStore indica. Le serve [syncLive] o, se un giro lungo e' in corso, quel giro fra
+   * un lotto e l'altro. Oltre [LIVE_QUEUE_CAP] righe in attesa le altre si lasciano al giro per generazione (che le trova comunque).
+   */
+  fun noteLive(rows: Collection<ChangedRow>) {
+    synchronized(liveLock) {
+      for (row in rows) {
+        if (liveQueue.size >= LIVE_QUEUE_CAP) break
+        liveQueue += row
+      }
+    }
+  }
+
+  /** Quante righe indicate da Android aspettano ancora di essere servite. */
+  val liveBacklog: Int get() = synchronized(liveLock) { liveQueue.size }
+
+  /**
+   * Audit 7 (cantiere 1): il percorso rapido. Le righe accodate ([noteLive]) si leggono per `_ID` e si registrano adesso: una foto appena scattata
+   * compare in Libreria in un attimo, senza aspettare l'accorpamento ne' il giro per generazione. Se un giro e' in corso si aspetta il suo turno
+   * (e intanto quel giro le serve fra un lotto e l'altro: qui resta poco o niente). Solo con l'accesso completo; il cursore non si tocca.
+   */
+  suspend fun syncLive(): SyncReport {
+    if (liveBacklog == 0) return SyncReport(completed = true)
+    return runLock.withLock {
+      if (liveBacklog == 0) return@withLock SyncReport(completed = true)
+      withContext(dispatchers.io) { Run(SyncReason.CONTENT_CHANGE, deadline = null).executeLive() }
+    }
+  }
+
+  private fun takeLive(exclude: Set<Long>): List<ChangedRow> = synchronized(liveLock) {
+    val taken = liveQueue.filter { it.id !in exclude }
+    liveQueue.removeAll(taken.toSet())
+    taken
+  }
+
+  private fun clearLive() {
+    synchronized(liveLock) { liveQueue.clear() }
+  }
 
   /** Un giro che si ferma (riprendibile) quando finisce [budget]: il corpo di `PhoneSyncWorker`. */
   suspend fun runWithin(reason: SyncReason, budget: Duration?): SyncReport = runLock.withLock {
@@ -192,33 +250,59 @@ class DefaultPhoneLibrarySync(
    * In primo piano: un giro subito, poi uno per ogni cambiamento del MediaStore (gia' accorpato dalla sorgente) e per
    * ogni cambio dei permessi. Le richieste arrivate durante un giro diventano **un** giro dopo (canale accorpato). Dopo
    * ogni giro la fase META lavora finche' non arriva la richiesta successiva.
+   *
+   * Audit 7 (cantiere 1): gli avvisi con la riga ([MediaStoreSource.liveChanges]) si accodano appena arrivano ([noteLive]) e passano **prima**
+   * di ogni altra richiesta ([syncLive]): una foto appena scattata non aspetta l'accorpamento da 1,5 s. Se un giro lungo e' in corso le serve
+   * lui fra un lotto e l'altro.
    */
   private suspend fun foregroundLoop() = coroutineScope {
     val triggers = Channel<SyncReason>(Channel.CONFLATED)
+    val live = Channel<Unit>(Channel.CONFLATED)
     // Prima ci si iscrive ai segnali, poi si legge: con un `launch` normale gli ascoltatori partivano quando il thread era libero, cioe' dopo
     // l'inizio della prima lettura, e una foto scattata (o un permesso cambiato) in quell'intervallo non lasciava traccia fino al segnale
     // dopo. `UNDISPATCHED` li fa partire qui, subito: quando la prima lettura comincia, qualunque cambiamento arriva in `triggers`.
+    launch(start = CoroutineStart.UNDISPATCHED) {
+      source.liveChanges().collect { change ->
+        noteLive(change.rows)
+        live.trySend(Unit)
+      }
+    }
     launch(start = CoroutineStart.UNDISPATCHED) { source.changes().collect { triggers.trySend(SyncReason.CONTENT_CHANGE) } }
     launch(start = CoroutineStart.UNDISPATCHED) { access.state.drop(1).collect { triggers.trySend(SyncReason.PERMISSION_CHANGED) } }
     triggers.trySend(SyncReason.FOREGROUND)
     var meta: Job? = null
     var recheck: Job? = null
-    for (reason in triggers) {
-      meta?.cancelAndJoin()
-      recheck?.cancel()
-      try {
-        syncNow(reason)
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        GalleryLog.w(TAG) { "giro in primo piano fallito: ${e.javaClass.simpleName}" }
+    while (true) {
+      // Il percorso rapido ha la precedenza (la prima clausola di `select` vince a parita').
+      val reason: SyncReason? = select {
+        live.onReceive { null }
+        triggers.onReceive { it }
       }
-      // Pacchetto F: con assenze annotate che maturano (o un "non so" da riprovare, FS3-7), un giro da solo a quell'istante (piu' un margine),
-      // con l'orologio monotono: senza, la prova aspettava il prossimo ritorno in primo piano o un cambiamento.
-      nextConfirmAtMono?.takeIf { it > monotonicMs() }?.let { at ->
-        recheck = launch {
-          delay(at - monotonicMs() + config.absenceRecheckMargin.inWholeMilliseconds)
-          triggers.trySend(SyncReason.FOREGROUND)
+      meta?.cancelAndJoin()
+      if (reason == null) {
+        try {
+          syncLive()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          GalleryLog.w(TAG) { "percorso rapido fallito: ${e.javaClass.simpleName}" }
+        }
+      } else {
+        recheck?.cancel()
+        try {
+          syncNow(reason)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          GalleryLog.w(TAG) { "giro in primo piano fallito: ${e.javaClass.simpleName}" }
+        }
+        // Pacchetto F: con assenze annotate che maturano (o un "non so" da riprovare, FS3-7), un giro da solo a quell'istante (piu' un margine),
+        // con l'orologio monotono: senza, la prova aspettava il prossimo ritorno in primo piano o un cambiamento.
+        nextConfirmAtMono?.takeIf { it > monotonicMs() }?.let { at ->
+          recheck = launch {
+            delay(at - monotonicMs() + config.absenceRecheckMargin.inWholeMilliseconds)
+            triggers.trySend(SyncReason.FOREGROUND)
+          }
         }
       }
       val pass = metadataPass ?: continue
@@ -287,6 +371,96 @@ class DefaultPhoneLibrarySync(
 
     /** Il giro comincia con l'accesso completo: solo allora puo' dire di avere riletto tutto il telefono (e dedurre assenze). */
     private var startedWithFullAccess = false
+
+    /** Audit 7: si stanno servendo le righe del percorso rapido (niente rientri da dentro un loro lotto). */
+    private var servingLive = false
+
+    /**
+     * Audit 7 (cantiere 1): il giro del percorso rapido, da solo. Le righe accodate si leggono per `_ID` su ogni volume montato e si registrano;
+     * niente cursore, niente assenze, niente stato pubblicato (il giro per generazione che segue lo aggiorna). Con un accesso non completo o il
+     * telefono bloccato la coda si svuota: le righe le trova il giro per generazione quando potra'.
+     */
+    suspend fun executeLive(): SyncReport {
+      if (!storageReady() || rowLookup == null) {
+        clearLive()
+        return SyncReport(completed = false)
+      }
+      access.refresh()
+      val start = access.state.value
+      if (start.media != MediaAccess.FULL) {
+        clearLive()
+        return SyncReport(completed = false)
+      }
+      mediaLocation = start.mediaLocation
+      startedWithFullAccess = true
+      try {
+        serveLive(exclude = emptySet())
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: SecurityException) {
+        completed = false
+        failure = SyncFailure.PERMISSION_LOST
+      } catch (e: Exception) {
+        completed = false
+        if (isDiskFull(e)) failure = SyncFailure.DISK_FULL
+        GalleryLog.w(TAG) { "percorso rapido interrotto: ${e.javaClass.simpleName}" }
+      }
+      if (ignoredBy.isNotEmpty()) {
+        stats.update { s ->
+          val counts = HashMap(s.ignored)
+          ignoredBy.forEach { (k, v) -> counts[k] = (counts[k] ?: 0L) + v }
+          s.copy(ignored = counts)
+        }
+      }
+      return SyncReport(
+        seen = liveSeen,
+        added = added,
+        updated = updated,
+        ignored = ignored,
+        pendingMediaLocation = pending,
+        completed = completed,
+      )
+    }
+
+    /** Righe del percorso rapido lette in questo giro (non contano nell'avanzamento della scansione). */
+    private var liveSeen = 0
+
+    /**
+     * Audit 7 (cantiere 1): serve le righe indicate da Android, adesso. Dentro un giro lungo si chiama fra un lotto e l'altro e ogni
+     * [PhoneSyncConfig.liveCheckEvery] righe di un lotto; [exclude] sono gli `_ID` del lotto in corso, che restano in coda e si servono dopo (il
+     * lotto li ha gia' letti: registrarli qui prima di lui farebbe arrivare la sua lettura, piu' vecchia, per ultima).
+     */
+    private suspend fun serveLive(exclude: Set<Long>) {
+      val lookup = rowLookup ?: return
+      // Solo con l'accesso completo dall'inizio del giro: con le "foto selezionate" le righe nuove non sono dell'app.
+      if (servingLive || !startedWithFullAccess) return
+      val wanted = takeLive(exclude)
+      if (wanted.isEmpty()) return
+      servingLive = true
+      try {
+        for (volume in source.volumes().filter(::isValidMediaStoreVolume).sortedWith(PRIMARY_FIRST)) {
+          val ids = wanted.filter { it.volume == null || it.volume == volume }.map { it.id }.distinct()
+          if (ids.isEmpty()) continue
+          val version = try {
+            source.version(volume)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: SecurityException) {
+            throw e
+          } catch (e: Exception) {
+            continue
+          }
+          val rows = lookup.rowsById(volume, ids)
+          if (rows.isEmpty()) continue
+          processBatch(version, rows, seenAt = clock(), ignoreGeneration = true) { null }
+          // Le righe del percorso rapido non sono avanzamento della scansione: si contano a parte.
+          seen -= rows.size
+          liveSeen += rows.size
+        }
+      } finally {
+        servingLive = false
+      }
+    }
 
     suspend fun execute(): SyncReport {
       // Il numero d'ordine degli avvisi di Android **prima di toccare il MediaStore**: un avviso arrivato dopo non e' coperto da questo giro.
@@ -473,6 +647,8 @@ class DefaultPhoneLibrarySync(
       while (true) {
         if (overBudget()) return interrupted()
         if (!stillFullAccess()) return interrupted()
+        // Audit 7: fra un lotto e l'altro, prima le foto appena indicate da Android.
+        serveLive(exclude = emptySet())
         val rows = source.query(volume, sinceGeneration = null, afterId = cursor.scanResumeAfterId, limit = config.batchSize)
         if (rows.isEmpty()) break
         val next = cursor.copy(scanResumeAfterId = rows.last().id)
@@ -547,6 +723,8 @@ class DefaultPhoneLibrarySync(
       statusFlow.value = SyncStatus.Scanning(seen, null, full = false)
       while (true) {
         if (overBudget()) return interrupted()
+        // Audit 7: fra un lotto e l'altro, prima le foto appena indicate da Android.
+        serveLive(exclude = emptySet())
         val rows = source.query(volume, sinceGeneration = since, afterId = after, limit = config.batchSize)
         if (rows.isEmpty()) break
         rows.forEach { seenIds += it.id }
@@ -994,23 +1172,24 @@ class DefaultPhoneLibrarySync(
         catalog.confirmAllPresent(items.map { PhoneStamp(it.location, it.row.stamp()) }, seenAt, ignoreGeneration)
       }
 
-      // 2. Impronte rapide per il resto. Le foto senza il permesso della posizione non si aprono (D9, E-P21).
+      // 2. Impronte rapide per il resto. Le foto senza il permesso della posizione (audit 7): dai byte come li vede l'app, solo se
+      //    l'oscuramento non li ha toccati; le altre aspettano (D9, E-P21). Ogni tanto, le righe appena indicate da Android (percorso rapido).
       val waiting = ArrayList<Item>()
       val observed = ArrayList<Pair<Item, Observation>>()
+      val batchIds = if (servingLive) emptySet() else rows.mapTo(HashSet()) { it.id }
+      var opened = 0
       items.forEachIndexed { index, item ->
         if (confirmed[index]) return@forEachIndexed
-        if (item.row.type == RowType.IMAGE && !mediaLocation) {
-          pending++
-          waiting += item
-          return@forEachIndexed
-        }
-        when (val read = PhoneFingerprints.quick(source, item.row)) {
+        if (!servingLive && opened > 0 && opened % config.liveCheckEvery == 0) serveLive(exclude = batchIds)
+        opened++
+        when (val read = quickRead(item.row)) {
           is QuickRead.Ok -> observed += item to observationOf(item, read.fingerprint)
           QuickRead.ZeroBytes -> ignore(IgnoreReason.ZERO_BYTES)
           QuickRead.NotMedia -> ignore(IgnoreReason.NOT_MEDIA)
           QuickRead.OriginalUnavailable -> {
-            // Permesso della posizione ritirato a meta' giro: da qui in poi le foto aspettano.
-            mediaLocation = false
+            // Senza il permesso della posizione (o ritirato a meta' giro: da qui in poi le foto si leggono come le vede l'app) una foto
+            // con la posizione nei byte aspetta il permesso.
+            if (item.row.type == RowType.IMAGE) mediaLocation = false
             pending++
             waiting += item
           }
@@ -1029,6 +1208,13 @@ class DefaultPhoneLibrarySync(
       // 4. Registrazione, con il cursore nell'ultima scrittura del lotto.
       record(observed, seenAt, cursorAfter(floor))
       return floor
+    }
+
+    /** L'impronta rapida di una riga: le foto senza il permesso della posizione solo dai byte che l'oscuramento non ha toccato (audit 7). */
+    private suspend fun quickRead(row: MediaStoreRow): QuickRead {
+      if (row.type != RowType.IMAGE || mediaLocation) return PhoneFingerprints.quick(source, row)
+      val seenBytes = asSeen ?: return QuickRead.OriginalUnavailable
+      return PhoneFingerprints.quickAsSeen(seenBytes, row)
     }
 
     private suspend fun keepAlive(waiting: List<Item>, seenAt: Long) {
@@ -1190,6 +1376,9 @@ class DefaultPhoneLibrarySync(
 
     /** Pacchetto F (FS3-1): posizioni in piu' lette dal catalogo per scegliere i vivi di controllo (alcune possono essere annotate). */
     const val CONTROL_SLACK = 50
+
+    /** Audit 7: righe del percorso rapido in attesa al piu'; oltre le trova il giro per generazione. */
+    const val LIVE_QUEUE_CAP = 2_000
 
     /** I giri dopo i quali gli `_ID` si confrontano con la cache anche a generazione ferma: l'app torna davanti all'utente. */
     val RETURN_REASONS: Set<SyncReason> = setOf(SyncReason.APP_START, SyncReason.FOREGROUND, SyncReason.MANUAL)

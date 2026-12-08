@@ -28,6 +28,10 @@ import kotlinx.coroutines.withContext
  * costante), fa imparare l'hash completo al catalogo e, se i byte sono **gli stessi** di un altro media, chiede l'unione
  * (`MediaCatalog.merge`, che applica `MergeRules`: e' il catalogo a decidere, qui non c'e' logica d'identita').
  *
+ * Audit 7 (coordinamento cantiere 2): si rileggono le copie **di ogni dimensione** sopra [PhoneSyncConfig.deferredFullHashMinBytes] (0), non
+ * piu' solo quelle oltre i 64 MiB: una copia piccola nata prima del suo gemello (la copia del NAS arrivata dopo, un `PROBABLE_DUPLICATE`) o
+ * rimasta senza hash completo durante la lettura riceveva il suo mai, e il gruppo restava "da verificare" per sempre.
+ *
  * - Solo con l'accesso completo ai media, e le foto solo con `ACCESS_MEDIA_LOCATION` (D9: mai un'impronta oscurata).
  * - Solo copie presenti, con un `_ID` della versione attuale del MediaStore (E-P22).
  * - Con un budget di tempo e un tetto di file per giro: riprende al giro dopo dal punto in cui e' rimasta, perche' la
@@ -59,7 +63,7 @@ class DeferredFullHashes(
     val now = access.state.value
     // Con l'accesso parziale non si legge niente fuori dalla selezione: la manutenzione aspetta l'accesso completo.
     if (now.media != MediaAccess.FULL) return Report(completed = false)
-    val rows = database.locationDao().deferredFullHashes(config.fullHashMaxBytes, maxFiles + 1)
+    val rows = database.locationDao().deferredFullHashes(config.deferredFullHashMinBytes, maxFiles + 1)
     var hashed = 0
     var merged = 0
     var skipped = 0

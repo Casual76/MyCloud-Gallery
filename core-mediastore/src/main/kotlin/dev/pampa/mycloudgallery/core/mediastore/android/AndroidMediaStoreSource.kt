@@ -20,7 +20,9 @@ import android.provider.MediaStore
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import dev.pampa.mycloudgallery.core.mediastore.contract.ChangedRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.DeletedRow
+import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreChange
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreSource
 import dev.pampa.mycloudgallery.core.mediastore.contract.RowType
@@ -29,6 +31,7 @@ import dev.pampa.mycloudgallery.core.mediastore.sync.MediaStoreRowLookup
 import dev.pampa.mycloudgallery.core.mediastore.sync.OriginalBytesUnavailableException
 import dev.pampa.mycloudgallery.core.mediastore.sync.PhoneFileProbe
 import dev.pampa.mycloudgallery.core.mediastore.sync.PhonePlace
+import dev.pampa.mycloudgallery.core.mediastore.sync.PhotoBytesAsSeen
 import dev.pampa.mycloudgallery.core.mediastore.sync.PointRow
 import dev.pampa.mycloudgallery.core.metadata.contract.MediaBytes
 import dev.pampa.mycloudgallery.core.model.Location
@@ -42,6 +45,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.getOrElse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -64,6 +68,10 @@ import kotlinx.coroutines.launch
  * - [open]: le foto solo con `ACCESS_MEDIA_LOCATION` e `setRequireOriginal` (D9); senza, [OriginalBytesUnavailableException]
  *   invece di byte oscurati. Con il permesso anche i video si leggono originali.
  * - [changes]: `ContentObserver` su immagini e video di tutti i volumi, con i discendenti, accorpato a [changeWindow].
+ * - [liveChanges] (audit 7): lo stesso osservatore, ma **l'URI dell'avviso non si butta**: l'`_ID` che Android indica (nuovo scatto,
+ *   screenshot, download) esce sul fronte di salita, subito; una raffica ravvicinata si accorpa in [liveWindow] (mai rimandata all'infinito).
+ * - [openAsSeen] (audit 7): i byte di una foto come li vede l'app senza `ACCESS_MEDIA_LOCATION` (senza `setRequireOriginal`): solo per la
+ *   sonda dell'oscuramento (`RedactionProbe`), che ne fa un'impronta soltanto se l'oscuramento non ha toccato niente.
  * - [exists] (pacchetto F, FS2-2, FS3-1): la prova sul disco, da Android 11 (FUSE: con il permesso dei media l'app vede i file delle foto e
  *   dei video per percorso), con `stat` e il suo errno: solo ENOENT/ENOTDIR dicono "non c'e'". Su Android 10, con il volume non leggibile o
  *   con qualunque altro errore non sa niente (null).
@@ -83,11 +91,12 @@ class AndroidMediaStoreSource(
       PackageManager.PERMISSION_GRANTED
   },
   private val changeWindow: Duration = 1500.milliseconds,
+  private val liveWindow: Duration = 250.milliseconds,
   private val visibilityChanged: () -> Unit = {},
   private val volumeRoot: (String) -> File? = { volumeRootOf(context.applicationContext, it) },
   private val statPath: (String) -> Unit = { Os.stat(it) },
   private val missingErrnos: Set<Int> = setOf(OsConstants.ENOENT, OsConstants.ENOTDIR),
-) : MediaStoreSource, MediaStoreRowLookup, MediaStorePointCheck, PhoneFileProbe {
+) : MediaStoreSource, MediaStoreRowLookup, MediaStorePointCheck, PhoneFileProbe, PhotoBytesAsSeen {
 
   private val appContext = context.applicationContext
   private val resolver: ContentResolver = appContext.contentResolver
@@ -262,6 +271,15 @@ class AndroidMediaStoreSource(
     }
   }
 
+  /**
+   * Audit 7: i byte **come li vede l'app adesso**, senza `setRequireOriginal`. Senza `ACCESS_MEDIA_LOCATION` il sistema vi oscura la
+   * posizione: chi li usa (la sonda dell'oscuramento) ne fa un'impronta solo se l'oscuramento non ha toccato niente (D9).
+   */
+  override suspend fun openAsSeen(row: MediaStoreRow): MediaBytes {
+    requireVolume(row.volume)
+    return ContentUriMediaBytes.open(resolver, itemUri(row.volume, row.id, row.type))
+  }
+
   override fun changes(): Flow<Unit> = callbackFlow {
     val observer = object : ContentObserver(null) {
       override fun onChange(selfChange: Boolean) {
@@ -273,6 +291,25 @@ class AndroidMediaStoreSource(
     resolver.registerContentObserver(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), true, observer)
     awaitClose { resolver.unregisterContentObserver(observer) }
   }.coalesce(changeWindow)
+
+  /**
+   * Audit 7 (cantiere 1): gli avvisi con la riga. Da Android 11 la piattaforma chiama `onChange(selfChange, uris, flags)`, che per ogni URI
+   * arriva a `onChange(selfChange, uri)`: qui l'URI si legge (`content://media/<volume>/images/media/<_ID>`, `.../video/media/<_ID>`,
+   * `.../file/<_ID>`) e l'`_ID` esce sul fronte di salita ([leadingEdge]). Un avviso senza riga (una collezione intera) non esce qui: lo
+   * copre [changes]. Nessun nome ne' percorso: solo `_ID` e volume.
+   */
+  override fun liveChanges(): Flow<MediaStoreChange> = callbackFlow<ChangedRow> {
+    val observer = object : ContentObserver(null) {
+      override fun onChange(selfChange: Boolean) = onChange(selfChange, null)
+
+      override fun onChange(selfChange: Boolean, uri: Uri?) {
+        changedRowOf(uri)?.let { trySend(it) }
+      }
+    }
+    resolver.registerContentObserver(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), true, observer)
+    resolver.registerContentObserver(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), true, observer)
+    awaitClose { resolver.unregisterContentObserver(observer) }
+  }.leadingEdge(liveWindow)
 
   // --- Interni -----------------------------------------------------------------------------------------
 
@@ -601,6 +638,27 @@ class AndroidMediaStoreSource(
       }
     }
 
+    /**
+     * Audit 7: la riga indicata da un avviso del MediaStore, o null se l'avviso non ne indica una (una collezione intera, un altro
+     * fornitore). `content://media/<volume>/images/media/<_ID>`, `.../video/media/<_ID>`, `.../file/<_ID>` (anche con parametri).
+     * L'alias `external` vale per tutti i volumi esterni (gli `_ID` sono di un solo database): il volume resta null.
+     */
+    internal fun changedRowOf(uri: Uri?): ChangedRow? {
+      if (uri == null || uri.authority != MediaStore.AUTHORITY) return null
+      val segments = uri.pathSegments ?: return null
+      if (segments.size < 3) return null
+      val id = segments.last().toLongOrNull()?.takeIf { it > 0 } ?: return null
+      val collection = segments[1]
+      val shaped = when (collection) {
+        "images", "video" -> segments.size == 4 && segments[2] == "media"
+        "file" -> segments.size == 3
+        else -> false
+      }
+      if (!shaped) return null
+      val volume = segments[0].takeIf { it != MediaStore.VOLUME_EXTERNAL && isValidMediaStoreVolume(it) }
+      return ChangedRow(volume, id)
+    }
+
     /** `deleted_files` esiste con l'estensione S ≥ 23 (docs/android.md: "37.1 / S Extensions 23"). */
     @ChecksSdkIntAtLeast(api = 23, extension = Build.VERSION_CODES.S)
     fun hasDeletedFilesApi(): Boolean =
@@ -623,5 +681,42 @@ internal fun Flow<Unit>.coalesce(window: Duration): Flow<Unit> = channelFlow {
     delay(window)
     signals.tryReceive()
     send(Unit)
+  }
+}
+
+/**
+ * Audit 7 (cantiere 1): il **fronte di salita**. Il primo avviso dopo una quiete esce subito (una foto appena scattata non aspetta
+ * nessuna finestra); quelli che arrivano entro [window] si accorpano e escono insieme alla fine della finestra, e cosi' finche' la raffica
+ * dura (un'uscita per finestra, mai rimandata all'infinito). Una finestra senza avvisi chiude la raffica: il prossimo esce di nuovo subito.
+ */
+internal fun Flow<ChangedRow>.leadingEdge(window: Duration): Flow<MediaStoreChange> = channelFlow {
+  val inbox = Channel<ChangedRow>(Channel.UNLIMITED)
+  launch {
+    collect { inbox.send(it) }
+    inbox.close()
+  }
+  val pending = LinkedHashSet<ChangedRow>()
+  fun drain(): Boolean {
+    while (true) {
+      val next = inbox.tryReceive()
+      if (next.isClosed) return false
+      pending += next.getOrNull() ?: return true
+    }
+  }
+  while (true) {
+    // Quiete: si aspetta il primo avviso, che esce subito con quelli gia' arrivati insieme a lui.
+    pending += inbox.receiveCatching().getOrElse { return@channelFlow }
+    var open = drain()
+    send(MediaStoreChange(pending.toSet()))
+    pending.clear()
+    // La finestra: si accorpa cio' che arriva; una finestra vuota chiude la raffica.
+    while (open) {
+      delay(window)
+      open = drain()
+      if (pending.isEmpty()) break
+      send(MediaStoreChange(pending.toSet()))
+      pending.clear()
+    }
+    if (!open) return@channelFlow
   }
 }

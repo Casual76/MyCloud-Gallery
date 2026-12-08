@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.core.nasmedia.exclude
 
 import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.nas.contract.NasEntry
+import dev.pampa.mycloudgallery.core.nas.ops.backup.VersionPaths
 import dev.pampa.mycloudgallery.core.trust.nas.SharePath
 import java.text.Normalizer
 import java.util.Locale
@@ -146,6 +147,17 @@ object Exclusions {
 
   /** Sotto questa dimensione un'immagine in una cartella di musica e' una copertina, qualunque nome abbia (D11). */
   const val COVER_MAX_BYTES: Long = 300L * 1024
+
+  /**
+   * **Audit 8 (Cantiere 2): `Versioni/` non e' una cartella di foto.** Vero se [folder] e' la cartella delle versioni precedenti (D17,
+   * `<share>/Versioni/` o, D13, quella di una cartella delle prove sul campo) o sta sotto di lei, con qualunque maiuscola o forma Unicode.
+   * Un file nuovo li' e' una versione archiviata da un dispositivo (la modifica fatta altrove): la scansione **non** ne fa un media a se'
+   * (sarebbe la stessa foto due volte nella Libreria di un altro dispositivo). Lo innesta l'indice come versione del suo media. I file che
+   * il catalogo conosce gia' (le versioni archiviate da questo dispositivo, quelle gia' innestate) si guardano come sempre: niente assenze
+   * finte, ne' cambiamenti di massa.
+   */
+  fun isVersionsFolder(folder: SharePath?): Boolean =
+    folder != null && (VersionPaths.isVersionsRoot(folder) || VersionPaths.isInVersions(folder))
 
   private val COVER_PREFIXES = listOf("cover", "folder", "front", "back", "albumart")
 

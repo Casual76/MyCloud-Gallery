@@ -106,22 +106,25 @@ class Correzioni5BLiberaSpazioTest {
     assertThat(bench.trackingViolations(settled = true)).isEmpty()
   }
 
-  /** LS-2: dopo un riavvio del telefono, o oltre le 6 ore monotone, il giro aperto si chiude scaduto (una volta) e niente esce. */
+  /**
+   * LS-2 e A2 (cantiere 4): dopo un riavvio del telefono, e oltre le 6 ore monotone, il giro aperto si ritrova e **riprende** (prima scadeva e si
+   * rifaceva da capo). Ogni lotto si ricontrolla comunque prima del dialogo.
+   */
   @Test
-  fun ls2_dopoUnRiavvioOOltreLeSeiOreIlGiroApertoScade() = runTest {
+  fun ls2_a2_dopoUnRiavvioEOltreLeSeiOreIlGiroApertoRiprende() = runTest {
     repeat(2) { bench.safe() }
     val half = bench.start(budget = Duration.ZERO)
     bench.bootCount = bench.bootCount!! + 1
     bench.restart()
     val found = checkNotNull(bench.space.active())
     assertThat(found.id).isEqualTo(half.id)
-    assertThat(found.state).isEqualTo(FreeSpaceRunState.EXPIRED)
+    assertThat(found.state).isEqualTo(FreeSpaceRunState.VERIFYING)
+    bench.clock.monotonic += FreeSpaceRules.DIALOG_WINDOW_MS + 1
+    val ready = bench.space.resume(found, 1.hours)
+    assertThat(ready.state).isEqualTo(FreeSpaceRunState.READY)
+    assertThat(bench.freeAll(ready).freedItems).isEqualTo(2)
     assertThat(bench.space.active()).isNull()
-
-    bench.start(budget = Duration.ZERO)
-    bench.clock.monotonic += FreeSpaceRules.VERIFICATION_VALID_MS + 1
-    assertThat(checkNotNull(bench.space.active()).state).isEqualTo(FreeSpaceRunState.EXPIRED)
-    assertThat(bench.removed).isEmpty()
+    assertThat(bench.trackingViolations(settled = true)).isEmpty()
   }
 
   /** LS-2: "Annulla" chiude il giro; non lo riprende piu' nessuno (ne' la pagina ne' il lavoro). */
@@ -227,7 +230,7 @@ class Correzioni5BLiberaSpazioTest {
 
   /**
    * LS-12: l'utente conferma nel dialogo, Android toglie le righe, ma la risposta non arriva alla pagina (il suo lavoro si e' chiuso) e il giro
-   * poi scade. Prima le righe restavano `IN_DIALOG` (fuori da ogni piano) fino alla morte del processo; adesso `settle()` le vede tolte e le
+   * poi finisce (A2: non scade piu', lo chiude un giro nuovo). Prima le righe restavano `IN_DIALOG` (fuori da ogni piano) fino alla morte del processo; adesso `settle()` le vede tolte e le
    * da' per liberate. Una riga ancora sul telefono invece resta nel dialogo (puo' ancora rispondere: la risposta si registra anche a giro
    * finito), con il suo motivo nel riepilogo.
    */
@@ -238,7 +241,8 @@ class Correzioni5BLiberaSpazioTest {
     val run = bench.start()
     val batch = checkNotNull(bench.space.nextBatch(run))
     bench.dialog(batch, only = setOf(a.phoneRef!!))
-    bench.clock.monotonic += FreeSpaceRules.VERIFICATION_VALID_MS + 1
+    // Un giro nuovo chiude quello di prima (uno alla volta): le sue righe nel dialogo non entrano nel nuovo.
+    assertThat(bench.start().readyItems).isEqualTo(0)
     assertThat(bench.space.nextBatch(run)).isNull()
     assertThat(bench.refresh(run).state).isEqualTo(FreeSpaceRunState.EXPIRED)
     bench.space.settle()

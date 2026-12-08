@@ -47,5 +47,6 @@ fun AppAlbumsTab(
     modifier = modifier,
     contentPadding = contentPadding,
     backdropOut = backdropOut,
+    onRefresh = if (host.refreshAvailable) ({ host.refresh() }) else null,
   )
 }

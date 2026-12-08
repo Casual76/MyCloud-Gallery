@@ -107,11 +107,16 @@ internal suspend fun LibraryTabState.chooseStyle(style: GridStyle) {
  * errore) la Libreria lo dice e la selezione resta aperta: non si fa credere all'utente che le foto private siano
  * nascoste quando tornano in griglia. Se riesce ma i familiari vedono ancora qualcuno degli elementi (area comune, album condivisi)
  * lo dice (E-H2, D23): Nascosti protegge solo dentro l'app.
+ *
+ * Cantiere 4 (decisione A3, stile Google Foto): riuscito, subito e senza conferme, con "Annulla" sull'avviso (li riporta nella Libreria). L'avviso
+ * dei familiari (E-H2), se c'e', resta quello: e' una cosa che l'utente deve sapere.
  */
 internal suspend fun LibraryTabState.hide(ids: Set<MediaId>) {
   if (attempt { actions.setHidden(ids, true) }) {
     grid.stopSelecting()
-    familyNoticeAfterHide(actions, ids)?.let { notice = it }
+    notice = familyNoticeAfterHide(actions, ids) ?: ActionNotice.Hidden(ids.size) {
+      if (!attempt { actions.setHidden(ids, false) }) notice = ActionNotice.ShowFailed
+    }
   } else {
     notice = ActionNotice.HideFailed
   }

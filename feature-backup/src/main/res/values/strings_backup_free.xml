@@ -137,7 +137,7 @@
   <string name="backup_free_blocked_dialog_title">Su questo telefono non si può</string>
   <string name="backup_free_blocked_dialog_detail">Per togliere i file Android deve poter chiedere il permesso: serve Android 11 o più recente.</string>
   <string name="backup_free_blocked_expired_title">La verifica è scaduta</string>
-  <string name="backup_free_blocked_expired_detail">Per sicurezza vale solo 6 ore e finisce se il telefono si riavvia. Rifacciamola.</string>
+  <string name="backup_free_blocked_expired_detail">Un giro più recente l’ha sostituita. Rifacciamola: ci vuole un attimo.</string>
   <string name="backup_free_blocked_retry">Riprova</string>
   <string name="backup_free_blocked_restart">Ricomincia</string>
 

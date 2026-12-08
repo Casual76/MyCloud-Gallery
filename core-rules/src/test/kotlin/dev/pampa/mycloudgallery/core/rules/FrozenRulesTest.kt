@@ -21,7 +21,8 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * `WaitReason.Frozen` (D10, risposta Q6): una share congelata per cambiamenti di massa ferma **i lavori che scrivono sul
- * NAS** (`WorkRequest.writesToNas`) e solo quelli. La tabella dei preset sta in `PresetMatrixTest`.
+ * NAS** (`WorkRequest.writesToNas`) e solo quelli; 08/12/2026: il **backup** (solo copie nuove) si ferma soltanto per un segnale
+ * distruttivo, mai per file spariti. La tabella dei preset sta in `PresetMatrixTest`.
  */
 class FrozenRulesTest {
 
@@ -37,7 +38,7 @@ class FrozenRulesTest {
     val texts = FreezeReason.entries.map { WaitReason.Frozen(it).message }
 
     assertThat(texts.toSet()).hasSize(FreezeReason.entries.size)
-    texts.forEach { assertThat(it).contains("Ho controllato, continua") }
+    texts.forEach { assertThat(it).contains("Sì, tutto a posto — riprendi") }
     assertThat(WaitReason.Frozen(FreezeReason.NOT_MEDIA).message).contains("non sono più foto o video")
   }
 
@@ -57,8 +58,27 @@ class FrozenRulesTest {
 
   @Test
   fun chiScrive_siFermaConFrozen_chiLegge_no() {
-    assertThat(evaluator.background(PHOTO_BACKUP, night, frozen, writesToNas = true)).isEqualTo(RuleDecision.Wait(reason))
-    assertThat(evaluator.background(PHOTO_BACKUP, night, frozen, writesToNas = false).isRun).isTrue()
+    assertThat(evaluator.background(PREPARATION, night, frozen, writesToNas = true)).isEqualTo(RuleDecision.Wait(reason))
+    assertThat(evaluator.background(PREPARATION, night, frozen, writesToNas = false).isRun).isTrue()
+  }
+
+  /** 08/12/2026 (feedback di Alessio): foto eliminate dal NAS da un familiare non fermano il backup delle foto nuove. */
+  @Test
+  fun sparitiNonFermanoIlBackup_iSegnaliDistruttiviSi() {
+    for (backup in listOf(PHOTO_BACKUP, BackgroundActivity.VIDEO_BACKUP)) {
+      assertThat(evaluator.background(backup, night, frozen, writesToNas = true).isRun).isTrue()
+      assertThat(evaluator.evaluate(WorkRequest.UserInitiated(backup, writesToNas = true), night, frozen, usage()).isRun).isTrue()
+      for (destructive in listOf(FreezeReason.CHANGED, FreezeReason.NOT_MEDIA)) {
+        assertThat(evaluator.background(backup, night, state(frozen = destructive), writesToNas = true))
+          .isEqualTo(RuleDecision.Wait(WaitReason.Frozen(destructive)))
+      }
+    }
+    // Gli altri lavori che scrivono (indice, preparazione, calcolo AI) restano fermi anche per gli spariti.
+    assertThat(evaluator.background(INDEX_SYNC, night, frozen, writesToNas = true)).isEqualTo(RuleDecision.Wait(reason))
+    assertThat(WorkRequest.Background(PHOTO_BACKUP, writesToNas = true).isStoppedBy(FreezeReason.VANISHED)).isFalse()
+    assertThat(WorkRequest.Background(PREPARATION, writesToNas = true).isStoppedBy(FreezeReason.VANISHED)).isTrue()
+    assertThat(WorkRequest.VisibleContent.isStoppedBy(FreezeReason.VANISHED)).isTrue()
+    assertThat(BackgroundActivity.entries.filter { it.addsOnlyNewCopies }).containsExactly(PHOTO_BACKUP, BackgroundActivity.VIDEO_BACKUP)
   }
 
   @Test
@@ -72,10 +92,11 @@ class FrozenRulesTest {
 
   @Test
   fun faiOra_chiScriveNonParte_comeUnaSicurezza_chiLegge_parte() {
-    val write = evaluator.evaluate(WorkRequest.UserInitiated(PHOTO_BACKUP, writesToNas = true), night, frozen, usage())
-    val read = evaluator.evaluate(WorkRequest.UserInitiated(PHOTO_BACKUP), night, frozen, usage())
+    val ransomware = state(frozen = FreezeReason.NOT_MEDIA)
+    val write = evaluator.evaluate(WorkRequest.UserInitiated(PHOTO_BACKUP, writesToNas = true), night, ransomware, usage())
+    val read = evaluator.evaluate(WorkRequest.UserInitiated(PHOTO_BACKUP), night, ransomware, usage())
 
-    assertThat(write).isEqualTo(RuleDecision.Wait(reason))
+    assertThat(write).isEqualTo(RuleDecision.Wait(WaitReason.Frozen(FreezeReason.NOT_MEDIA)))
     assertThat(read.isRun).isTrue()
   }
 

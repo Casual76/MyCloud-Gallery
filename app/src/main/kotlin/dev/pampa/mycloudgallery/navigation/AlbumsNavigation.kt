@@ -72,6 +72,13 @@ class AlbumsHostViewModel @Inject constructor(private val gallery: GalleryGraph)
   val editorPort: dev.pampa.mycloudgallery.feature.viewer.editor.ViewerEditorPort?
     get() = gallery.viewerServices.editor
 
+  /** Cantiere 1 (Audit 7): aggiornamento manuale della scheda Album condiviso con la Libreria. */
+  val refreshAvailable: Boolean get() = gallery.libraryRefresh.available
+
+  suspend fun refresh() {
+    gallery.libraryRefresh.refresh()
+  }
+
   private val coverCropFlow = MutableStateFlow<CoverCropRequest?>(null)
   val coverCropRequest: StateFlow<CoverCropRequest?> = coverCropFlow.asStateFlow()
 

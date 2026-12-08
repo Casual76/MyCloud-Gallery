@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.core.backup.upload
 
 import android.media.MediaDataSource
+import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.metadata.contract.MediaBytes
 import dev.pampa.mycloudgallery.core.model.QuickHash
 import dev.pampa.mycloudgallery.core.model.QuickHashAlgorithm
@@ -32,7 +33,7 @@ internal object PhoneReading {
     val head = ByteArray(if (split) QuickHashAlgorithm.CHUNK_BYTES else size.toInt())
     val tail = ByteArray(if (split) QuickHashAlgorithm.CHUNK_BYTES else 0)
     val tailStart = size - tail.size
-    val memory = if (keepInMemory) ByteArray(size.toInt()) else null
+    val memory = if (keepInMemory) allocateOrNull(size.toInt()) else null
     var position = 0L
     while (position < size) {
       val end = minOf(position + chunkBytes, size)
@@ -47,6 +48,20 @@ internal object PhoneReading {
     }
     return Result(Sha256(hex(digest.digest())), QuickHashAlgorithm.compute(size, head, tail), memory, endsAtSize = endsAt(bytes, size))
   }
+
+  /**
+   * C4 (audit 1): l'array per tenere il file in memoria, o null se la memoria non basta (`OutOfMemoryError` della sola allocazione): il file si
+   * legge lo stesso e si carichera' rileggendo il telefono a pezzi, mai una morte del processo per un file da tenere in memoria. Solo
+   * l'`OutOfMemoryError` di questa allocazione si cattura: ogni altro `Error` passa (la "morte del processo" dei test compresa).
+   */
+  internal fun allocateOrNull(size: Int): ByteArray? = try {
+    ByteArray(size)
+  } catch (_: OutOfMemoryError) {
+    GalleryLog.w(TAG) { "memoria insufficiente per tenere il file: si rilegge dal telefono" }
+    null
+  }
+
+  private const val TAG = "BackupUpload"
 
   /** Il file finisce dove dice il MediaStore: stessa dimensione sul descrittore aperto e nessun byte dopo `size` (R6). */
   private suspend fun endsAt(bytes: MediaBytes, size: Long): Boolean = bytes.size == size && bytes.read(size until size + 1).isEmpty()
@@ -71,8 +86,11 @@ internal object PhoneReading {
   }
 }
 
-/** I byte di un file gia' letti in memoria (D10: la preparazione lavora sugli stessi byte dell'hash, senza rileggere il telefono). */
-internal class InMemoryMediaBytes(private val data: ByteArray) : MediaBytes {
+/**
+ * I byte di un file gia' letti in memoria (D10: la preparazione lavora sugli stessi byte dell'hash, senza rileggere il telefono). C4: il caricamento
+ * scrive direttamente da [data] con un offset (nessuna copia da 1 MiB per blocco, nessun `copyOfRange`).
+ */
+internal class InMemoryMediaBytes(internal val data: ByteArray) : MediaBytes {
   override val size: Long get() = data.size.toLong()
 
   override suspend fun read(range: LongRange): ByteArray {

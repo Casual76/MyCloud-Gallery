@@ -3,6 +3,7 @@ package dev.pampa.mycloudgallery.backup
 import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStatus
 import dev.pampa.mycloudgallery.core.backup.contract.SafetyCounts
+import dev.pampa.mycloudgallery.core.backup.contract.SourceStatus
 import dev.pampa.mycloudgallery.core.backup.contract.StopBy
 import dev.pampa.mycloudgallery.core.backup.contract.WaitReason
 import dev.pampa.mycloudgallery.core.library.contract.LibraryBackupStatus
@@ -128,6 +129,26 @@ object BackupStatusReducers {
    */
   fun heroProblem(problems: Map<BackupProblemCode, Int>): Pair<BackupProblemCode, Int>? =
     problems.filterKeys { it.marksMedia && it != BackupProblemCode.LOST_BEFORE_BACKUP }.entries.minByOrNull { it.key.ordinal }?.toPair()
+
+  /** Le righe delle sorgenti dopo «Ho capito» ([acknowledgeLost]) e la soglia da ricordare ([seen]). */
+  data class LostAck(val rows: List<SourceStatus>, val seen: Int)
+
+  /** Quante foto o video cancellati dal telefono prima del backup dicono le righe delle sorgenti (la somma che la pagina mostra). */
+  fun lostTotal(rows: List<SourceStatus>): Int = rows.sumOf { it.problems[BackupProblemCode.LOST_BEFORE_BACKUP] ?: 0 }
+
+  /**
+   * 08/12/2026 (feedback di Alessio): «Ho capito» sulle foto cancellate prima del backup. Con [seen] (le foto gia' viste e confermate) la riga sparisce
+   * finche' il loro numero non **cresce** (una foto persa dopo il tocco): allora torna, con il numero intero. Quando il numero scende (una foto
+   * ricomparsa sul telefono, righe pulite dopo 60 giorni) la soglia lo segue, cosi' una foto persa domani si vede. Pura.
+   */
+  fun acknowledgeLost(rows: List<SourceStatus>, seen: Int): LostAck {
+    val total = lostTotal(rows)
+    if (total > seen) return LostAck(rows, seen)
+    val hidden = rows.map { row ->
+      if (BackupProblemCode.LOST_BEFORE_BACKUP in row.problems) row.copy(problems = row.problems - BackupProblemCode.LOST_BEFORE_BACKUP) else row
+    }
+    return LostAck(hidden, total)
+  }
 
   /**
    * Perche' aspetta una coda che non sta caricando: il motivo delle regole; se le regole lasciano partire ([WaitReason.NEXT_RUN]) e il NAS tiene occupato

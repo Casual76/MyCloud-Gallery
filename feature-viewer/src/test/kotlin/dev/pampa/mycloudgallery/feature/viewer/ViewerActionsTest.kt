@@ -26,8 +26,9 @@ import org.robolectric.Shadows.shadowOf
 /**
  * Il menu a capacita' (D13) e le azioni: **solo cio' che funziona**. Senza azioni locali non ci sono preferito e
  * nascondi, senza azioni di sistema non ci sono condividi, copia ed elimina; su Android 10 l'eliminazione non c'e'.
- * Ogni azione che esce dall'app (condividi, apri in Mappe, elimina) passa da un tocco dell'utente, e l'eliminazione
- * anche da un foglio che dice che sul NAS non c'e' ancora una copia (D14).
+ * Ogni azione che esce dall'app (condividi, apri in Mappe, elimina) passa da un tocco dell'utente. Cantiere 4 (decisione A3, stile Google Foto):
+ * l'eliminazione va subito al dialogo di sistema del cestino di Android (niente foglio dell'app prima: si recupera per 30 giorni) e l'avviso dopo ha
+ * "Annulla"; nascondi e mostra hanno "Annulla" sull'avviso.
  */
 class ViewerActionsTest : ViewerTestBase() {
 
@@ -317,29 +318,31 @@ class ViewerActionsTest : ViewerTestBase() {
   }
 
   @Test
-  fun eliminaChiedeConfermaEAvvisaCheSulNasNonCeUnaCopia() {
+  fun a3_eliminaVaSubitoAlCestinoDiAndroid_senzaUnFoglioDellAppPrima() {
     show()
     composeRule.onNodeWithContentDescription("Elimina dal telefono").performClick()
-    composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithText("Eliminare la foto dal telefono?").fetchSemanticsNodes().isNotEmpty() }
-    composeRule.onNode(hasText("Non c’è ancora una copia sul NAS", substring = true)).assertExists()
-    // Niente e' partito: serve la conferma.
-    assertThat(intents.trashRequests).isEmpty()
-    composeRule.onNode(hasText("Elimina dal telefono") and hasClickAction()).performClick()
     composeRule.waitForIdle()
+    // Un tocco: subito il dialogo di sistema del cestino (nessuno, con "Gestione dei contenuti multimediali"). Nessuna doppia domanda.
     assertThat(intents.trashRequests).hasSize(1)
     val (refs, trash) = intents.trashRequests.single()
     assertThat(refs).containsExactly(currentRef)
     assertThat(trash).isTrue()
+    composeRule.onAllNodesWithText("Eliminare la foto dal telefono?").assertCountEquals(0)
   }
 
   @Test
-  fun annullaNonEliminaNiente() {
+  fun a3_nascondiHaAnnullaSullAvviso_cheLoRiportaNellaLibreria() {
     show()
-    composeRule.onNodeWithContentDescription("Elimina dal telefono").performClick()
-    composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithText("Annulla").fetchSemanticsNodes().isNotEmpty() }
-    composeRule.onNodeWithText("Annulla").performClick()
+    openMenu()
+    composeRule.onNodeWithText("Nascondi").performClick()
     composeRule.waitForIdle()
-    assertThat(intents.trashRequests).isEmpty()
+    assertThat(actions.hidden).containsExactly(currentId)
+    fixture.items.publish(fixture.without(setOf(currentId)))
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Nascosto").assertExists()
+    composeRule.onNode(hasText("Annulla") and hasClickAction()).performClick()
+    composeRule.waitForIdle()
+    assertThat(actions.hidden).isEmpty()
   }
 
   @Test

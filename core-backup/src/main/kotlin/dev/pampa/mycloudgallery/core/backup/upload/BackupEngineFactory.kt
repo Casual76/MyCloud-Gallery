@@ -38,6 +38,8 @@ class BackupEnginePorts(
   val foreground: () -> Boolean = { false },
   /** 5B (P14, D24): i file in arrivo da caricare; null = gli elementi `INCOMING` aspettano. */
   val incoming: IncomingUploadPorts? = null,
+  /** C2 (audit 1): i punti di ripresa delle riletture di verifica dei file grandi (`FileVerifyCheckpoints` in `noBackupFilesDir/backup-verify/`). */
+  val verifyCheckpoints: VerifyCheckpoints = VerifyCheckpoints.NONE,
 )
 
 /**
@@ -78,6 +80,7 @@ object BackupEngineFactory {
       config = config,
       foreground = ports.foreground,
       incoming = ports.incoming,
+      verifyCheckpoints = ports.verifyCheckpoints,
     )
   }
 

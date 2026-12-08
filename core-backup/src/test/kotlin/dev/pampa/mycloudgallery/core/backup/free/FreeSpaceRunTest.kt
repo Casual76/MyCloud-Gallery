@@ -30,9 +30,9 @@ import org.junit.Test
 
 /**
  * P9, il giro di "Libera spazio" dopo il piano (§2.5 punti 2-7, D21, D31, R6 della 4B): lotti di al massimo 2.000, "Libera subito" solo con due
- * gesti distinti, la conferma legata al piano per 10 minuti, la verifica che vale 6 ore di orologio monotono e solo nello stesso avvio del
- * telefono, il controllo finale prima di ogni dialogo, le risposte di Android (confermato, rifiutato, in parte, sconosciuto), E-B22 a giro
- * iniziato, D13 nei lotti.
+ * gesti distinti, la conferma legata al piano per 10 minuti, il controllo finale prima di ogni dialogo, le risposte di Android (confermato,
+ * rifiutato, in parte, sconosciuto), E-B22 a giro iniziato, D13 nei lotti. Cantiere 4 (A2): la verifica **non scade** piu' (ne' dopo 6 ore ne'
+ * dopo un riavvio) e una copia verificata dal backup con il timbro invariato non si rilegge.
  */
 class FreeSpaceRunTest {
 
@@ -119,51 +119,52 @@ class FreeSpaceRunTest {
   }
 
   @Test
-  fun laVerificaValeSeiOre_dalLInizioDelGiro() = runTest {
+  fun a2_laVerificaNonScade_dopoSeiOreIlLottoSiRicontrollaEVa() = runTest {
     repeat(2) { bench.safe() }
     val run = bench.start()
-    assertThat(run.validUntilMonotonicMs).isEqualTo(bench.clock.monotonicMs() + FreeSpaceRules.VERIFICATION_VALID_MS)
-    bench.clock.monotonic += FreeSpaceRules.VERIFICATION_VALID_MS
-    // Esattamente 6 ore: vale ancora.
-    val batch = bench.space.nextBatch(run)
-    assertThat(batch).isNotNull()
-    bench.space.recordOutcome(batch!!, TrashOutcome.Refused)
+    // A2 (cantiere 4): nessun conto alla rovescia.
+    assertThat(run.validUntilMonotonicMs).isNull()
+    bench.clock.monotonic += FreeSpaceRules.DIALOG_WINDOW_MS + 60_000
+    assertThat(bench.refresh(run).state).isEqualTo(FreeSpaceRunState.READY)
+    val done = bench.freeAll(run)
+    assertThat(done.state).isEqualTo(FreeSpaceRunState.DONE)
+    assertThat(bench.removed).hasSize(2)
 
+    // Il controllo finale vale comunque: una copia cambiata nelle ore di attesa esce prima del dialogo (L39).
+    val later = bench.safe()
     val run2 = bench.start()
-    bench.clock.monotonic += FreeSpaceRules.VERIFICATION_VALID_MS + 1
-    assertThat(bench.space.nextBatch(run2)).isNull()
-    assertThat(bench.refresh(run2).state).isEqualTo(FreeSpaceRunState.EXPIRED)
-    assertThat(bench.removed).isEmpty()
+    bench.clock.monotonic += FreeSpaceRules.DIALOG_WINDOW_MS + 1
+    bench.corruptOnNas(FreeSpaceBench.PRIVATE, later.privatePaths.getValue(later.current))
+    val after = bench.freeAll(run2)
+    assertThat(after.dropped).containsExactly(FreeSpaceExclusion.COPY_CHANGED, 1)
+    assertThat(bench.phone.ref(later.phoneId!!)).isNotNull()
   }
 
   @Test
-  fun unRiavvioAnnullaLaVerifica_ancheSeLOrologioMonotonoSembraBuono() = runTest {
+  fun a2_dopoUnRiavvioIlGiroRiprende_eIlControlloFinaleValeLoStesso() = runTest {
     repeat(2) { bench.safe() }
     val run = bench.start()
-    // Il telefono si riavvia: il processo muore, il monotono riparte da capo e il conteggio dei riavvii sale.
+    // Il telefono si riavvia: il processo muore, il monotono riparte da capo e il conteggio dei riavvii sale. Il giro resta (A2).
     bench.restart()
     bench.bootCount = bench.bootCount!! + 1
     bench.clock.monotonic = 5_000
-    assertThat(bench.space.nextBatch(run)).isNull()
-    assertThat(bench.refresh(run).state).isEqualTo(FreeSpaceRunState.EXPIRED)
+    val batch = bench.space.nextBatch(run)
+    assertThat(batch).isNotNull()
+    assertThat(bench.batchViolations(batch!!)).isEmpty()
+    bench.space.recordOutcome(batch, bench.dialog(batch))
+    assertThat(bench.removed).hasSize(2)
 
-    // Anche con il monotono "avanti" rispetto all'inizio del giro (dopo un riavvio ci arriva in fretta): conta il conteggio dei riavvii.
-    val run2 = bench.start()
-    bench.restart()
-    bench.bootCount = bench.bootCount!! + 1
-    bench.clock.monotonic += 60_000
-    assertThat(bench.space.nextBatch(run2)).isNull()
-    assertThat(bench.refresh(run2).state).isEqualTo(FreeSpaceRunState.EXPIRED)
-
-    // Il monotono che torna indietro (un riavvio senza conteggio): scaduto.
+    // Il monotono che torna indietro (un riavvio senza conteggio) non cambia niente: il lotto si ricontrolla e va.
+    val third = bench.safe()
     val run3 = bench.start()
     bench.clock.monotonic -= 1
-    assertThat(bench.space.nextBatch(run3)).isNull()
-    assertThat(bench.removed).isEmpty()
+    val done = bench.freeAll(run3)
+    assertThat(done.freedItems).isEqualTo(1)
+    assertThat(bench.removed.map { it.mediaStoreId }).contains(third.phoneId)
   }
 
   @Test
-  fun stessoAvvio_unProcessoNuovoRiprendeIlGiro_senzaConteggioDeiRiavviiNo() = runTest {
+  fun stessoAvvio_unProcessoNuovoRiprendeIlGiro_ancheSenzaConteggioDeiRiavvii() = runTest {
     repeat(3) { bench.safe() }
     val run = bench.start(budget = Duration.ZERO)
     assertThat(run.state).isEqualTo(FreeSpaceRunState.VERIFYING)
@@ -175,16 +176,14 @@ class FreeSpaceRunTest {
     bench.freeAll(resumed)
     assertThat(bench.removed).hasSize(3)
 
-    // Senza il conteggio dei riavvii la verifica vale solo nello stesso processo: dopo una morte del processo il giro e' scaduto.
+    // A2: anche senza il conteggio dei riavvii il giro riprende dopo la morte del processo (il diario ha tutto cio' che serve al controllo finale).
     bench.bootCount = null
     repeat(2) { bench.safe() }
     val run2 = bench.start(budget = Duration.ZERO)
     bench.restart()
-    assertThat(bench.space.resume(run2, 1.hours).state).isEqualTo(FreeSpaceRunState.EXPIRED)
-    // Nello stesso processo invece va.
-    val run3 = bench.start()
-    assertThat(run3.state).isEqualTo(FreeSpaceRunState.READY)
-    bench.freeAll(run3)
+    val resumed2 = bench.space.resume(run2, 1.hours)
+    assertThat(resumed2.state).isEqualTo(FreeSpaceRunState.READY)
+    bench.freeAll(resumed2)
     assertThat(bench.removed).hasSize(5)
   }
 
@@ -368,7 +367,7 @@ class FreeSpaceRunTest {
   }
 
   @Test
-  fun dueCopieDelTelefonoDelloStessoMedia_unaRiletturaSola() = runTest {
+  fun dueCopieDelTelefonoDelloStessoMedia_liberaSubito_unaRiletturaSola() = runTest {
     val m = bench.safe()
     // La stessa foto in due cartelle del telefono (E-L3): due righe, una versione, una copia privata da rileggere.
     val phoneId = 9_000L
@@ -385,11 +384,54 @@ class FreeSpaceRunTest {
         ),
       )
     }
+    // "Libera subito" (definitivo) rilegge per intero: la copia privata una volta sola per le due righe.
     val opens = bench.nas.opens.get()
-    val run = bench.start()
+    val run = bench.start(permanent = true)
     assertThat(run.readyItems).isEqualTo(2)
     assertThat(bench.nas.opens.get() - opens).isEqualTo(1)
     bench.freeAll(run)
     assertThat(bench.removed).hasSize(2)
+  }
+
+  @Test
+  fun a2_ilCestinoDiAndroid_siFidaDellaVerificaDelBackup_nessunByteLetto() = runTest {
+    // Dieci media al sicuro nella stessa cartella del NAS: la verifica del giro guarda solo i timbri, con un elenco della cartella.
+    val made = (1..10).map { bench.safe() }
+    val opens = bench.nas.opens.get()
+    val read = bench.nas.bytesRead.get()
+    val stats = bench.nas.statCalls.get()
+    val lists = bench.nas.listCalls.get()
+    val run = bench.start()
+    assertThat(run.state).isEqualTo(FreeSpaceRunState.READY)
+    assertThat(run.readyItems).isEqualTo(10)
+    assertThat(bench.nas.opens.get() - opens).isEqualTo(0)
+    assertThat(bench.nas.bytesRead.get() - read).isEqualTo(0)
+    assertThat(bench.nas.statCalls.get() - stats).isEqualTo(0)
+    assertThat(bench.nas.listCalls.get() - lists).isEqualTo(1)
+    // Nessuna "verificata adesso" nel catalogo: vale la verifica del backup.
+    assertThat(bench.catalog.verifications).isEmpty()
+    val done = bench.freeAll(run)
+    assertThat(done.freedItems).isEqualTo(10)
+    assertThat(bench.removed.map { it.mediaStoreId }).containsExactlyElementsIn(made.map { it.phoneId })
+    // Anche il controllo finale prima del dialogo: un elenco della cartella, nessuno stat per copia, nessun byte.
+    assertThat(bench.nas.statCalls.get() - stats).isEqualTo(0)
+    assertThat(bench.nas.bytesRead.get() - read).isEqualTo(0)
+  }
+
+  @Test
+  fun a2_ilTimbroCambiatoDopoIlBackup_siRileggePerIntero() = runTest {
+    val touched = bench.safe()
+    val ok = bench.safe()
+    // Il PC "tocca" la copia senza cambiarne i byte (solo la data): il timbro non e' piu' quello del backup, la rilettura completa dice che e' lei.
+    val path = touched.privatePaths.getValue(touched.current)
+    bench.clock.advance(5_000)
+    bench.nas.modify(FreeSpaceBench.PRIVATE, path, NasContent.of(bench.nas.bytes(FreeSpaceBench.PRIVATE, path)!!))
+    val opens = bench.nas.opens.get()
+    val run = bench.start()
+    assertThat(run.readyItems).isEqualTo(2)
+    assertThat(bench.nas.opens.get() - opens).isEqualTo(1)
+    assertThat(bench.catalog.verifications.map { it.second }).containsExactly(true)
+    bench.freeAll(run)
+    assertThat(bench.removed.map { it.mediaStoreId }).containsExactly(touched.phoneId, ok.phoneId)
   }
 }

@@ -57,7 +57,24 @@ class ManifestComponentsTest {
     for (tag in listOf("uses-permission", "uses-permission-sdk-23", "permission", "uses-feature", "queries")) {
       assertThat(children(manifest, tag)).isEmpty()
     }
-    assertThat(File("src/main/AndroidManifest.xml").readText().substringAfter("<application")).doesNotContain("MANAGE_MEDIA")
+    val rawManifest = File("src/main/AndroidManifest.xml").readText().replace(Regex("""<!--[\s\S]*?-->"""), "")
+    assertThat(rawManifest.substringAfter("<application")).doesNotContain("MANAGE_MEDIA")
+    // Cantiere 4 (A3): MANAGE_MEDIA lo dichiara solo `:app`, mai questo modulo (nessun permesso qui, nemmeno prima di `<application>`).
+    assertThat(rawManifest).doesNotContain("MANAGE_MEDIA")
+  }
+
+  /**
+   * Cantiere 4 (decisione A3 di Alessio, D19/D29 aggiornate): `:app` dichiara `MANAGE_MEDIA` come accesso speciale **facoltativo** (toglie solo il
+   * dialogo di conferma di sistema) e il tipo `dataSync` per il servizio in primo piano di WorkManager; l'accesso a tutti i file resta fuori.
+   */
+  @Test
+  fun appHaIlPermessoFacoltativoManageMedia_eNienteAccessoATuttiIFile() {
+    val app = File("../app/src/main/AndroidManifest.xml").readText()
+    assertThat(app).contains("android.permission.MANAGE_MEDIA")
+    assertThat(app).contains("android.permission.FOREGROUND_SERVICE_DATA_SYNC")
+    assertThat(app).contains("androidx.work.impl.foreground.SystemForegroundService")
+    assertThat(app).contains("android:foregroundServiceType=\"dataSync\"")
+    assertThat(app).doesNotContain("MANAGE_EXTERNAL_STORAGE")
   }
 
   @Test

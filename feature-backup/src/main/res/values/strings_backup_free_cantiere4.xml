@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Cantiere 4 (decisioni A2 e A3 di Alessio): "Solo dal telefono" in un passo e "Gestione dei contenuti multimediali" facoltativa. Solo numeri:
+       mai il nome di un file. Le apostrofi sono quelle tipografiche (’). -->
+
+  <!-- "Solo dal telefono" in un passo: il tocco sul foglio e' la conferma, poi il dialogo di sistema (nessuno, con la gestione concessa). -->
+  <string name="backup_free_phone_action_quick">Togli dal telefono</string>
+  <string name="backup_free_phone_quick_working_title">Tolgo dal telefono…</string>
+  <string name="backup_free_phone_quick_working_detail">Ricontrollo le copie sul NAS, poi Android le sposta nel cestino del telefono.</string>
+  <plurals name="backup_free_phone_quick_done_title">
+    <item quantity="one">%1$s elemento tolto dal telefono (%2$s)</item>
+    <item quantity="other">%1$s elementi tolti dal telefono (%2$s)</item>
+  </plurals>
+  <string name="backup_free_phone_quick_done_detail">Restano sul NAS. Dal cestino del telefono si recuperano per 30 giorni.</string>
+  <plurals name="backup_free_phone_quick_kept">
+    <item quantity="one">%1$s è rimasto sul telefono.</item>
+    <item quantity="other">%1$s sono rimasti sul telefono.</item>
+  </plurals>
+  <string name="backup_free_phone_quick_nothing_title">Non è cambiato niente</string>
+  <string name="backup_free_phone_quick_nothing_detail">Le copie sono ancora sul telefono. Puoi riprovare da Libera spazio.</string>
+
+  <!-- "Gestione dei contenuti multimediali" (MANAGE_MEDIA, Android 12+): facoltativa, la attiva l'utente dalle Impostazioni di sistema. -->
+  <string name="backup_free_manage_media_title">Togli senza la conferma di Android</string>
+  <string name="backup_free_manage_media_detail">Con «Gestione dei contenuti multimediali» Android non chiede più conferma: basta il tuo tocco qui. Puoi toglierla quando vuoi.</string>
+  <string name="backup_free_manage_media_action">Attiva</string>
+</resources>

@@ -189,25 +189,51 @@ class CatalogProjectionTest {
     assertThat(b.visible()).isEmpty()
   }
 
+  /**
+   * Audit 8 (Cantiere 2): un **nascosto** acceso con un'impronta che indica piu' media (prima dell'unione la stessa foto e' piu' media) li
+   * nasconde **tutti** (fail-closed, E-H1): mai un nascosto perso per ambiguita'. Un preferito, o lo spegnimento di un nascosto, con la stessa
+   * ambiguita' resta in attesa: mai mostrare o marcare una foto a caso.
+   */
   @Test
-  fun dueMediaConLaStessaImprontaRapidaNonSiConfondonoMai() = runBlocking<Unit> {
+  fun unNascostoConImprontaAmbiguaNascondeTuttiICandidati_IlPreferitoNo() = runBlocking<Unit> {
     val b = newPhone()
     val quick = QuickHash("ab".repeat(32))
     val one = b.record(Fingerprint(5_000, quick, Sha256("01".repeat(32))))
     val two = b.catalog.record(observation(Fingerprint(5_000, quick, Sha256("02".repeat(32)))), MediaCatalog.WhenUndecided.KEEP_SEPARATE).mediaId!!
     assertThat(one).isNotEqualTo(two)
+    val unknown = MediaId.random().value
 
-    val entry = PersonalEntry(
-      flagKey(MediaId.random().value, PersonalFields.HIDDEN),
-      NAS_NOW,
-      world.device().id,
-      PersonalValue.Flag(true),
-      PersonalFingerprint(5_000, quick),
-    )
-    // Con l'impronta ambigua nessuno dei due si nasconde: meglio una foto in piu' visibile che quella sbagliata nascosta.
-    assertThat(b.projection.apply(entry)).isEqualTo(ProjectionResult.UNRESOLVED)
-    assertThat(b.flags(one).hidden).isFalse()
-    assertThat(b.flags(two).hidden).isFalse()
+    val favorite = PersonalEntry(flagKey(unknown, PersonalFields.FAVORITE), NAS_NOW, world.device().id, PersonalValue.Flag(true), PersonalFingerprint(5_000, quick))
+    assertThat(b.projection.apply(favorite)).isEqualTo(ProjectionResult.UNRESOLVED)
+    assertThat(b.flags(one).favorite).isFalse()
+    assertThat(b.flags(two).favorite).isFalse()
+
+    val hidden = PersonalEntry(flagKey(unknown, PersonalFields.HIDDEN), NAS_NOW, world.device().id, PersonalValue.Flag(true), PersonalFingerprint(5_000, quick))
+    assertThat(b.projection.apply(hidden)).isEqualTo(ProjectionResult.APPLIED)
+    assertThat(b.flags(one).hidden).isTrue()
+    assertThat(b.flags(two).hidden).isTrue()
+    assertThat(b.visible()).containsNoneOf(one.value, two.value)
+
+    // Spegnerlo con la stessa ambiguita' non mostra niente.
+    val shown = PersonalEntry(flagKey(unknown, PersonalFields.HIDDEN), NAS_NOW + 1, world.device().id, PersonalValue.Flag(false), PersonalFingerprint(5_000, quick))
+    assertThat(b.projection.apply(shown)).isEqualTo(ProjectionResult.UNRESOLVED)
+    assertThat(b.flags(one).hidden).isTrue()
+    assertThat(b.flags(two).hidden).isTrue()
+  }
+
+  /** Audit 8: anche con l'id noto, il nascosto vale per gli altri media con la stessa impronta (la copia del NAS non ancora unita). */
+  @Test
+  fun unNascostoConIdNotoNascondeAncheIGemelliNonAncoraUniti() = runBlocking<Unit> {
+    val b = newPhone()
+    val quick = QuickHash("cd".repeat(32))
+    val phone = b.record(Fingerprint(7_000, quick))
+    val twin = b.catalog.record(observation(Fingerprint(7_000, quick)), MediaCatalog.WhenUndecided.KEEP_SEPARATE).mediaId!!
+    assertThat(phone).isNotEqualTo(twin)
+
+    val hidden = PersonalEntry(flagKey(phone.value, PersonalFields.HIDDEN), NAS_NOW, world.device().id, PersonalValue.Flag(true), PersonalFingerprint(7_000, quick))
+    assertThat(b.projection.apply(hidden)).isEqualTo(ProjectionResult.APPLIED)
+    assertThat(b.flags(phone).hidden).isTrue()
+    assertThat(b.flags(twin).hidden).isTrue()
   }
 
   @Test

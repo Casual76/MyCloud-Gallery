@@ -3,9 +3,11 @@ package dev.pampa.mycloudgallery.feature.library
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.ReportProblem
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -19,6 +21,7 @@ import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.core.model.MediaId
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Un'azione dell'utente che non e' riuscita o non e' partita, e che la schermata **deve dire** (revisione di sicurezza, R8
@@ -72,6 +75,14 @@ internal sealed interface ActionNotice {
 
   /** Fase 7 (P13): nel selettore dei media (le foto d'esempio di un album smart, "Aggiungi foto") se ne possono scegliere al piu' [limit]. */
   data class PickTooMany(val limit: Int) : ActionNotice
+
+  /**
+   * Cantiere 4 (decisione A3 di Alessio, stile Google Foto): "Nascondi" e' riuscito, subito, senza conferme: [count] elementi sono nei Nascosti e
+   * l'avviso ha "Annulla" ([undo] li riporta nella Libreria con la stessa scrittura; se non riesce lo dice lui). Mai un id nei `toString`.
+   */
+  class Hidden(val count: Int, val undo: suspend () -> Unit) : ActionNotice {
+    override fun toString(): String = "Hidden($count)"
+  }
 }
 
 /**
@@ -112,6 +123,8 @@ internal fun ActionNoticeCard(notice: ActionNotice, backdrop: GlassBackdropState
     delay(NoticeMillis)
     onDismiss()
   }
+  // Cantiere 4 (A3): "Annulla" lavora anche dopo che l'avviso si e' chiuso (la scrittura non si interrompe a meta').
+  val undoScope = rememberCoroutineScope()
   val title: String
   val message: String
   when (notice) {
@@ -171,15 +184,30 @@ internal fun ActionNoticeCard(notice: ActionNotice, backdrop: GlassBackdropState
       title = stringResource(R.string.notice_similar_not_analyzed_title)
       message = stringResource(R.string.notice_similar_not_analyzed_message)
     }
+    is ActionNotice.Hidden -> {
+      title = pluralStringResource(R.plurals.notice_hidden_title, notice.count, GalleryNumbers.format(notice.count))
+      message = stringResource(R.string.notice_hidden_message)
+    }
   }
   GalleryGridNotice(
     // E-H2 non e' un errore: nascondere e' riuscito. L'icona della famiglia, non il triangolo dei guasti.
-    icon = if (notice is ActionNotice.FamilyStillSees) Icons.Rounded.Groups else Icons.Rounded.ReportProblem,
+    icon = when (notice) {
+      is ActionNotice.FamilyStillSees -> Icons.Rounded.Groups
+      is ActionNotice.Hidden -> Icons.Rounded.VisibilityOff
+      else -> Icons.Rounded.ReportProblem
+    },
     title = title,
     message = message,
     backdrop = backdrop,
     modifier = modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-    actionLabel = stringResource(R.string.notice_dismiss),
-    onAction = onDismiss,
+    actionLabel = stringResource(if (notice is ActionNotice.Hidden) R.string.notice_undo else R.string.notice_dismiss),
+    onAction = if (notice is ActionNotice.Hidden) {
+      {
+        undoScope.launch { notice.undo() }
+        onDismiss()
+      }
+    } else {
+      onDismiss
+    },
   )
 }

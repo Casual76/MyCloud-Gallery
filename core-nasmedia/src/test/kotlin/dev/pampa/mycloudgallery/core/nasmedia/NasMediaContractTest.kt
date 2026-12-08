@@ -69,10 +69,13 @@ class NasMediaContractTest {
 
   @Test
   fun leSoglieDelCongelamentoSonoQuelleDiD10() {
+    // 08/12/2026: distruttivi max(50, 10%); spariti anti-disastro (max(200, 25%) in un giro, mai oltre il 90%).
     assertThat(MassChangeRule.threshold(0)).isEqualTo(50)
-    assertThat(MassChangeRule.threshold(999)).isEqualTo(50)
-    assertThat(MassChangeRule.threshold(1001)).isEqualTo(51)
-    assertThat(MassChangeRule.threshold(12_244)).isEqualTo(613)
+    assertThat(MassChangeRule.threshold(500)).isEqualTo(50)
+    assertThat(MassChangeRule.threshold(501)).isEqualTo(51)
+    assertThat(MassChangeRule.threshold(12_244)).isEqualTo(1_225)
+    assertThat(MassChangeRule.vanishedThreshold(12_244)).isEqualTo(3_061)
+    assertThat(MassChangeRule.vanishedThreshold(9)).isEqualTo(MassChangeRule.NEVER)
   }
 
   @Test

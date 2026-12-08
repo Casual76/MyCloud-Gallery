@@ -20,6 +20,7 @@ import dev.pampa.mycloudgallery.core.model.NasStamp
 import dev.pampa.mycloudgallery.core.model.Sha256
 import dev.pampa.mycloudgallery.core.model.VersionId
 import dev.pampa.mycloudgallery.core.model.domain.SafetyRules
+import kotlinx.coroutines.CancellationException
 import dev.pampa.mycloudgallery.core.trust.nas.SharePath
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -35,6 +36,10 @@ import java.util.Locale
 // fatta qui (`verified_at`, L28). Un hash dell'indice non conta (F4-D8). Se una versione ha solo la copia dell'area comune parte prima il
 // guardiano (D9, E-B14). Mai: non proprio, non verificato, in caricamento o in errore, con una versione scoperta, con l'area congelata, fuori
 // dalla recinzione di D13.
+//
+// Cantiere 4 (decisione A2): ogni copia scelta porta l'istante della verifica del backup ([PlannedCheck.verifiedAtMillis]): la verifica del giro si
+// fida di quella verifica se il timbro sul NAS non e' cambiato (`SafeFreeSpace`, verifica leggera per cartella). Il piano e' istantaneo: una sola
+// domanda al diario del backup ([OpenItems]) invece di una per versione di ogni media.
 
 /** La scena in cui si decide: chi sono, la mia area privata, il cancello, la recinzione, oggi (dall'ora del NAS, mai dal telefono). */
 internal class FreeSpaceScene(
@@ -51,18 +56,53 @@ internal class FreeSpaceScene(
   val guardianAllowed: Boolean get() = gate == BackupGateState.OPEN
 }
 
-/** Una copia privata scelta per una versione da proteggere: da rileggere contro [expected] (la verifica sul momento). */
+/**
+ * Una copia privata scelta per una versione da proteggere: da controllare nella verifica del giro. A2: se [verifiedAtMillis] c'e' (la rilettura del
+ * backup) e il timbro sul NAS e' ancora [stamp], basta il timbro; altrimenti si rilegge per intero contro [expected].
+ */
 internal class PlannedCheck(
   val versionId: VersionId,
   val location: LocationId,
   val share: String,
   val path: SharePath,
-  /** Il timbro che il catalogo conosce: la rilettura vuole questo all'apertura. */
+  /** Il timbro che il catalogo conosce (registrato con la verifica del backup): la verifica leggera vuole questo sul NAS. */
   val stamp: NasStamp,
   val expected: Sha256,
   val size: Long,
+  /** L'istante (ora del NAS) della rilettura fatta dal backup (`verified_at`, L28); null = mai verificata: solo la rilettura completa vale. */
+  val verifiedAtMillis: Long? = null,
 ) {
+  /** La copia per i timbri in blocco per cartella. */
+  val copy: FolderStamps.Copy get() = FolderStamps.Copy(share, path)
+
   override fun toString(): String = "PlannedCheck($size B)"
+}
+
+/**
+ * Gli elementi aperti del diario del backup (in caricamento, guardiano, versione, scambio): [isOpen] dice se una versione ne ha uno. Piano
+ * istantaneo (cantiere 4): [snapshot] chiede **una volta** al diario quanti elementi aperti ci sono (`counts`, una query sull'indice dello stato);
+ * se nessuno, nessuna domanda per versione. Altrimenti ogni versione si chiede come prima (`openFor`): mai un elemento in caricamento dato per fermo.
+ */
+internal class OpenItems private constructor(private val store: BackupStore, private val noneOpen: Boolean) {
+
+  suspend fun isOpen(versionId: VersionId): Boolean = !noneOpen && store.openFor(versionId) != null
+
+  companion object {
+    /** Una domanda sola al diario adesso; se non risponde, si chiede versione per versione (fallire chiusi). */
+    suspend fun snapshot(store: BackupStore): OpenItems {
+      val none = try {
+        store.counts().open == 0
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        false
+      }
+      return OpenItems(store, none)
+    }
+
+    /** Senza istantanea: ogni versione si chiede al diario. */
+    fun live(store: BackupStore): OpenItems = OpenItems(store, noneOpen = false)
+  }
 }
 
 /** L'esito delle regole per una copia del telefono ([phoneLocation]). */
@@ -95,11 +135,20 @@ internal sealed interface CopyOutcome {
  */
 internal class FreeSpaceEvaluator(private val store: BackupStore, private val versions: VersionKeeper) {
 
+  /** Gli elementi aperti del diario del backup adesso, con una domanda sola (piano istantaneo). */
+  suspend fun openItems(): OpenItems = OpenItems.snapshot(store)
+
   /**
    * Le copie del telefono **presenti** di [fm] (con una riga del MediaStore valida) e il loro esito. Vuota se il media non ne ha.
    * [excludeRecentDays] = 0 salta il filtro "ultimi giorni" (la verifica e il controllo finale lo hanno gia' passato con il piano).
+   * [open] gli elementi aperti del diario del backup (di serie: chiesti versione per versione).
    */
-  suspend fun evaluate(fm: FreeSpaceMedia, scene: FreeSpaceScene, excludeRecentDays: Int): List<CopyOutcome> {
+  suspend fun evaluate(
+    fm: FreeSpaceMedia,
+    scene: FreeSpaceScene,
+    excludeRecentDays: Int,
+    open: OpenItems = OpenItems.live(store),
+  ): List<CopyOutcome> {
     val media = fm.media
     val rows = media.locations.mapNotNull { loc ->
       val phone = loc.location as? Location.Phone ?: return@mapNotNull null
@@ -107,7 +156,7 @@ internal class FreeSpaceEvaluator(private val store: BackupStore, private val ve
       loc to phone
     }
     if (rows.isEmpty()) return emptyList()
-    val mediaLevel = mediaExclusion(fm, scene)
+    val mediaLevel = mediaExclusion(fm, scene, open)
     return rows.map { (loc, phone) ->
       fenceExclusion(phone, scene)?.let { return@map CopyOutcome.Excluded(loc.id, it) }
       mediaLevel?.let { return@map CopyOutcome.Excluded(loc.id, it) }
@@ -123,7 +172,7 @@ internal class FreeSpaceEvaluator(private val store: BackupStore, private val ve
   }
 
   /** Cio' che vale per tutto il media: cancello, proprietario, caricamento o errore. */
-  private suspend fun mediaExclusion(fm: FreeSpaceMedia, scene: FreeSpaceScene): FreeSpaceExclusion? {
+  private suspend fun mediaExclusion(fm: FreeSpaceMedia, scene: FreeSpaceScene, open: OpenItems): FreeSpaceExclusion? {
     when (scene.gate) {
       // E-B22, D32: area congelata o scritture ferme. "Libera spazio" si fida dell'area privata: ferma con lei.
       BackupGateState.FROZEN, BackupGateState.WRITES_STOPPED -> return FreeSpaceExclusion.AREA_FROZEN
@@ -137,7 +186,7 @@ internal class FreeSpaceEvaluator(private val store: BackupStore, private val ve
     if (fm.problem?.marksMedia == true) return FreeSpaceExclusion.IN_PROGRESS_OR_ERROR
     // Un elemento aperto nel diario del backup per una qualunque versione: caricamento, guardiano, versione o scambio in corso.
     for (version in fm.media.versions) {
-      if (store.openFor(version.id) != null) return FreeSpaceExclusion.IN_PROGRESS_OR_ERROR
+      if (open.isOpen(version.id)) return FreeSpaceExclusion.IN_PROGRESS_OR_ERROR
     }
     return null
   }
@@ -172,7 +221,9 @@ internal class FreeSpaceEvaluator(private val store: BackupStore, private val ve
         verified.isNotEmpty() -> {
           val chosen = verified.sortedWith(compareByDescending<MediaLocation> { it.verifiedAtMillis }.thenBy { it.id.value }).first()
           val nas = chosen.location as Location.Nas
-          checks += PlannedCheck(versionId, chosen.id, nas.share, mediaPathOf(chosen)!!, nas.stampOf(chosen.stamp), hash!!, version.fingerprint.size)
+          checks += PlannedCheck(
+            versionId, chosen.id, nas.share, mediaPathOf(chosen)!!, nas.stampOf(chosen.stamp), hash!!, version.fingerprint.size, chosen.verifiedAtMillis,
+          )
           verifiedByVersion[versionId] = verified.mapTo(LinkedHashSet()) { it.id }
         }
         // Una copia privata mai riletta (o senza hash noto): non e' al sicuro. La riverifica la sistemera'; qui non si libera.

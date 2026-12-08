@@ -11,7 +11,14 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @property batchSize righe per lotto: una transazione del catalogo e un salvataggio del cursore per lotto.
  * @property fullHashMaxBytes oltre questa dimensione l'hash completo non si calcola durante la lettura: il media resta
- *   separato (`KEEP_SEPARATE`) e lo completa la manutenzione. Nessuna lettura a file interi grandi durante lo scorrimento.
+ *   separato (`KEEP_SEPARATE`) e lo completa la manutenzione. Nessuna lettura a file interi grandi durante lo scorrimento. Vale **solo**
+ *   per la lettura: non e' piu' la soglia minima degli hash rimandati ([deferredFullHashMinBytes]).
+ * @property deferredFullHashMinBytes audit 7 (coordinamento cantiere 2): la dimensione minima (esclusa) delle copie del telefono che la
+ *   manutenzione rilegge per intero (`DeferredFullHashes`). Era [fullHashMaxBytes] (64 MiB): una copia del telefono piu' piccola, nata prima
+ *   del suo gemello (la copia del NAS arrivata dopo, un `PROBABLE_DUPLICATE`) o rimasta senza hash completo, non lo riceveva mai e il gruppo
+ *   restava "da verificare" per sempre. Ora 0: **ogni** candidato doppione si verifica, con il budget e il tetto di file della manutenzione.
+ * @property liveCheckEvery audit 7 (cantiere 1): ogni quante righe lette di un lotto lungo si servono le righe appena indicate da Android
+ *   (il percorso rapido): una foto appena scattata non aspetta la fine di un lotto da [batchSize] della prima lettura.
  * @property vanishCap quante assenze confermate per transazione (l'accesso si ricontrolla prima di ognuna).
  * @property vanishAlarmMin l'ondata: se le posizioni che il MediaStore non mostra sono almeno `max(vanishAlarmMin, vivi)` (i vivi sono gli
  *   `_ID` del volume), un MediaStore che risponde a meta' non deve svuotare la Libreria (E-P1, E-P15): solo le assenze che il disco,
@@ -46,6 +53,8 @@ import kotlin.time.Duration.Companion.seconds
 data class PhoneSyncConfig(
   val batchSize: Int = 500,
   val fullHashMaxBytes: Long = 64L * 1024 * 1024,
+  val deferredFullHashMinBytes: Long = 0L,
+  val liveCheckEvery: Int = 25,
   val vanishCap: Int = 500,
   val vanishAlarmMin: Int = 2_000,
   val absenceConfirmAfter: Duration = 5.minutes,
@@ -66,6 +75,8 @@ data class PhoneSyncConfig(
   init {
     require(batchSize in 1..2_000) { "Lotto fuori misura." }
     require(fullHashMaxBytes >= 0) { "Soglia dell'hash completo negativa." }
+    require(deferredFullHashMinBytes >= 0) { "Soglia degli hash rimandati negativa." }
+    require(liveCheckEvery > 0) { "Passo del percorso rapido non positivo." }
     require(vanishCap > 0 && vanishAlarmMin > 0 && purgeCap > 0) { "Tetti non validi." }
     require(!absenceConfirmAfter.isNegative()) { "Attesa delle assenze negativa." }
     require(absenceUnknownRetry.isPositive()) { "Nuovo tentativo non positivo." }

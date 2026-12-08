@@ -150,6 +150,8 @@ fun MainScaffold(
   onAnalysisStatusClick: () -> Unit = {},
   // NA-9: la capsula del NAS apre i suoi dettagli (la Diagnostica), non l'azione della rete (WireGuard, la password).
   onNasStatusClick: () -> Unit = onStatusClick,
+  /** 08/12/2026 (feedback di Alessio): «Sblocca e riavvia» sotto «Lavori fermi» nella nuvola apre subito lo sblocco; null = la Diagnostica. */
+  onNasUnfreezeClick: (() -> Unit)? = null,
   libraryState: LibraryTabState = rememberEmptyLibraryTabState(),
   libraryViewer: ViewerServices? = null,
   collections: (@Composable (CollectionsSlot) -> Unit)? = null,
@@ -299,8 +301,9 @@ fun MainScaffold(
             onNetworkClick = onStatusClick,
             state = libraryState,
             tabBarScroll = tabBarScroll,
-            // I dettagli del NAS (e "Ho controllato, continua" dei lavori fermi) stanno in Diagnostica, come quelli della rete.
+            // I dettagli del NAS stanno in Diagnostica, come quelli della rete; i lavori fermi si sbloccano da qui in un tocco (08/12/2026).
             onNasStatusClick = onNasStatusClick,
+            onNasUnfreezeClick = onNasUnfreezeClick,
             // Fase 5A (D16): la terza voce del piede apre la pagina Backup.
             onBackupStatusClick = onBackupStatusClick,
             onAnalysisStatusClick = onAnalysisStatusClick,

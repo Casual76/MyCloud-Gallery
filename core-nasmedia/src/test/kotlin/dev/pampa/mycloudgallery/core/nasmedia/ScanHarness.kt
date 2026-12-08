@@ -21,6 +21,7 @@ import dev.pampa.mycloudgallery.core.nas.contract.Purpose
 import dev.pampa.mycloudgallery.core.nas.testing.InMemoryNasMedia
 import dev.pampa.mycloudgallery.core.nasmedia.contract.OwnChanges
 import dev.pampa.mycloudgallery.core.nasmedia.contract.OwnRemovals
+import dev.pampa.mycloudgallery.core.nasmedia.contract.FamilyRemovals
 import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanMode
 import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanReport
 import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanSettings
@@ -151,6 +152,9 @@ internal class ScanHarness(
   /** D32 (P14): cio' che le versioni di "questo dispositivo" hanno messo a un posto (franchigia, dal diario locale). */
   var ownChanges: OwnChanges = OwnChanges.NONE
 
+  /** 08/12/2026: cio' che gli altri dispositivi della famiglia hanno gia' tolto dalla share (lapidi dell'indice). */
+  var familyRemovals: FamilyRemovals = FamilyRemovals.NONE
+
   /** NA-4: la franchigia di "Ho controllato, continua" sta fuori dallo scanner (in produzione e' un file): sopravvive a [restartScanner]. */
   val acceptances = InMemoryFreezeAcceptances()
 
@@ -171,6 +175,7 @@ internal class ScanHarness(
     acceptances = acceptances,
     ownChanges = OwnChanges { share -> ownChanges.fileIds(share) },
     notMediaMemory = notMediaMemory(),
+    familyRemovals = FamilyRemovals { share, paths -> familyRemovals.removed(share, paths) },
   )
 
   var scanner: DefaultNasScanner = newScanner()

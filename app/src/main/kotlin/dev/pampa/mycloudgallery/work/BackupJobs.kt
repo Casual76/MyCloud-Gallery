@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
+import androidx.work.ExistingWorkPolicy
 import dev.pampa.mycloudgallery.core.backup.contract.BackupKind
 import dev.pampa.mycloudgallery.core.backup.contract.BackupTrigger
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
@@ -88,8 +89,16 @@ class JobSchedulerBackupJobs(context: Context) : BackupJobs {
   private val scheduler: JobScheduler? get() = app.getSystemService(JobScheduler::class.java)
   private val component = ComponentName(app, BackupJobService::class.java)
 
+  /**
+   * **C1 (audit 1)**: "Fai ora" parte **subito**, su ogni versione di Android:
+   * - Android 14+: il lavoro avviato dall'utente (UIDT) di `JobScheduler`, come sempre; se Android lo rifiuta (un esito o un'eccezione) il tocco non
+   *   si perde: il lavoro dell'utente di WorkManager ([BackupWorkScheduling.userNow], accelerato, promosso in primo piano dove si puo');
+   * - Android 10-13: direttamente il lavoro di WorkManager. Prima era un lavoro normale di `JobScheduler` che faceva una tappa delle foto e si faceva
+   *   riprogrammare con l'attesa crescente (fino a 5 ore): i video non partivano e la caduta della rete lo chiudeva.
+   */
   override fun userInitiated(trigger: BackupTrigger, confirmed: Boolean): Boolean {
     require(trigger == BackupTrigger.FIRST_BACKUP || trigger == BackupTrigger.USER_NOW) { "Solo il primo backup e \"Fai ora\" sono lavori dell'utente." }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return userNow(trigger, confirmed)
     val extras = PersistableBundle().apply {
       putString(EXTRA_TRIGGER, trigger.code)
       putInt(EXTRA_CONFIRMED, if (confirmed) 1 else 0)
@@ -97,14 +106,11 @@ class JobSchedulerBackupJobs(context: Context) : BackupJobs {
     // RE-11: una rete qualunque, anche senza internet (il NAS e' in LAN): `NETWORK_TYPE_ANY` chiede una rete validata.
     val builder = JobInfo.Builder(JOB_USER, component).setRequiredNetwork(LanConstraints.request()).setExtras(extras)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) builder.setUserInitiated(true)
-    return try {
+    val accepted = try {
       // D-8 (prove sul campo): Android rifiuta un lavoro dell'utente chiesto con l'app non in primo piano con un esito, non con un'eccezione.
       // Prima l'esito si ignorava e il tocco spariva senza una traccia: adesso il log lo dice e (BS2-2) la pagina non dice «Sto partendo».
-      val accepted = scheduler?.schedule(builder.build()) == JobScheduler.RESULT_SUCCESS
-      if (!accepted) GalleryLog.w(TAG) { "lavoro del backup rifiutato da Android" }
-      accepted
+      scheduler?.schedule(builder.build()) == JobScheduler.RESULT_SUCCESS
     } catch (e: IllegalStateException) {
-      // UIDT chiesto con l'app non visibile: il backup riprende con i lavori a tappe.
       GalleryLog.w(TAG) { "lavoro del backup non programmato: ${e.javaClass.simpleName}" }
       false
     } catch (e: SecurityException) {
@@ -114,10 +120,26 @@ class JobSchedulerBackupJobs(context: Context) : BackupJobs {
       GalleryLog.w(TAG) { "lavoro del backup non programmato: ${e.javaClass.simpleName}" }
       false
     }
+    if (accepted) return true
+    // C1: UIDT rifiutato (l'app non era in primo piano, nessun JobScheduler): il lavoro dell'utente di WorkManager, che parte subito.
+    GalleryLog.w(TAG) { "lavoro dell'utente rifiutato da Android: passa a WorkManager" }
+    return userNow(trigger, confirmed)
   }
 
+  /** C1: il lavoro dell'utente su WorkManager (accelerato). Un tocco nuovo non ferma quello in corso (`KEEP`). Vero se e' in coda. */
+  private fun userNow(trigger: BackupTrigger, confirmed: Boolean): Boolean =
+    BackupWorkScheduling.userNow(app, trigger, confirmed, policy = ExistingWorkPolicy.KEEP)
+
+  /**
+   * D24 (P14): i file ricevuti. C1: una condivisione grande e' un lavoro dell'utente (UIDT) su Android 14+; su Android 10-13 (o se l'UIDT e' rifiutato)
+   * il lavoro degli arrivi di WorkManager, **accelerato** (parte subito, in primo piano dove si puo'), non un lavoro normale di `JobScheduler` che
+   * faceva una tappa e aspettava.
+   */
   override fun incoming(userInitiated: Boolean) {
-    if (!userInitiated || !scheduleIncoming()) BackupWorkScheduling.incoming(app)
+    when {
+      !userInitiated -> BackupWorkScheduling.incoming(app)
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !scheduleIncoming() -> BackupWorkScheduling.incoming(app, expedited = true)
+    }
   }
 
   override fun versionWork(kind: BackupKind) {
@@ -172,6 +194,8 @@ class JobSchedulerBackupJobs(context: Context) : BackupJobs {
   }
 
   override fun cancelAll() {
+    // C1: anche il lavoro dell'utente su WorkManager (Android 10-13).
+    runCatching { androidx.work.WorkManager.getInstance(app).cancelUniqueWork(BackupWorkScheduling.USER_NOW_WORK) }
     scheduler?.cancel(JOB_USER)
     scheduler?.cancel(JOB_INCOMING)
     scheduler?.cancel(JOB_FREE_SPACE)

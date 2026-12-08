@@ -26,7 +26,7 @@
   <string name="diag_backup_cap_reached_title">Backup: tetto dati raggiunto</string>
   <string name="diag_backup_cap_reached_guide">Hai raggiunto il tetto di dati del mese. «Fai ora» chiede conferma e continua comunque; altrimenti il backup aspetta il mese nuovo o il Wi-Fi di casa.</string>
   <string name="diag_backup_frozen_title">Backup: lavori fermi per cambiamenti anomali sul NAS</string>
-  <string name="diag_backup_frozen_guide">Sul NAS sono cambiati o spariti molti file in una volta (potrebbe essere un errore o un virus): le scritture sono ferme. Controlla dal PC, poi «Ho controllato, continua».</string>
+  <string name="diag_backup_frozen_guide">Sul NAS sono cambiati o spariti molti file in una volta (potrebbe essere un errore o un virus): le scritture sono ferme. Controlla dal PC, poi «Sblocca e riavvia» (dalla pagina Backup, dalla nuvola della Libreria o da qui). Se sono solo spariti dei file, il backup delle foto nuove continua.</string>
   <string name="diag_backup_writes_stopped_title">Backup: scritture sul NAS ferme</string>
   <!-- CA-1 (Fase 10): la stessa voce quando a fermare le scritture e' il manifest firmato, non l'interruttore di questa Diagnostica. -->
   <string name="diag_backup_writes_held_by_release">Questa versione di MyCloud Gallery va aggiornata: finché non la aggiorni il backup non scrive sul NAS. Non dipende dall’interruttore delle scritture.</string>

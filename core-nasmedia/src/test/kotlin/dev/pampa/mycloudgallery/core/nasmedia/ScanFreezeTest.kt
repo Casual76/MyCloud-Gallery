@@ -5,6 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.pampa.mycloudgallery.core.model.FreezeReason
 import dev.pampa.mycloudgallery.core.model.LocationState
+import dev.pampa.mycloudgallery.core.model.NasPath
+import dev.pampa.mycloudgallery.core.nasmedia.contract.FamilyRemovals
 import dev.pampa.mycloudgallery.core.nasmedia.contract.MassChangeRule
 import dev.pampa.mycloudgallery.core.nasmedia.contract.NasScanStatus
 import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanMode
@@ -18,8 +20,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Il congelamento per cambiamenti di massa (D10, risposta Q6; C11; F9): spariti, cambiati o "non piu' media" ad almeno
- * `max(50, 5% dei file presenti)` fermano le assenze e le scritture automatiche; alla soglia si', sotto no.
+ * Il congelamento per cambiamenti di massa (D10, risposta Q6; C11; F9), con le soglie del 08/12/2026: cambiati o "non piu' media" ad almeno
+ * `max(50, 10% dei file presenti)`, spariti solo da una soglia anti-disastro (`max(200, 25%)` in **un** giro), fermano le assenze e le scritture
+ * automatiche; alla soglia si', sotto no. Le eliminazioni della famiglia (lapidi dell'indice) non contano.
  */
 @RunWith(AndroidJUnit4::class)
 class ScanFreezeTest {
@@ -31,7 +34,7 @@ class ScanFreezeTest {
     if (::h.isInitialized) h.close()
   }
 
-  /** 1.000 foto in `Foto/`: la soglia e' max(50, 5% di 1.000) = 50. */
+  /** 1.000 foto in `Foto/`: la soglia distruttiva e' max(50, 10% di 1.000) = 100, quella degli spariti max(200, 25% di 1.000) = 250. */
   private suspend fun thousand(): List<String> {
     h = ScanHarness(writeMetadata = false)
     val paths = (0 until 1_000).map { "Foto/f$it.jpg" }
@@ -51,7 +54,8 @@ class ScanFreezeTest {
     val report = h.scan()
 
     val freeze = checkNotNull(report.freeze)
-    assertThat(freeze.reason).isEqualTo(FreezeReason.VANISHED)
+    // 08/12/2026: il segnale distruttivo ("non piu' media") vince sugli spariti: e' quello che ferma anche il backup.
+    assertThat(freeze.reason).isEqualTo(FreezeReason.NOT_MEDIA)
     assertThat(freeze.diff.knownPresent).isEqualTo(1_000)
     assertThat(freeze.diff.vanished).isEqualTo(500)
     assertThat(freeze.diff.notMedia).isEqualTo(500)
@@ -67,7 +71,7 @@ class ScanFreezeTest {
     assertThat(h.scanner.freezeState.frozen.value).isEqualTo(freeze)
     assertThat(h.store.cursor(h.me, "test")!!.freeze).isEqualTo(freeze)
     assertThat(h.store.cursor(h.me, "test")!!.epoch).isNull() // il giro e' chiuso
-    // Il numero da riscrivere per scongelare e' quello mostrato.
+    // Il numero mostrato nel dialogo di sblocco (e rimandato dal suo tasto) e' quello dei file non piu' media.
     assertThat(freeze.headlineCount).isEqualTo(500)
   }
 
@@ -158,13 +162,13 @@ class ScanFreezeTest {
   @Test
   fun na4_seIlGiroDopoRicongelaLaVecchiaConfermaNonRestaInAttesa() = runTest {
     val paths = thousand()
-    h.synthetic.ransomware("test", paths, count = 60)
+    h.synthetic.ransomware("test", paths, count = 100)
     val freeze = checkNotNull(h.scan().freeze)
     assertThat(h.scanner.freezeState.release(UserGesture(freeze.headlineCount))).isTrue()
     assertThat(h.acceptances.load(h.me, "test")).isNotNull()
 
     // Prima del giro dopo si cifra altro: quel giro ricongela, e la conferma di prima e' usata.
-    h.synthetic.ransomware("test", paths.drop(60), count = 400)
+    h.synthetic.ransomware("test", paths.drop(100), count = 400)
     h.restartScanner()
     assertThat(h.scan().freeze).isNotNull()
     assertThat(h.acceptances.load(h.me, "test")).isNull()
@@ -183,7 +187,7 @@ class ScanFreezeTest {
     h.restartScanner()
     val later = h.scan()
 
-    assertThat(later.freeze?.reason).isEqualTo(FreezeReason.VANISHED)
+    assertThat(later.freeze?.reason).isEqualTo(FreezeReason.NOT_MEDIA)
     assertThat(later.vanished).isEqualTo(0)
   }
 
@@ -209,23 +213,88 @@ class ScanFreezeTest {
 
   @Test
   fun alla_soglia_si_congela_e_sotto_no() = runTest {
-    // 49 spariti su 1.000 (soglia 50): niente congelamento, le assenze si segnano.
+    // 249 spariti su 1.000 (soglia anti-disastro 250): niente congelamento, le assenze si segnano.
     val paths = thousand()
-    paths.take(49).forEach { h.synthetic.deleteFromPc("test", it) }
+    paths.take(249).forEach { h.synthetic.deleteFromPc("test", it) }
     val below = h.scan()
     assertThat(below.freeze).isNull()
-    assertThat(below.vanished).isEqualTo(49)
-    assertThat(h.store.countPresent(h.me, "test")).isEqualTo(951)
+    assertThat(below.vanished).isEqualTo(249)
+    assertThat(h.store.countPresent(h.me, "test")).isEqualTo(751)
     h.close()
 
-    // 50 spariti su 1.000: congelata.
+    // 250 spariti su 1.000: congelata.
     val paths2 = thousand()
-    paths2.take(50).forEach { h.synthetic.deleteFromPc("test", it) }
+    paths2.take(250).forEach { h.synthetic.deleteFromPc("test", it) }
     val at = h.scan()
     assertThat(at.freeze?.reason).isEqualTo(FreezeReason.VANISHED)
-    assertThat(at.freeze?.diff?.vanished).isEqualTo(50)
+    assertThat(at.freeze?.diff?.vanished).isEqualTo(250)
     assertThat(at.vanished).isEqualTo(0)
     assertThat(h.store.countPresent(h.me, "test")).isEqualTo(1_000)
+  }
+
+  /** Il caso di Alessio: un familiare elimina qualche foto venuta male dal NAS (dal PC o da un altro telefono). Mai un congelamento. */
+  @Test
+  fun alessio_qualcheFotoEliminataDaUnFamiliareNonCongela() = runTest {
+    val paths = thousand()
+    for (deleted in listOf(2, 5, 20)) {
+      val before = h.store.countPresent(h.me, "test")
+      paths.drop(1_000 - before).take(deleted).forEach { h.synthetic.deleteFromPc("test", it) }
+      val report = h.scan()
+      assertThat(report.freeze).isNull()
+      assertThat(report.vanished).isEqualTo(deleted)
+    }
+    assertThat(h.scanner.freezeState.frozen.value).isNull()
+  }
+
+  /**
+   * 08/12/2026: gli spariti **non** si sommano sulla finestra di 7 giorni. Le pulizie di una settimana fatte da piu' familiari (qui 5 giri da
+   * 100 sparizioni ciascuno, 500 in tutto: la somma passerebbe la soglia di 250, ognuno resta sotto quella del suo giro) non fanno un disastro.
+   */
+  @Test
+  fun gliSparitiNonSiSommanoSullaSettimana() = runTest {
+    val paths = thousand()
+    for (day in 0 until 5) {
+      paths.drop(day * 100).take(100).forEach { h.synthetic.deleteFromPc("test", it) }
+      h.advance(24L * 60 * 60 * 1000)
+      val report = h.scan()
+      assertWithMessage("giro $day").that(report.freeze).isNull()
+      assertWithMessage("giro $day").that(report.vanished).isEqualTo(100)
+      assertWithMessage("la finestra non tiene gli spariti").that(h.store.cursor(h.me, "test")!!.window?.vanished ?: 0).isEqualTo(0)
+    }
+  }
+
+  /**
+   * 08/12/2026: le eliminazioni gia' pubblicate dagli altri dispositivi della famiglia (lapidi dell'indice firmato) non sono "spariti": 300
+   * foto tolte dal telefono di un familiare (sopra la soglia di 250) non congelano questo dispositivo, che segna le assenze come le altre.
+   */
+  @Test
+  fun leEliminazioniDellaFamigliaNonContanoPerIlCongelamento() = runTest {
+    val paths = thousand()
+    val byFamily = paths.take(300)
+    byFamily.forEach { h.synthetic.deleteFromPc("test", it) }
+    val removed = byFamily.map { NasPath.of(it) }.toSet()
+    h.familyRemovals = FamilyRemovals { _, asked -> asked.filterTo(HashSet()) { it in removed } }
+    val report = h.scan()
+    assertThat(report.freeze).isNull()
+    assertThat(report.vanished).isEqualTo(300)
+    assertThat(h.store.countPresent(h.me, "test")).isEqualTo(700)
+  }
+
+  /** Le lapidi della famiglia tolgono solo cio' che dicono: le altre sparizioni dello stesso giro contano ancora. */
+  @Test
+  fun leLapidiDellaFamigliaNonCopronoUnaSvuotataDellaShare() = runTest {
+    val paths = thousand()
+    paths.take(950).forEach { h.synthetic.deleteFromPc("test", it) }
+    // Un familiare ne ha tolte 100: le altre 850 sparite restano un disastro (la share quasi svuotata).
+    val removed = paths.take(100).map { NasPath.of(it) }.toSet()
+    h.familyRemovals = FamilyRemovals { _, asked -> asked.filterTo(HashSet()) { it in removed } }
+    val report = h.scan()
+    assertThat(report.freeze?.reason).isEqualTo(FreezeReason.VANISHED)
+    assertThat(report.freeze?.diff?.vanished).isEqualTo(850)
+    assertThat(h.store.countPresent(h.me, "test")).isEqualTo(1_000)
+    // Un guasto della fonte della famiglia vale "nessuna franchigia", non un errore del giro.
+    h.familyRemovals = FamilyRemovals { _, _ -> error("indice non leggibile") }
+    assertThat(h.scan().freeze?.diff?.vanished).isEqualTo(950)
   }
 
   @Test

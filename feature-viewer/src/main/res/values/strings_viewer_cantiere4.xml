@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Cantiere 4 (decisione A3 di Alessio, stile Google Foto): le azioni reversibili sono immediate e l'avviso ha "Annulla". Solo testo dell'app,
+       mai un nome di file. Le apostrofi sono quelle tipografiche (’). -->
+  <string name="viewer_notice_undo">Annulla</string>
+  <string name="viewer_msg_trashed_title">Spostato nel cestino</string>
+  <string name="viewer_msg_trashed_detail">Dal cestino del telefono si recupera per 30 giorni.</string>
+  <string name="viewer_msg_trashed_not_on_nas_detail">Non c’è ancora una copia sul NAS: dal cestino del telefono si recupera solo per 30 giorni.</string>
+  <string name="viewer_msg_restored_title">Ripristinato sul telefono</string>
+</resources>

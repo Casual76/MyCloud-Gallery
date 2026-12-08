@@ -14,8 +14,8 @@ import kotlinx.coroutines.withContext
 /**
  * Cio' che il backup ricorda fra un lavoro e l'altro, in `noBackupFilesDir` (Fase 5A, P7; docs/fase5-progetto.md §2.6, §2.8, E-P15): i
  * battiti dei lavori (per "backup fermo da 3 giorni"), l'ultimo giro finito e l'ultimo problema che ha fermato un giro (quota, NAS pieno:
- * il riepilogo giornaliero gira in un altro momento e non ha la memoria del processo). **Solo numeri e codici**: mai nomi, percorsi,
- * share, account o id. L'azzeramento cancella tutto ([FILES]).
+ * il riepilogo giornaliero gira in un altro momento e non ha la memoria del processo) e quante foto cancellate prima del backup l'utente ha gia'
+ * visto («Ho capito», [lostSeen]). **Solo numeri e codici**: mai nomi, percorsi, share, account o id. L'azzeramento cancella tutto ([FILES]).
  *
  * **La pausa dell'utente** (R4 della revisione di sicurezza della 5A): "Ferma" non e' un tasto che vale per un giro, e' una pausa che dura
  * finche' l'utente non tocca "Riprendi" o "Fai ora". Il segno sta qui, in un file, cosi' regge fra un giro e l'altro e alla morte del
@@ -38,6 +38,7 @@ class BackupRunMemory(private val dir: File, private val patience: Patience = Pa
   private val progressFile = File(dir, PROGRESS)
   private val busyPhotosFile = File(dir, BUSY_PHOTOS)
   private val busyVideosFile = File(dir, BUSY_VIDEOS)
+  private val lostSeenFile = File(dir, LOST_SEEN)
 
   private fun busyFile(kind: BackupKind) = if (kind == BackupKind.VIDEOS) busyVideosFile else busyPhotosFile
 
@@ -79,6 +80,16 @@ class BackupRunMemory(private val dir: File, private val patience: Patience = Pa
    * stesso tipo non va avanti (le foto finite non lo tolgono ai video).
    */
   suspend fun busySince(kind: BackupKind): Long? = readLong(busyFile(kind))
+
+  /**
+   * 08/12/2026 (feedback di Alessio): quante foto o video **cancellati dal telefono prima del backup** l'utente ha gia' visto e confermato con
+   * «Ho capito», o null se non l'ha mai fatto. La pagina Backup non li ridice finche' il loro numero non cresce (una foto persa dopo). Solo un numero.
+   */
+  suspend fun lostSeen(): Int? = readText(lostSeenFile)?.toIntOrNull()?.takeIf { it >= 0 }
+
+  /** Ricorda [count] (o lo toglie con null). Vero se il file dice ora cio' che si e' chiesto. */
+  suspend fun setLostSeen(count: Int?): Boolean =
+    if (count == null) remove(lostSeenFile) else writeText(lostSeenFile, count.coerceAtLeast(0).toString())
 
   /** Un tipo di media ha l'ultimo giro fermo su un file occupato ([busySince]). */
   suspend fun anyBusy(): Boolean = busySince(BackupKind.PHOTOS) != null || busySince(BackupKind.VIDEOS) != null
@@ -148,11 +159,12 @@ class BackupRunMemory(private val dir: File, private val patience: Patience = Pa
     private const val PROGRESS = "backup-progress"
     private const val BUSY_PHOTOS = "backup-nas-busy-photos"
     private const val BUSY_VIDEOS = "backup-nas-busy-videos"
+    private const val LOST_SEEN = "backup-lost-seen"
     private const val MAX_LENGTH = 120
 
     /** I file che l'azzeramento toglie da `noBackupFilesDir`. */
     val FILES: List<String> = listOf(
-      HEARTBEAT_PHOTOS, HEARTBEAT_VIDEOS, LAST_COMPLETE, LAST_PROBLEM, STARTED_AT, PROGRESS, BUSY_PHOTOS, BUSY_VIDEOS, USER_PAUSED,
+      HEARTBEAT_PHOTOS, HEARTBEAT_VIDEOS, LAST_COMPLETE, LAST_PROBLEM, STARTED_AT, PROGRESS, BUSY_PHOTOS, BUSY_VIDEOS, LOST_SEEN, USER_PAUSED,
     )
   }
 }

@@ -23,6 +23,10 @@ import dev.pampa.mycloudgallery.feature.library.utility.UtilityText
 // due gesti distinti: il primo sul pannello che dice cosa succede, il secondo su un pannello nuovo che dice che senza un backup esterno non c'e'
 // modo di riaverle. Un tocco arrivato meno di mezzo secondo dopo il precedente (un doppio tocco, un tocco registrato due volte) non conta
 // (`DoubleTapConfirm`, la stessa regola del foglio di conferma della 4B). La prova dei due tocchi ([UserTap]) nasce solo da qui.
+//
+// Cantiere 4 (decisione A3 di Alessio): **zero tocchi mangiati**. Prima anche il primo tocco arrivato meno di 600 ms dopo l'apertura del foglio non
+// contava, in silenzio ("tocco e non succede niente"). Adesso il primo gesto vale subito ([purgeNowConfirm]); la pausa di 600 ms resta solo fra il
+// primo e il secondo gesto, contro il doppio tocco accidentale.
 
 /**
  * Il foglio di "Elimina subito" per [count] elementi di [bytes] byte. [monotonicMs] e' l'orologio monotono dei tocchi (mai l'ora del telefono);
@@ -40,8 +44,8 @@ internal fun PurgeNowSheet(
   onDismiss: () -> Unit,
 ) {
   val title = pluralStringResource(R.plurals.trash_purge_title, count, GalleryNumbers.format(count))
-  // Una macchina nuova a ogni apertura: la sua "comparsa" e' l'istante in cui il foglio si apre, e nessun tocco sopravvive alla chiusura.
-  val confirm = remember(visible) { DoubleTapConfirm(monotonicMs()) }
+  // Una macchina nuova a ogni apertura (nessun tocco sopravvive alla chiusura). A3: il primo gesto vale subito.
+  val confirm = remember(visible) { purgeNowConfirm(monotonicMs()) }
   var step by remember(visible) { mutableStateOf(0) }
   GalleryConfirmSheet(visible = visible, onDismissRequest = onDismiss, paneTitle = title) {
     if (step == 0) {
@@ -54,7 +58,7 @@ internal fun PurgeNowSheet(
           FluidButton(
             text = stringResource(R.string.trash_purge_confirm),
             onClick = {
-              // Il primo tocco contato porta al pannello nuovo; uno ignorato (troppo vicino alla comparsa) non cambia niente.
+              // Il primo tocco contato (subito, A3) porta al pannello nuovo.
               val before = confirm.taps
               confirm.tap(monotonicMs())
               if (confirm.taps > before) step = confirm.taps
@@ -101,3 +105,9 @@ internal fun PurgeNowSheet(
     }
   }
 }
+
+/**
+ * A3 (cantiere 4): la macchina dei due tocchi di un foglio appena aperto **senza** attesa prima del primo gesto: l'apertura si considera gia' passata
+ * da [DoubleTapConfirm.MIN_GAP_MS]. Il secondo gesto vuole comunque 600 ms dal primo (contro il doppio tocco accidentale).
+ */
+internal fun purgeNowConfirm(nowMonotonicMs: Long): DoubleTapConfirm = DoubleTapConfirm(nowMonotonicMs - DoubleTapConfirm.MIN_GAP_MS)

@@ -35,21 +35,34 @@ import org.junit.Test
  * Correzioni 5B ("Libera spazio", 20/10): (d) LS-13, un media diventa al sicuro **dopo** il foglio (il primo backup lavora): non entra mai nel
  * giro confermato (ogni lotto contiene solo righe del piano che l'utente ha visto) e si libera con il giro dopo; (e) LS-2, la ripresa passa da
  * `active()`, il giro rimasto aperto come lo ritrovano la pagina e il lavoro avviato dall'utente dopo la morte del processo.
+ *
+ * Cantiere 4 (decisione A2): tutto vale in **due modi**. Il giro normale ([Mode.TRASH], cestino di Android) si fida della verifica del backup con il
+ * timbro invariato: la copia rovinata e' quella che il PC ha riscritto (timbro nuovo), che la verifica leggera vede e rilegge. "Libera subito"
+ * ([Mode.NOW]) rilegge ogni copia per intero: la copia rovinata conserva dimensione, data e `fileId`. Nessun limite di 6 ore: dopo un riavvio il
+ * giro riprende.
  */
 class FreeSpaceEveryCallTest {
+
+  /** A2: il giro normale (cestino di Android, verifica leggera) o "Libera subito" (definitivo, rilettura completa). */
+  private enum class Mode { TRASH, NOW }
 
   private class Case(val freeable: List<FreeSpaceBench.Made>, val tampered: FreeSpaceBench.Made)
 
   private class Stats(var rounds: Int = 0, var interruptions: Int = 0, var batches: Int = 0)
 
-  private suspend fun setup(b: FreeSpaceBench): Case {
+  private suspend fun setup(b: FreeSpaceBench, mode: Mode): Case {
     val good = listOf(b.safe(), b.safe(), b.safe(kind = MediaKind.VIDEO, size = 9_000), b.edited(), b.safe(privateCopy = false, commonCopy = true))
     val tampered = b.safe()
-    // Un byte cambiato sul posto conservando dimensione, data e fileId: il timbro non lo vede, la rilettura completa si'.
     val path = tampered.privatePaths.getValue(tampered.current)
-    val stamp = (b.nas.reader.stat(FreeSpaceBench.PRIVATE, FreeSpaceBench.pathOf(path), Purpose.BACKGROUND) as NasResult.Ok).value!!
-    val bytes = b.nas.bytes(FreeSpaceBench.PRIVATE, path)!!.also { it[7] = (it[7] + 1).toByte() }
-    b.nas.modify(FreeSpaceBench.PRIVATE, path, NasContent.of(bytes), modifiedAt = stamp.modifiedAt)
+    if (mode == Mode.NOW) {
+      // Un byte cambiato sul posto conservando dimensione, data e fileId: il timbro non lo vede, la rilettura completa si'.
+      val stamp = (b.nas.reader.stat(FreeSpaceBench.PRIVATE, FreeSpaceBench.pathOf(path), Purpose.BACKGROUND) as NasResult.Ok).value!!
+      val bytes = b.nas.bytes(FreeSpaceBench.PRIVATE, path)!!.also { it[7] = (it[7] + 1).toByte() }
+      b.nas.modify(FreeSpaceBench.PRIVATE, path, NasContent.of(bytes), modifiedAt = stamp.modifiedAt)
+    } else {
+      // A2: il PC riscrive un byte (timbro nuovo): la verifica leggera vede il timbro cambiato e rilegge per intero.
+      b.corruptOnNas(FreeSpaceBench.PRIVATE, path)
+    }
     return Case(good, tampered)
   }
 
@@ -61,10 +74,11 @@ class FreeSpaceEveryCallTest {
     b: FreeSpaceBench,
     space: SafeFreeSpace,
     stats: Stats,
+    mode: Mode,
     budget: Duration = 1.hours,
     afterConfirm: (suspend () -> Unit)? = null,
   ) {
-    val plan = space.plan(dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceFilter())
+    val plan = space.plan(dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceFilter(), permanent = mode == Mode.NOW)
     val confirmation = dev.pampa.mycloudgallery.core.backup.testing.TestConfirmations.confirm(plan, b.clock.monotonicMs())
     b.confirmedPhones[plan.hash] = plan.items.mapTo(HashSet()) { it.phone }
     afterConfirm?.invoke()
@@ -88,21 +102,18 @@ class FreeSpaceEveryCallTest {
   }
 
   /** La ripresa dopo l'interruzione: un processo nuovo riprende il giro di prima (se c'e'), risolve gli esiti in dubbio e ne fa uno nuovo. */
-  private suspend fun recover(b: FreeSpaceBench, stats: Stats, reboot: Boolean) {
+  private suspend fun recover(b: FreeSpaceBench, stats: Stats, reboot: Boolean, mode: Mode) {
     if (reboot) {
       b.bootCount = b.bootCount!! + 1
       b.clock.monotonic = 2_000
     }
     b.restart()
     assertWithMessage("traccia a meta'").that(b.trackingViolations(settled = false)).isEmpty()
-    // LS-2: il giro rimasto aperto si ritrova come lo ritrovano la pagina e il lavoro avviato dall'utente (nei limiti di validita').
+    // LS-2: il giro rimasto aperto si ritrova come lo ritrovano la pagina e il lavoro avviato dall'utente. A2: anche dopo un riavvio.
     val resumed = b.space.active()
-    if (resumed != null) {
-      if (reboot) assertThat(resumed.state).isNotEqualTo(FreeSpaceRunState.READY)
-      batches(b, b.space, resumed, stats)
-    }
+    if (resumed != null) batches(b, b.space, resumed, stats)
     b.space.settle()
-    flow(b, b.space, stats)
+    flow(b, b.space, stats, mode)
   }
 
   /** LS-13: il media che diventa al sicuro mentre il foglio del primo "processo" e' aperto. */
@@ -122,80 +133,92 @@ class FreeSpaceEveryCallTest {
   }
 
   @Test
-  fun unGuastoDelNasPrimaEDopoOgniChiamata() = runTest {
+  fun unGuastoDelNasPrimaEDopoOgniChiamata() = runTest { faults(Mode.TRASH) }
+
+  @Test
+  fun unGuastoDelNasPrimaEDopoOgniChiamata_liberaSubito() = runTest { faults(Mode.NOW) }
+
+  private suspend fun faults(mode: Mode) {
     val stats = Stats()
     val clean = FreeSpaceBench()
-    val cleanCase = setup(clean)
+    val cleanCase = setup(clean, mode)
     val counter = FaultPlan()
     clean.nas.readFaults = counter
     val cleanLate = Late()
-    flow(clean, clean.space, stats, afterConfirm = { cleanLate.made = clean.safe() })
+    flow(clean, clean.space, stats, mode, afterConfirm = { cleanLate.made = clean.safe() })
     clean.nas.readFaults = null
     // Il media arrivato dopo il foglio si libera con il giro dopo.
-    flow(clean, clean.space, stats)
+    flow(clean, clean.space, stats, mode)
     finalChecks(clean, cleanCase, "pulito", cleanLate)
     val total = counter.operations
-    assertWithMessage("chiamate contate").that(total).isAtLeast(20)
+    // A2: il giro normale chiede al NAS solo i timbri (in blocco per cartella) e rilegge poche copie: meno chiamate di "Libera subito".
+    assertWithMessage("chiamate contate").that(total).isAtLeast(if (mode == Mode.NOW) 20 else 5)
     for (n in 1..total) {
       for (phase in FaultPhase.entries) {
         val b = FreeSpaceBench()
-        val case = setup(b)
+        val case = setup(b, mode)
         val fault = FaultPlan().at(n, phase, SimFault.DropConnection)
         b.nas.readFaults = fault
         val late = Late()
-        flow(b, b.space, stats, afterConfirm = { late.made = b.safe() })
+        flow(b, b.space, stats, mode, afterConfirm = { late.made = b.safe() })
         b.nas.readFaults = null
-        val label = "guasto alla chiamata $n/$total $phase"
+        val label = "${mode.name}: guasto alla chiamata $n/$total $phase"
         assertWithMessage("$label: il guasto e' scattato").that(fault.fired).hasSize(1)
         stats.interruptions++
-        recover(b, stats, reboot = false)
+        recover(b, stats, reboot = false, mode = mode)
         stats.rounds++
         finalChecks(b, case, label, late)
       }
     }
     assertThat(stats.interruptions).isEqualTo(2 * total)
     assertThat(stats.batches).isAtLeast(stats.rounds)
-    println("Libera spazio, guasti: $total chiamate, ${stats.interruptions} interruzioni, ${stats.rounds} riprese, ${stats.batches} lotti controllati")
+    println("Libera spazio (${mode.name}), guasti: $total chiamate, ${stats.interruptions} interruzioni, ${stats.rounds} riprese, ${stats.batches} lotti controllati")
   }
 
   @Test
-  fun laMorteDelProcessoPrimaEDopoOgniScrittura_ripresaNelloStessoAvvio() = runTest { deaths(reboot = false) }
+  fun laMorteDelProcessoPrimaEDopoOgniScrittura_ripresaNelloStessoAvvio() = runTest { deaths(reboot = false, mode = Mode.TRASH) }
 
   @Test
-  fun laMorteDelProcessoPrimaEDopoOgniScrittura_ripresaDopoUnRiavvio() = runTest { deaths(reboot = true) }
+  fun laMorteDelProcessoPrimaEDopoOgniScrittura_ripresaDopoUnRiavvio() = runTest { deaths(reboot = true, mode = Mode.TRASH) }
 
-  private suspend fun deaths(reboot: Boolean) {
+  @Test
+  fun laMorteDelProcessoPrimaEDopoOgniScrittura_liberaSubito_ripresaNelloStessoAvvio() = runTest { deaths(reboot = false, mode = Mode.NOW) }
+
+  @Test
+  fun laMorteDelProcessoPrimaEDopoOgniScrittura_liberaSubito_ripresaDopoUnRiavvio() = runTest { deaths(reboot = true, mode = Mode.NOW) }
+
+  private suspend fun deaths(reboot: Boolean, mode: Mode) {
     val stats = Stats()
     val clean = FreeSpaceBench()
-    val cleanCase = setup(clean)
+    val cleanCase = setup(clean, mode)
     val counter = BackupDeath()
     val cleanLate = Late()
-    flow(clean, dying(clean, counter), stats, afterConfirm = { cleanLate.made = clean.safe() })
-    flow(clean, clean.space, stats)
+    flow(clean, dying(clean, counter), stats, mode, afterConfirm = { cleanLate.made = clean.safe() })
+    flow(clean, clean.space, stats, mode)
     finalChecks(clean, cleanCase, "pulito", cleanLate)
     val total = counter.steps
     assertWithMessage("scritture contate").that(total).isAtLeast(10)
     for (n in 1..total) {
       for (after in listOf(false, true)) {
         val b = FreeSpaceBench()
-        val case = setup(b)
+        val case = setup(b, mode)
         val death = BackupDeath(n, after)
         val late = Late()
         try {
-          flow(b, dying(b, death), stats, afterConfirm = { late.made = b.safe() })
+          flow(b, dying(b, death), stats, mode, afterConfirm = { late.made = b.safe() })
         } catch (_: ProcessDeath) {
           // il processo e' morto: si butta cio' che sta in memoria e si riparte dal diario
         }
-        val label = "morte alla scrittura $n/$total ${if (after) "dopo" else "prima"}${if (reboot) " e riavvio" else ""}"
+        val label = "${mode.name}: morte alla scrittura $n/$total ${if (after) "dopo" else "prima"}${if (reboot) " e riavvio" else ""}"
         assertWithMessage("$label: la morte e' avvenuta").that(death.died).isTrue()
         stats.interruptions++
-        recover(b, stats, reboot)
+        recover(b, stats, reboot, mode)
         stats.rounds++
         finalChecks(b, case, label, late)
       }
     }
     assertThat(stats.interruptions).isEqualTo(2 * total)
-    println("Libera spazio, morti${if (reboot) " con riavvio" else ""}: $total scritture, ${stats.interruptions} interruzioni, ${stats.rounds} riprese, ${stats.batches} lotti controllati")
+    println("Libera spazio (${mode.name}), morti${if (reboot) " con riavvio" else ""}: $total scritture, ${stats.interruptions} interruzioni, ${stats.rounds} riprese, ${stats.batches} lotti controllati")
   }
 
   /** Un motore sopra un diario e un catalogo che "muoiono" alla scrittura scelta da [death]. */
@@ -207,15 +230,15 @@ class FreeSpaceEveryCallTest {
     // L'adattatore Room senza colonne nuove (P14): niente validita', niente riga del telefono, solo la copia della versione del telefono.
     // Nello stesso processo il motore ricorda per intero cio' che ha scritto.
     val b = FreeSpaceBench()
-    val case = setup(b)
-    flow(b, b.engine(diary = LossyFreeSpaceDiary(b.diary)), Stats())
+    val case = setup(b, Mode.TRASH)
+    flow(b, b.engine(diary = LossyFreeSpaceDiary(b.diary)), Stats(), Mode.TRASH)
     finalChecks(b, case, "diario incompleto, stesso processo")
   }
 
   @Test
   fun unDiarioIncompleto_dopoLaMorteDelProcessoNienteVaAvanti_eLaTracciaResta() = runTest {
     val b = FreeSpaceBench()
-    val case = setup(b)
+    val case = setup(b, Mode.TRASH)
     val lossy = LossyFreeSpaceDiary(b.diary)
     val first = b.engine(diary = lossy)
     val plan = first.plan(dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceFilter())
@@ -239,13 +262,14 @@ class FreeSpaceEveryCallTest {
   @Test
   fun unDiarioIncompleto_unGiroAMetaNonRiprendeDopoLaMorteDelProcesso() = runTest {
     val b = FreeSpaceBench()
-    setup(b)
+    setup(b, Mode.TRASH)
     val lossy = LossyFreeSpaceDiary(b.diary)
     val first = b.engine(diary = lossy)
     val plan = first.plan(dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceFilter())
     val run = first.verify(plan, dev.pampa.mycloudgallery.core.backup.testing.TestConfirmations.confirm(plan, b.clock.monotonicMs()), Duration.ZERO)
     assertThat(run.isActive).isTrue()
-    // Stesso avvio, conteggio dei riavvii noto: ma la validita' non e' nel diario, quindi il giro non si fida e si chiude.
+    // Stesso avvio: ma la riga del telefono dei suoi elementi non e' nel diario, quindi nessuno potrebbe passare il controllo finale e il giro si
+    // chiude (si rifa' dal piano, istantaneo).
     val resumed = b.engine(diary = lossy).resume(run, 1.hours)
     assertThat(resumed.state).isEqualTo(FreeSpaceRunState.EXPIRED)
     assertThat(b.removed).isEmpty()

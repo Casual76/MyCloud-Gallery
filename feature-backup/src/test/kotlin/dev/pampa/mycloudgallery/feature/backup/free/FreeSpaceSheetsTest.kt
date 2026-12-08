@@ -103,12 +103,11 @@ class FreeSpaceSheetsTest : ComposeBackupTest() {
   }
 
   @Test
-  fun ilPrimoPulsanteSiAccendeDopoUnAttimo_UnTocco_NonBasta() {
+  fun a3_ilPrimoPulsanteEAccesoSubito_UnTocco_NonBasta() {
     val plan = FreeSpaceSamples.plan(items = 3, permanent = true)
     val taps = ConfirmTaps(plan) { now }
     show { FreeConfirmNowContent(plan, taps, { confirmations += it }, { cancelled++ }) }
-    button("Libera subito").assertIsNotEnabled()
-    elapse(PhoneConfirmationRules.MIN_TAP_GAP_MS + 50)
+    // Cantiere 4 (A3): nessun tocco mangiato. Il primo pulsante risponde al primo tocco, senza attese.
     button("Libera subito").assertIsEnabled().performClick()
     // Il primo gesto cambia il pannello: ancora nessuna conferma.
     assertThat(confirmations).isEmpty()

@@ -47,8 +47,8 @@ interface FreeSpaceRuns {
   fun prepare() = Unit
 
   /**
-   * All'apertura della pagina: il giro rimasto aperto (in questo processo, o ripreso dal diario dopo la morte del processo, nello stesso avvio
-   * e entro le 6 ore), che riparte da dove era; uno appena scaduto si dice una volta. Null = nessuno: la pagina mostra il riepilogo.
+   * All'apertura della pagina: il giro rimasto aperto (in questo processo, o ripreso dal diario dopo la morte del processo; A2: anche dopo 6 ore
+   * e dopo un riavvio, la verifica non scade), che riparte da dove era. Null = nessuno: la pagina mostra il riepilogo.
    */
   suspend fun resumeActive(): FreeSpaceRun?
 

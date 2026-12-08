@@ -89,16 +89,20 @@ internal class FreeSpaceBench {
    */
   var reachNas: suspend () -> Unit = {}
 
+  /** Cantiere 4 (piano istantaneo): l'ora approssimata che `:app` puo' dare quando l'ora del NAS non e' ancora nota. Di serie nessuna. */
+  var approxNasNowMs: () -> Long? = { null }
+
   fun engine(
     diary: FreeSpaceDiary = this.diary,
     catalog: FreeSpaceCatalog = this.catalog,
     reader: NasMediaReader = nas.reader,
     guardian: PrivateCopyGuardian = this.guardian,
+    backupStore: dev.pampa.mycloudgallery.core.backup.contract.BackupStore = store,
   ): SafeFreeSpace =
     SafeFreeSpace(
       catalog = catalog,
       diary = diary,
-      backupStore = store,
+      backupStore = backupStore,
       versions = versions,
       guardian = guardian,
       reader = reader,
@@ -114,6 +118,7 @@ internal class FreeSpaceBench {
       reachNas = { reachNas() },
       today = { today },
       pageSize = 7,
+      approxNasNowMs = { approxNasNowMs() },
     )
 
   /** Il motore del "processo" attuale. */

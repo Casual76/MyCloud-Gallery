@@ -114,7 +114,7 @@ class RoomFreeSpaceDiaryTest {
 
   /**
    * Dopo la morte vera del processo (database chiuso e riaperto) le righe nel dialogo restano tracciate e, con il diario completo del P14, la
-   * riga del telefono le risolve; un giro a meta' verifica **riprende nello stesso avvio** e scade dopo un riavvio. Nome corto di proposito:
+   * riga del telefono le risolve; un giro a meta' verifica **riprende**, nello stesso avvio e (A2, cantiere 4) anche dopo un riavvio. Nome corto di proposito:
    * Robolectric lo mette nel percorso del database, e su Windows un percorso troppo lungo non si apre.
    */
   @Test
@@ -159,7 +159,7 @@ class RoomFreeSpaceDiaryTest {
     assertThat(ready.state).isEqualTo(FreeSpaceRunState.READY)
     assertThat(b.nextBatch(ready)).isNotNull()
 
-    // Dopo un riavvio del telefono (conteggio diverso) un giro a meta' e' scaduto: niente lotti.
+    // A2 (cantiere 4): anche dopo un riavvio del telefono (conteggio diverso) il giro a meta' riprende dal diario su Room: la verifica non scade.
     val after = FreeSpaceBench()
     repeat(2) { after.safe() }
     val fourth = database("free-space-c-${System.nanoTime()}.db")
@@ -169,8 +169,9 @@ class RoomFreeSpaceDiaryTest {
     val stopped = c.verify(q, TestConfirmations.confirm(q, after.clock.monotonicMs()), Duration.ZERO)
     after.bootCount = 8
     val d = after.engine(diary = RoomFreeSpaceDiary(fourth, after.clock))
-    assertThat(d.resume(stopped, 1.hours).state).isEqualTo(FreeSpaceRunState.EXPIRED)
-    assertThat(d.nextBatch(stopped)).isNull()
+    val resumedAfterReboot = d.resume(stopped, 1.hours)
+    assertThat(resumedAfterReboot.state).isEqualTo(FreeSpaceRunState.READY)
+    assertThat(d.nextBatch(resumedAfterReboot)).isNotNull()
   }
 
   /**

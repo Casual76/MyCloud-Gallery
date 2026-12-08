@@ -6,6 +6,9 @@ import dev.pampa.mycloudgallery.FencedFlags
 import dev.pampa.mycloudgallery.core.backup.contract.BackupGateState
 import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
 import dev.pampa.mycloudgallery.core.common.featureflags.FeatureFlags
+import dev.pampa.mycloudgallery.core.model.FreezeReason
+import dev.pampa.mycloudgallery.core.nasmedia.contract.Freeze
+import dev.pampa.mycloudgallery.core.nasmedia.contract.ScanDiff
 import org.junit.Test
 
 /**
@@ -239,5 +242,35 @@ class AppBackupGateTest {
     assertThat(rig().apply { frozen = setOf("alessio") }.gate.stateOf("alessio")).isEqualTo(BackupGateState.FROZEN)
     assertThat(rig().apply { readOnly = setOf("alessio") }.gate.stateOf("alessio")).isEqualTo(BackupGateState.READ_ONLY_AREA)
     assertThat(rig().apply { paused = true }.gate.stateOf("alessio")).isEqualTo(BackupGateState.PAUSED)
+  }
+
+  /**
+   * 08/12/2026 (feedback di Alessio): il backup aggiunge solo copie nuove e non cancella niente sul NAS. Un congelamento per file **spariti** (foto
+   * eliminate da un familiare, un mount vuoto) non lo ferma; solo un segnale distruttivo ("cambiati", "non piu' media": ransomware) si'.
+   */
+  @Test
+  fun soloUnCongelamentoDistruttivoFermaIlBackup() {
+    fun freeze(reason: FreezeReason) = Freeze(reason, 0L, ScanDiff(knownPresent = 1_000, vanished = 300, changed = 0, notMedia = 0))
+    assertThat(BackupGateInputs.freezeStopsBackup(null)).isFalse()
+    assertThat(BackupGateInputs.freezeStopsBackup(freeze(FreezeReason.VANISHED))).isFalse()
+    assertThat(BackupGateInputs.freezeStopsBackup(freeze(FreezeReason.CHANGED))).isTrue()
+    assertThat(BackupGateInputs.freezeStopsBackup(freeze(FreezeReason.NOT_MEDIA))).isTrue()
+    // Collegato al cancello come fa il grafo del backup: con la share congelata per file spariti il backup resta aperto.
+    val frozen = mutableMapOf("alessio" to freeze(FreezeReason.VANISHED))
+    val gate = AppBackupGate(
+      BackupGateInputs(
+        flags = now,
+        familyReady = { true },
+        privateShare = { "alessio" },
+        account = { "alessio" },
+        writesStopped = { false },
+        frozen = { share -> BackupGateInputs.freezeStopsBackup(frozen[share]) },
+        readOnly = { false },
+        paused = { false },
+      ),
+    )
+    assertThat(gate.stateOf("alessio")).isEqualTo(BackupGateState.OPEN)
+    frozen["alessio"] = freeze(FreezeReason.NOT_MEDIA)
+    assertThat(gate.stateOf("alessio")).isEqualTo(BackupGateState.FROZEN)
   }
 }

@@ -66,6 +66,10 @@ internal class BackupPageActions(
   val closeSheet: () -> Unit = {},
   val startFirstBackup: (tonight: Boolean) -> Unit = {},
   val dismissFirstBackupConfirmation: () -> Unit = {},
+  /** 08/12/2026: «Ho capito» sulla riga delle foto cancellate prima del backup. */
+  val acknowledgeLost: () -> Unit = {},
+  /** 08/12/2026: «Sblocca e riavvia backup» (lo sblocco semplice delle aree congelate, subito). */
+  val unfreeze: () -> Unit = {},
 )
 
 /**
@@ -103,6 +107,8 @@ fun BackupPageRoute(
       closeSheet = viewModel::closeFirstBackup,
       startFirstBackup = viewModel::startFirstBackup,
       dismissFirstBackupConfirmation = viewModel::dismissFirstBackupConfirmation,
+      acknowledgeLost = viewModel::acknowledgeLost,
+      unfreeze = viewModel::unfreeze,
     )
   }
   // I3: le copertine delle sorgenti (la Libreria visibile e la cache delle miniature); senza la porta, le piastrelle.
@@ -125,7 +131,7 @@ internal fun BackupPageScreen(
   val sourceList = remember(state.sources) { state.sources.map { it.source } }
   BackupCoverWindow(LocalBackupCovers.current, sourceList)
   val share = remember(state.status, state.sources) { SafeShare.of(state.status, state.sources) }
-  val hero = heroModel(state.status, actions, share)
+  val hero = heroModel(state.status, actions, share, frozenAreas = state.frozenAreas)
   // La conferma a tutto schermo del primo backup vive sull'host persistente della pagina Backup e si apre solo sul
   // segnale esplicito di accettazione da `:app` (`BackupActions.firstBackupAccepted`), mai su stati intermedi (`Waiting`
   // dopo scelta cartella o in attesa di conferma dati mobili).

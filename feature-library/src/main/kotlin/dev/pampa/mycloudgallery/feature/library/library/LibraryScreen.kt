@@ -90,6 +90,7 @@ import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
 import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.countText
 import dev.pampa.mycloudgallery.feature.library.grid.ChromeLabelText
+import dev.pampa.mycloudgallery.feature.library.grid.GridPullRefreshBox
 import dev.pampa.mycloudgallery.feature.library.grid.GridSelectionBar
 import dev.pampa.mycloudgallery.feature.library.grid.GridScrubber
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
@@ -229,32 +230,56 @@ internal fun LibraryScreen(
               progress = phone.firstRead,
               modifier = Modifier.padding(top = topChrome, bottom = bottomPadding),
             )
-            empty && state.filter != LibraryFilter.ALL -> LibraryFilterEmptyState(
-              filter = state.filter,
-              onShowAll = { scope.launch { state.chooseFilter(LibraryFilter.ALL) } },
-              modifier = Modifier.padding(top = topChrome, bottom = bottomPadding),
-            )
-            empty -> LibraryEmptyState(modifier = Modifier.padding(top = topChrome, bottom = bottomPadding))
-            else -> MediaGrid(
-              state = grid,
-              modifier = if (tabBarScroll != null) Modifier.nestedScroll(tabBarScroll) else Modifier,
-              contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
-              onOpen = { id -> onOpenViewer(ViewerRequest(items = state.viewerItems, start = id, anchor = grid.viewerAnchor, secure = false)) },
-              // CS-23 (giro 2): con la ricerca aperta il riepilogo in fondo («1.817 foto, 183 video») sfuma con i pezzi in alto; non resta a meta'
-              // dietro la riga sopra la barra. Solo l'alfa nel disegno: il piede tiene il suo posto e la griglia non salta.
-              footer = { Box(Modifier.graphicsLayer { alpha = 1f - searchTop.value }) { LibraryFooter(state, phone) } },
-              stickyTop = topChrome,
-              onLevelChanged = { level -> scope.launch { state.preferences.setLevel(level) } },
-              // D15: Canc apre il foglio di conferma (lo stesso della barra delle azioni), mai un'eliminazione diretta.
-              onDeleteKey = { requestPhoneDelete(state) { deleting = true } },
-              // Fase 10 (P6, D20): le foto della Libreria (o la selezione) si trascinano verso un'altra app.
-              dragOrigin = DragOrigin.LIBRARY,
-              // Fase 10 P8 (D23): Preferito, Condividi, Nascondi, Elimina come azioni della cella, per TalkBack e Switch Access.
-              cellActions = { id -> libraryCellActions(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
-              // Fase H (D10): tirando oltre il fondo (i piu' recenti) la Libreria si aggiorna; l'esito lo dice la nuvola in alto. Non con la ricerca aperta
-              // (H4): il fondo e' della barra di ricerca e della tastiera, e l'aggiornamento li' darebbe fastidio.
-              onPullRefresh = if (searching) null else pullRefresh,
-            )
+            // Audit 7 (cantiere 1): anche la Libreria vuota (o un filtro senza foto) si aggiorna tirando, dai due bordi, e con il comando per TalkBack.
+            empty && state.filter != LibraryFilter.ALL -> GridPullRefreshBox(
+              onRefresh = if (searching) null else pullRefresh,
+              topPadding = topChrome,
+              bottomPadding = bottomPadding,
+              staticContent = true,
+            ) {
+              LibraryFilterEmptyState(
+                filter = state.filter,
+                onShowAll = { scope.launch { state.chooseFilter(LibraryFilter.ALL) } },
+                modifier = Modifier.padding(top = topChrome, bottom = bottomPadding),
+              )
+            }
+            empty -> GridPullRefreshBox(
+              onRefresh = if (searching) null else pullRefresh,
+              topPadding = topChrome,
+              bottomPadding = bottomPadding,
+              staticContent = true,
+            ) {
+              LibraryEmptyState(modifier = Modifier.padding(top = topChrome, bottom = bottomPadding))
+            }
+            // Fase H (D10) e audit 7: tirando dal bordo alto (il gesto naturale, in cima) o oltre il fondo (i piu' recenti) la Libreria si
+            // aggiorna; l'indicatore resta aperto finche' l'aggiornamento finisce davvero. Non con la ricerca aperta (H4): il fondo e' della barra
+            // di ricerca e della tastiera, e l'aggiornamento li' darebbe fastidio. Il tiro e' di questo contenitore, non della griglia.
+            else -> GridPullRefreshBox(
+              onRefresh = if (searching) null else pullRefresh,
+              topPadding = topPadding,
+              bottomPadding = bottomPadding,
+              enabled = { !grid.selecting && !grid.pinching },
+            ) {
+              MediaGrid(
+                state = grid,
+                modifier = if (tabBarScroll != null) Modifier.nestedScroll(tabBarScroll) else Modifier,
+                contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
+                onOpen = { id -> onOpenViewer(ViewerRequest(items = state.viewerItems, start = id, anchor = grid.viewerAnchor, secure = false)) },
+                // CS-23 (giro 2): con la ricerca aperta il riepilogo in fondo («1.817 foto, 183 video») sfuma con i pezzi in alto; non resta a meta'
+                // dietro la riga sopra la barra. Solo l'alfa nel disegno: il piede tiene il suo posto e la griglia non salta.
+                footer = { Box(Modifier.graphicsLayer { alpha = 1f - searchTop.value }) { LibraryFooter(state, phone) } },
+                stickyTop = topChrome,
+                onLevelChanged = { level -> scope.launch { state.preferences.setLevel(level) } },
+                // D15: Canc apre il foglio di conferma (lo stesso della barra delle azioni), mai un'eliminazione diretta.
+                onDeleteKey = { requestPhoneDelete(state) { deleting = true } },
+                // Fase 10 (P6, D20): le foto della Libreria (o la selezione) si trascinano verso un'altra app.
+                dragOrigin = DragOrigin.LIBRARY,
+                // Fase 10 P8 (D23): Preferito, Condividi, Nascondi, Elimina come azioni della cella, per TalkBack e Switch Access.
+                cellActions = { id -> libraryCellActions(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
+                // Il tiro (dai due bordi) e' del contenitore qui sopra ([GridPullRefreshBox]): la griglia non ne ha uno suo.
+                onPullRefresh = null,
+              )
+            }
           }
         }
       }

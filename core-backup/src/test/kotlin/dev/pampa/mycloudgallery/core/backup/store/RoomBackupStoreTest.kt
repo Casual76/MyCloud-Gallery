@@ -61,10 +61,10 @@ class RoomBackupStoreTest {
   }
 
   /** Il media e la versione nel catalogo (le chiavi esterne di `backup_item`): come li avrebbe scritti la lettura del telefono. */
-  private suspend fun GalleryDatabase.seed(mediaId: MediaId, versionId: VersionId, size: Long = 1_234) = transaction {
+  private suspend fun GalleryDatabase.seed(mediaId: MediaId, versionId: VersionId, size: Long = 1_234, kind: String = "photo") = transaction {
     mediaDao().insert(
       MediaEntity(
-        mediaId = mediaId.value, kind = "photo", source = "camera", ownerAccount = null, groupId = null, currentVersionId = versionId.value,
+        mediaId = mediaId.value, kind = kind, source = "camera", ownerAccount = null, groupId = null, currentVersionId = versionId.value,
         createdAt = 0, updatedAt = 0, sortTime = 0, presence = "phone", safety = "no_nas_copy",
       ),
     )
@@ -188,7 +188,7 @@ class RoomBackupStoreTest {
     val media = h.kit.addPhoneMedia("VID_1.mp4", NasContent.of(data), kind = MediaKind.VIDEO)
     val first = database(name)
     val m = h.kit.catalog.media(media)!!
-    first.seed(m.mediaId, m.versionId, m.size)
+    first.seed(m.mediaId, m.versionId, m.size, kind = "video")
     h.kit.nas.opsFaults = FaultPlan().at(5, FaultPhase.AFTER, SimFault.DropConnection, op = SimOp.WRITE)
     h.newEngine(store = RoomBackupStore(first, h.kit.clock)).run(BackupKind.VIDEOS, 1.hours, BackupTrigger.SCHEDULED)
     h.kit.nas.opsFaults = null

@@ -10,7 +10,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.database.MediaCatalog
+import dev.pampa.mycloudgallery.core.mediastore.contract.ChangedRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
+import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreChange
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneAccess
 import dev.pampa.mycloudgallery.core.mediastore.contract.RowType
 import dev.pampa.mycloudgallery.core.mediastore.contract.SyncReason
@@ -416,6 +418,34 @@ class AndroidMediaStoreSourceTest {
     context.contentResolver.notifyChange(ContentUris.withAppendedId(MediaStore.Video.Media.getContentUri("external"), 9), null)
     advanceTimeBy(1_600)
     assertThat(emitted).hasSize(2)
+    job.cancel()
+  }
+
+  /**
+   * Audit 7 (cantiere 1): l'URI dell'avviso non si butta. La riga indicata esce **subito** (fronte di salita, nessuna finestra da 1,5 s); gli avvisi
+   * ravvicinati di una raffica escono insieme alla fine della finestra breve; un avviso senza riga (la collezione intera) qui non esce.
+   */
+  @Test
+  fun gliAvvisiConLaRigaEsconoSubitoELeRafficheSiAccorpano() = runTest {
+    val emitted = mutableListOf<MediaStoreChange>()
+    val job = launch { source.liveChanges().toList(emitted) }
+    runCurrent()
+
+    // Come il MediaProvider, l'avviso arriva sull'alias `external` (l'osservatore guarda i discendenti): la riga vale per ogni volume esterno.
+    context.contentResolver.notifyChange(ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri("external"), 7), null)
+    runCurrent()
+    assertThat(emitted).hasSize(1)
+    assertThat(emitted[0].rows).containsExactly(ChangedRow(null, 7))
+
+    // La pubblicazione dello scatto e un secondo scatto subito dopo: insieme, alla fine della finestra breve.
+    context.contentResolver.notifyChange(ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri("external"), 6), null)
+    context.contentResolver.notifyChange(ContentUris.withAppendedId(MediaStore.Video.Media.getContentUri("external"), 8), null)
+    context.contentResolver.notifyChange(MediaStore.Images.Media.getContentUri("external"), null)
+    runCurrent()
+    assertThat(emitted).hasSize(1)
+    advanceTimeBy(300)
+    assertThat(emitted).hasSize(2)
+    assertThat(emitted[1].rows).containsExactly(ChangedRow(null, 6), ChangedRow(null, 8))
     job.cancel()
   }
 

@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.feature.backup
 
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
+import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSetupStep
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSource
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSources
@@ -121,6 +122,55 @@ class BackupViewModelsTest {
     assertThat(actions.resumedCalls).isEqualTo(2)
     // Senza porte il ritorno non fa niente, e non lancia.
     BackupPageViewModel(Optional.empty(), Optional.empty(), Optional.empty()).onResumed()
+  }
+
+  /**
+   * 08/12/2026 (feedback di Alessio): «Ho capito» sulle foto cancellate prima del backup. La riga sparisce **subito** (senza aspettare `:app`), la porta
+   * lo sa una volta; torna solo se le foto perse **crescono**. Quando `:app` smette di mandarle, il tocco locale non serve piu'.
+   */
+  @Test
+  fun hoCapitoNascondeSubitoLeFotoCancellateETornanoSoloSeCrescono() = runTest(dispatcher) {
+    val lost = BackupProblemCode.LOST_BEFORE_BACKUP
+    val overview = FakeBackupOverview(BackupStatus.UpToDate(2_150, null))
+    val actions = RecordingBackupActions()
+    val vm = BackupPageViewModel(Optional.of(overview), Optional.empty(), Optional.of(actions))
+    backgroundScope.launch { vm.state.collect {} }
+    fun shownLost() = vm.state.value.sources.sumOf { it.problems[lost] ?: 0 }
+    assertThat(shownLost()).isEqualTo(3)
+
+    vm.acknowledgeLost()
+    assertThat(actions.acknowledgeLostCalls).isEqualTo(1)
+    assertThat(shownLost()).isEqualTo(0)
+    // Le altre righe non cambiano: solo il segno delle foto perse.
+    assertThat(vm.state.value.sources.map { it.queued }).isEqualTo(BackupSamples.sources.map { it.queued })
+
+    // Una foto persa dopo il tocco: la riga torna, con il numero intero.
+    overview.sources.value = BackupSamples.sources.map { if (lost in it.problems) it.copy(problems = mapOf(lost to 4)) else it }
+    assertThat(shownLost()).isEqualTo(4)
+
+    // `:app` le nasconde da se' (le ha ricordate): poi una foto persa domani si vede di nuovo, anche se il numero e' lo stesso di ieri.
+    overview.sources.value = BackupSamples.sources.map { it.copy(problems = it.problems - lost) }
+    overview.sources.value = BackupSamples.sources
+    assertThat(shownLost()).isEqualTo(3)
+  }
+
+  /** 08/12/2026: le aree del NAS congelate arrivano alla pagina e «Sblocca e riavvia backup» va alla porta, una volta. */
+  @Test
+  fun leAreeCongelateArrivanoAllaPaginaELoSbloccoAllaPorta() = runTest(dispatcher) {
+    val overview = FakeBackupOverview(BackupStatus.UpToDate(2_150, null))
+    val actions = RecordingBackupActions()
+    val vm = BackupPageViewModel(Optional.of(overview), Optional.empty(), Optional.of(actions))
+    backgroundScope.launch { vm.state.collect {} }
+    assertThat(vm.state.value.frozenAreas).isEqualTo(0)
+    overview.frozenAreas.value = 2
+    assertThat(vm.state.value.frozenAreas).isEqualTo(2)
+    vm.unfreeze()
+    assertThat(actions.unfreezeCalls).isEqualTo(1)
+    // Senza porte il tocco non fa niente, e non lancia.
+    BackupPageViewModel(Optional.empty(), Optional.empty(), Optional.empty()).apply {
+      unfreeze()
+      acknowledgeLost()
+    }
   }
 
   @Test

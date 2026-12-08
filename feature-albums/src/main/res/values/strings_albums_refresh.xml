@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Audit 7 (cantiere 1): tira per aggiornare nella scheda Album, il comando esplicito nel menu e gli annunci per TalkBack (AlbumsTabRefresh.kt). -->
+  <string name="albums_refresh">Aggiorna</string>
+  <string name="albums_refresh_running">Aggiornamento in corso</string>
+  <string name="albums_refresh_done">Album aggiornati</string>
+  <string name="albums_refresh_still_running">L\'aggiornamento continua in sottofondo</string>
+</resources>

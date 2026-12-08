@@ -87,6 +87,21 @@ class NasPortsCatalogTest : CatalogTestBase() {
       .containsExactly("Musica/Album/cover.jpg", "Musica/Album/CD1/folder.jpg", "Musica/x.jpg", "Foto/a.jpg", "Musica/AlbumBis/z.jpg")
   }
 
+  /**
+   * 08/12/2026 (feedback di Alessio): i percorsi delle stesse posizioni di `countUnseenNas`, in sola lettura, per riconoscere le eliminazioni gia'
+   * pubblicate dagli altri dispositivi della famiglia (lapidi dell'indice). Niente cambia nel catalogo; il tetto vale.
+   */
+  @Test
+  fun iPercorsiNonVistiSiLeggonoSenzaToccareNiente() = runBlocking<Unit> {
+    catalog.recordAll(listOf(nasObs("Foto/a.jpg", full(1)), nasObs("Foto/b.jpg", full(2)), nasObs("Foto/c.jpg", full(3))), seenAt = T0)
+    catalog.confirmAllPresentNas(listOf(SeenNasFile(nas("Foto/c.jpg"), NasStamp(full(3).size, T0))), seenAt = epoch)
+    assertThat(catalog.unseenNasPaths(ME, "ALESSIO", epoch, limit = 10).map { it.value }).containsExactly("Foto/a.jpg", "Foto/b.jpg")
+    assertThat(catalog.unseenNasPaths(ME, "alessio", epoch, limit = 1)).hasSize(1)
+    // Sola lettura: le posizioni restano presenti e il conteggio e' lo stesso.
+    assertThat(catalog.countUnseenNas(ME, "alessio", epoch)).isEqualTo(2)
+    assertThat(catalog.nasLocationAt(nas("Foto/a.jpg"))!!.state).isEqualTo(LocationState.PRESENT)
+  }
+
   @Test
   fun leNateSoloDallIndiceSiRiconosconoESiTolgono() = runBlocking<Unit> {
     catalog.recordAll(listOf(nasObs("Foto/indice.jpg", full(1))), MediaCatalog.WhenUndecided.KEEP_SEPARATE, seenAt = 0L)

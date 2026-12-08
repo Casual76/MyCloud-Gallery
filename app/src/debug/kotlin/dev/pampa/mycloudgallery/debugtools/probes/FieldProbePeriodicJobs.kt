@@ -110,7 +110,8 @@ internal object FieldProbePeriodicJobs {
           nas(NasWorkScheduling.SYNC_NOW_WORK, OneTimeWorkRequestBuilder<IndexSyncWorker>().setConstraints(LanConstraints.anyNetwork()).addTag(NasWorkScheduling.TAG).build())
         FieldProbePeriodicJob.SCAN -> {
           NasWorkScheduling.scanNow(app)
-          names += NasWorkScheduling.SCAN_NOW_WORK
+          // Audit 8 (Cantiere 2): `scanNow` avvia la catena Head-First (`HEAD_NOW_WORK`), che poi accoda `SCAN_NOW_WORK`.
+          names += NasWorkScheduling.HEAD_NOW_WORK
         }
         FieldProbePeriodicJob.BACKUP -> for (kind in BACKUP_KINDS) {
           BackupWorkScheduling.continueLater(app, kind)

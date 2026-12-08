@@ -129,9 +129,17 @@ import kotlinx.coroutines.yield
  *   ([IncomingUploadPorts.allows], con D13 sotto la radice di prova) e il cancello della share di destinazione ([IncomingUploadPorts.gate]).
  *   Pubblicato senza sostituire ("nome (2)"), riletto, collegato nel catalogo, **poi** la copia locale si toglie. Mai prima.
  *
+ * Audit 1, cantiere 3 (telefoni da 3-4 GB, Android 10-13, video oltre 1 GB):
+ * - **C2**: la verifica di un temporaneo grande ([UploadConfig.resumableVerifyBytes]) e' riprendibile ([verifyResumable]): stato dello SHA-256
+ *   salvato ogni 64 MiB accanto al diario, regole e tempo controllati durante la rilettura;
+ * - **C3**: il piano ha un tetto di elementi aperti per tipo di media e il diario si legge per tipo di media, a pagine ([planAndDrive]);
+ * - **C4**: niente video in memoria, un tetto che dipende dalla RAM ([MemoryBudget]), memoria lasciata a fine tappa, dopo un errore e su
+ *   richiesta di Android ([TrimmableMemory]); dai byte in memoria si scrive senza copie; una memoria che non basta fa rileggere il telefono;
+ * - **A1-A3**: i guasti passeggeri della rete si riprovano nello stesso giro ([UploadConfig.transientRetries]).
+ *
  * Non cattura mai `Error` (la "morte del processo" dei test passa) ne' l'annullamento: solo gli errori di I/O della lettura del telefono
- * e, per un elemento alla volta, le eccezioni inattese (vedi sopra). I log dicono solo numeri e codici (§4.3): mai nomi, percorsi, share,
- * id o impronte.
+ * e, per un elemento alla volta, le eccezioni inattese (vedi sopra). Unica eccezione: l'`OutOfMemoryError` dell'allocazione di un file da tenere
+ * in memoria (C4, [PhoneReading]). I log dicono solo numeri e codici (§4.3): mai nomi, percorsi, share, id o impronte.
  */
 class SafeUploadEngine(
   private val deviceId: String,
@@ -157,11 +165,19 @@ class SafeUploadEngine(
   private val sleep: suspend (Long) -> Unit = { delay(it) },
   /** 5B (P14, D24): i file in arrivo da caricare (elementi `INCOMING`); null = aspettano. */
   private val incoming: IncomingUploadPorts? = null,
-) : StagedBackupEngine {
+  /** C2 (audit 1): dove si salvano i punti di ripresa delle riletture di verifica dei file grandi (`noBackupFilesDir/backup-verify/`). */
+  private val verifyCheckpoints: VerifyCheckpoints = VerifyCheckpoints.NONE,
+) : StagedBackupEngine, TrimmableMemory {
 
   init {
     require(ops.ownerDeviceId == deviceId) { "Le primitive devono essere di questo dispositivo." }
   }
+
+  /** C2: la rilettura di verifica riprendibile dei file da [UploadConfig.resumableVerifyBytes] in su. */
+  private val verifier = ResumableNasVerifier(verifyCheckpoints, config.chunkBytes, config.checkpointBytes)
+
+  /** C2: i punti di ripresa rimasti di elementi finiti si tolgono una volta per motore (al primo giro). */
+  @Volatile private var verifyPointsPruned = false
 
   private val state = MutableStateFlow<BackupStatus>(BackupStatus.NotConfigured(setOf(BackupSetupStep.DEVICE_FOLDER)))
 
@@ -236,27 +252,78 @@ class SafeUploadEngine(
     if (trigger == BackupTrigger.INCOMING) {
       // D24 (P14): solo i file in arrivo, di ogni tipo, ognuno con il cancello della sua share. Nessun piano: li ha messi in coda l'utente.
       val round = Round(null, trigger, control, clock.monotonicMs() + budget.inWholeMilliseconds)
-      return closingOnError { drive(round, kinds = setOf(UploadKind.INCOMING)) }
+      return releasingMemory { closingOnError { drive(round, kinds = setOf(UploadKind.INCOMING)) } }
     }
     val round = Round(kind, trigger, control, clock.monotonicMs() + budget.inWholeMilliseconds)
     val gateState = gate.stateOf(share)
-    if (!gateState.open) return finish(round, null, haltFor(gateState))
+    if (!gateState.open) return finish(round, haltFor(gateState))
     val device = folder()
     if (device == null) {
       state.value = BackupStatus.NotConfigured(setOf(BackupSetupStep.DEVICE_FOLDER))
       return BackupRunResult.nothing(RunStop.GATE)
     }
-    return closingOnError {
-      val created = plan(kind, trigger, device)
-      // BK-1 (D34): "Proteggi subito" porta al sicuro la foto nuova, non l'arretrato che il diario ha gia' aperto (ripresa per `item_id`: le vecchie
-      // verrebbero per prime). L'arretrato lo riprendono i giri normali, con le regole del preset.
-      drive(round, only = if (trigger == BackupTrigger.QUICK_NEW_PHOTOS) created else null)
+    return releasingMemory {
+      closingOnError {
+        if (trigger == BackupTrigger.QUICK_NEW_PHOTOS) {
+          // BK-1 (D34): "Proteggi subito" porta al sicuro la foto nuova, non l'arretrato che il diario ha gia' aperto (ripresa per `item_id`: le
+          // vecchie verrebbero per prime). L'arretrato lo riprendono i giri normali, con le regole del preset.
+          drive(round, only = plan(round, kind, trigger, device).created)
+        } else {
+          planAndDrive(round, kind, trigger, device)
+        }
+      }
     }
+  }
+
+  /**
+   * **C3 (audit 1)**: il piano ha un tetto di elementi aperti per tipo di media ([UploadConfig.maxOpenPerKind]) e la ripresa legge il diario a pagine
+   * per tipo di media ([UploadConfig.resumePerKind], dopo il cursore del giro). Finche' il giro puo' continuare (tempo, regole, "Ferma", cancello)
+   * si porta avanti la pagina, poi la pagina dopo dell'arretrato o, finita quella, si pianifica ancora: un giro lungo fa quanto prima, ma il diario
+   * non arriva piu' a migliaia di righe aperte e una fetta non costa piu' decine di migliaia di query.
+   */
+  private suspend fun planAndDrive(round: Round, kind: BackupKind, trigger: BackupTrigger, device: DeviceFolder): BackupRunResult {
+    var planned = plan(round, kind, trigger, device)
+    while (true) {
+      val loaded = driveQueue(round, only = null, kinds = null)
+      if (round.halt.get() != null) break
+      // Una pagina piena: nel diario ce ne sono forse altri aperti, oltre il cursore (l'arretrato).
+      val backlog = store.resumesByMedia && loaded >= config.resumePerKind
+      if (!backlog && !planned.more) break
+      if (!round.mayContinue()) break
+      if (!backlog) {
+        planned = plan(round, kind, trigger, device)
+        if (planned.created.isEmpty()) break
+      }
+    }
+    return finish(round, round.halt.get())
   }
 
   override suspend fun resumeAll(budget: Duration, control: UploadControl): BackupRunResult {
     stopRequested = null
-    return closingOnError { drive(Round(null, BackupTrigger.SCHEDULED, control, clock.monotonicMs() + budget.inWholeMilliseconds)) }
+    return releasingMemory {
+      closingOnError { drive(Round(null, BackupTrigger.SCHEDULED, control, clock.monotonicMs() + budget.inWholeMilliseconds)) }
+    }
+  }
+
+  /**
+   * **C4 (audit 1)**: un giro che finisce con un errore o un annullamento (Android ferma il lavoro, l'azzeramento) lascia **subito** i byte dei file
+   * tenuti in memoria (letture e uscite della preparazione). A fine tappa li lascia chi guida il lavoro ([UploadStages.stage], in `finally`, con
+   * [trimMemory]): fra i giri da 60 secondi della stessa tappa restano (D10, E-B15: una foto letta si carica dagli stessi byte), fra un lavoro e
+   * l'altro mai piu' (prima restavano fino al lavoro dopo: circa 192 MiB fermi, e i telefoni da 3-4 GB morivano per memoria).
+   */
+  private suspend fun <T> releasingMemory(block: suspend () -> T): T = try {
+    block()
+  } catch (e: Throwable) {
+    releaseMemory()
+    throw e
+  }
+
+  /** C4: fine tappa, o Android che chiede memoria (`onTrimMemory`, `onLowMemory`): i byte tenuti fra un passo e l'altro si lasciano subito. */
+  override fun trimMemory() = releaseMemory()
+
+  private fun releaseMemory() {
+    synchronized(rawCache) { rawCache.clear() }
+    synchronized(preparedCache) { preparedCache.clear() }
   }
 
   /**
@@ -278,13 +345,23 @@ class SafeUploadEngine(
   private fun haltFor(gateState: BackupGateState): Halt =
     if (gateState == BackupGateState.PAUSED) Halt(RunStop.STOPPED, null) else Halt(RunStop.GATE, gateState.problem)
 
+  /** C3: l'esito del piano: gli elementi creati e se il piano ha lasciato altri candidati (il tetto per tipo di media era pieno o raggiunto). */
+  private class Planned(val created: Set<BackupItemId>, val more: Boolean)
+
   /**
    * I candidati nuovi del piano diventano elementi `PLANNED` (D3): solo dati locali, solo destinazioni dentro le radici ammesse. Il piano
-   * riceve il trigger del giro (D34: con `QUICK_NEW_PHOTOS` solo le foto nuove della fotocamera).
+   * riceve il trigger del giro (D34: con `QUICK_NEW_PHOTOS` solo le foto nuove della fotocamera). C3: al piu' fino a [UploadConfig.maxOpenPerKind]
+   * elementi aperti per tipo di media ("Proteggi subito" ha il suo tetto, D34).
    */
-  private suspend fun plan(kind: BackupKind, trigger: BackupTrigger, device: DeviceFolder): Set<BackupItemId> {
-    val fresh = planner.next(kind, config.planPage, trigger).filter { store.openFor(it.versionId) == null }
-    if (fresh.isEmpty()) return emptySet()
+  private suspend fun plan(round: Round, kind: BackupKind, trigger: BackupTrigger, device: DeviceFolder): Planned {
+    val quick = trigger == BackupTrigger.QUICK_NEW_PHOTOS
+    val room = if (quick) config.planPage else config.maxOpenPerKind - openOfKind(round, kind)
+    if (room <= 0) return Planned(emptySet(), more = true)
+    val limit = minOf(config.planPage, room)
+    val proposed = planner.next(kind, limit, trigger)
+    val more = !quick && proposed.size >= limit
+    val fresh = proposed.filter { store.openFor(it.versionId) == null }
+    if (fresh.isEmpty()) return Planned(emptySet(), more = false)
     var refused = 0
     val items = fresh.mapNotNull { c ->
       val destination = try {
@@ -313,7 +390,17 @@ class SafeUploadEngine(
       )
     }
     if (refused > 0) GalleryLog.w(TAG) { "destinazioni fuori dalle radici ammesse scartate: $refused" }
-    return if (items.isNotEmpty()) store.create(items).mapTo(HashSet()) { it.id } else emptySet()
+    val created = if (items.isNotEmpty()) store.create(items).mapTo(HashSet()) { it.id } else emptySet()
+    return Planned(created, more && created.isNotEmpty())
+  }
+
+  /**
+   * C3: quanti elementi aperti (copie nuove) ha gia' il tipo di media [kind], fino al tetto: il diario su Room li conta nella query (per tipo di
+   * media, con il tetto); un diario che non sa il tipo li filtra qui con la descrizione del catalogo (i test).
+   */
+  private suspend fun openOfKind(round: Round, kind: BackupKind): Int {
+    val open = store.itemsToResume(config.maxOpenPerKind, NEW_COPIES, kind)
+    return if (store.resumesByMedia) open.size else open.count { round.isOfKind(it, kind) }
   }
 
   /**
@@ -321,20 +408,45 @@ class SafeUploadEngine(
    * creati da questo giro di "Proteggi subito le foto nuove"), gli altri restano aperti per i giri normali.
    */
   private suspend fun drive(round: Round, only: Set<BackupItemId>? = null, kinds: Set<UploadKind>? = null): BackupRunResult {
-    val open = store.itemsToResume(RESUME_LIMIT)
-      .filter {
-        it.kind == UploadKind.NEW_COPY || (config.driveGuardCopies && it.kind == UploadKind.GUARD_COPY) ||
-          (incoming != null && it.kind == UploadKind.INCOMING)
+    driveQueue(round, only, kinds)
+    return finish(round, round.halt.get())
+  }
+
+  /**
+   * Una coda del giro: gli elementi aperti che il giro non ha ancora visto, al piu' [UploadConfig.parallel] in volo. Con [only] solo quelli (BK-1:
+   * gli elementi creati da questo giro di "Proteggi subito le foto nuove", letti per id), gli altri restano aperti per i giri normali. C3: il diario
+   * si legge **per tipo di media** e a pagine ([UploadConfig.resumePerKind], dopo il cursore del giro); senza tipo (la ripresa di tutto) una pagina
+   * di foto e una di video, cosi' nessuno dei due affama l'altro. Restituisce quante righe ha letto dal diario (una pagina piena = forse altre).
+   */
+  private suspend fun driveQueue(round: Round, only: Set<BackupItemId>?, kinds: Set<UploadKind>?): Int {
+    pruneVerifyPoints()
+    val base = buildSet {
+      add(UploadKind.NEW_COPY)
+      if (config.driveGuardCopies) add(UploadKind.GUARD_COPY)
+      if (incoming != null) add(UploadKind.INCOMING)
+    }
+    val wanted = if (kinds == null) base else base intersect kinds
+    if (wanted.isEmpty()) return 0
+    val loaded: List<BackupItem> = when {
+      only != null -> only.sortedBy { it.value }.mapNotNull { id -> store.item(id)?.takeIf { !it.state.terminal } }
+      round.kind == null && kinds == null -> balancedPage(wanted)
+      else -> {
+        val page = store.itemsToResume(config.resumePerKind, wanted, round.kind, afterId = round.cursor)
+        page.maxOfOrNull { it.id.value }?.let { last -> round.cursor = maxOf(round.cursor, last) }
+        page
       }
-      .filter { only == null || it.id in only }
-      .filter { kinds == null || it.kind in kinds }
-    val ofKind = if (round.kind == null) open else open.filter { item -> round.describe(item)?.let { BackupKind.of(it.kind) == round.kind } ?: true }
+    }
+    val open = loaded.filter { it.kind in wanted && round.firstTime(it) }
+    // Il diario su Room filtra gia' il tipo di media nella query; un diario che non lo sa (i test) e gli elementi letti per id si filtrano qui.
+    val kind = round.kind
+    val ofKind = if (kind == null || (only == null && store.resumesByMedia)) open else open.filter { round.isOfKind(it, kind) }
     // R7: l'area privata puo' cambiare a motore costruito (l'admin corregge la configurazione). L'elemento di un'altra share aspetta: niente
     // si scrive nella share di prima, ma non ferma neppure gli elementi della share di adesso. Un file in arrivo ha la sua share (privata o
     // comune) e il suo cancello ([gateOf]).
     val (mine, foreign) = ofKind.partition { it.kind == UploadKind.INCOMING || it.share.equals(share, ignoreCase = true) }
     if (foreign.isNotEmpty()) GalleryLog.w(TAG) { "elementi di un'altra area: ${foreign.size} aspettano (la share non e' piu' quella del motore)" }
     val queue = WorkQueue(round, mine)
+    round.add(queue)
     synchronized(liveLock) {
       liveFlow.value = liveFlow.value.copy(active = emptyList(), next = mine.map { it.mediaId }.distinct().take(BackupLive.WINDOW))
     }
@@ -354,20 +466,28 @@ class SafeUploadEngine(
     } finally {
       synchronized(liveLock) { liveFlow.value = liveFlow.value.copy(active = emptyList(), next = emptyList()) }
     }
-    return finish(round, queue, round.halt.get())
+    return loaded.size
   }
 
-  private fun finish(round: Round, queue: WorkQueue?, halt: Halt?): BackupRunResult {
-    val waiting = queue?.waiting() ?: 0
+  /** C3: la ripresa di tutto (senza tipo): una pagina di foto e una di video, in ordine di diario. */
+  private suspend fun balancedPage(kinds: Set<UploadKind>): List<BackupItem> {
+    val photos = store.itemsToResume(config.resumePerKind, kinds, BackupKind.PHOTOS)
+    val videos = store.itemsToResume(config.resumePerKind, kinds, BackupKind.VIDEOS)
+    return (photos + videos).distinctBy { it.id }.sortedBy { it.id.value }
+  }
+
+  private fun finish(round: Round, halt: Halt?): BackupRunResult {
+    val queues = round.queues()
+    val waiting = queues.sumOf { it.waiting() }
     // D-13: un elemento rimasto ad aspettare un file occupato sul NAS non lascia il giro "completo" (prima: "fatti=0 · aperti=3 · stop=complete",
     // il lavoro finiva e il backup aspettava sei ore). Neanche "a tempo scaduto", se non resta altro da fare che aspettare: si riprova presto con
     // l'attesa crescente di chi guida il lavoro, non con un lotto dopo l'altro a vuoto.
-    val busy = queue != null && round.busyCount() > 0
+    val busy = queues.isNotEmpty() && round.busyCount() > 0
     val stop = when {
       halt == null -> if (busy) RunStop.BUSY else RunStop.COMPLETE
       // Solo il tempo del giro: una fermata delle regole (la rete, la batteria, il tetto dei dati, la tappa) resta `BUDGET`, cosi' chi guida il
       // lavoro la vede e aspetta come sempre (D-6: il lavoro dell'utente aspetta la rete).
-      halt.stop == RunStop.BUDGET && !round.stoppedByRules && busy && queue?.onlyBusyLeft() == true -> RunStop.BUSY
+      halt.stop == RunStop.BUDGET && !round.stoppedByRules && busy && queues.all { it.onlyBusyLeft() } -> RunStop.BUSY
       else -> halt.stop
     }
     state.value = when {
@@ -441,9 +561,13 @@ class SafeUploadEngine(
         is Step.Next -> {
           // D-13: l'elemento e' andato avanti: se aspettava un file occupato, non lo aspetta piu'.
           round.notBusy(start)
+          // A1-A3: l'elemento e' passato a uno stato nuovo (la rete ha risposto davvero): il conto dei guasti passeggeri riparte. Un passo che
+          // rifa' lo stesso stato (il temporaneo da togliere e ricreare dopo il guasto) non conta.
+          if (step.item.state != item.state) round.transientFailures.set(0)
           item = step.item
           if (item.state.terminal) {
             dropRaw(item)
+            dropVerifyPoint(item)
             round.count(item.state)
             return
           }
@@ -518,6 +642,7 @@ class SafeUploadEngine(
       GalleryLog.w(TAG) { "segno del problema non scritto" }
     }
     dropRaw(fresh)
+    dropVerifyPoint(fresh)
     saveItem(fresh.copy(state = UploadState.FAILED, problem = BackupProblemCode.UNEXPECTED))
     round.count(UploadState.FAILED)
   }
@@ -612,6 +737,17 @@ class SafeUploadEngine(
   private suspend fun save(item: BackupItem): Step = Step.Next(saveItem(item))
 
   /**
+   * Audit 8 (Cantiere 2): `recordFullHash` o `attach` nel catalogo possono aver unito il media con un gemello del NAS nella stessa
+   * transazione (`settleDisplaced`), ripuntando `media_id` e `version_id` della riga nel diario al media sopravvissuto. Rilegge l'identita'
+   * corrente dal diario cosi' `store.update` e `publishIndex` vedono sempre il sopravvissuto.
+   */
+  private suspend fun syncedIdentity(item: BackupItem): BackupItem {
+    val stored = store.item(item.id) ?: return item
+    return if (stored.mediaId == item.mediaId && stored.versionId == item.versionId) item
+    else item.copy(mediaId = stored.mediaId, versionId = stored.versionId)
+  }
+
+  /**
    * Il segno di un problema sul media dell'elemento (lo toglie dai candidati del piano finche' l'utente non tocca "Riprova"). R15 della revisione di
    * sicurezza 5B: **mai per un file in arrivo**. Il suo media puo' essere uno che esisteva gia' (gli stessi byte, ritrovati per SHA-256): un arrivo
    * che non riesce non deve togliere dal backup una foto dell'utente che non c'entra. Il problema resta sull'elemento del diario (`FAILED`, con la
@@ -671,7 +807,8 @@ class SafeUploadEngine(
         HashRecord.CONFLICT, HashRecord.UNKNOWN_VERSION -> return gone(round, item, lost = false)
       }
       read.prepared?.let { keepPrepared(item, it) }
-      val hashed = save(item.copy(state = UploadState.HASHED, sha256 = read.sha256, quickHash = read.quickHash))
+      val current = syncedIdentity(item)
+      val hashed = save(current.copy(state = UploadState.HASHED, sha256 = read.sha256, quickHash = read.quickHash))
       read.memory?.let { keepRaw(item, Raw(read.sha256, it)) }
       return hashed
     }
@@ -681,7 +818,7 @@ class SafeUploadEngine(
   private suspend fun readAndPrepare(item: BackupItem, file: PhoneFile, description: UploadDescription?): PhoneRead? {
     val prepare = indexing.enabled && description != null
     val read = try {
-      PhoneReading.read(file.bytes, item.size, config.chunkBytes, keepInMemory = prepare && item.size <= config.inMemoryMaxBytes)
+      PhoneReading.read(file.bytes, item.size, config.chunkBytes, keepInMemory = prepare && memoryAllowed(item, description))
     } catch (_: IOException) {
       null
     } ?: return null
@@ -695,6 +832,13 @@ class SafeUploadEngine(
   }
 
   private fun readContext(): CoroutineContext = if (foreground()) lowPriority() else EmptyCoroutineContext
+
+  /**
+   * C4 (audit 1): [item] si puo' tenere in memoria fra l'hash e il caricamento? Solo sotto il tetto ([UploadConfig.inMemoryMaxBytes]: 0 sui telefoni
+   * con poca memoria, vedi [MemoryBudget]) e **mai un video** (di serie): un video si rilegge a pezzi dal telefono.
+   */
+  private fun memoryAllowed(item: BackupItem, description: UploadDescription?): Boolean =
+    config.inMemoryMaxBytes > 0 && item.size <= config.inMemoryMaxBytes && (config.videosInMemory || description?.kind?.isVideo != true)
 
   /**
    * La versione del MediaStore e' cambiata (E-P12): l'`_ID` dell'elemento non vale piu' e la riga si chiede al catalogo. Riga nuova = si
@@ -769,6 +913,7 @@ class SafeUploadEngine(
     val expected = item.sha256 ?: return unreadable(round, item)
     val local = files.open(item.id) ?: return gone(round, item, lost = false)
     var ioError = false
+    val inMemory = memoryAllowed(item, round.describe(item))
     val read = local.use { file ->
       if (file.bytes.size != item.size) {
         null
@@ -776,7 +921,7 @@ class SafeUploadEngine(
         round.readLane.withPermit {
           withContext(readContext()) {
             try {
-              PhoneReading.read(file.bytes, item.size, config.chunkBytes, keepInMemory = item.size <= config.inMemoryMaxBytes)
+              PhoneReading.read(file.bytes, item.size, config.chunkBytes, keepInMemory = inMemory)
             } catch (_: IOException) {
               ioError = true
               null
@@ -793,7 +938,8 @@ class SafeUploadEngine(
       // Il catalogo non ha piu' la versione (un'unione l'ha tradotta in un'altra) o dice altri byte: non si carica da qui.
       HashRecord.CONFLICT, HashRecord.UNKNOWN_VERSION -> return gone(round, item, lost = false)
     }
-    val hashed = save(item.copy(state = UploadState.HASHED, quickHash = read.quickHash))
+    val current = syncedIdentity(item)
+    val hashed = save(current.copy(state = UploadState.HASHED, quickHash = read.quickHash))
     read.memory?.let { keepRaw(item, Raw(read.sha256, it)) }
     return hashed
   }
@@ -825,7 +971,8 @@ class SafeUploadEngine(
         // Solo una copia di questo media e versione nell'area privata del proprietario, con la dimensione giusta: altrimenti si carica.
         if (sameCopy(item, copy)) {
           if (!attach(copy)) return Step.Wait()
-          return save(item.copy(state = UploadState.LINKED_EXISTING, finalPath = copy.path, finalStamp = copy.stamp))
+          val current = syncedIdentity(item)
+          return save(current.copy(state = UploadState.LINKED_EXISTING, finalPath = copy.path, finalStamp = copy.stamp))
         }
         GalleryLog.w(TAG) { "copia proposta dalla deduplica scartata: si carica" }
       }
@@ -869,8 +1016,9 @@ class SafeUploadEngine(
           val copy = found.copy
           if (sameCopy(item, copy)) {
             if (!attach(copy)) return Step.Wait()
+            val current = syncedIdentity(item)
             GalleryLog.d(TAG) { "la copia pubblicata e' stata spostata: collegata dov'e'" }
-            return save(item.copy(state = UploadState.LINKED, finalPath = copy.path, finalStamp = copy.stamp))
+            return save(current.copy(state = UploadState.LINKED, finalPath = copy.path, finalStamp = copy.stamp))
           }
         }
         ExistingCopyResult.None -> Unit
@@ -935,7 +1083,11 @@ class SafeUploadEngine(
     is Pumped.DiskFull -> diskFull(round, pumped.item, pumped.error)
     // Temporaneo completo: non si scarta piu' niente, nemmeno se il file del telefono e' cambiato dopo la lettura (E-B15, L38). Decide
     // la verifica: byte misti = rilettura diversa = si rifa' (e il telefono cambiato chiude con GONE); byte giusti = l'originale e' salvo.
-    is Pumped.Done -> save(pumped.item.copy(state = UploadState.UPLOADED, resumeAt = pumped.item.size))
+    // C2: un punto di una rilettura di prima (un temporaneo rifatto) non vale per questo: la verifica parte da zero.
+    is Pumped.Done -> {
+      dropVerifyPoint(pumped.item)
+      save(pumped.item.copy(state = UploadState.UPLOADED, resumeAt = pumped.item.size))
+    }
   }
 
   private suspend fun writeTemp(round: Round, start: BackupItem, temp: SharePath, source: MediaBytes): Pumped {
@@ -1001,6 +1153,7 @@ class SafeUploadEngine(
     var unrecorded = 0L
     var published = from
     val buffer = config.chunkBytes.toLong()
+    val memory = (source as? InMemoryMediaBytes)?.data?.takeIf { it.size.toLong() == start.size }
     try {
       while (offset < item.size) {
         // Revisione 5A, I4 (correzione D della Fase 10): il cancello si riguarda anche dentro il file, non solo fra un passo e l'altro.
@@ -1021,14 +1174,20 @@ class SafeUploadEngine(
           return Pumped.Then(Step.Wait())
         }
         val n = minOf(buffer, item.size - offset).toInt()
-        val bytes = try {
-          source.read(offset until offset + n)
-        } catch (_: IOException) {
-          return Pumped.PhoneFailed(item)
+        // C4: dai byte gia' in memoria si scrive con un offset, senza copiarne un blocco per volta.
+        val written = if (memory != null) {
+          writer.write(offset, memory, offset.toInt(), n)
+        } else {
+          val bytes = try {
+            source.read(offset until offset + n)
+          } catch (_: IOException) {
+            return Pumped.PhoneFailed(item)
+          }
+          if (bytes.size != n) return Pumped.PhoneFailed(item)
+          writer.write(offset, bytes, 0, n)
         }
-        if (bytes.size != n) return Pumped.PhoneFailed(item)
-        when (val w = writer.write(offset, bytes, 0, n)) {
-          is NasResult.Err -> return failedWrite(round, item, w.error)
+        when (written) {
+          is NasResult.Err -> return failedWrite(round, item, written.error)
           is NasResult.Ok -> Unit
         }
         round.uploaded.addAndGet(n.toLong())
@@ -1112,6 +1271,8 @@ class SafeUploadEngine(
     if (item.verifyAttempts >= UploadStateMachine.MAX_VERIFY_ATTEMPTS) return verifyFailed(round, item)
     val temp = item.temp ?: return save(item.copy(state = back, resumeAt = 0))
     val expected = item.sha256 ?: return Step.Wait()
+    // C2: un file grande si rilegge a tratti, con i punti di ripresa: la verifica non ricomincia piu' da zero a ogni lavoro.
+    if (item.size >= config.resumableVerifyBytes) return verifyResumable(round, item, back, temp, expected)
     return when (val read = round.readLane.withPermit { readSha(round, item.share, temp) }) {
       // Il temporaneo non c'e' piu': si rifa', senza contare un tentativo.
       Read.Missing -> save(item.copy(state = back, resumeAt = 0))
@@ -1122,6 +1283,100 @@ class SafeUploadEngine(
       } else {
         mismatch(round, item, back, temp)
       }
+    }
+  }
+
+  /**
+   * **C2 (audit 1)**: la verifica completa (D4) di un temporaneo grande, **riprendibile**. Si rilegge a gruppi di blocchi con [ResumableNasVerifier]:
+   * ogni 64 MiB il traffico si registra e lo stato dello SHA-256 si salva accanto al diario ([VerifyCheckpoints]); fra un gruppo e l'altro si
+   * chiedono le regole, il tempo della tappa e "Ferma" ([Round.mayContinue]). Fermata a meta': l'elemento resta `UPLOADED` (o `COPIED`) e il giro
+   * dopo riprende dal punto, se il temporaneo e' ancora lo stesso. Le decisioni sono quelle di sempre: tornata = `VERIFIED`, non tornata =
+   * [mismatch], temporaneo sparito = da capo; il punto si toglie appena la verifica ha deciso.
+   */
+  private suspend fun verifyResumable(round: Round, item: BackupItem, back: UploadState, temp: SharePath, expected: Sha256): Step {
+    val read: ResumableRead? = round.readLane.withPermit {
+      val file = when (val opened = reader.open(item.share, temp, config.purpose)) {
+        is NasResult.Err -> return@withPermit if (opened.error == NasError.NotFound) null else ResumableRead.Failed(opened.error)
+        is NasResult.Ok -> opened.value
+      }
+      file.use { f ->
+        verifier.read(
+          file = f,
+          itemId = item.id.value,
+          identity = ResumableNasVerifier.identityOf(item.share, temp, expected),
+          mayContinue = { round.mayContinue() },
+          traffic = { bytes ->
+            round.reread.addAndGet(bytes)
+            round.traffic(bytes)
+          },
+        )
+      }
+    }
+    return when (read) {
+      // Il temporaneo non c'e' piu': si rifa', senza contare un tentativo.
+      null -> {
+        dropVerifyPoint(item)
+        save(item.copy(state = back, resumeAt = 0))
+      }
+      // Regole, tempo o "Ferma": il punto e' salvato, l'elemento aspetta il giro dopo.
+      ResumableRead.Paused -> Step.Wait()
+      is ResumableRead.Failed -> when (read.error) {
+        NasError.NotFound -> {
+          dropVerifyPoint(item)
+          save(item.copy(state = back, resumeAt = 0))
+        }
+        // D-13: il NAS tiene occupato il proprio temporaneo (non si apre nemmeno in lettura).
+        NasError.FileBusy -> ownTempBusy(round, item)
+        else -> stopFor(round, item, read.error)
+      }
+      ResumableRead.Short -> {
+        dropVerifyPoint(item)
+        mismatch(round, item, back, temp)
+      }
+      is ResumableRead.Done -> {
+        dropVerifyPoint(item)
+        if (read.sha256 == expected && read.stamp.size == item.size) {
+          save(item.copy(state = UploadState.VERIFIED, tempStamp = read.stamp)).also { dropRaw(item) }
+        } else {
+          mismatch(round, item, back, temp)
+        }
+      }
+    }
+  }
+
+  /** C2: il punto di ripresa della rilettura di [item] non serve piu' (verifica decisa, temporaneo rifatto, elemento finito). Mai un errore. */
+  private suspend fun dropVerifyPoint(item: BackupItem) {
+    if (item.size < config.resumableVerifyBytes) return
+    dropVerifyPoint(item.id.value)
+  }
+
+  private suspend fun dropVerifyPoint(itemId: Long) {
+    try {
+      verifyCheckpoints.clear(itemId)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      GalleryLog.w(TAG) { "punto della rilettura non tolto: lo togliera' il prossimo motore" }
+    }
+  }
+
+  /**
+   * C2: una volta per motore, i punti di ripresa rimasti di elementi che non aspettano piu' una verifica (finiti, rifatti, tolti dall'azzeramento).
+   * Pochi file piccoli; solo l'id numerico dell'elemento.
+   */
+  private suspend fun pruneVerifyPoints() {
+    if (verifyPointsPruned) return
+    verifyPointsPruned = true
+    val ids = try {
+      verifyCheckpoints.itemIds()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      return
+    }
+    for (id in ids) {
+      val state = store.item(BackupItemId(id))?.state
+      if (state != UploadState.UPLOADED && state != UploadState.COPIED) dropVerifyPoint(id)
     }
   }
 
@@ -1204,7 +1459,8 @@ class SafeUploadEngine(
         dropTemp(round, item, temp) ?: run {
           val at = clock.nasNowMs() ?: return@run Step.Wait()
           if (!attach(VerifiedCopy(item.mediaId, item.versionId, item.share, final, existing.stamp, at))) return@run Step.Wait()
-          exit(round, item.copy(state = UploadState.LINKED_EXISTING, finalStamp = existing.stamp))
+          val current = syncedIdentity(item)
+          exit(round, current.copy(state = UploadState.LINKED_EXISTING, finalStamp = existing.stamp))
         }
       } else {
         val attempt = item.nameAttempt + 1
@@ -1248,7 +1504,8 @@ class SafeUploadEngine(
     }
     val at = clock.nasNowMs() ?: return Step.Wait()
     if (!attach(VerifiedCopy(item.mediaId, item.versionId, item.share, final, stamp, at))) return Step.Wait()
-    return save(item.copy(state = UploadState.LINKED, finalStamp = stamp))
+    val current = syncedIdentity(item)
+    return save(current.copy(state = UploadState.LINKED, finalStamp = stamp))
   }
 
   /**
@@ -1301,7 +1558,7 @@ class SafeUploadEngine(
       round.readLane.withPermit {
         withContext(readContext()) {
           val read = try {
-            PhoneReading.read(file.bytes, item.size, config.chunkBytes, keepInMemory = item.size <= config.inMemoryMaxBytes)
+            PhoneReading.read(file.bytes, item.size, config.chunkBytes, keepInMemory = memoryAllowed(item, subject.description))
           } catch (_: IOException) {
             null
           }
@@ -1448,8 +1705,31 @@ class SafeUploadEngine(
     // R5: la share di destinazione di un arrivo che rifiuta la scrittura (sola lettura per questo account) o che non c'e' piu' e' un fatto di quella
     // share: l'arrivo aspetta (e il cancello, che lo sa, lo dira'), il giro dei media del telefono non si ferma per lui.
     item.kind == UploadKind.INCOMING && (error == NasError.PermissionDenied || error is NasError.ShareMissing) -> Step.Wait()
+    config.transientRetries > 0 && isTransient(error) -> transientWait(round, error)
     else -> Step.Stop(RunStop.NAS, UploadNames.problemFor(error))
   }
+
+  /**
+   * **A1-A3 (audit 1)**: un guasto passeggero della rete (scadenza SMB, connessione caduta, sessione scaduta, servizio che non risponde per un
+   * attimo) non ferma subito il giro con "NAS irraggiungibile": l'elemento si riprova **nello stesso giro** dopo un'attesa che cresce (2, 4, 8 s di
+   * serie), al piu' [UploadConfig.transientRetries] volte di fila; il conto riparte quando un elemento va avanti. Ogni passo ripetuto e'
+   * idempotente (il diario e' scritto prima di ogni effetto, la ripresa riparte dall'ultimo punto). Il conto riparte quando un elemento cambia
+   * stato o quando dall'ultimo guasto sono passati i byte di un punto di ripresa. Oltre, il giro si ferma come sempre.
+   */
+  private fun transientWait(round: Round, error: NasError): Step {
+    // Dall'ultimo guasto sono passati almeno i byte di un punto di ripresa: la rete funzionava, il conto riparte.
+    val uploaded = round.uploaded.get()
+    if (uploaded - round.uploadedAtLastFailure >= config.checkpointBytes) round.transientFailures.set(0)
+    round.uploadedAtLastFailure = uploaded
+    val n = round.transientFailures.incrementAndGet()
+    if (n > config.transientRetries) return Step.Stop(RunStop.NAS, UploadNames.problemFor(error))
+    val wait = config.transientFirstWaitMs shl (n - 1)
+    GalleryLog.d(TAG) { "guasto passeggero della rete ($n di ${config.transientRetries}): si riprova fra ${wait / 1_000} s" }
+    return Step.Wait(retryAfterMs = wait)
+  }
+
+  private fun isTransient(error: NasError): Boolean =
+    error == NasError.Timeout || error == NasError.Stalled || error == NasError.SessionExpired || error == NasError.ServiceDown
 
   private sealed interface Read {
     class Ok(val sha: Sha256, val stamp: NasStamp) : Read
@@ -1529,6 +1809,34 @@ class SafeUploadEngine(
 
     /** D-13: i temporanei dei tentativi di prima gia' tolti (o lasciati) in questo giro, per elemento. */
     private val earlierGone = HashSet<Long>()
+
+    /** A1-A3: i guasti passeggeri della rete di fila (riparte da zero quando un elemento cambia stato o passano i byte di un punto di ripresa). */
+    val transientFailures = AtomicInteger()
+
+    /** A1-A3: i byte caricati nel giro all'ultimo guasto passeggero. */
+    @Volatile var uploadedAtLastFailure: Long = 0L
+
+    /** C3: gli elementi gia' messi in una coda di questo giro (chi aspetta il giro dopo non torna nello stesso giro). */
+    private val seen = HashSet<Long>()
+
+    /** C3: l'ultimo id letto dal diario in questo giro (le pagine dopo partono da qui). */
+    @Volatile var cursor: Long = 0L
+
+    /** C3: le code del giro (una per pagina del diario), per i conti di fine giro. */
+    private val allQueues = ArrayList<WorkQueue>()
+
+    /** C3: vero la prima volta che [item] entra in una coda di questo giro. */
+    fun firstTime(item: BackupItem): Boolean = synchronized(lock) { seen.add(item.id.value) }
+
+    fun add(queue: WorkQueue) = synchronized(lock) { allQueues += queue }
+
+    fun queues(): List<WorkQueue> = synchronized(lock) { allQueues.toList() }
+
+    /** Quanti elementi e byte hanno le code del giro (l'avanzamento di un giro con piu' pagine). */
+    fun totals(): Pair<Int, Long> = synchronized(lock) { allQueues.sumOf { it.total } to allQueues.sumOf { it.totalBytes } }
+
+    /** L'elemento e' del tipo di media [kind] (dalla descrizione del catalogo; senza descrizione vale per ogni tipo, come prima). */
+    suspend fun isOfKind(item: BackupItem, kind: BackupKind): Boolean = describe(item)?.let { BackupKind.of(it.kind) == kind } ?: true
 
     fun earlierDone(item: BackupItem): Boolean = synchronized(lock) { item.id.value in earlierGone }
 
@@ -1624,14 +1932,16 @@ class SafeUploadEngine(
       state.value = BackupStatus.Waiting(queue.waiting() + 1, 0, WaitReason.NAS_BUSY)
     }
 
-    fun publishRunning(queue: WorkQueue) {
+    fun publishRunning(@Suppress("UNUSED_PARAMETER") queue: WorkQueue) {
       if (halt.get() != null) return
+      // C3: un giro puo' avere piu' code (una pagina del diario dopo l'altra): il totale e' quello di tutte.
+      val (items, bytes) = totals()
       state.value = BackupStatus.Running(
         kind = kind ?: BackupKind.PHOTOS,
         done = done.get() + linked.get(),
-        total = queue.total,
+        total = items,
         bytesDone = uploaded.get(),
-        bytesTotal = queue.totalBytes,
+        bytesTotal = bytes,
         etaMillis = null,
         trigger = trigger,
       )
@@ -1703,8 +2013,8 @@ class SafeUploadEngine(
     /** D-11: ogni quanti byte caricati di un file lo stato del giro si ripubblica (circa un secondo di caricamento sul Wi-Fi di casa). */
     private const val PROGRESS_BYTES = 8L shl 20
 
-    /** Gli elementi aperti letti a ogni giro (il piano ne crea al piu' una pagina per giro). */
-    private const val RESUME_LIMIT = 10_000
+    /** C3: le copie nuove (il tetto del piano conta solo loro). */
+    private val NEW_COPIES: Set<UploadKind> = setOf(UploadKind.NEW_COPY)
 
     /** Uscite della preparazione tenute in memoria al massimo (D10). */
     private const val MAX_PREPARED = 8

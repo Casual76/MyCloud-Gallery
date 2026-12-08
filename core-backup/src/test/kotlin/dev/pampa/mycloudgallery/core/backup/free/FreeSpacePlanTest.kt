@@ -198,14 +198,16 @@ class FreeSpacePlanTest {
   }
 
   @Test
-  fun senzaLOraDelNasUnMediaDatatoSiTrattaComeRecente() = runTest {
+  fun senzaLOraDelNas_oggiSiApprossimaConLUltimaVerificaDelBackup_cantiere4() = runTest {
     bench.safe(localDay = 20_200_101)
     bench.safe(localDay = null)
     bench.today = null
+    // A2 (piano istantaneo): senza l'ora del NAS "oggi" e' l'ultima verifica del backup nel catalogo (un'ora del NAS gia' passata). Prima ogni
+    // media datato contava come recente e la pagina appariva vuota all'apertura.
     val plan = bench.space.plan(FreeSpaceFilter())
-    assertThat(plan.itemCount).isEqualTo(1)
-    assertThat(plan.excluded).containsExactly(FreeSpaceExclusion.RECENT, 1)
-    assertThat(bench.space.plan(FreeSpaceFilter(FreeSpaceKind.OLDER_THAN_A_YEAR)).isEmpty).isTrue()
+    assertThat(plan.itemCount).isEqualTo(2)
+    assertThat(plan.excluded).doesNotContainKey(FreeSpaceExclusion.RECENT)
+    assertThat(bench.space.plan(FreeSpaceFilter(FreeSpaceKind.OLDER_THAN_A_YEAR)).itemCount).isEqualTo(1)
   }
 
   @Test

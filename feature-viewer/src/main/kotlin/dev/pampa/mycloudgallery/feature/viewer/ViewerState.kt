@@ -76,6 +76,18 @@ internal enum class ViewerMessage(@StringRes val title: Int, @StringRes val deta
   /** L'utente l'ha riportato nella Libreria (dai Nascosti). */
   Unhidden(R.string.viewer_msg_unhidden_title, R.string.viewer_msg_unhidden_detail),
 
+  /** Cantiere 4 (A3): nel cestino di Android (30 giorni), subito, con "Annulla" sull'avviso. */
+  Trashed(R.string.viewer_msg_trashed_title, R.string.viewer_msg_trashed_detail),
+
+  /**
+   * Cantiere 4 (A3): nel cestino di Android, subito, con "Annulla", per un media che il viewer non sa sul NAS: l'avviso dice che non c'e' un'altra
+   * copia (prima lo diceva il foglio prima del dialogo di sistema, D14).
+   */
+  TrashedNotOnNas(R.string.viewer_msg_trashed_title, R.string.viewer_msg_trashed_not_on_nas_detail),
+
+  /** Cantiere 4 (A3): "Annulla" del cestino riuscito, la foto e' di nuovo sul telefono. */
+  Restored(R.string.viewer_msg_restored_title, null),
+
   /** Copiato negli appunti. */
   Copied(R.string.viewer_msg_copied_title, null),
 

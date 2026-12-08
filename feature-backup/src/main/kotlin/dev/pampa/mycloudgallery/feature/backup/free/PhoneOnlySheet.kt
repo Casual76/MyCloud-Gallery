@@ -30,8 +30,13 @@ import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.pampa.mycloudgallery.core.backup.contract.BackupClock
 import dev.pampa.mycloudgallery.core.backup.contract.Corrections
+import dev.pampa.mycloudgallery.core.backup.contract.FreeSpace
 import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceFilter
+import dev.pampa.mycloudgallery.core.backup.contract.FreeSpacePlan
+import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRunState
+import dev.pampa.mycloudgallery.core.backup.contract.PhoneConfirmation
 import dev.pampa.mycloudgallery.core.backup.contract.SafeguardStart
 import dev.pampa.mycloudgallery.core.backup.free.PhoneOnlyAdvice
 import dev.pampa.mycloudgallery.core.backup.free.PhoneOnlyAssessment
@@ -65,6 +70,12 @@ import kotlinx.coroutines.launch
 // attivo, come in release con D12 fino a Q3; nessuna copia privata verificata) va nel cestino di Android come nella 4B (30 giorni), ma prima il
 // foglio lo dice chiaro ("Questa foto non e' sul NAS") e vuole una conferma in piu'. Un media al sicuro segue il flusso della 5B, con il
 // guardiano prima del cestino. LS-4: "Metti al sicuro" fa partire davvero cio' che serve a **quel** media e il foglio si aggiorna da solo.
+//
+// Cantiere 4 (decisioni A2 e A3 di Alessio): **"Solo dal telefono" in un passo**. Quando tutto cio' che l'utente ha scelto si puo' togliere adesso
+// (nessun media da mettere prima al sicuro), il foglio non rimbalza piu' sulla pagina "Libera spazio": mostra l'avviso forte (C13) e "Togli dal
+// telefono"; quel tocco e' la conferma (`ConfirmTaps`) del piano che il foglio mostra, e il giro va dall'inizio alla fine ([QuickFree]): verifica del
+// giro (A2, istantanea), controllo finale, dialogo di sistema del cestino di Android (nessuno, con "Gestione dei contenuti multimediali" concessa).
+// Senza il servizio o senza il dialogo di sistema resta "Continua" verso la pagina, come prima.
 
 /** Cosa mostra il foglio. */
 @Immutable
@@ -78,10 +89,25 @@ internal sealed interface PhoneOnlyUi {
    * La valutazione dei media scelti. [safeFirst] e' la scelta preselezionata quando c'e' almeno un media non al sicuro (E-D14); l'utente puo'
    * cambiarla in "togli solo quelli gia' al sicuro" se ce ne sono. [note] e' l'esito di "Metti al sicuro" quando non e' partito (LS-4).
    */
-  data class Advice(val assessment: PhoneOnlyAssessment, val safeFirst: Boolean, val note: SafeguardNote? = null) : PhoneOnlyUi
+  data class Advice(
+    val assessment: PhoneOnlyAssessment,
+    val safeFirst: Boolean,
+    val note: SafeguardNote? = null,
+    /** Cantiere 4: il piano di "Togli dal telefono" in un passo (la conferma lo firma), o null se si passa dalla pagina "Libera spazio". */
+    val quickPlan: FreePlanRef? = null,
+  ) : PhoneOnlyUi
 
   /** LS-4: "Metti al sicuro" e' partito per questi media; il foglio aspetta e si aggiorna da solo quando sono al sicuro. */
   data class Safeguarding(val assessment: PhoneOnlyAssessment) : PhoneOnlyUi
+
+  /** Cantiere 4: "Togli dal telefono" in un passo e' partito (verifica del giro, controllo finale, dialogo di sistema). */
+  data object Freeing : PhoneOnlyUi
+
+  /**
+   * Cantiere 4: fatto. [freed] elementi tolti dal telefono ([bytes]) e ora nel cestino del telefono; [kept] rimasti (dialogo rifiutato, copia
+   * cambiata, ancora da decidere); [stopped] il giro si e' fermato prima (NAS, area congelata, non disponibile): si riprova da "Libera spazio".
+   */
+  data class Freed(val freed: Int, val bytes: Long, val kept: Int, val stopped: Boolean) : PhoneOnlyUi
 }
 
 /** LS-4: perche' "Metti al sicuro" non e' partito, o non e' ancora finito. */
@@ -96,15 +122,39 @@ internal enum class SafeguardNote {
   STILL_WAITING,
 }
 
+/** Cantiere 4: il piano di "Togli dal telefono" in un passo, avvolto perche' il foglio lo confronti per impronta (i tocchi ripartono se cambia). */
+@Immutable
+internal class FreePlanRef(val plan: FreeSpacePlan) {
+  override fun equals(other: Any?): Boolean = other is FreePlanRef && other.plan.hash == plan.hash
+
+  override fun hashCode(): Int = plan.hash.hashCode()
+
+  override fun toString(): String = "FreePlanRef(${plan.itemCount})"
+}
+
 @HiltViewModel
 class PhoneOnlyViewModel @Inject constructor(
   assessor: Optional<PhoneOnlyAssessor>,
   actions: Optional<BackupActions>,
   corrections: Optional<Corrections>,
+  service: Optional<FreeSpace> = Optional.empty(),
+  dialogs: Optional<PhoneSystemDialogs> = Optional.empty(),
+  clock: Optional<BackupClock> = Optional.empty(),
 ) : ViewModel() {
 
   private val port: PhoneOnlyAssessor? = assessor.orElse(null)
   private val outside: BackupActions? = actions.orElse(null)
+
+  /** Cantiere 4: il giro di "Libera spazio" per "Togli dal telefono" in un passo; senza, il foglio porta alla pagina come prima. */
+  private val freeSpace: FreeSpace? = service.orElse(null)
+  private val systemDialogs: PhoneSystemDialogs = dialogs.orElse(NoPhoneSystemDialogs)
+  private val monotonic: BackupClock? = clock.orElse(null)
+
+  /** Il ponte verso il dialogo di sistema del cestino: il foglio lo collega (`BindDialogBridge`). */
+  internal val bridge = DialogBridge()
+
+  /** L'orologio **monotono** dei tocchi di conferma (lo stesso con cui il servizio li controlla). */
+  fun monotonicMs(): Long = monotonic?.monotonicMs() ?: 0L
 
   /** LS-4: "Metti al sicuro" per un media (`Corrections.safeguard`, in `:app` `BackupGraph.safeguard`: verifica sul momento o "Fai ora"). */
   private val safeguards: Corrections? = corrections.orElse(null)
@@ -122,7 +172,45 @@ class PhoneOnlyViewModel @Inject constructor(
     flow.value = PhoneOnlyUi.Loading
     viewModelScope.launch {
       val assessment = service.assess(ids)
-      flow.value = PhoneOnlyUi.Advice(assessment, safeFirst = assessment.preselectSafeFirst)
+      flow.value = PhoneOnlyUi.Advice(assessment, safeFirst = assessment.preselectSafeFirst, quickPlan = quickPlanFor(assessment))
+    }
+  }
+
+  /**
+   * Cantiere 4: il piano di "Togli dal telefono" in un passo, se si puo': servizio, orologio e dialogo di sistema legati, e **niente** da mettere
+   * prima al sicuro (un caso chiaro). Il piano nasce dal catalogo locale (istantaneo, A2) ed e' quello che la conferma firma.
+   */
+  private suspend fun quickPlanFor(assessment: PhoneOnlyAssessment): FreePlanRef? {
+    val service = freeSpace ?: return null
+    if (monotonic == null || !systemDialogs.available || assessment.preselectSafeFirst) return null
+    val filter = assessment.freeFilter ?: return null
+    return service.plan(filter, permanent = false).takeIf { it.itemCount > 0 }?.let(::FreePlanRef)
+  }
+
+  /**
+   * Cantiere 4: "Togli dal telefono", in un passo. [confirmation] e' nata dal tocco sul foglio per il piano che mostrava: il giro va dall'inizio alla
+   * fine ([QuickFree]) e ogni lotto passa dal dialogo di sistema del cestino di Android.
+   */
+  fun quickFree(confirmation: PhoneConfirmation) {
+    val plan = (flow.value as? PhoneOnlyUi.Advice)?.quickPlan?.plan ?: return
+    val service = freeSpace ?: return
+    job?.cancel()
+    job = viewModelScope.launch {
+      flow.value = PhoneOnlyUi.Freeing
+      val run = QuickFree(service).run(
+        plan,
+        confirmation,
+        RemoveDialog { batch ->
+          val sender = systemDialogs.removeRequest(batch) ?: return@RemoveDialog DialogAnswer.NOT_AVAILABLE
+          bridge.ask(sender)
+        },
+      )
+      flow.value = PhoneOnlyUi.Freed(
+        freed = run.freedItems,
+        bytes = run.freedBytes,
+        kept = run.kept + run.readyItems + run.inDoubt + run.dropped.values.sum(),
+        stopped = run.state == FreeSpaceRunState.BLOCKED || run.state == FreeSpaceRunState.EXPIRED,
+      )
     }
   }
 
@@ -166,7 +254,7 @@ class PhoneOnlyViewModel @Inject constructor(
         delay(POLL_MS)
         val now = service.assess(bound ?: advice.assessment.advice.keys)
         if (now.toSafeguard != ids) {
-          flow.value = PhoneOnlyUi.Advice(now, safeFirst = now.preselectSafeFirst)
+          flow.value = PhoneOnlyUi.Advice(now, safeFirst = now.preselectSafeFirst, quickPlan = quickPlanFor(now))
           return@launch
         }
       }
@@ -213,12 +301,15 @@ private fun PhoneOnlySheetRoute(
   viewModel: PhoneOnlyViewModel = hiltViewModel(key = "solo-telefono"),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  BindDialogBridge(viewModel.bridge)
   LaunchedEffect(ids, visible) {
     if (visible) {
       viewModel.reset()
       viewModel.bind(ids)
     }
   }
+  // Cantiere 4: i tocchi di conferma del piano di "Togli dal telefono" in un passo (ripartono se il piano cambia).
+  val taps = rememberConfirmTaps((state as? PhoneOnlyUi.Advice)?.quickPlan?.plan, viewModel::monotonicMs)
   PhoneOnlySheet(
     visible = visible,
     state = state,
@@ -237,6 +328,8 @@ private fun PhoneOnlySheetRoute(
       }
     },
     isVideo = isVideo,
+    taps = taps,
+    onQuick = viewModel::quickFree,
   )
 }
 
@@ -251,6 +344,8 @@ internal fun PhoneOnlySheet(
   onDismiss: () -> Unit,
   onTrash: ((Set<MediaId>) -> Unit)? = null,
   isVideo: Boolean = false,
+  taps: ConfirmTaps? = null,
+  onQuick: ((PhoneConfirmation) -> Unit)? = null,
 ) {
   GalleryConfirmSheet(visible = visible, onDismissRequest = onDismiss, paneTitle = stringResource(R.string.backup_free_phone_title)) {
     PhoneOnlyContent(
@@ -261,6 +356,8 @@ internal fun PhoneOnlySheet(
       onClose = onDismiss,
       onTrash = onTrash,
       isVideo = isVideo,
+      taps = taps,
+      onQuick = onQuick,
     )
   }
 }
@@ -276,6 +373,8 @@ internal fun PhoneOnlyContent(
   modifier: Modifier = Modifier,
   onTrash: ((Set<MediaId>) -> Unit)? = null,
   isVideo: Boolean = false,
+  taps: ConfirmTaps? = null,
+  onQuick: ((PhoneConfirmation) -> Unit)? = null,
 ) {
   // LS-1: niente di questi media risulta al sicuro sul NAS e il viewer offre il cestino di Android: prima l'avviso, chiaro.
   val notOnNas = (state as? PhoneOnlyUi.Advice)?.assessment?.takeIf { onTrash != null && it.freeFilter == null }?.notOnNas.orEmpty()
@@ -311,10 +410,14 @@ internal fun PhoneOnlyContent(
           )
         }
         is PhoneOnlyUi.Advice -> {
+          // Cantiere 4: in un passo il foglio e' la conferma, quindi porta l'avviso forte (C13) come ogni foglio di conferma di "Libera spazio".
+          if (state.quickPlan != null && onQuick != null) StrongWarning(permanent = false)
           AdviceBody(state, onChoose)
           state.note?.let { SafeguardNoteRow(it) }
         }
         is PhoneOnlyUi.Safeguarding -> SafeguardingRow()
+        PhoneOnlyUi.Freeing -> QuickFreeingRow()
+        is PhoneOnlyUi.Freed -> QuickFreedRow(state)
       }
     },
     actions = {
@@ -324,6 +427,9 @@ internal fun PhoneOnlyContent(
           // E-D14: con un media non al sicuro la scelta di partenza e' "Prima mettilo al sicuro" (LS-4: non dopo che si e' visto che non parte).
           state.assessment.preselectSafeFirst && state.safeFirst && state.note == null ->
             BackupButton(label = stringResource(R.string.backup_free_phone_action_safe), onClick = onSafeguard)
+          // Cantiere 4: un passo solo. La conferma nasce da questo tocco, per il piano che il foglio mostra.
+          filter != null && state.quickPlan != null && onQuick != null && taps != null ->
+            BackupButton(label = stringResource(R.string.backup_free_phone_action_quick), onClick = { taps.tap()?.let(onQuick) })
           filter != null ->
             BackupButton(label = stringResource(R.string.backup_free_phone_action_free), onClick = { onContinue(filter) })
         }
@@ -383,6 +489,45 @@ private fun NotOnNasContent(
       BackupButton(label = stringResource(R.string.backup_free_phone_close), onClick = onClose, style = FluidButtonStyle.Tinted)
     },
   )
+}
+
+/** Cantiere 4: "Togli dal telefono" in un passo sta lavorando (verifica del giro, poi il dialogo di sistema). */
+@Composable
+private fun QuickFreeingRow() {
+  FluidListGroup {
+    FluidListRow(
+      title = stringResource(R.string.backup_free_phone_quick_working_title),
+      subtitle = stringResource(R.string.backup_free_phone_quick_working_detail),
+      tone = FluidTone.Info,
+      leading = { FluidSpinner(size = BackupDimens.RowGlyph) },
+      disclosure = false,
+      titleMaxLines = 3,
+    )
+  }
+}
+
+/** Cantiere 4: com'e' andato "Togli dal telefono" in un passo. Solo numeri. */
+@Composable
+private fun QuickFreedRow(state: PhoneOnlyUi.Freed) {
+  val nothing = state.freed == 0
+  val detail = buildString {
+    append(stringResource(if (nothing) R.string.backup_free_phone_quick_nothing_detail else R.string.backup_free_phone_quick_done_detail))
+    if (!nothing && state.kept > 0) append(' ').append(pluralStringResource(R.plurals.backup_free_phone_quick_kept, state.kept, BackupText.count(state.kept)))
+  }
+  FluidListGroup {
+    FluidListRow(
+      title = if (nothing) {
+        stringResource(R.string.backup_free_phone_quick_nothing_title)
+      } else {
+        pluralStringResource(R.plurals.backup_free_phone_quick_done_title, state.freed, BackupText.count(state.freed), BackupText.size(state.bytes))
+      },
+      subtitle = detail,
+      tone = if (nothing) FluidTone.Neutral else FluidTone.Success,
+      leading = { Icon(imageVector = if (nothing) Icons.Rounded.PhoneAndroid else Icons.Rounded.CheckCircle, contentDescription = null) },
+      disclosure = false,
+      titleMaxLines = 3,
+    )
+  }
 }
 
 /** LS-4: "Metti al sicuro" e' partito: il foglio aspetta. */

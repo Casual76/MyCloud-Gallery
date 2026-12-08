@@ -75,7 +75,8 @@ object Fusion {
       winner = winner.second,
       winnerDevice = winner.first,
       provisional = listing == null,
-      identity = SharedIdentity(identity.mediaId, identity.versionId, content),
+      // Audit 8: tipo e genitore della versione dallo stesso record dell'identita' (una versione archiviata non diventa un media a se').
+      identity = SharedIdentity(identity.mediaId, identity.versionId, content, identity.versionKind, identity.parentVersionId),
     )
   }
 

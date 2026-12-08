@@ -7,14 +7,15 @@
 
       1. le librerie native della GPU per LiteRT-LM, FACOLTATIVE (`required="false"`: senza, il motore va su CPU, E-A12). Sono le
          uniche due `uses-native-library` ammesse in releaseManifestPolicy.
-      2. rimozione di cio' che litert-api 2.3.0 (runtime del ritaglio, D44) dichiara per acceleratori e servizi che l'app non usa:
-         il permesso FOREGROUND_SERVICE_DATA_SYNC (nessun permesso Android nuovo, D38) e la NPU (`android.hardware.npu`: niente NPU,
-         D3). Le sue altre 29 `uses-native-library` le toglie `filter<Variante>NativeLibraries` (gradle/verify-release-manifest.gradle).
+      2. rimozione di cio' che litert-api 2.3.0 (runtime del ritaglio, D44) dichiara per acceleratori che l'app non usa:
+         la NPU (`android.hardware.npu`: niente NPU, D3). Le sue altre 29 `uses-native-library` le toglie
+         `filter<Variante>NativeLibraries` (gradle/verify-release-manifest.gradle).
+         Nota: `FOREGROUND_SERVICE_DATA_SYNC` e' ora dichiarato esplicitamente in `:app` per il backup foreground
+         su Android 10–13 / video grandi (Cantiere 3).
 
       ML Kit e DataTransport sono stati rimossi completamente in Fase 5 (sostituiti da `:engine-viewer-ocr` / Tesseract 5 offline).
   -->
 
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
   <uses-feature android:name="android.hardware.npu" tools:node="remove" />
 
   <application>

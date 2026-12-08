@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -52,6 +53,8 @@ class AlbumsTabExits(
  *
  * @param contentPadding lo spazio della pillola delle schede in fondo (`CollectionsSlot.contentPadding` di `:app`).
  * @param backdropOut consegna il fondale della pagina alla pillola, che lo rifrange (`CollectionsSlot.backdropOut`).
+ * @param onRefresh audit 7 (cantiere 1): l'aggiornamento della scheda (tira per aggiornare dal bordo alto, "Aggiorna" nel menu). `:app` passa lo stesso
+ *   lavoro della Libreria (`LibraryRefresh.refresh`: il telefono subito, il NAS rapido, il backup), che torna quando e' finito davvero. Null: niente gesto.
  */
 @Composable
 fun AlbumsTabRoute(
@@ -60,6 +63,7 @@ fun AlbumsTabRoute(
   modifier: Modifier = Modifier,
   contentPadding: PaddingValues = PaddingValues(),
   backdropOut: (GlassBackdropState) -> Unit = {},
+  onRefresh: (suspend () -> Unit)? = null,
   viewModel: AlbumsTabViewModel = hiltViewModel(),
 ) {
   val controller = viewModel.controller
@@ -70,6 +74,11 @@ fun AlbumsTabRoute(
   var notSaved by remember { mutableStateOf(false) }
   val saving by controller.creating.collectAsState()
   val scope = rememberCoroutineScope()
+  val currentOnRefresh by rememberUpdatedState(onRefresh)
+  val refreshable = onRefresh != null
+  val refresh = remember(scope, refreshable) {
+    if (refreshable) AlbumsTabRefresh(scope, work = { currentOnRefresh?.invoke() }) else null
+  }
   val handlers = remember(controller, exits) {
     object : AlbumsTabHandlers {
       override fun onOpen(entry: AlbumsTabEntry) {
@@ -102,6 +111,7 @@ fun AlbumsTabRoute(
       modifier = modifier,
       contentPadding = contentPadding,
       backdropOut = backdropOut,
+      refresh = refresh,
     )
     CreateAlbumSheet(
       visible = creating,

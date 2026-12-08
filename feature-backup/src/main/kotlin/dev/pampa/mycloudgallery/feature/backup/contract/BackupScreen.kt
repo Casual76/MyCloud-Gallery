@@ -81,6 +81,18 @@ interface BackupActions {
    * sfondo). `:app` ricalcola lo stato (BK-13) e, se l'utente era uscito per sistemare un problema, rifa' il giro (BK-3). Di serie niente.
    */
   fun onPageResumed() = Unit
+
+  /**
+   * 08/12/2026 (feedback di Alessio): «Ho capito» sulla riga «Foto cancellate prima del backup». Eliminare dal telefono una foto venuta male prima
+   * del backup e' normale: `:app` ricorda quante sono (regge al riavvio) e la riga non torna finche' non ne spariscono altre. Di serie niente.
+   */
+  fun acknowledgeLostBeforeBackup() = Unit
+
+  /**
+   * 08/12/2026: «Sblocca e riavvia backup» in cima alla pagina, con un'area del NAS congelata: `:app` apre subito lo sblocco semplice («Si', tutto a
+   * posto — riprendi»), che scongela e fa ripartire verifica e backup. Mai la Diagnostica da cercare. Di serie niente.
+   */
+  fun unfreezeAndRestart() = Unit
 }
 
 private val NoFirstBackupAccepted: StateFlow<Boolean?> = MutableStateFlow<Boolean?>(null).asStateFlow()

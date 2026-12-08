@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -386,6 +387,10 @@ private fun ProblemRow(code: BackupProblemCode, count: Int, actions: BackupPageA
   val turn by animateFloatAsState(if (open) HalfTurn else 0f, if (reduced) snap() else FluidMotion.snappy(), label = "problem chevron")
   val openState = stringResource(R.string.backup_hero_detail_open)
   val closedState = stringResource(R.string.backup_hero_detail_closed)
+  // 08/12/2026 (feedback di Alessio): eliminare dal telefono una foto venuta male prima del backup e' normale. La riga ha «Ho capito» a vista: un
+  // tocco e sparisce (anche dopo un riavvio), finche' non ne spariscono altre.
+  val acknowledgeable = code == BackupProblemCode.LOST_BEFORE_BACKUP
+  val acknowledge = stringResource(R.string.backup_problem_acknowledge)
   Column {
     FluidListRow(
       title = title,
@@ -393,15 +398,27 @@ private fun ProblemRow(code: BackupProblemCode, count: Int, actions: BackupPageA
       leading = { GalleryIconTile(icon = text.glyph, family = text.family, status = text.mark) },
       leadingTile = false,
       badge = {
-        Icon(
-          imageVector = Icons.Rounded.ExpandMore,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.graphicsLayer { rotationZ = turn },
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BackupDimens.LineGap)) {
+          if (acknowledgeable) {
+            FluidButton(
+              text = acknowledge,
+              onClick = actions.acknowledgeLost,
+              style = FluidButtonStyle.Tinted,
+              size = FluidButtonSize.Medium,
+              leading = { Icon(imageVector = Icons.Rounded.Check, contentDescription = null) },
+            )
+          }
+          Icon(
+            imageVector = Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.graphicsLayer { rotationZ = turn },
+          )
+        }
       },
       disclosure = false,
       onClick = { open = !open },
+      customActions = if (acknowledgeable) listOf(CustomAccessibilityAction(acknowledge) { actions.acknowledgeLost(); true }) else emptyList(),
       modifier = Modifier.semantics { stateDescription = if (open) openState else closedState },
     )
     AnimatedVisibility(

@@ -4,14 +4,38 @@ import dev.pampa.mycloudgallery.core.model.FreezeReason
 import dev.pampa.mycloudgallery.core.rules.traffic.CycleUsage
 import java.time.Duration
 
+/**
+ * 08/12/2026 (feedback di Alessio, docs/decisioni.md): le attivita' che sul NAS **aggiungono soltanto copie nuove** nella cartella privata
+ * dell'utente (il backup di foto e video) e non cancellano, spostano o riscrivono niente di cio' che c'e'.
+ */
+val BackgroundActivity.addsOnlyNewCopies: Boolean
+  get() = this == BackgroundActivity.PHOTO_BACKUP || this == BackgroundActivity.VIDEO_BACKUP
+
+/**
+ * Il congelamento [reason] ferma questa richiesta (se scrive sul NAS)? Sempre, tranne un caso (08/12/2026): un congelamento per file
+ * **spariti** ([FreezeReason.VANISHED]: foto eliminate dal NAS da un familiare, un mount vuoto) non ferma il **backup**
+ * ([BackgroundActivity.addsOnlyNewCopies]), che salva le foto nuove senza toccare nulla sul NAS. Solo un segnale distruttivo ("cambiati",
+ * "non piu' media": ransomware) ferma anche il backup.
+ */
+fun WorkRequest.isStoppedBy(reason: FreezeReason): Boolean {
+  if (reason != FreezeReason.VANISHED) return true
+  val activity = when (this) {
+    is WorkRequest.Background -> activity
+    is WorkRequest.UserInitiated -> activity
+    WorkRequest.VisibleContent -> null
+  }
+  return activity?.addsOnlyNewCopies != true
+}
+
 /** Cosa si chiede al motore. */
 sealed interface WorkRequest {
 
   /**
    * Il lavoro **scrive sul NAS** (pubblicazione dell'indice, prenotazioni, compattazione, pulizie, operazioni in coda,
    * backup): con una share congelata per cambiamenti di massa (D10, [SystemState.nasFrozen]) non parte e dice
-   * [WaitReason.Frozen]. Falso per tutto cio' che legge soltanto (la scansione, lo scaricamento di segmenti e miniature):
-   * la scansione deve poter girare per accorgersi che la situazione e' tornata normale.
+   * [WaitReason.Frozen] (08/12/2026: il backup solo per un segnale distruttivo, [isStoppedBy]). Falso per tutto cio' che legge
+   * soltanto (la scansione, lo scaricamento di segmenti e miniature): la scansione deve poter girare per accorgersi che la situazione e'
+   * tornata normale.
    */
   val writesToNas: Boolean get() = false
 
@@ -92,8 +116,8 @@ class RuleEvaluator(private val config: EvaluatorConfig = EvaluatorConfig()) {
     running: Boolean = false,
   ): RuleDecision {
     val network = NetworkClassifier.classify(state.network)
-    // D10: solo i lavori che scrivono sul NAS vedono il congelamento.
-    val frozen = if (request.writesToNas) state.nasFrozen else null
+    // D10: solo i lavori che scrivono sul NAS vedono il congelamento. 08/12/2026: e il backup (solo copie nuove) non lo vede per i file spariti.
+    val frozen = if (request.writesToNas) state.nasFrozen?.takeIf { request.isStoppedBy(it) } else null
     val decision =
       when (request) {
         is WorkRequest.Background ->

@@ -179,6 +179,12 @@ interface NasScanStore {
   suspend fun countUnseen(account: AccountId, share: String, epoch: Long): Int
 
   /**
+   * 08/12/2026: i percorsi (al piu' [limit]) delle stesse posizioni di [countUnseen], per riconoscere quelle che gli altri dispositivi
+   * della famiglia hanno gia' tolto (`FamilyRemovals`, lapidi dell'indice). Sola lettura, mai nei log. Di serie nessuno (nessuna franchigia).
+   */
+  suspend fun unseenPaths(account: AccountId, share: String, epoch: Long, limit: Int): List<NasPath> = emptyList()
+
+  /**
    * Esclusioni (D11, E-N14, E-N15): le posizioni presenti sotto [folders] o con una di queste [keys] escono dalla Libreria
    * **per scelta** (l'utente ha escluso la cartella o spento le copertine), quindi diventano assenti subito e non contano
    * fra i "spariti" dei cambiamenti di massa. Restituisce quante ne ha tolte.
@@ -194,4 +200,12 @@ interface NasScanStore {
    * (rifiutata) se l'id remoto e' gia' legato, qui, a un contenuto diverso: conflitto contato in Diagnostica.
    */
   suspend fun adoptIdentity(local: MediaId, remoteMedia: MediaId, remoteVersion: VersionId): Boolean
+
+  /**
+   * Audit 8 (Cantiere 2): quali di questi posti il catalogo conosce **in qualunque stato**, anche assenti (un file di `Versioni/` nato
+   * dall'indice e segnato assente da un giro completo prima che la scansione lo vedesse). Lo usa la scansione per non confondere un
+   * file di `Versioni/` gia' del catalogo con uno nuovo, che non diventa mai un media a se'. Di serie nessuno: un file di `Versioni/`
+   * che [knownIn] non elenca resta allora all'indice, che lo innesta come versione del suo media.
+   */
+  suspend fun knownAnyState(keys: Collection<LocationKey>): Set<LocationKey> = emptySet()
 }

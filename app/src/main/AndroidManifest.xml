@@ -23,6 +23,13 @@
       - RUN_USER_INITIATED_JOBS (Fase 4B, D29, approvato dall'utente il 15/10): le operazioni lunghe sui file del NAS avviate da un
         tocco (spostare 2.000 file) girano come lavoro avviato dall'utente (UIDT, Android 14+) nel NasOpsJobService, con notifica
         di avanzamento e "Ferma". Permesso normale, nessuna richiesta all'utente; sotto Android 14 e' ignorato.
+      - MANAGE_MEDIA (Cantiere 4, decisione A3 di Alessio: aggiorna D19/D29, docs/decisioni.md e docs/sicurezza.md 4-bis): permesso
+        **facoltativo** di Android 12+ (accesso speciale "Gestione dei contenuti multimediali", stile Google Foto). Non da' accesso a nessun file in
+        piu': toglie solo il dialogo di conferma di sistema a createTrashRequest/createDeleteRequest/createWriteRequest, che l'app usa comunque.
+        Mai chiesto da solo: l'utente lo attiva con un tocco dalla pagina "Libera spazio" (Impostazioni di sistema, ACTION_REQUEST_MANAGE_MEDIA).
+        Senza, l'app funziona identica con i dialoghi di sistema. L'accesso a tutti i file resta vietato.
+      - FOREGROUND_SERVICE_DATA_SYNC (Cantiere 4, per il backup in primo piano di WorkManager, W1-C): su Android 14+ un servizio in primo piano
+        dichiara il suo tipo; il SystemForegroundService di WorkManager (sotto) e' di tipo dataSync. Permesso normale, nessuna richiesta.
   -->
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -35,6 +42,10 @@
       android:name="android.permission.READ_EXTERNAL_STORAGE"
       android:maxSdkVersion="32" />
   <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+  <uses-permission
+      android:name="android.permission.MANAGE_MEDIA"
+      tools:ignore="ProtectedPermissions" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
   <application
       android:name=".MyCloudGalleryApp"
@@ -164,6 +175,17 @@
         android:name=".work.BackupJobService"
         android:exported="false"
         android:permission="android.permission.BIND_JOB_SERVICE" />
+
+    <!--
+        Cantiere 4 (per W1-C): il servizio in primo piano di WorkManager (dichiarato dalla libreria, NON esportato) con il tipo dataSync, che
+        Android 14+ pretende per un lavoro in primo piano (setForeground) del backup su Android 10-13 e 14+. Solo il tipo si aggiunge
+        (tools:node="merge"); nessun punto d'ingresso nuovo.
+    -->
+    <service
+        android:name="androidx.work.impl.foreground.SystemForegroundService"
+        android:exported="false"
+        android:foregroundServiceType="dataSync"
+        tools:node="merge" />
 
     <!--
         Fase 5B (R35, ecosistema Aria/PampAI): il ponte dei tool dell'engine (AiToolHostProvider di engine-ai-bridge) per PampAI e «Cerca in Pampa». ESPORTATO e SENZA

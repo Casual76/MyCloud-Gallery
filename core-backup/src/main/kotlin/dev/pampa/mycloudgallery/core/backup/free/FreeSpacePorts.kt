@@ -53,8 +53,8 @@ data class FreeSpaceCursor(val sortTime: Long, val mediaId: MediaId) {
 
 /**
  * Il catalogo locale visto da "Libera spazio" e da "Elimina solo dal telefono" (P14 la lega a `MediaCatalog`): **l'unica fonte** degli
- * elenchi (E-S11). Le copie "verificate" sono quelle con `verified_at` (una rilettura fatta qui, L28); la verifica sul momento le rilegge
- * comunque tutte.
+ * elenchi (E-S11). Le copie "verificate" sono quelle con `verified_at` (una rilettura fatta qui, L28); A2 (cantiere 4): la verifica del giro si fida
+ * di quella rilettura se il timbro sul NAS e' invariato, e rilegge solo le altre.
  */
 interface FreeSpaceCatalog {
 
@@ -99,8 +99,9 @@ interface FreeSpaceCatalog {
 }
 
 /**
- * Il conteggio dei riavvii del telefono (`Settings.Global.BOOT_COUNT`), null se non si legge. Con l'orologio monotono dice se una verifica
- * e' "di questo avvio" (D21, D31): l'orologio monotono riparte da zero a ogni riavvio, quindi da solo non basta. Mai l'orologio del telefono.
+ * Il conteggio dei riavvii del telefono (`Settings.Global.BOOT_COUNT`), null se non si legge. Con l'orologio monotono dice se un dialogo di sistema
+ * e' "di questo avvio" (D-10): l'orologio monotono riparte da zero a ogni riavvio, quindi da solo non basta. Mai l'orologio del telefono. A2: non
+ * fa piu' scadere la verifica di un giro.
  */
 fun interface BootCounter {
   fun current(): Long?
@@ -166,9 +167,9 @@ class FreeCheck(val versionId: VersionId, val location: LocationId, val share: S
 }
 
 /**
- * Da quando vale la verifica sul momento (D21, D31): l'istante **monotono** in cui il giro e' cominciato e il conteggio dei riavvii di
- * allora. Vale [dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRules.VERIFICATION_VALID_MS] da [startMonotonicMs], solo nello
- * stesso avvio: ogni rilettura del giro e' successiva a [startMonotonicMs], quindi nessuna verifica valida ha piu' di 6 ore.
+ * L'inizio di un giro (D-10): l'istante **monotono** in cui e' cominciato e il conteggio dei riavvii di allora. A2 (cantiere 4): **non** e' piu'
+ * una scadenza della verifica (il giro non scade); dice solo se il dialogo di sistema consegnato da un processo morto puo' ancora rispondere (stesso
+ * avvio, entro [dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRules.DIALOG_WINDOW_MS] da [startMonotonicMs]).
  */
 data class FreeValidity(val startMonotonicMs: Long, val bootCount: Long?)
 

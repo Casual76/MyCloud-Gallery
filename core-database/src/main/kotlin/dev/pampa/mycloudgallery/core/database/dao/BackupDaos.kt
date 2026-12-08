@@ -60,6 +60,32 @@ interface BackupDiaryDao {
   @Query(ITEMS_TO_RESUME_SQL)
   suspend fun itemsToResume(limit: Int): List<BackupItemEntity>
 
+  /**
+   * C3 (audit 1, cantiere 3): gli elementi aperti di questi tipi (`new_copy`, `incoming`...) con l'id oltre [afterId] (il cursore del giro), dal piu'
+   * vecchio, al massimo [limit]: dall'indice (`is_open`, `item_id`) per intervallo, il tipo si filtra sulle righe aperte.
+   */
+  @Query(ITEMS_TO_RESUME_OF_KINDS_SQL)
+  suspend fun itemsToResumeOfKinds(kinds: List<String>, afterId: Long, limit: Int): List<BackupItemEntity>
+
+  /**
+   * C3: come [itemsToResumeOfKinds], ma solo gli elementi di un media `video` (`EXISTS` per chiave primaria del media, nessun caricamento in
+   * memoria): un arretrato di migliaia di foto non toglie mai il posto ai video.
+   */
+  @Query(ITEMS_TO_RESUME_VIDEOS_SQL)
+  suspend fun itemsToResumeVideos(kinds: List<String>, afterId: Long, limit: Int): List<BackupItemEntity>
+
+  /** C3: come [itemsToResumeVideos], per le foto (`NOT EXISTS` un media `video`: le motion photo, i RAW e le animate vanno con le foto). */
+  @Query(ITEMS_TO_RESUME_PHOTOS_SQL)
+  suspend fun itemsToResumePhotos(kinds: List<String>, afterId: Long, limit: Int): List<BackupItemEntity>
+
+  /**
+   * C3: fra le versioni [versionIds] (al piu' `BackupQueries.MAX_IDS`), quelle che hanno gia' un elemento aperto che non e' un file in arrivo (R15):
+   * il piano le salta con una query per pagina di candidati, non una per candidato. Dall'indice (`version_id`, `is_open`). Una versione puo' tornare
+   * piu' volte: chi chiama deduplica (niente `DISTINCT`, nessun `USE TEMP B-TREE`).
+   */
+  @Query(OPEN_VERSIONS_AMONG_SQL)
+  suspend fun openVersionsAmong(versionIds: List<String>): List<String>
+
   /** Gli elementi aperti di una versione (idempotenza di `create`, `openFor`): al massimo uno per tipo. */
   @Query(OPEN_FOR_VERSION_SQL)
   suspend fun openForVersion(versionId: String): List<BackupItemEntity>
@@ -97,6 +123,20 @@ interface BackupDiaryDao {
 
   companion object {
     const val ITEMS_TO_RESUME_SQL: String = "SELECT * FROM backup_item WHERE is_open = 1 ORDER BY item_id LIMIT :limit"
+
+    const val ITEMS_TO_RESUME_OF_KINDS_SQL: String =
+      "SELECT * FROM backup_item WHERE is_open = 1 AND item_id > :afterId AND kind IN (:kinds) ORDER BY item_id LIMIT :limit"
+
+    private const val VIDEO_MEDIA: String = "EXISTS (SELECT 1 FROM media m WHERE m.media_id = b.media_id AND m.kind = 'video')"
+
+    const val ITEMS_TO_RESUME_VIDEOS_SQL: String =
+      "SELECT b.* FROM backup_item b WHERE b.is_open = 1 AND b.item_id > :afterId AND b.kind IN (:kinds) AND $VIDEO_MEDIA ORDER BY b.item_id LIMIT :limit"
+
+    const val ITEMS_TO_RESUME_PHOTOS_SQL: String =
+      "SELECT b.* FROM backup_item b WHERE b.is_open = 1 AND b.item_id > :afterId AND b.kind IN (:kinds) AND NOT $VIDEO_MEDIA ORDER BY b.item_id LIMIT :limit"
+
+    const val OPEN_VERSIONS_AMONG_SQL: String =
+      "SELECT version_id FROM backup_item WHERE version_id IN (:versionIds) AND is_open = 1 AND kind != 'incoming'"
 
     const val OPEN_FOR_VERSION_SQL: String = "SELECT * FROM backup_item WHERE version_id = :versionId AND is_open = 1 ORDER BY item_id"
 

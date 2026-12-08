@@ -198,14 +198,8 @@ class ViewerScreenshotTest(private val dark: Boolean) : ViewerTestBase() {
 
   // --- I fogli -------------------------------------------------------------------------------------------------------
 
-  @Test
-  fun foglioElimina() {
-    show(dark = dark)
-    composeRule.onNodeWithContentDescription("Elimina dal telefono").performClick()
-    composeRule.waitUntil(10_000L) { composeRule.onAllNodesWithText("Eliminare la foto dal telefono?").fetchSemanticsNodes().isNotEmpty() }
-    composeRule.mainClock.advanceTimeBy(800)
-    shot("foglio-elimina")
-  }
+  // Cantiere 4 (A3): "Elimina dal telefono" non apre piu' un foglio dell'app (subito il dialogo di sistema del cestino, poi l'avviso con "Annulla"):
+  // lo screenshot "foglio-elimina" non ha piu' una schermata da fotografare.
 
   @Test
   fun foglioMappe() {

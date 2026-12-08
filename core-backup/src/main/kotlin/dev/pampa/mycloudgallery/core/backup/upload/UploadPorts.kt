@@ -136,6 +136,17 @@ interface UploadIndexing {
  *   lascia (fino ad allora l'elemento aspetta il giro dopo, senza dire "occupato"). Dieci minuti: piu' o meno quanto costa ricaricare un video da
  *   3 GB sul Wi-Fi di casa, contro un'attesa che sul WD puo' durare ore (misure in `docs/decisioni.md`, D-13).
  * @property maxTempAttempts D-13: i temporanei nuovi al massimo per un elemento (oltre, si aspetta che il NAS lasci l'ultimo).
+ * @property maxOpenPerKind C3 (audit 1): gli elementi aperti di un tipo di media (foto, video) oltre i quali il piano non ne crea altri. Prima ogni
+ *   giro ne pianificava fino a [planPage] e il diario arrivava a 10.000 righe aperte (20.000 query per fetta, i video tagliati fuori dal tetto della
+ *   ripresa). Il giro pianifica di nuovo quando ha portato avanti quelli che ha, finche' c'e' tempo. "Proteggi subito" non ha questo tetto (D34: al
+ *   piu' 24 foto).
+ * @property resumePerKind C3: gli elementi aperti letti dal diario a ogni giro, **per tipo di media** (le foto non affamano mai i video).
+ * @property videosInMemory C4: un video non si tiene mai in memoria (di serie): si rilegge dal telefono a pezzi. Solo le prove lo accendono.
+ * @property resumableVerifyBytes C2: da questa dimensione la rilettura di verifica del temporaneo e' riprendibile ([ResumableNasVerifier]: punti
+ *   ogni [checkpointBytes], regole e tempo controllati a ogni gruppo di blocchi) invece di un `readAll` che non si ferma.
+ * @property transientRetries A1-A3 (audit 1): i guasti passeggeri della rete (scadenza SMB, connessione caduta, sessione scaduta, servizio che non
+ *   risponde) si riprovano nello stesso giro, con attese crescenti da [transientFirstWaitMs], prima di fermare il giro con "NAS irraggiungibile".
+ *   Il conto riparte quando un elemento va avanti. 0 = nessun tentativo (il comportamento di sempre: un errore del NAS ferma il giro).
  */
 data class UploadConfig(
   val chunkBytes: Int = 1 shl 20,
@@ -155,6 +166,12 @@ data class UploadConfig(
   val purpose: Purpose = Purpose.BACKGROUND,
   val busyRestartAfterMs: Long = 10L * 60_000L,
   val maxTempAttempts: Int = 3,
+  val maxOpenPerKind: Int = 150,
+  val resumePerKind: Int = 300,
+  val videosInMemory: Boolean = false,
+  val resumableVerifyBytes: Long = 128L shl 20,
+  val transientRetries: Int = 0,
+  val transientFirstWaitMs: Long = 2_000L,
 ) {
   init {
     require(chunkBytes > 0 && checkpointBytes >= chunkBytes) { "Misure di scrittura non valide." }
@@ -165,6 +182,8 @@ data class UploadConfig(
     }
     require(allowedRoots.isNotEmpty()) { "Almeno una radice ammessa." }
     require(busyRestartAfterMs >= 0 && maxTempAttempts >= 0) { "Tetti dell'occupato non validi." }
+    require(maxOpenPerKind >= 1 && resumePerKind >= maxOpenPerKind) { "Tetti del piano non validi." }
+    require(resumableVerifyBytes >= 0 && transientRetries in 0..5 && transientFirstWaitMs >= 0) { "Tetti della verifica e della rete non validi." }
   }
 
   /** [path] e' dentro una radice ammessa (e non e' la radice stessa). */

@@ -24,28 +24,32 @@ import kotlinx.coroutines.sync.withLock
 // docs/sicurezza.md; E-S11, prova F9). Le soglie e i tipi sono di P0 (`contract/Freeze.kt`); qui il giudizio e lo stato.
 
 /**
- * Il giudizio di D10. In una scansione completa di una share, **ciascuno** fra spariti, cambiati e "non piu' media" che
- * arriva ad almeno `max(50, 5% dei file presenti)` congela: alla soglia si congela, sotto no. Meglio fermarsi una volta
- * di troppo (ransomware, errori di massa).
+ * Il giudizio di D10, con le soglie del 08/12/2026 ([MassChangeRule]): in una scansione completa di una share congelano
  *
- * La ragione e' il conteggio piu' grave; a pari conteggio, spariti prima di non-piu'-media prima di cambiati.
+ * - i segnali **distruttivi** ("non piu' media" e "cambiati": ransomware, corruzione di massa) da `max(50, 10%)` in su (50% sulle share
+ *   piccole con almeno 10 file): meglio fermarsi una volta di troppo;
+ * - gli **spariti** solo da una soglia anti-disastro (mount vuoto o rotto, cancellazione catastrofica): mai per le foto che un familiare ha
+ *   eliminato.
+ *
+ * La ragione: prima i distruttivi (sono gli unici che fermano anche il backup, [dev.pampa.mycloudgallery.core.nasmedia.contract.stopsBackup]),
+ * il conteggio piu' alto e, a pari conteggio, "non piu' media" prima di "cambiati"; poi gli spariti.
  */
 object MassChangeGuard {
 
   /**
    * Il giudizio di [diff]. [allowance] (R9 della revisione 4A) sono i conteggi che l'utente ha visto e confermato con il gesto:
-   * valgono solo quelli, e si giudica cio' che li supera (con la stessa soglia). Le share piccole hanno anche la regola
-   * percentuale ([MassChangeRule.effectiveThreshold]).
+   * valgono solo quelli, e si giudica cio' che li supera (con le stesse soglie).
    */
   fun judge(diff: ScanDiff, allowance: ScanDiff? = null): FreezeVerdict {
-    val threshold = MassChangeRule.effectiveThreshold(diff.knownPresent)
-    val tripped = listOf(
-      FreezeReason.VANISHED to diff.vanished - (allowance?.vanished ?: 0),
+    val destructive = MassChangeRule.destructiveThreshold(diff.knownPresent)
+    val worst = listOf(
       FreezeReason.NOT_MEDIA to diff.notMedia - (allowance?.notMedia ?: 0),
       FreezeReason.CHANGED to diff.changed - (allowance?.changed ?: 0),
-    ).filter { (_, count) -> count >= threshold }
-    val worst = tripped.maxByOrNull { (_, count) -> count } ?: return FreezeVerdict.Proceed
-    return FreezeVerdict.Freeze(worst.first, diff)
+    ).filter { (_, count) -> count >= destructive }.maxByOrNull { (_, count) -> count }
+    if (worst != null) return FreezeVerdict.Freeze(worst.first, diff)
+    val vanished = diff.vanished - (allowance?.vanished ?: 0)
+    if (vanished >= MassChangeRule.vanishedThreshold(diff.knownPresent)) return FreezeVerdict.Freeze(FreezeReason.VANISHED, diff)
+    return FreezeVerdict.Proceed
   }
 
   /** Vero se [diff] sta sotto tutte le soglie (si puo' scongelare da soli, D10). */

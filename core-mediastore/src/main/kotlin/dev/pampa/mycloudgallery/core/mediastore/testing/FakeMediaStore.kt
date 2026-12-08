@@ -1,7 +1,9 @@
 package dev.pampa.mycloudgallery.core.mediastore.testing
 
 import android.media.MediaDataSource
+import dev.pampa.mycloudgallery.core.mediastore.contract.ChangedRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.DeletedRow
+import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreChange
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreSource
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaIntents
@@ -11,6 +13,7 @@ import dev.pampa.mycloudgallery.core.mediastore.sync.MediaStoreRowLookup
 import dev.pampa.mycloudgallery.core.mediastore.sync.OriginalBytesUnavailableException
 import dev.pampa.mycloudgallery.core.mediastore.sync.PhoneFileProbe
 import dev.pampa.mycloudgallery.core.mediastore.sync.PhonePlace
+import dev.pampa.mycloudgallery.core.mediastore.sync.PhotoBytesAsSeen
 import dev.pampa.mycloudgallery.core.mediastore.sync.PointRow
 import dev.pampa.mycloudgallery.core.metadata.contract.MediaBytes
 import dev.pampa.mycloudgallery.core.model.Location
@@ -30,6 +33,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * - accesso parziale (solo le righe selezionate), permessi ritirati (nessuna riga, aprire e' vietato: E-P1, E-P15) e
  *   permesso della posizione negato (le foto non si aprono: E-P21; [redactedOpenAttempts] conta chi ci prova);
  * - guasti: file che non si aprono, query che falliscono (riavvio a meta' scansione, E-P4);
+ * - (audit 7) gli avvisi **con la riga** ([liveChanges], come `onChange(selfChange, uri)` del MediaProvider: subito, uno per scrittura) e i byte
+ *   "come li vede l'app" senza il permesso della posizione ([openAsSeen], contati in [asSeenOpens]: il contenuto resta quello, e i tag GPS
+ *   restano al loro posto come nell'oscuramento vero, che ne azzera solo i valori);
  * - (Fase 5A, P0, `docs/fase5-progetto.md` §5.2) righe che **cambiano durante una lettura** ([duringRead]): dopo n byte letti il
  *   file viene riscritto sul posto (Samsung "Salva", E-B15), la riga sparisce (E-B4) o il MediaStore si ricostruisce e la riga
  *   cambia `_ID` e versione (E-P12). Lo stato del telefono finto sopravvive alla "morte del processo" dell'app: e' il telefono.
@@ -39,7 +45,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * dipende da posto, dimensione e data di modifica. Lo stesso file rimesso uguale ha gli stessi byte; un file modificato
  * (altra dimensione o data) ha byte diversi.
  */
-class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointCheck, PhoneFileProbe {
+class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointCheck, PhoneFileProbe, PhotoBytesAsSeen {
 
   private sealed interface Content {
     val size: Long
@@ -91,6 +97,14 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
 
   private val volumeMap = LinkedHashMap<String, FakeVolume>()
   private val changed = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
+  private val live = MutableSharedFlow<MediaStoreChange>(extraBufferCapacity = 256)
+
+  /** Audit 7: se gli avvisi dicono la riga (come da Android 11 con `onChange(selfChange, uri)`); falso = solo il segnale senza dati. */
+  var announcesRows: Boolean = true
+
+  /** Audit 7: quante volte si sono chiesti i byte "come li vede l'app" ([openAsSeen]). */
+  var asSeenOpens: Int = 0
+    private set
 
   /** Se falso, [generation] e [deletedSince] rispondono come su API 29 (nessuna generazione). */
   var supportsGenerations: Boolean = true
@@ -226,6 +240,7 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
     volume.pending -= row.id
     volume.trashed -= row.id
     changed.tryEmit(Unit)
+    announce(row.volume, listOf(row.id))
     return stored
   }
 
@@ -248,6 +263,7 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
       }
     }
     changed.tryEmit(Unit)
+    announce(rows.first().volume, rows.map { it.id })
     return stored
   }
 
@@ -257,6 +273,7 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
     val stored = store(volume, row, if (content != null) Explicit(content) else virtualFor(row))
     volume.pending += row.id
     changed.tryEmit(Unit)
+    announce(row.volume, listOf(row.id))
     return stored
   }
 
@@ -264,7 +281,7 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
   fun publish(volume: String, id: Long): MediaStoreRow {
     val v = volumeMap.getValue(volume)
     v.pending -= id
-    return touch(v, id)
+    return touch(v, id).also { announce(volume, listOf(id)) }
   }
 
   /** Toglie una riga: finisce in `deleted_files` con la generazione corrente. */
@@ -277,6 +294,7 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
     v.trashed -= id
     v.oneUiTrashed -= id
     changed.tryEmit(Unit)
+    announce(volume, listOf(id))
   }
 
   /** Cestino di sistema (`createTrashRequest`, D14): la riga resta ma non si vede piu' nelle query. */
@@ -292,7 +310,7 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
   fun untrash(volume: String, id: Long): MediaStoreRow {
     val v = volumeMap.getValue(volume)
     v.trashed -= id
-    return touch(v, id)
+    return touch(v, id).also { announce(volume, listOf(id)) }
   }
 
   /**
@@ -623,6 +641,28 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
 
   override fun changes(): Flow<Unit> = changed
 
+  /** Audit 7: un avviso per scrittura, con le sue righe, subito (il fronte di salita della sorgente vera e' provato a parte). */
+  override fun liveChanges(): Flow<MediaStoreChange> = live
+
+  /**
+   * Audit 7: i byte come li vede l'app, anche senza il permesso della posizione. Mai [redactedOpenAttempts] (quello conta chi chiede gli
+   * originali senza permesso): qui si chiede apposta la vista oscurata, che la sincronizzazione usa solo se l'oscuramento non ha toccato niente.
+   */
+  override suspend fun openAsSeen(row: MediaStoreRow): MediaBytes {
+    asSeenOpens++
+    if (accessRevoked || openRevoked) throw SecurityException("Permessi ritirati.")
+    val v = volumeMap[row.volume]
+    if (v == null || !v.mounted) throw FileNotFoundException("Volume non montato.")
+    if (row.id in failingOpens) throw IOException("Lettura finta fallita.")
+    val content = v.content[row.id] ?: throw FileNotFoundException("Riga sparita.")
+    return FakeBytes(content, row.volume, row.id)
+  }
+
+  private fun announce(volume: String, ids: List<Long>) {
+    if (!announcesRows || ids.isEmpty()) return
+    live.tryEmit(MediaStoreChange(ids.mapTo(LinkedHashSet()) { ChangedRow(volume, it) }))
+  }
+
   // --- Interni -----------------------------------------------------------------------------------------
 
   private fun mounted(volume: String): FakeVolume {
@@ -741,6 +781,44 @@ object FakeMediaContent {
   fun headerFor(type: RowType): ByteArray = if (type == RowType.VIDEO) MP4_HEADER else JPEG_HEADER
 
   fun jpeg(size: Int, seed: Long): ByteArray = ByteArray(size) { i -> byteAt(seed, JPEG_HEADER, i.toLong()) }
+
+  /**
+   * Audit 7: un JPEG con un EXIF vero (TIFF little-endian, IFD0 con un tag) e, se [gps], l'IFD del GPS (`GPSInfo` con `GPSLatitudeRef`): lo
+   * scatto con la posizione, i cui byte l'oscuramento di Android tocca. Senza [gps] e' lo screenshot o il download che arriva intatto. Dopo
+   * l'intestazione, l'inizio dell'immagine (SOS) e byte pseudo-casuali dal [seed].
+   */
+  fun jpegWithExif(size: Int, seed: Long, gps: Boolean): ByteArray {
+    val header = exifJpegHeader(gps)
+    require(size > header.size + 2) { "Troppo piccolo per l'intestazione." }
+    return ByteArray(size) { i -> byteAt(seed, header, i.toLong()) }.also {
+      // Termina con EOI (`FF D9`) come un vero JPEG senza container video accodato.
+      it[size - 2] = 0xFF.toByte()
+      it[size - 1] = 0xD9.toByte()
+    }
+  }
+
+  /** L'intestazione di [jpegWithExif]: SOI, APP1 "Exif" e l'inizio di SOS. */
+  fun exifJpegHeader(gps: Boolean): ByteArray {
+    val tiff = ArrayList<Int>()
+    tiff += listOf(0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00)
+    tiff += listOf(0x01, 0x00)
+    if (gps) {
+      // GPSInfo (0x8825), LONG, 1, puntatore all'IFD del GPS (8 + 2 + 12 + 4 = 26).
+      tiff += listOf(0x25, 0x88, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x1A, 0x00, 0x00, 0x00)
+    } else {
+      // Make (0x010F), ASCII, 4, "Fak\0" nel valore.
+      tiff += listOf(0x0F, 0x01, 0x02, 0x00, 0x04, 0x00, 0x00, 0x00, 0x46, 0x61, 0x6B, 0x00)
+    }
+    tiff += listOf(0x00, 0x00, 0x00, 0x00)
+    if (gps) {
+      // IFD del GPS: GPSLatitudeRef (0x0001), ASCII, 2, "N\0"; nessun IFD dopo.
+      tiff += listOf(0x01, 0x00, 0x01, 0x00, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00, 0x4E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
+    }
+    val payload = listOf(0x45, 0x78, 0x69, 0x66, 0x00, 0x00) + tiff
+    val length = payload.size + 2
+    val all = listOf(0xFF, 0xD8, 0xFF, 0xE1, length ushr 8, length and 0xFF) + payload + listOf(0xFF, 0xDA, 0x00, 0x08)
+    return bytes(*all.toIntArray())
+  }
 
   fun mp4(size: Int, seed: Long): ByteArray = ByteArray(size) { i -> byteAt(seed, MP4_HEADER, i.toLong()) }
 

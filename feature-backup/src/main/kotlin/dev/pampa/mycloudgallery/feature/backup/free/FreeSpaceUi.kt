@@ -27,7 +27,7 @@ enum class FreeSpaceBlockedBy {
   /** Il sistema non ha il dialogo per togliere i file (Android 10). */
   NO_SYSTEM_DIALOG,
 
-  /** La verifica e' scaduta (6 ore) o il telefono si e' riavviato: si rifa' dal piano (D21, D31). */
+  /** Il giro non va piu' avanti (sostituito da un giro nuovo): si rifa' dal piano, istantaneo. A2: la verifica non scade piu' a 6 ore. */
   EXPIRED,
   ;
 
@@ -61,10 +61,13 @@ internal sealed interface FreeSpaceUi {
    */
   data class Guarding(val done: Int, val total: Int, val waitingForBackup: Boolean = false) : FreeSpaceUi
 
-  /** La verifica sul momento: rilettura completa di ogni copia privata (D21). */
+  /** La verifica del giro: il timbro di ogni copia privata e, dove serve, la rilettura completa (A2, D21). */
   data class Verifying(val done: Int, val total: Int, val bytes: Long) : FreeSpaceUi
 
-  /** Verificato: i lotti aspettano il dialogo del sistema. [validUntilMonotonicMs] e' l'istante (monotono) in cui la verifica scade. */
+  /**
+   * Verificato: i lotti aspettano il dialogo del sistema. [validUntilMonotonicMs] e' l'istante (monotono) in cui la verifica scade; null = non scade
+   * (A2: il servizio vero non la mette piu', e la pagina non mostra un conto alla rovescia).
+   */
   data class Ready(
     val batchesDone: Int,
     val batchesTotal: Int,

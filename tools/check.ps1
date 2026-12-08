@@ -802,6 +802,7 @@ Step "APK di release: non debuggable, backup escluso, nessun componente esposto"
     @{ Name = "dev.pampa.mycloudgallery.feature.integrations.picker.PickerActivity"; Exported = $true },
     @{ Name = "dev.pampa.mycloudgallery.feature.integrations.receive.ShareReceiverActivity"; Exported = $true },
     @{ Name = "dev.pampa.mycloudgallery.feature.integrations.provider.MediaDocumentsProvider"; Exported = $true },
+    @{ Name = "dev.pampa.mycloudgallery.feature.integrations.provider.GalleryMediaSourceProvider"; Exported = $true },
     @{ Name = "dev.pampa.mycloudgallery.feature.integrations.share.IntegrationFileProvider"; Exported = $false }
   )
   foreach ($expected in $integrations) {

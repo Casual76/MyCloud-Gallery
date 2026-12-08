@@ -56,6 +56,7 @@ import dev.pampa.mycloudgallery.feature.integrations.provider.DocumentsAuthority
 import dev.pampa.mycloudgallery.feature.integrations.provider.FileDocumentIdKey
 import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationCounters
 import dev.pampa.mycloudgallery.feature.integrations.provider.LibraryMediaDocuments
+import dev.pampa.mycloudgallery.feature.integrations.provider.MediaSourcePorts
 import dev.pampa.mycloudgallery.feature.integrations.provider.NasReach
 import dev.pampa.mycloudgallery.feature.integrations.provider.NasUnreachableReason
 import dev.pampa.mycloudgallery.feature.integrations.provider.PreparedCopies
@@ -339,6 +340,26 @@ class IntegrationsGraph(
   @Volatile
   var incomingAlbums: dev.pampa.mycloudgallery.feature.integrations.receive.IncomingAlbums? = null
 
+  /** Fase 3 (F12, D-R35-3): album e ricerca per `AppFluidMediaSource` (legati in `MyCloudGalleryApp`, zero I/O all'avvio). */
+  @Volatile
+  var mediaSourceAlbums: () -> dev.pampa.mycloudgallery.albums.AlbumsLive? = { null }
+
+  @Volatile
+  var mediaSourceSearch: () -> dev.pampa.mycloudgallery.core.search.contract.SearchEngine? = { null }
+
+  /** Fase 3 (F12, D-R35-3): la sorgente media esposta a `GalleryMediaSourceProvider` per le altre app Pampa. */
+  val fluidMediaSource: AppFluidMediaSource = AppFluidMediaSource(
+    context = context.applicationContext,
+    entryGate = entryGate,
+    library = library,
+    documents = documents,
+    preparer = preparedCopies,
+    hiddenMask = gallery.hiddenMask,
+    thumbnailSource = gallery.thumbnailSource,
+    albumsProvider = { mediaSourceAlbums()?.albums },
+    searchProvider = { mediaSourceSearch() },
+  )
+
   /**
    * All'avvio del processo: le impostazioni del blocco seguite a livello di processo, le porte dei componenti d'ingresso installate, le pulizie
    * dei file lasciati (copie di condivisione e di modifica, file in arrivo non piu' citati). Idempotente.
@@ -353,6 +374,7 @@ class IntegrationsGraph(
     gallery.hiddenIdListeners += { ids, hidden -> if (hidden && ids.isNotEmpty()) documents.revokeMedia(ids) }
     PickerPorts.install(library, unlock, preparedCopies)
     ReceivePorts.install(uploads, destinations, unlock, incomingAlbums)
+    MediaSourcePorts.install(fluidMediaSource)
     gallery.onShutdown { revokeAll() }
     followActivities()
     // Fase 10 (P6): il trascinamento da e verso altre app. Le schermate lo leggono da `MediaDragPorts` e `MediaDropPorts`; senza queste righe niente si trascina e niente si riceve (fallire chiusi).
@@ -446,6 +468,7 @@ class IntegrationsGraph(
     IntegrationPorts.reset()
     PickerPorts.reset()
     ReceivePorts.reset()
+    MediaSourcePorts.reset()
     IntegrationCounters.reset()
     FlowCounters.reset()
   }

@@ -394,6 +394,8 @@ internal fun ViewerPage(
                 quality = if (best != null) FilterQuality.High else FilterQuality.Low,
               )
             }
+            // TODO(R36, MG-07): montare `FluidDeliveryThumbnailEffect(state = deliveryEffect, photo = best ?: placeholder, placeholder = ...)`
+            // appena R36 corregge il ciclo `withFrameNanos` di `FluidDeliveryClock` (`FluidDeliveryLook.kt:242`) per l'idling dei test Compose.
           }
         }
       }

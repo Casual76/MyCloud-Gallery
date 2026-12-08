@@ -1,5 +1,6 @@
 package dev.pampa.mycloudgallery.feature.integrations.receive
 
+import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.pampa.mycloudgallery.core.backup.contract.DestinationArea
@@ -17,6 +18,7 @@ import dev.pampa.mycloudgallery.feature.integrations.drag.DropHint
 import dev.pampa.mycloudgallery.feature.integrations.picker.UnlockFailure
 import dev.pampa.mycloudgallery.feature.integrations.share.FlowCounters
 import dev.pampa.mycloudgallery.feature.integrations.share.ReceiveCounter
+import java.lang.ref.WeakReference
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -161,6 +163,10 @@ class ReceiveUi(
   val creatingAlbum: Boolean = false,
   /** AA-2: perche' «Nuovo album» non e' riuscito, o null. */
   val newAlbumProblem: NewAlbumProblem? = null,
+  /** Fase 3 (F8.154): copie interrotte da rivedere (`copiesToReview`) dopo morte del processo; esposte solo a cancello aperto. */
+  val reviewCopies: List<IncomingReviewCopy> = emptyList(),
+  /** Fase 3: vero quando ci sono file rifiutati per errore di lettura (`UNREADABLE`) su cui ha senso riprovare finché il permesso è vivo. */
+  val canRetryStaging: Boolean = false,
 ) {
   fun copy(
     screen: ReceiveScreenState = this.screen,
@@ -189,9 +195,12 @@ class ReceiveUi(
     canCreateAlbum: Boolean = this.canCreateAlbum,
     creatingAlbum: Boolean = this.creatingAlbum,
     newAlbumProblem: NewAlbumProblem? = this.newAlbumProblem,
+    reviewCopies: List<IncomingReviewCopy> = this.reviewCopies,
+    canRetryStaging: Boolean = this.canRetryStaging,
   ): ReceiveUi = ReceiveUi(
     screen, stage, photos, videos, bytes, rejected, trail, choices, selected, queued, nasWait, failure, unlocking, unlockFailed, unlockFailure, noFolder,
     notQueued, noSubfolders, albums, albumPick, selectedAlbum, addedToAlbum, albumNotRegistered, canCreateAlbum, creatingAlbum, newAlbumProblem,
+    reviewCopies, canRetryStaging,
   )
 
   /** Il foglio avvisa "Lo vedranno tutti i familiari" quando la cartella scelta e' dell'area comune (D24). */
@@ -226,7 +235,23 @@ class ReceiveViewModel(
   private val albums: IncomingAlbums = NoIncomingAlbums,
   /** Fase 10 (P6, D21): il trascinamento in arrivo dice da dove comincia il foglio (un album, una cartella). Mai dall'intento: lo porta `DropHandoff`. */
   hint: DropHint? = null,
+  /** Fase 3 (F8.154): copie interrotte da rivedere dopo morte del processo (`FluidShareInFiles.copiesToReview`). */
+  private val reviewStore: IncomingReviewStore = NoIncomingReviewStore,
+  /** Fase 3: opzionale, legge/copia solo gli URI delle posizioni `UNREADABLE` su «Riprova lettura» senza ricopiare il resto. */
+  streamsForPositions: (suspend (List<Int>) -> List<IncomingStream>)? = null,
 ) : ViewModel() {
+
+  @Volatile private var activityRef: WeakReference<Activity> = WeakReference(null)
+
+  internal fun attachActivity(activity: Activity) {
+    activityRef = WeakReference(activity)
+  }
+
+  internal fun detachActivity(activity: Activity) {
+    if (activityRef.get() === activity) activityRef = WeakReference(null)
+  }
+
+  internal fun liveActivity(): Activity? = activityRef.get()?.takeUnless { it.isDestroyed }
 
   private val scope: CoroutineScope = scope ?: viewModelScope
 
@@ -245,10 +270,13 @@ class ReceiveViewModel(
 
   /** I flussi della condivisione di adesso: cambiano solo con [replaceRequest]. */
   private var streams: suspend () -> List<IncomingStream> = streams
+  private var streamsForPositions: (suspend (List<Int>) -> List<IncomingStream>)? = streamsForPositions
   private var overflow: Int = overflow
 
   private var started = false
   private var saved = false
+  /** Posizioni nella lista originale di [streams] risultate `UNREADABLE`, così «Riprova lettura» riprova solo quelle. */
+  private var retryUnreadablePositions: List<Int> = emptyList()
   private var stagingJob: Job? = null
   private var savingJob: Job? = null
   private var albumsJob: Job? = null
@@ -261,7 +289,11 @@ class ReceiveViewModel(
   private var albumHint: String? = null
 
   /** Una condivisione nuova arrivata mentre c'era gia' lavoro in corso (CA-2): parte appena la copia o il salvataggio di prima finiscono. */
-  private class Request(val streams: suspend () -> List<IncomingStream>, val overflow: Int)
+  private class Request(
+    val streams: suspend () -> List<IncomingStream>,
+    val overflow: Int,
+    val streamsForPositions: (suspend (List<Int>) -> List<IncomingStream>)? = null,
+  )
 
   private var pending: Request? = null
 
@@ -363,11 +395,22 @@ class ReceiveViewModel(
    * La copia di una condivisione ([source], [extra] indirizzi oltre il tetto). [previous] e' la condivisione che questa sostituisce (CA-2): si toglie **dopo**,
    * quando la nuova e' al sicuro (copiata, o rifiutata con il suo motivo), e solo se non era gia' in coda ([previousSaved]: quella e' del diario).
    */
-  private fun startStaging(source: suspend () -> List<IncomingStream>, extra: Int, previous: IncomingStage?, previousSaved: Boolean) {
+  private fun startStaging(
+    source: suspend () -> List<IncomingStream>,
+    extra: Int,
+    previous: IncomingStage?,
+    previousSaved: Boolean,
+    appendTo: IncomingStage? = null,
+    replaceUnreadable: Boolean = false,
+    retryPositions: List<Int>? = null,
+    extraUnreadable: Int = 0,
+    isRecovery: Boolean = false,
+    onReady: (suspend (IncomingStage) -> Unit)? = null,
+  ) {
     staging = true
     stagingJob = scope.launch {
       try {
-        stageRequest(source, extra)
+        stageRequest(source, extra, appendTo, replaceUnreadable, retryPositions, extraUnreadable, isRecovery, onReady)
       } finally {
         if (previous != null && !previousSaved) withContext(NonCancellable) { uploads.discard(previous.id) }
         staging = false
@@ -376,7 +419,16 @@ class ReceiveViewModel(
     }
   }
 
-  private suspend fun stageRequest(source: suspend () -> List<IncomingStream>, extra: Int) {
+  private suspend fun stageRequest(
+    source: suspend () -> List<IncomingStream>,
+    extra: Int,
+    appendTo: IncomingStage? = null,
+    replaceUnreadable: Boolean = false,
+    retryPositions: List<Int>? = null,
+    extraUnreadable: Int = 0,
+    isRecovery: Boolean = false,
+    onReady: (suspend (IncomingStage) -> Unit)? = null,
+  ) {
     // IN-6: il backup in prova non scrive sul NAS: si dice subito, senza copiare niente (prima: fino a 4 GiB copiati, poi un messaggio sbagliato).
     if (blockedByTrial()) {
       mutate { it.copy(screen = ReceiveScreenState.TEST_ONLY) }
@@ -388,27 +440,80 @@ class ReceiveViewModel(
       return
     }
     val stage = try {
-      uploads.stage(source())
+      val resolved = source()
+      if (appendTo != null) {
+        uploads.stageMore(appendTo, resolved, replaceUnreadable = replaceUnreadable)
+      } else {
+        uploads.stage(resolved)
+      }
     } catch (e: CancellationException) {
       throw e
     } catch (_: Exception) {
       null
     }
     if (stage == null) {
-      mutate { it.copy(screen = ReceiveScreenState.NOTHING, rejected = mapOf(IncomingReject.UNREADABLE to 1)) }
+      val pendingReview = loadReviewCopies()
+      // Se stavamo unendo o riprovando su uno stage già buono, NON perdiamo i file già accettati.
+      if (appendTo != null && appendTo.accepted.isNotEmpty()) {
+        val current = core()
+        val withUnreadable = appendTo.rejected + (IncomingReject.UNREADABLE to ((appendTo.rejected[IncomingReject.UNREADABLE] ?: 0) + 1 + extraUnreadable))
+        mutate {
+          it.copy(
+            screen = ReceiveScreenState.READY,
+            stage = appendTo,
+            rejected = withUnreadable,
+            reviewCopies = pendingReview,
+            canRetryStaging = current.canRetryStaging || retryUnreadablePositions.isNotEmpty(),
+          )
+        }
+        return
+      }
+      mutate {
+        it.copy(
+          screen = ReceiveScreenState.NOTHING,
+          rejected = mapOf(IncomingReject.UNREADABLE to (1 + extraUnreadable)),
+          reviewCopies = pendingReview,
+          canRetryStaging = true,
+        )
+      }
       return
     }
+    if (!isRecovery) {
+      if (retryPositions != null) {
+        retryUnreadablePositions = stage.unreadableIndices.mapNotNull { idx -> retryPositions.getOrNull(idx) }
+      } else if (appendTo == null) {
+        retryUnreadablePositions = stage.unreadableIndices.sorted()
+      }
+    }
     // Gli indirizzi oltre il tetto non si sono nemmeno guardati: si contano fra i "troppi".
-    val rejected = if (extra > 0) stage.rejected + (IncomingReject.TOO_MANY to ((stage.rejected[IncomingReject.TOO_MANY] ?: 0) + extra)) else stage.rejected
+    var rejected = if (extra > 0) stage.rejected + (IncomingReject.TOO_MANY to ((stage.rejected[IncomingReject.TOO_MANY] ?: 0) + extra)) else stage.rejected
+    if (extraUnreadable > 0) {
+      rejected = rejected + (IncomingReject.UNREADABLE to ((rejected[IncomingReject.UNREADABLE] ?: 0) + extraUnreadable))
+    }
+    val retryable = retryUnreadablePositions.isNotEmpty() || (appendTo == null && (rejected[IncomingReject.UNREADABLE] ?: 0) > 0 && extraUnreadable == 0)
     val photos = stage.accepted.count { it.mime.startsWith("image/") }
     val roots = if (stage.accepted.isEmpty()) emptyList() else destinations.roots()
     if (stage.accepted.isEmpty() || roots.isEmpty()) {
       // Niente di buono, o nessuna cartella dove salvare: le copie, se ci sono, si tolgono subito.
+      // IMPORTANTE (F8.154): onReady (scarto delle copiesToReview) NON gira se non ci sono accettati o manca la cartella!
       val noFolder = stage.accepted.isNotEmpty()
       if (noFolder) uploads.discard(stage.id)
-      mutate { it.copy(screen = ReceiveScreenState.NOTHING, rejected = rejected, stage = null, noFolder = noFolder) }
+      val pendingReview = loadReviewCopies()
+      mutate {
+        it.copy(
+          screen = ReceiveScreenState.NOTHING,
+          rejected = rejected,
+          stage = null,
+          noFolder = noFolder,
+          reviewCopies = pendingReview,
+          canRetryStaging = !noFolder && retryable,
+        )
+      }
       return
     }
+    // Solo ora (file accettati in uno stage intatto + destinazione disponibile) scartiamo le sole copie davvero accettate.
+    if (onReady != null) withContext(NonCancellable) { onReady(stage) }
+    val pendingReview = loadReviewCopies()
     // D35: gli album dove si puo' aggiungere. Una porta che non risponde vale come nessun album (D13: niente voce morta); il salvataggio non ne dipende.
     val offered = try {
       albums.albums()
@@ -436,10 +541,112 @@ class ReceiveViewModel(
         canCreateAlbum = albums.canCreate,
         creatingAlbum = false,
         newAlbumProblem = null,
+        reviewCopies = pendingReview,
+        canRetryStaging = retryable,
       )
     }
     applyHint()
     followAlbums()
+  }
+
+  private suspend fun loadReviewCopies(): List<IncomingReviewCopy> = try {
+    reviewStore.list()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (_: Exception) {
+    emptyList()
+  }
+
+  /**
+   * Fase 3: riprova la lettura dei soli file `UNREADABLE` della condivisione corrente senza mai scartare
+   * i file già copiati bene in `current.stage` (`stageMore`).
+   */
+  fun retryStaging() {
+    if (_outcome.value != null || staging || saving || hiddenBy != null) return
+    val current = core()
+    if (!current.canRetryStaging) return
+    val existing = current.stage?.takeIf { !saved && it.accepted.isNotEmpty() }
+    val positions = retryUnreadablePositions
+    mutate { it.copy(screen = ReceiveScreenState.STAGING, canRetryStaging = false) }
+    if (existing != null) {
+      startStaging(
+        source = {
+          val targeted = streamsForPositions
+          if (positions.isNotEmpty() && targeted != null) {
+            targeted(positions)
+          } else {
+            val all = streams()
+            if (positions.isNotEmpty()) positions.mapNotNull { all.getOrNull(it) } else all
+          }
+        },
+        extra = overflow,
+        previous = null,
+        previousSaved = false,
+        appendTo = existing,
+        replaceUnreadable = true,
+        retryPositions = positions.takeIf { it.isNotEmpty() },
+      )
+    } else {
+      startStaging(streams, overflow, previous = null, previousSaved = false)
+    }
+  }
+
+  /**
+   * Fase 3 (F8.154): recupera le copie interrotte (`copiesToReview`) facendole passare da `IncomingStager`
+   * (MIME, pixel-bomb, SHA-256):
+   * - unisce le copie valide alla condivisione corrente (`stageMore`) invece di scartarla;
+   * - rifiuta come `UNREADABLE` le copie troncate (`bytes < expectedBytes`) senza mai caricarle come valide;
+   * - scarta dallo store SOLO le copie effettivamente accettate (SHA-256 presente nello stage) e solo se esiste
+   *   almeno una cartella di destinazione (mai su `NO_SPACE`, `UNREADABLE` o `noFolder`).
+   */
+  fun recoverReviewCopies() {
+    if (_outcome.value != null || staging || saving || hiddenBy != null) return
+    val current = core()
+    val copies = current.reviewCopies
+    if (copies.isEmpty()) return
+    val complete = copies.filter { !it.truncated }
+    val truncatedCount = copies.size - complete.size
+    val existing = current.stage?.takeIf { !saved && it.accepted.isNotEmpty() }
+    if (complete.isEmpty()) {
+      // Tutte le copie erano troncate: mai caricarle come valide e mai scartare la condivisione corrente.
+      mutate { ui ->
+        val updated = ui.rejected + (IncomingReject.UNREADABLE to ((ui.rejected[IncomingReject.UNREADABLE] ?: 0) + truncatedCount))
+        ui.copy(rejected = updated)
+      }
+      return
+    }
+    mutate { it.copy(screen = ReceiveScreenState.STAGING, canRetryStaging = false) }
+    startStaging(
+      source = { reviewStore.streamsOf(complete) },
+      extra = 0,
+      previous = null,
+      previousSaved = false,
+      appendTo = existing,
+      replaceUnreadable = false,
+      extraUnreadable = truncatedCount,
+      isRecovery = true,
+      onReady = { staged ->
+        val acceptedShas = staged.accepted.mapTo(HashSet()) { it.sha256 }
+        reviewStore.discardAccepted(complete, acceptedShas)
+      },
+    )
+  }
+
+  /** Fase 3 (F8.154): scarta definitivamente le copie interrotte tramite `FluidShareInFiles.discardCopyToReview`. */
+  fun discardReviewCopies() {
+    if (_outcome.value != null || hiddenBy != null) return
+    val copies = core().reviewCopies
+    if (copies.isEmpty()) return
+    mutate { it.copy(reviewCopies = emptyList()) }
+    scope.launch {
+      try {
+        reviewStore.discardAll(copies)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        Unit
+      }
+    }
   }
 
   /** Un altro rilascio mentre il foglio e' aperto (`onNewIntent`): la sua destinazione vale per la copia che parte adesso ([replaceRequest]). */
@@ -536,9 +743,13 @@ class ReceiveViewModel(
    *  - altrimenti (scelta della cartella, errore, "In coda"): parte subito. La vecchia, se non era in coda, si toglie quando la nuova e' al sicuro.
    * Due condivisioni nuove di fila: vale l'ultima.
    */
-  fun replaceRequest(source: suspend () -> List<IncomingStream>, extra: Int) {
+  fun replaceRequest(
+    source: suspend () -> List<IncomingStream>,
+    extra: Int,
+    sourceForPositions: (suspend (List<Int>) -> List<IncomingStream>)? = null,
+  ) {
     if (_outcome.value != null) return
-    synchronized(this) { pending = Request(source, extra) }
+    synchronized(this) { pending = Request(source, extra, sourceForPositions) }
     tryRunPending()
   }
 
@@ -552,6 +763,7 @@ class ReceiveViewModel(
       if (!started) {
         // Mai letta niente: la condivisione nuova prende semplicemente il posto della vecchia.
         streams = next.streams
+        streamsForPositions = next.streamsForPositions
         overflow = next.overflow
         pending = null
         return
@@ -567,8 +779,10 @@ class ReceiveViewModel(
     val previous = core().stage
     val previousSaved = saved
     saved = false
+    retryUnreadablePositions = emptyList()
     savingJob = null
     streams = request.streams
+    streamsForPositions = request.streamsForPositions
     overflow = request.overflow
     // La schermata riparte dalla copia della nuova; lo stato della vecchia non si vede piu'.
     mutate { ReceiveUi(screen = ReceiveScreenState.STAGING) }

@@ -114,6 +114,7 @@ fun GalleryGridNotice(
   onAction: (() -> Unit)? = null,
   family: GalleryIconFamily? = null,
   peers: List<GalleryStripPeer> = emptyList(),
+  leading: (@Composable () -> Unit)? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
   val shape = ContinuousCornerShape(FluidRadius.Card)
@@ -126,7 +127,9 @@ fun GalleryGridNotice(
     horizontalArrangement = Arrangement.spacedBy(NoticeGap),
     verticalAlignment = Alignment.Top,
   ) {
-    if (family != null) {
+    if (leading != null) {
+      leading()
+    } else if (family != null) {
       // CU-8 (fase I): la piastrella della famiglia, come in tutta l'app (niente piastrelle pallide accanto alle colorate).
       GalleryIconTile(icon = icon, family = family, size = NoticeTile)
     } else {

@@ -61,6 +61,8 @@ dependencies {
   // `MediaBackupState` (core-backup/contract). Solo i contratti: core-backup tiene core-nas in `implementation`, quindi da qui non si
   // arriva a `NasBackupOps` (Phase5ArchitectureTest).
   implementation project(':core-backup')
+  // Fase 3 (Fluid Engine 4.0 R35, F8.147): effetto `FluidDeliveryThumbnailEffect` sui media solo-NAS in scaricamento.
+  implementation project(':engine-media')
 
   implementation appDeps.media3Exoplayer
   implementation appDeps.telephotoZoomableImage

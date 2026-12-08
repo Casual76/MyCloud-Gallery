@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.feature.integrations.receive
 
 import android.app.Activity
 import android.app.Application
+import android.content.ClipData
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -115,6 +116,12 @@ class ShareReceiverActivityTest {
       intent.action = Intent.ACTION_SEND
       intent.putExtra(Intent.EXTRA_STREAM, uris.single())
     }
+    if (uris.isNotEmpty()) {
+      val clip = ClipData.newRawUri("", uris.first())
+      for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
+      intent.clipData = clip
+      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
     return intent
   }
 
@@ -161,7 +168,17 @@ class ShareReceiverActivityTest {
     awaitState(activity) { it.screen == ReceiveScreenState.READY && it.bytes == 3_000L }
     val opensBefore = SharingProvider.opens.get()
 
-    controller.newIntent(send(second))
+    if (android.os.Build.VERSION.SDK_INT >= 35) {
+      // Su API 35+ Android consegna sempre `(intent, currentCaller)` a `onNewIntent`; Robolectric non popola `mCurrentCaller`.
+      org.robolectric.util.ReflectionHelpers.setField(activity, "mCurrentCaller", activity.initialCaller)
+    }
+    try {
+      controller.newIntent(send(second))
+    } finally {
+      if (android.os.Build.VERSION.SDK_INT >= 35) {
+        org.robolectric.util.ReflectionHelpers.setField(activity, "mCurrentCaller", null)
+      }
+    }
     awaitState(activity) { it.screen == ReceiveScreenState.READY && it.bytes == 2_000L }
 
     // Nessuna schermata nuova, nessun task: la schermata e' sempre la stessa e non si e' chiusa.

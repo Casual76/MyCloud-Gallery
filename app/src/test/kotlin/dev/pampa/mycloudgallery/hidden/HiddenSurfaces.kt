@@ -439,6 +439,15 @@ internal object HiddenSurfaces {
       probe = RealDragProbes.drag, live = true,
       alsoProvedBy = listOf("DocumentDragPayloadsTest", "DragLocationFreeTest", "DragSourcesScopeTest", "LibraryMediaDocumentsTest"),
     ),
+    // Fase 3 (F12, D-R35-3): provider sorgente media per le altre app Pampa (`AppFluidMediaSource` dietro `GalleryMediaSourceProvider`).
+    // Posto PRIMA di `memories-notify` perche' e' una sonda `live` (vedi nota sopra su `drag-out`).
+    SurfaceEntry(
+      id = "fluid-media-source", title = "Sorgente media Pampa (FluidMediaSourceProvider F12): album, pagine, miniature e consegna senza nascosti",
+      row = SpecRow.OTHER_APPS, owner = "Fase 3 (F12)", backing = Backing.PRODUCTION,
+      sources = listOf("app/src/main/kotlin/dev/pampa/mycloudgallery/integrations/AppFluidMediaSource.kt"),
+      probe = RealFluidMediaSourceProbes.source, live = true,
+      alsoProvedBy = listOf("AppFluidMediaSourceTest"),
+    ),
     // --- Il codice vero di P10 (notifiche dei ricordi): la scelta passa dallo scaffale e da `MemoryVisibility` (il filtro finale dei nascosti, D19) subito prima di pubblicare; la revoca a ogni cambio ---
     SurfaceEntry(
       id = "memories-notify", title = "Notifiche dei ricordi: scelta, contenuto, miniatura della copertina e revoca (D19, F116): mai un nascosto, mai una copertina nascosta in tendina",

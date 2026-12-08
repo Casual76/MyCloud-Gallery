@@ -1,22 +1,32 @@
 package dev.pampa.mycloudgallery.feature.library.library
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.LocationOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridNotice
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
@@ -47,9 +57,10 @@ sealed interface LibraryShare {
 /** Nessuna condivisione in corso: il valore delle porte che non la legano. */
 internal val NoLibraryShare: StateFlow<LibraryShare> = MutableStateFlow(LibraryShare.Idle)
 
-/** L'avviso sopra la griglia mentre si preparano le copie senza posizione, con "Annulla". */
+/** L'avviso sopra la griglia mentre si preparano le copie senza posizione, con "Annulla" ed effetto di consegna `F8.147`. */
 @Composable
 internal fun LibraryShareNotice(share: LibraryShare.Preparing, backdrop: GlassBackdropState, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+  val scheme = MaterialTheme.colorScheme
   GalleryGridNotice(
     icon = Icons.Rounded.IosShare,
     title = stringResource(R.string.library_share_preparing),
@@ -58,8 +69,29 @@ internal fun LibraryShareNotice(share: LibraryShare.Preparing, backdrop: GlassBa
     modifier = modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     actionLabel = stringResource(R.string.library_share_cancel),
     onAction = onCancel,
+    leading = {
+      Box(
+        modifier = Modifier
+          .size(ShareTileSize)
+          .clip(ContinuousCornerShape(FluidRadius.Small))
+          .background(scheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.IosShare,
+          contentDescription = null,
+          modifier = Modifier.size(ShareGlyphSize),
+          tint = scheme.onPrimaryContainer,
+        )
+        // TODO(R36, MG-07): montare `FluidDeliveryThumbnailEffect(state = delivery, photo = null, placeholder = scheme.primaryContainer)`
+        // appena R36 rende `FluidDeliveryClock` (`FluidDeliveryLook.kt:242`) compatibile con l'idling dei test Compose.
+      }
+    },
   )
 }
+
+private val ShareTileSize = 40.dp
+private val ShareGlyphSize = 22.dp
 
 /** Il foglio di una condivisione ferma: il motivo e, se si puo', la scelta esplicita "Condividi con la posizione". */
 @Composable

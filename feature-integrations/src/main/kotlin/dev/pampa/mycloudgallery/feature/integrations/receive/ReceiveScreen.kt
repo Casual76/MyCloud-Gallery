@@ -99,6 +99,12 @@ class ReceiveActions(
   val onBackFromAlbums: () -> Unit = {},
   /** AA-2: «Nuovo album» dalla scelta dell'album. */
   val onCreateAlbum: (String) -> Unit = {},
+  /** Fase 3: riprova la lettura dei file temporaneamente illeggibili finché il permesso è vivo. */
+  val onRetryStaging: () -> Unit = {},
+  /** Fase 3 (F8.154): recupera le copie interrotte da una sessione precedente (`copiesToReview`). */
+  val onRecoverReviewCopies: () -> Unit = {},
+  /** Fase 3 (F8.154): scarta le copie interrotte da una sessione precedente. */
+  val onDiscardReviewCopies: () -> Unit = {},
 )
 
 @Composable
@@ -158,17 +164,29 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
           action = stringResource(R.string.integrations_receive_close),
           onAction = actions.onCancel,
         )
-        ReceiveScreenState.NOTHING -> ReceiveMessage(
-          icon = Icons.Rounded.PhotoLibrary,
-          tone = GalleryIllustrationTone.Caution,
-          title = stringResource(R.string.integrations_receive_nothing_title),
-          // IN-11: se dei file buoni non hanno una cartella dove andare, lo si dice anche quando altri file sono stati rifiutati.
-          detail = stringResource(if (ui.noFolder || ui.rejected.isEmpty()) R.string.integrations_receive_nothing_no_folder else R.string.integrations_receive_nothing_detail),
-          action = stringResource(R.string.integrations_receive_close),
-          onAction = actions.onCancel,
-          footnote = rejectedLines(ui.rejected).takeIf { it.isNotEmpty() }?.joinToString("\n"),
-          footnoteIsError = false,
-        )
+        ReceiveScreenState.NOTHING -> Column(modifier = Modifier.fillMaxSize()) {
+          if (ui.reviewCopies.isNotEmpty()) {
+            ReceiveReviewBanner(
+              copies = ui.reviewCopies,
+              onRecover = actions.onRecoverReviewCopies,
+              onDiscard = actions.onDiscardReviewCopies,
+              modifier = Modifier.padding(ReceiveDimens.Padding),
+            )
+          }
+          Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            ReceiveMessage(
+              icon = Icons.Rounded.PhotoLibrary,
+              tone = GalleryIllustrationTone.Caution,
+              title = stringResource(R.string.integrations_receive_nothing_title),
+              // IN-11: se dei file buoni non hanno una cartella dove andare, lo si dice anche quando altri file sono stati rifiutati.
+              detail = stringResource(if (ui.noFolder || ui.rejected.isEmpty()) R.string.integrations_receive_nothing_no_folder else R.string.integrations_receive_nothing_detail),
+              action = stringResource(if (ui.canRetryStaging) R.string.integrations_receive_retry_staging else R.string.integrations_receive_close),
+              onAction = if (ui.canRetryStaging) actions.onRetryStaging else actions.onCancel,
+              footnote = rejectedLines(ui.rejected).takeIf { it.isNotEmpty() }?.joinToString("\n"),
+              footnoteIsError = false,
+            )
+          }
+        }
         ReceiveScreenState.DONE -> ReceiveMessage(
           // CU-39 (fase I): i file sono in coda, non ancora sul NAS: la clessidra dell'attesa, non la spunta.
           icon = Icons.Rounded.HourglassTop,
@@ -236,8 +254,15 @@ private fun ReceiveReady(ui: ReceiveUi, actions: ReceiveActions) {
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       ReceiveSummary(ui)
+      if (ui.reviewCopies.isNotEmpty()) {
+        ReceiveReviewBanner(
+          copies = ui.reviewCopies,
+          onRecover = actions.onRecoverReviewCopies,
+          onDiscard = actions.onDiscardReviewCopies,
+        )
+      }
       val lines = rejectedLines(ui.rejected)
-      if (lines.isNotEmpty()) ReceiveRejected(lines)
+      if (lines.isNotEmpty()) ReceiveRejected(lines, canRetry = ui.canRetryStaging, onRetry = actions.onRetryStaging)
       // D35: la scelta dell'album prende il posto di quella della cartella (la cartella scelta resta quella dove si salva).
       if (ui.albumPick) ReceiveAlbums(ui, actions) else ReceiveDestinations(ui, actions)
     }
@@ -263,7 +288,51 @@ private fun ReceiveSummary(ui: ReceiveUi) {
 }
 
 @Composable
-private fun ReceiveRejected(lines: List<String>) {
+private fun ReceiveReviewBanner(
+  copies: List<IncomingReviewCopy>,
+  onRecover: () -> Unit,
+  onDiscard: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val scheme = MaterialTheme.colorScheme
+  val totalBytes = copies.sumOf { it.bytes.coerceAtLeast(0L) }
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .background(scheme.secondaryContainer, ContinuousCornerShape(ReceiveDimens.NoticeRadius))
+      .padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = pluralStringResource(R.plurals.integrations_receive_review_title, copies.size, copies.size),
+      style = MaterialTheme.typography.titleSmall,
+      color = scheme.onSecondaryContainer,
+    )
+    Text(
+      text = stringResource(R.string.integrations_receive_review_detail, Formatter.formatShortFileSize(context, totalBytes)),
+      style = MaterialTheme.typography.bodyMedium,
+      color = scheme.onSecondaryContainer,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      FluidButton(
+        text = stringResource(R.string.integrations_receive_review_recover),
+        onClick = onRecover,
+        size = FluidButtonSize.Medium,
+        style = FluidButtonStyle.Filled,
+      )
+      FluidButton(
+        text = stringResource(R.string.integrations_receive_review_discard),
+        onClick = onDiscard,
+        size = FluidButtonSize.Medium,
+        style = FluidButtonStyle.Tinted,
+      )
+    }
+  }
+}
+
+@Composable
+private fun ReceiveRejected(lines: List<String>, canRetry: Boolean = false, onRetry: () -> Unit = {}) {
   val scheme = MaterialTheme.colorScheme
   Column(
     modifier = Modifier
@@ -274,6 +343,15 @@ private fun ReceiveRejected(lines: List<String>) {
   ) {
     Text(text = stringResource(R.string.integrations_receive_rejected_title), style = MaterialTheme.typography.titleSmall, color = scheme.onTertiaryContainer)
     for (line in lines) Text(text = line, style = MaterialTheme.typography.bodyMedium, color = scheme.onTertiaryContainer)
+    if (canRetry) {
+      FluidButton(
+        text = stringResource(R.string.integrations_receive_retry_staging),
+        onClick = onRetry,
+        size = FluidButtonSize.Medium,
+        style = FluidButtonStyle.Tinted,
+        modifier = Modifier.padding(top = 4.dp),
+      )
+    }
   }
 }
 
@@ -598,6 +676,7 @@ internal fun rejectedLine(context: android.content.Context, reason: IncomingReje
   return when (reason) {
     IncomingReject.FILE_SCHEME -> context.getString(R.string.integrations_receive_rejected_file_scheme, count)
     IncomingReject.OWN_PROVIDER -> context.getString(R.string.integrations_receive_rejected_own_provider, count)
+    IncomingReject.NOT_GRANTED -> context.getString(R.string.integrations_receive_rejected_not_granted, count)
     IncomingReject.TOO_LARGE -> context.getString(R.string.integrations_receive_rejected_too_large, count, size(IncomingLimits.MAX_FILE_BYTES))
     IncomingReject.TOO_MANY -> context.getString(R.string.integrations_receive_rejected_too_many, count, IncomingLimits.MAX_ITEMS)
     IncomingReject.STAGE_TOO_BIG -> context.getString(R.string.integrations_receive_rejected_stage_too_big, count, size(IncomingLimits.MAX_STAGE_BYTES))

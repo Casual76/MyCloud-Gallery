@@ -50,6 +50,7 @@ class ManifestComponentsTest {
       "activity" to "$PACKAGE.picker.PickerActivity",
       "activity" to "$PACKAGE.receive.ShareReceiverActivity",
       "provider" to "$PACKAGE.provider.MediaDocumentsProvider",
+      "provider" to "$PACKAGE.provider.GalleryMediaSourceProvider",
       "provider" to "$PACKAGE.share.IntegrationFileProvider",
     )
     // Nessun permesso Android nuovo (Q5): niente uses-permission, permission, uses-feature, queries, ne' servizi in primo piano.
@@ -120,6 +121,15 @@ class ManifestComponentsTest {
     assertThat(children(provider, "intent-filter")).isEmpty()
     val paths = children(provider, "meta-data").single { attr(it, "name") == "android.support.FILE_PROVIDER_PATHS" }
     assertThat(attr(paths, "resource")).isEqualTo("@xml/integration_file_paths")
+  }
+
+  @Test
+  fun ilProviderSorgenteMediaEEsportatoConLAzioneFluidMediaESenzaPermessiNuovi() {
+    val provider = component("provider", "provider.GalleryMediaSourceProvider")
+    assertThat(attr(provider, "exported")).isEqualTo("true")
+    assertThat(attr(provider, "authorities")).isEqualTo("\${applicationId}.fluidmedia")
+    assertThat(attr(provider, "permission")).isEmpty()
+    assertThat(filters(provider).map { it.first }).containsExactly(setOf("dev.antigravity.fluidengine.media.SOURCE"))
   }
 
   private companion object {

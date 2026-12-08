@@ -9,49 +9,64 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogWindowProvider
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMode
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionState
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.fluid.fluidDragSelection
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeIconButton
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryBadge
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryBadgeView
@@ -92,6 +107,8 @@ private object PickerDimens {
   val BarGap = 12.dp
   val MessageMaxWidth = 420.dp
   val NoticeRadius = FluidRadius.Card
+  val DeliveryPreviewSize = 88.dp
+  val PreviewMaxHeight = 360.dp
 }
 
 /** Cio' che serve a disegnare le celle: le miniature, i segnaposto e come arrivare al riferimento di un media. */
@@ -105,6 +122,8 @@ class PickerEnv(
 /** Le azioni della schermata. */
 class PickerActions(
   val onTap: (MediaId) -> Unit = {},
+  /** Selezione trascinando (`fluidDragSelection`, Fase 3): applica il nuovo insieme rispettando i tetti. */
+  val onApplySelection: (Set<MediaId>) -> Unit = {},
   val onConfirm: () -> Unit = {},
   val onCancel: () -> Unit = {},
   val onUnlock: () -> Unit = {},
@@ -132,7 +151,7 @@ internal fun PickerScreen(
       when (ui.screen) {
         PickerScreenState.CHECKING -> Unit
         PickerScreenState.LOCKED -> PickerMessage(
-          icon = Icons.Rounded.Lock,
+          icon = FluidIcons.Lock,
           tone = GalleryIllustrationTone.Brand,
           title = stringResource(R.string.integrations_picker_locked_title),
           detail = stringResource(R.string.integrations_picker_locked_detail),
@@ -142,7 +161,7 @@ internal fun PickerScreen(
           footnote = unlockFootnote(ui),
         )
         PickerScreenState.NOT_READY -> PickerMessage(
-          icon = Icons.Rounded.Settings,
+          icon = FluidIcons.Settings,
           tone = GalleryIllustrationTone.Caution,
           title = stringResource(R.string.integrations_picker_not_ready_title),
           detail = stringResource(R.string.integrations_picker_not_ready_detail),
@@ -150,14 +169,14 @@ internal fun PickerScreen(
           onAction = actions.onCancel,
         )
         PickerScreenState.STOPPED -> PickerMessage(
-          icon = Icons.Rounded.Settings,
+          icon = FluidIcons.Settings,
           tone = GalleryIllustrationTone.Caution,
           title = stringResource(R.string.integrations_stopped_title),
           detail = stringResource(R.string.integrations_picker_stopped_detail),
           action = stringResource(R.string.integrations_picker_close),
           onAction = actions.onCancel,
         )
-        PickerScreenState.DELIVERING -> PickerBusy(ui.progress, actions.onCancelDelivery)
+        PickerScreenState.DELIVERING -> PickerBusy(ui, env, actions.onCancelDelivery)
         PickerScreenState.GRID -> PickerBody(ui, request, env, actions)
       }
     }
@@ -177,7 +196,7 @@ private fun PickerTopBar(subtitle: String, onCancel: () -> Unit) {
     verticalAlignment = Alignment.CenterVertically,
   ) {
     GalleryChromeIconButton(
-      icon = Icons.Rounded.Close,
+      icon = FluidIcons.Close,
       contentDescription = stringResource(R.string.integrations_picker_cancel),
       onClick = onCancel,
     )
@@ -260,7 +279,7 @@ private fun PickerBody(ui: PickerUi, request: PickerRequest, env: PickerEnv, act
     if (notice != null) PickerNoticeBanner(notice, actions.onDismissNotice)
     if (ui.items.size == 0) {
       PickerMessage(
-        icon = Icons.Rounded.PhotoLibrary,
+        icon = FluidIcons.PhotoLibrary,
         tone = GalleryIllustrationTone.Brand,
         title = stringResource(R.string.integrations_picker_empty_title),
         detail = stringResource(R.string.integrations_picker_empty_detail),
@@ -275,21 +294,87 @@ private fun PickerBody(ui: PickerUi, request: PickerRequest, env: PickerEnv, act
   }
 }
 
+// TODO(R36, MG-04): passare `PickerGrid` su `FluidPreviewGrid` non appena R36 porta
+// `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp (in R35 `FluidPreviewGrid` monta `FluidFastScroller` a 24 dp
+// sopra 30 elementi, violando ATF / `A11yRule.TARGET`). Nel frattempo adottiamo direttamente i primitivi pubblici R35:
+// `Modifier.fluidDragSelection`, `FluidSelectionMark` ordinato numerato (`selectionNumber`), anteprima long-press e `FluidDeliveryThumbnailEffect`.
 @Composable
 private fun PickerGrid(ui: PickerUi, request: PickerRequest, env: PickerEnv, actions: PickerActions, modifier: Modifier) {
   val items = ui.items
   val state = rememberLazyGridState()
+  val selectionOrder = remember(ui.selected) { ui.selected.withIndex().associate { (i, id) -> id to (i + 1) } }
+  val dragSelection = remember { FluidSelectionState<MediaId>() }
+  val currentSelected by rememberUpdatedState(ui.selected)
+  val currentApply by rememberUpdatedState(actions.onApplySelection)
+  var previewId by remember { mutableStateOf<MediaId?>(null) }
+
+  LaunchedEffect(ui.selected) {
+    val dragKeys = (dragSelection.mode as? FluidSelectionMode.Explicit)?.keys.orEmpty()
+    if (dragKeys != ui.selected) {
+      dragSelection.clear()
+      for (id in ui.selected) dragSelection.select(id)
+    }
+  }
+  LaunchedEffect(dragSelection, request.allowMultiple) {
+    if (!request.allowMultiple) return@LaunchedEffect
+    snapshotFlow { (dragSelection.mode as? FluidSelectionMode.Explicit)?.keys }.collect { keys ->
+      if (keys != null && keys != currentSelected) currentApply(keys)
+    }
+  }
+
   ThumbnailWindow(state, items, env)
   LazyVerticalGrid(
     columns = GridCells.Adaptive(PickerDimens.CellMin),
     state = state,
-    modifier = modifier,
+    modifier = modifier.then(
+      if (request.allowMultiple) {
+        Modifier.fluidDragSelection(
+          selection = dragSelection,
+          gridState = state,
+          keyAt = { index -> if (index in 0 until items.size) items.idAt(index) else null },
+          enabled = true,
+          startWithLongPress = false,
+          inSelectionMode = true,
+        )
+      } else {
+        Modifier
+      },
+    ),
     contentPadding = PaddingValues(GalleryDimens.GridGap),
     horizontalArrangement = Arrangement.spacedBy(GalleryDimens.GridGap),
     verticalArrangement = Arrangement.spacedBy(GalleryDimens.GridGap),
   ) {
     items(count = items.size, key = { items.idAt(it).value }) { position ->
-      PickerCell(items, position, selected = items.idAt(position) in ui.selected, request, env, actions)
+      val id = items.idAt(position)
+      PickerCell(
+        items = items,
+        position = position,
+        selected = id in ui.selected,
+        selectionOrder = if (request.allowMultiple) (selectionOrder[id] ?: 0) else null,
+        env = env,
+        onTap = actions.onTap,
+        onLongPress = { previewId = it },
+      )
+    }
+  }
+
+  val activePreview = previewId
+  if (activePreview != null) {
+    val previewPosition = remember(items, activePreview) {
+      (0 until items.size).firstOrNull { items.idAt(it) == activePreview }
+    }
+    LaunchedEffect(activePreview, previewPosition) {
+      if (previewPosition == null) previewId = null
+    }
+    if (previewPosition != null) {
+      PickerPreviewDialog(
+        items = items,
+        position = previewPosition,
+        selected = activePreview in ui.selected,
+        env = env,
+        onToggle = { actions.onTap(activePreview) },
+        onDismiss = { previewId = null },
+      )
     }
   }
 }
@@ -299,9 +384,10 @@ private fun PickerCell(
   items: PickerItems,
   position: Int,
   selected: Boolean,
-  request: PickerRequest,
+  selectionOrder: Int?,
   env: PickerEnv,
-  actions: PickerActions,
+  onTap: (MediaId) -> Unit,
+  onLongPress: (MediaId) -> Unit,
 ) {
   val snapshot = items.snapshot
   val index = items.snapshotIndex(position)
@@ -323,12 +409,96 @@ private fun PickerCell(
     contentDescription = description,
     selectionMode = true,
     selected = selected,
+    selectionNumber = selectionOrder,
     loaded = shown != null,
-    onClick = { actions.onTap(id) },
+    onClick = { onTap(id) },
+    onLongClick = { onLongPress(id) },
     topEnd = if (nasOnly) ({ GalleryBadgeView(GalleryBadge.NasOnly) }) else null,
     bottomEnd = if (kind == MediaKind.VIDEO) ({ GalleryBadgeView(GalleryBadge.VideoDuration(duration(snapshot.durationMsAt(index)))) }) else null,
   ) {
     shown?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+  }
+}
+
+/** Anteprima a pressione prolungata (Fase 3): nessun nome di file né percorso, solo immagine e scelta (R8: mai consegna diretta). */
+@Composable
+private fun PickerPreviewDialog(
+  items: PickerItems,
+  position: Int,
+  selected: Boolean,
+  env: PickerEnv,
+  onToggle: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val snapshot = items.snapshot
+  val index = items.snapshotIndex(position)
+  val id = items.idAt(position)
+  val kind = snapshot.kindAt(index)
+  val nasOnly = !snapshot.hasFlag(index, CellFlags.ON_PHONE) && snapshot.hasFlag(index, CellFlags.ON_NAS)
+  val ref = remember(id) { env.refOf(id) }
+  val thumbnail: ImageBitmap? = if (ref != null) env.loader.image(thumbKey(items, position, id), ref).value else null
+  val placeholder = remember(items, position) { snapshot.thumbHashAt(index)?.let { env.placeholders.image(it) } }
+  val shown = thumbnail ?: placeholder
+  val subtitle = buildString {
+    append(stringResource(if (kind == MediaKind.VIDEO) R.string.integrations_picker_cell_video else R.string.integrations_picker_cell_photo))
+    if (nasOnly) append(", ").append(stringResource(R.string.integrations_picker_cell_nas_only))
+  }
+  Dialog(onDismissRequest = onDismiss) {
+    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+    SideEffect { if (dialogWindow != null) OverlayShield.protect(dialogWindow) }
+    Surface(
+      shape = ContinuousCornerShape(FluidRadius.Card),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier = Modifier.fillMaxWidth().widthIn(max = PickerDimens.MessageMaxWidth),
+    ) {
+      Column(
+        modifier = Modifier.padding(PickerDimens.BarPadding),
+        verticalArrangement = Arrangement.spacedBy(PickerDimens.BarGap),
+      ) {
+        Text(
+          text = stringResource(R.string.integrations_picker_preview_title),
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.semantics { heading() },
+        )
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = PickerDimens.PreviewMaxHeight)
+            .aspectRatio(1f)
+            .clip(ContinuousCornerShape(FluidRadius.Small))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+          contentAlignment = Alignment.Center,
+        ) {
+          shown?.let { Image(bitmap = it, contentDescription = subtitle, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        }
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(PickerDimens.BarGap, Alignment.End),
+        ) {
+          FluidButton(
+            text = stringResource(R.string.integrations_picker_preview_close),
+            onClick = onDismiss,
+            style = FluidButtonStyle.Tinted,
+            size = FluidButtonSize.Large,
+          )
+          FluidButton(
+            text = stringResource(if (selected) R.string.integrations_picker_preview_deselect else R.string.integrations_picker_preview_select),
+            onClick = {
+              onToggle()
+              onDismiss()
+            },
+            style = FluidButtonStyle.Filled,
+            size = FluidButtonSize.Large,
+          )
+        }
+      }
+    }
   }
 }
 
@@ -390,7 +560,7 @@ private fun PickerNoticeBanner(notice: PickerNotice, onDismiss: () -> Unit) {
       color = scheme.onTertiaryContainer,
     )
     GalleryChromeIconButton(
-      icon = Icons.Rounded.Close,
+      icon = FluidIcons.Close,
       contentDescription = stringResource(R.string.integrations_picker_notice_dismiss),
       onClick = onDismiss,
       tint = scheme.onTertiaryContainer,
@@ -444,13 +614,55 @@ internal fun noticeText(notice: PickerNotice): String {
 // --- Stati senza griglia --------------------------------------------------------------------------------------------------
 
 @Composable
-private fun PickerBusy(progress: PickerProgress?, onCancel: () -> Unit) {
+private fun PickerBusy(ui: PickerUi, env: PickerEnv, onCancel: () -> Unit) {
+  val progress = ui.progress
+  val activeId = remember(ui.selected, progress?.done) {
+    val list = ui.selected.toList()
+    if (list.isEmpty()) null else list[(progress?.done ?: 0).coerceIn(0, list.lastIndex)]
+  }
+  val activePosition = remember(ui.items, activeId) {
+    if (activeId == null) -1 else (0 until ui.items.size).firstOrNull { ui.items.idAt(it) == activeId } ?: -1
+  }
+  val previewPhoto: ImageBitmap? = if (activeId != null && activePosition >= 0) {
+    val thumb = env.loader.peek(thumbKey(ui.items, activePosition, activeId))
+    val placeholder = remember(ui.items, activePosition) {
+      ui.items.snapshot.thumbHashAt(ui.items.snapshotIndex(activePosition))?.let { env.placeholders.image(it) }
+    }
+    thumb ?: placeholder
+  } else {
+    null
+  }
+
   Column(
     modifier = Modifier.fillMaxSize().padding(24.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
-    FluidSpinner(size = 32.dp)
+    if (activeId != null) {
+      Box(
+        modifier = Modifier
+          .size(PickerDimens.DeliveryPreviewSize)
+          .clip(ContinuousCornerShape(FluidRadius.Card))
+          .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+      ) {
+        previewPhoto?.let {
+          Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        // TODO(R36, MG-07): riattivare `FluidDeliveryThumbnailEffect(state = deliveryState, photo = previewPhoto, placeholder = ...)`
+        // non appena R36 rende `FluidDeliveryClock` (`FluidDeliveryLook.kt:242`) compatibile con l'idling dei test Compose (`withInfiniteAnimationFrameNanos`).
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          FluidSpinner(size = 24.dp, color = MaterialTheme.colorScheme.onPrimary)
+        }
+      }
+    } else {
+      FluidSpinner(size = 32.dp)
+    }
     // "Rimuovi la posizione" acceso: si preparano le copie (un video solo-NAS puo' volerci un po'), con l'avanzamento e "Annulla".
     val preparing = progress != null
     Text(

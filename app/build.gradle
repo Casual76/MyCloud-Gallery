@@ -348,6 +348,8 @@ dependencies {
   implementation project(':engine-ui')
   // Fluid Engine 4.0 R35 (Fase 0, F8.24): EngineConditions.install(this) in MyCloudGalleryApp alimenta FluidDeviceConditions.
   implementation project(':engine-net')
+  // Fluid Engine 4.0 R35 (Fase 3, F12 / D-R35-3): AppFluidMediaSource espone la Libreria dietro FluidMediaSourceProvider.
+  implementation project(':engine-media')
 
   // --- Hilt ---------------------------------------------------------------------------------------------
   implementation appDeps.hiltAndroid

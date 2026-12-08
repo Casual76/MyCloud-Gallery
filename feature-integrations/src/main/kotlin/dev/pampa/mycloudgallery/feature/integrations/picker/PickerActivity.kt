@@ -94,6 +94,7 @@ class PickerActivity : FragmentActivity() {
         val actions = remember(model) {
           PickerActions(
             onTap = model::onTap,
+            onApplySelection = model::applySelection,
             onConfirm = model::confirm,
             onCancel = model::cancel,
             onUnlock = ::startUnlock,

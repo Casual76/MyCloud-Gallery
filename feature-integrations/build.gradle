@@ -47,6 +47,11 @@ dependencies {
   api project(':core-backup')
   api project(':core-designsystem')
 
+  // Fase 3 (Fluid Engine 4.0 R35): `engine-share-in` (SEC-33 Confused Deputy, ComponentCaller, copiesToReview)
+  // ed `engine-media` (F8.147 FluidDeliveryThumbnailEffect, FluidMediaSourceProvider F12).
+  implementation project(':engine-share-in')
+  implementation project(':engine-media')
+
   // La Libreria e le miniature (§1.1), per la griglia del selettore (stessa pipeline) e le voci con un'anteprima; i contratti del telefono
   // (core-mediastore: richieste di sistema, URI, riscrittura) per scegliere e consegnare le righe del MediaStore.
   implementation project(':core-library')

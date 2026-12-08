@@ -47,6 +47,8 @@ dependencies {
   implementation project(':core-mediastore')
   implementation project(':core-places')
   implementation project(':core-security')
+  // Fase 3 (Fluid Engine 4.0 R35, F8.147): effetto `FluidDeliveryThumbnailEffect` durante la preparazione delle copie da condividere.
+  implementation project(':engine-media')
 
   implementation appDeps.hiltAndroid
   ksp appDeps.hiltCompiler

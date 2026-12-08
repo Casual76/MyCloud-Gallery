@@ -310,7 +310,7 @@ internal object ProviderTuning {
  * mai; l'activity d'ingresso usa la finestra di tolleranza e restituisce un risultato a DocumentsUI). `PendingIntent` **immutabile** e con un intento
  * **esplicito** sul nostro componente: l'altra app non puo' cambiarne la destinazione (C17).
  */
-internal fun unlockPendingIntent(context: Context): PendingIntent {
+fun unlockPendingIntent(context: Context): PendingIntent {
   val unlock = Intent(PickerActivity.ACTION_UNLOCK).setClassName(context.packageName, PickerActivity::class.java.name)
   return PendingIntent.getActivity(context, 0, unlock, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }

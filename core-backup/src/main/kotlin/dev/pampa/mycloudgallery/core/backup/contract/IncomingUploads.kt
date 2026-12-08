@@ -44,6 +44,9 @@ enum class IncomingOrigin(override val code: String) : StableCode {
 
   /** Un `content://` di un provider dell'app stessa (il nostro selettore, il nostro `FileProvider`): ci manderebbe a leggere i nostri file. Rifiutato. */
   OWN_PROVIDER("own_provider"),
+
+  /** SEC-33 / F8.156: un `content://` che chi ha condiviso non era autorizzato a farci leggere (Confused Deputy). Mai interrogato né aperto. */
+  NOT_GRANTED("not_granted"),
 }
 
 /**
@@ -65,6 +68,9 @@ class IncomingStream(
 enum class IncomingReject(override val code: String) : StableCode {
   FILE_SCHEME("file_scheme"),
   OWN_PROVIDER("own_provider"),
+
+  /** SEC-33 / F8.156: il mittente non aveva permesso di lettura sull'URI (Confused Deputy). */
+  NOT_GRANTED("not_granted"),
 
   /** Oltre i 2 GiB. */
   TOO_LARGE("too_large"),
@@ -111,7 +117,13 @@ value class IncomingStageId(val value: String) {
  * Cio' che [IncomingUploads.stage] ha copiato e cio' che ha rifiutato. [accepted] sono gia' sul telefono (nostro, `noBackupFilesDir`);
  * [rejected] dice quanti per motivo. Una condivisione tutta rifiutata ha [accepted] vuoto.
  */
-class IncomingStage(val id: IncomingStageId, val accepted: List<IncomingItem>, val rejected: Map<IncomingReject, Int>) {
+class IncomingStage(
+  val id: IncomingStageId,
+  val accepted: List<IncomingItem>,
+  val rejected: Map<IncomingReject, Int>,
+  /** Indici dei flussi rifiutati come `UNREADABLE` nell'ultimo tentativo: usati da «Riprova lettura» per riprovare solo quelli. */
+  val unreadableIndices: Set<Int> = emptySet(),
+) {
   val totalBytes: Long get() = accepted.sumOf { it.size }
 
   /** Se il caricamento e' grande abbastanza da chiedere un lavoro avviato dall'utente. */
@@ -195,6 +207,17 @@ interface IncomingUploads {
    * tipo letto dai byte. Non avvia nessun caricamento. Chi chiama (`ShareReceiverActivity`) ha ancora il permesso di lettura: dopo non l'avrebbe.
    */
   suspend fun stage(streams: List<IncomingStream>): IncomingStage
+
+  /**
+   * Aggiunge [streams] a una condivisione già copiata ([existing]) senza scartare i file già accettati
+   * (recupero copie interrotte F8.154 e «Riprova lettura» dei soli file illeggibili).
+   * Con [replaceUnreadable] vero il nuovo esito sostituisce il vecchio conteggio `UNREADABLE`.
+   */
+  suspend fun stageMore(
+    existing: IncomingStage,
+    streams: List<IncomingStream>,
+    replaceUnreadable: Boolean = false,
+  ): IncomingStage = stage(streams)
 
   /**
    * "Salva sul NAS": solo dopo il tocco dell'utente ([confirmation], legata a `IncomingSavePlan(stage, dest)`) crea gli elementi `INCOMING` del

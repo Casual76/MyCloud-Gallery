@@ -23,6 +23,11 @@
   <string name="integrations_picker_cell_video">Video</string>
   <string name="integrations_picker_cell_nas_only">solo sul NAS</string>
 
+  <string name="integrations_picker_preview_title">Anteprima</string>
+  <string name="integrations_picker_preview_select">Seleziona</string>
+  <string name="integrations_picker_preview_deselect">Togli dalla scelta</string>
+  <string name="integrations_picker_preview_close">Chiudi</string>
+
   <string name="integrations_picker_loading_title">Preparo la consegna</string>
   <string name="integrations_picker_loading_detail">Un momento: controllo che tutto sia pronto.</string>
 
@@ -67,4 +72,11 @@
     <item quantity="one">%1$d elemento non era più disponibile e non è stato consegnato.</item>
     <item quantity="other">%1$d elementi non erano più disponibili e non sono stati consegnati.</item>
   </plurals>
+
+  <!-- Fase 3 (F12, D-R35-3): etichette degli album virtuali esposti da FluidMediaSourceProvider alle altre app Pampa. -->
+  <string name="integrations_media_source_recent">Recenti</string>
+  <string name="integrations_media_source_favorites">Preferiti</string>
+  <string name="integrations_media_source_videos">Video</string>
+  <string name="integrations_media_source_screenshots">Screenshot</string>
+  <string name="integrations_media_source_backup_only">Solo sul NAS</string>
 </resources>

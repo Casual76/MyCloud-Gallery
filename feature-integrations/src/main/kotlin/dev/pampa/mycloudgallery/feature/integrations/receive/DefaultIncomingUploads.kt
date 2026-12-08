@@ -66,6 +66,22 @@ class DefaultIncomingUploads(
     return stage
   }
 
+  override suspend fun stageMore(
+    existing: IncomingStage,
+    streams: List<IncomingStream>,
+    replaceUnreadable: Boolean,
+  ): IncomingStage {
+    val merged = stager.stageMore(existing, streams, replaceUnreadable)
+    val addedAccepted = (merged.accepted.size - existing.accepted.size).coerceAtLeast(0)
+    if (addedAccepted > 0) FlowCounters.receive.add(ReceiveCounter.STAGED_ITEMS, addedAccepted.toLong())
+    for ((reason, count) in merged.rejected) {
+      val prev = if (replaceUnreadable && reason == IncomingReject.UNREADABLE) 0 else (existing.rejected[reason] ?: 0)
+      val delta = (count - prev).coerceAtLeast(0)
+      if (delta > 0) FlowCounters.receive.add(counterOf(reason), delta.toLong())
+    }
+    return merged
+  }
+
   override suspend fun save(stage: IncomingStage, dest: NasDestination, confirmation: PhoneConfirmation): IncomingSaveOutcome {
     // I file devono essere ancora quelli copiati: nessuno li ha tolti o sostituiti dopo la copia.
     if (!stager.isIntact(stage)) return IncomingSaveOutcome.StageGone
@@ -110,6 +126,7 @@ class DefaultIncomingUploads(
     IncomingReject.STAGE_TOO_BIG -> ReceiveCounter.REJECTED_STAGE_TOO_BIG
     IncomingReject.NO_SPACE -> ReceiveCounter.REJECTED_NO_SPACE
     IncomingReject.NOT_MEDIA -> ReceiveCounter.REJECTED_NOT_MEDIA
+    IncomingReject.NOT_GRANTED,
     IncomingReject.UNREADABLE,
     IncomingReject.NOT_AVAILABLE,
     -> ReceiveCounter.REJECTED_UNREADABLE

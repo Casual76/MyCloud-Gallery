@@ -98,6 +98,21 @@
           android:resource="@xml/integration_file_paths" />
     </provider>
 
+    <!--
+        Il provider delle sorgenti media per l'ecosistema Pampa (Fase 3, F12, decisione D-R35-3): espone la Libreria (vista corrente,
+        ricerca semantica, album, solo-NAS, consegna tramite URI opachi di MediaDocumentsProvider con rispetto di «Rimuovi la posizione»)
+        alle sole app firmate con la stessa chiave Pampa (`FluidMediaSourceProvider.isCallerAllowed`, altrimenti `SecurityException` su
+        `call` e `openTypedAssetFile`). Cancello d'ingresso live (`EntryGate`), mai i nascosti (`HiddenMask`). Nessun permesso Android nuovo.
+    -->
+    <provider
+        android:name="dev.pampa.mycloudgallery.feature.integrations.provider.GalleryMediaSourceProvider"
+        android:authorities="${applicationId}.fluidmedia"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="dev.antigravity.fluidengine.media.SOURCE" />
+      </intent-filter>
+    </provider>
+
   </application>
 
 </manifest>

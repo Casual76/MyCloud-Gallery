@@ -187,6 +187,9 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     AvvioTrace.section("MCG:app:notifiche") { notifications.createChannels() }
     // Fase 7 (P13): "Aggiungi ad album" nella ricezione, installato con le altre porte della ricezione.
     integrations.incomingAlbums = albums.incoming
+    // Fase 3 (F12, D-R35-3): album e ricerca semantica per `GalleryMediaSourceProvider` (nessun I/O all'avvio).
+    integrations.mediaSourceAlbums = { albums.live.value }
+    integrations.mediaSourceSearch = { ai.search.engine }
     // Fase 5B (P14): prima di qualunque componente creato dal sistema (selettore, provider, ricezione) e di qualunque schermata.
     AvvioTrace.section("MCG:app:installaIntegrazioni") { integrations.install() }
     // Correzioni 5B (R4, MC-2): "Condividi" con l'impostazione per il viewer (anche senza backup) e per la selezione della Libreria.

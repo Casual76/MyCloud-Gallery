@@ -84,7 +84,7 @@ object IncomingStreams {
         continue
       }
       val info = if (index < INFO_COUNT && System.nanoTime() < deadline) guard.run(INFO_STALL_MS) { infoOf(resolver, uri) } else null
-      out += IncomingStream(origin, info?.name, info?.type, info?.size) { resolver.openInputStream(uri) ?: throw IOException("Nessun flusso.") }
+      out += IncomingStream(origin, info?.name, info?.type, info?.size) { openVerifiedAssetStream(resolver, uri) }
     }
     return out
   }

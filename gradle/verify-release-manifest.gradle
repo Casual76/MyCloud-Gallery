@@ -61,6 +61,10 @@ ext.releaseManifestPolicy = [
     'dev.pampa.mycloudgallery.feature.integrations.picker.PickerActivity',
     'dev.pampa.mycloudgallery.feature.integrations.receive.ShareReceiverActivity',
     'dev.pampa.mycloudgallery.feature.integrations.provider.MediaDocumentsProvider',
+    // Migrazione Fluid Engine 4.0 R35 (Fase 3, F12, decisione D-R35-3 approvata dall'utente; deroga mirata D32 same-signature):
+    // espone la Libreria (vista corrente, ricerca, album, solo-NAS, URI opachi TTL di MediaDocumentsProvider) alle sole app firmate
+    // con la stessa chiave Pampa (`FluidMediaSourceProvider.isCallerAllowed` -> `SecurityException` su call e openTypedAssetFile).
+    'dev.pampa.mycloudgallery.feature.integrations.provider.GalleryMediaSourceProvider',
   ],
   // Per i componenti esportati qui sopra che devono essere protetti: il permesso che il componente DEVE
   // dichiarare (android:permission). Senza, o con un altro, il manifest non passa.
@@ -315,13 +319,16 @@ abstract class FilterNativeLibraries extends DefaultTask {
       def component = ~/(?s)[ \t]*<(?:service|receiver|activity|provider)\b[^>]*?android:name\s*=\s*"${java.util.regex.Pattern.quote(name)}"[^>]*?\/>[ \t]*\r?\n?/
       out = out.replaceAll(component, '')
     }
-    // Fase 0 (Fluid Engine 4.0 R35): toglie dai `<queries>` gli `<intent>` ereditati con `android:mimeType="*/*"` (funzioni di condivisione/apertura
-    // di `engine-ui` che MyCloud Gallery non usa). I `<queries>` mirati (`com.wireguard.android` in release, `image/*` in debug) restano intatti.
+    // Fase 0 + Fase 3 (Fluid Engine 4.0 R35): toglie dai `<queries>` gli `<intent>` ereditati con `android:mimeType="*/*"` (engine-ui)
+    // e l'<intent> di scoperta `dev.antigravity.fluidengine.media.SOURCE` (engine-media: MyCloud Gallery e' sorgente, non scopre altri provider).
+    // I `<queries>` mirati (`com.wireguard.android` in release, `image/*` in debug) restano intatti.
     if (dropWildcardQueryIntents.get()) {
       def queriesBlock = ~/(?s)(<queries\b[^>]*>)(.*?)(<\/queries>)/
       out = out.replaceAll(queriesBlock) { List<String> m ->
         String body = m[2].replaceAll(~/(?s)[ \t]*<intent\b[^>]*>(?:(?!<\/intent>).)*?<\/intent>[ \t]*\r?\n?/) { String intentBlock ->
-          (intentBlock =~ /android:mimeType\s*=\s*"\*\/\*"/).find() ? '' : intentBlock
+          boolean wildcard = (intentBlock =~ /android:mimeType\s*=\s*"\*\/\*"/).find()
+          boolean mediaDiscovery = (intentBlock =~ /android:name\s*=\s*"dev\.antigravity\.fluidengine\.media\.SOURCE"/).find()
+          (wildcard || mediaDiscovery) ? '' : intentBlock
         }
         m[1] + body + m[3]
       }

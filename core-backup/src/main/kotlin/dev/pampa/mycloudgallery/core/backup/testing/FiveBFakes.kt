@@ -604,37 +604,69 @@ class InMemoryIncomingUploads(private val clock: BackupClock = FakeBackupClock()
   val discarded: MutableList<IncomingStageId> = ArrayList()
 
   override suspend fun stage(streams: List<IncomingStream>): IncomingStage {
+    val result = runStage(existing = null, streams = streams, replaceUnreadable = false)
+    stages[result.id.value] = result
+    return result
+  }
+
+  override suspend fun stageMore(
+    existing: IncomingStage,
+    streams: List<IncomingStream>,
+    replaceUnreadable: Boolean,
+  ): IncomingStage {
+    val known = stages[existing.id.value] ?: return stage(streams)
+    val result = runStage(existing = known, streams = streams, replaceUnreadable = replaceUnreadable)
+    stages[result.id.value] = result
+    return result
+  }
+
+  private fun runStage(
+    existing: IncomingStage?,
+    streams: List<IncomingStream>,
+    replaceUnreadable: Boolean,
+  ): IncomingStage {
     val rejected = HashMap<IncomingReject, Int>()
+    if (existing != null) {
+      for ((k, v) in existing.rejected) {
+        if (!replaceUnreadable || k != IncomingReject.UNREADABLE) rejected[k] = v
+      }
+    }
     fun reject(reason: IncomingReject) {
       rejected[reason] = (rejected[reason] ?: 0) + 1
     }
-    val accepted = ArrayList<IncomingItem>()
-    var total = 0L
-    for (stream in streams) {
+    val accepted = ArrayList<IncomingItem>(existing?.accepted.orEmpty())
+    val unreadable = LinkedHashSet<Int>()
+    var total = accepted.sumOf { it.size }
+    val baseBytes = total
+    for ((index, stream) in streams.withIndex()) {
       when {
         stream.origin == IncomingOrigin.FILE_SCHEME -> reject(IncomingReject.FILE_SCHEME)
         stream.origin == IncomingOrigin.OWN_PROVIDER -> reject(IncomingReject.OWN_PROVIDER)
+        stream.origin == IncomingOrigin.NOT_GRANTED -> reject(IncomingReject.NOT_GRANTED)
         accepted.size >= IncomingLimits.MAX_ITEMS -> reject(IncomingReject.TOO_MANY)
         (stream.declaredSize ?: 0L) > IncomingLimits.MAX_FILE_BYTES -> reject(IncomingReject.TOO_LARGE)
-        else -> readOne(stream, total)?.let { read ->
-          when {
+        else -> {
+          val read = readOne(stream, total)
+          if (read == null) {
+            reject(IncomingReject.UNREADABLE)
+            unreadable += index
+          } else when {
+            read.mime == NOT_MEDIA -> reject(IncomingReject.NOT_MEDIA)
             read.size > IncomingLimits.MAX_FILE_BYTES -> reject(IncomingReject.TOO_LARGE)
             total + read.size > IncomingLimits.MAX_STAGE_BYTES -> reject(IncomingReject.STAGE_TOO_BIG)
-            freeBytes - (total + read.size) < IncomingLimits.MIN_FREE_AFTER_BYTES -> reject(IncomingReject.NO_SPACE)
+            freeBytes - ((total - baseBytes) + read.size) < IncomingLimits.MIN_FREE_AFTER_BYTES -> reject(IncomingReject.NO_SPACE)
             else -> {
-              accepted += read
-              total += read.size
+              if (accepted.none { it.sha256 == read.sha256 }) {
+                accepted += read
+                total += read.size
+              }
             }
           }
-        } ?: reject(IncomingReject.UNREADABLE)
+        }
       }
     }
-    // Un flusso non media: rifiutato dopo aver letto i primi byte (il tipo e' dei byte, non del nome).
-    val media = accepted.filter { it.mime != NOT_MEDIA }
-    repeat(accepted.size - media.size) { reject(IncomingReject.NOT_MEDIA) }
-    val stage = IncomingStage(IncomingStageId("stage-${counter++}"), media, rejected)
-    stages[stage.id.value] = stage
-    return stage
+    val id = existing?.id ?: IncomingStageId("stage-${counter++}")
+    return IncomingStage(id, accepted, rejected, unreadable)
   }
 
   override suspend fun save(stage: IncomingStage, dest: NasDestination, confirmation: PhoneConfirmation): IncomingSaveOutcome {

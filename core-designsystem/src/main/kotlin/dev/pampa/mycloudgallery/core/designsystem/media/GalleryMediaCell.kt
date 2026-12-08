@@ -46,6 +46,7 @@ import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMark
 import dev.antigravity.fluidengine.ui.fluid.icons.Check
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
@@ -105,6 +106,7 @@ fun GalleryMediaCell(
   loaded: Boolean = true,
   selectionMode: Boolean = false,
   selected: Boolean = false,
+  selectionNumber: Int? = null,
   shape: Shape = GalleryCellDefaults.shape,
   placeholderColor: Color = Color.Unspecified,
   interactionSource: MutableInteractionSource? = null,
@@ -119,6 +121,11 @@ fun GalleryMediaCell(
   val isSelected = selectionMode && selected
   val loadingText = stringResource(R.string.cell_loading)
   val selectedText = stringResource(R.string.cell_selected)
+  val selectedNumberedText = if (selectionNumber != null && selectionNumber > 0) {
+    stringResource(R.string.cell_selected_numbered, selectionNumber)
+  } else {
+    selectedText
+  }
   val notSelectedText = stringResource(R.string.cell_not_selected)
 
   val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -153,7 +160,11 @@ fun GalleryMediaCell(
           selectionMode -> {
             toggleableState = ToggleableState(selected)
             this.selected = selected
-            stateDescription = if (selected) selectedText else notSelectedText
+            stateDescription = when {
+              selected && selectionNumber != null && selectionNumber > 0 -> selectedNumberedText
+              selected -> selectedText
+              else -> notSelectedText
+            }
           }
           !loaded -> stateDescription = loadingText
         }
@@ -210,7 +221,17 @@ fun GalleryMediaCell(
         .padding(GalleryDimens.BadgeInset),
     ) {
       if (selectionMode) {
-        GallerySelectionIndicator(selected = selected, modifier = Modifier.align(Alignment.TopStart))
+        if (selectionNumber != null) {
+          FluidSelectionMark(
+            selected = selected,
+            onPhoto = true,
+            contentDescription = null,
+            number = selectionNumber.takeIf { selected && it > 0 },
+            modifier = Modifier.align(Alignment.TopStart),
+          )
+        } else {
+          GallerySelectionIndicator(selected = selected, modifier = Modifier.align(Alignment.TopStart))
+        }
       }
       topEnd?.let { Box(Modifier.align(Alignment.TopEnd)) { it() } }
       if (bottomStart != null || bottomEnd != null) {

@@ -242,6 +242,50 @@ class PickerViewModel(
     _ui.update { it.copy(selected = it.selected + id, notice = null) }
   }
 
+  /**
+   * Applica una selezione aggiornata da trascinamento (`fluidDragSelection`, Fase 3) rispettando gli stessi tetti di [onTap]
+   * (massimo elementi, massimo solo-NAS, ordine di inserimento).
+   */
+  fun applySelection(desired: Set<MediaId>) {
+    val state = _ui.value
+    if (state.screen != PickerScreenState.GRID || !request.allowMultiple) return
+    if (desired == state.selected) return
+    val maxItems = if (preparer.removeLocation()) minOf(DocumentPolicy.MAX_PICKED_ITEMS, ShareLimits.MAX_ITEMS) else DocumentPolicy.MAX_PICKED_ITEMS
+    val next = LinkedHashSet<MediaId>()
+    var nasCount = 0
+    var notice: PickerNotice? = null
+    // Mantiene gli elementi ancora scelti nell'ordine precedente, poi aggiunge i nuovi nell'ordine del trascinamento.
+    for (id in state.selected) {
+      if (id in desired && state.items.snapshot.indexOf(id) >= 0) {
+        next += id
+        if (isNasOnly(state, id)) nasCount++
+      }
+    }
+    for (id in desired) {
+      if (id in next) continue
+      if (state.items.snapshot.indexOf(id) < 0) continue
+      if (next.size >= maxItems) {
+        if (notice == null) {
+          if (state.notice !is PickerNotice.TooMany) IntegrationCounters.add(IntegrationCounter.PICKER_TOO_MANY)
+          notice = PickerNotice.TooMany(maxItems)
+        }
+        break
+      }
+      if (isNasOnly(state, id)) {
+        if (nasCount >= DocumentPolicy.MAX_NAS_ONLY_ITEMS) {
+          if (notice == null) {
+            if (state.notice !is PickerNotice.TooManyNasOnly) IntegrationCounters.add(IntegrationCounter.PICKER_TOO_MANY)
+            notice = PickerNotice.TooManyNasOnly(nasCount + 1, 0L)
+          }
+          continue
+        }
+        nasCount++
+      }
+      next += id
+    }
+    _ui.update { it.copy(selected = next, notice = notice) }
+  }
+
   /** "Scegli": consegna la selezione. */
   fun confirm() {
     val state = _ui.value

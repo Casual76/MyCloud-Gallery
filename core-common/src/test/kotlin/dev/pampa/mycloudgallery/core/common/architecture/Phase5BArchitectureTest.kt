@@ -277,6 +277,7 @@ class Phase5BArchitectureTest {
       "$INTEGRATIONS_PACKAGE.picker.PickerActivity", "activity" to "true",
       "$INTEGRATIONS_PACKAGE.receive.ShareReceiverActivity", "activity" to "true",
       "$INTEGRATIONS_PACKAGE.provider.MediaDocumentsProvider", "provider" to "true",
+      "$INTEGRATIONS_PACKAGE.provider.GalleryMediaSourceProvider", "provider" to "true",
       "$INTEGRATIONS_PACKAGE.share.IntegrationFileProvider", "provider" to "false",
     )
     // L'unico esportato con un permesso suo: il provider dei documenti, protetto da MANAGE_DOCUMENTS.
@@ -299,6 +300,7 @@ class Phase5BArchitectureTest {
       "$INTEGRATIONS_PACKAGE.picker.PickerActivity",
       "$INTEGRATIONS_PACKAGE.receive.ShareReceiverActivity",
       "$INTEGRATIONS_PACKAGE.provider.MediaDocumentsProvider",
+      "$INTEGRATIONS_PACKAGE.provider.GalleryMediaSourceProvider",
     )
     // Il FileProvider non e' esportato: non puo' comparire fra gli esportati ammessi.
     assertThat(exportedNames.any { it.endsWith("IntegrationFileProvider") }).isFalse()
@@ -319,7 +321,7 @@ class Phase5BArchitectureTest {
 
     val security = File(root, "docs/sicurezza.md").readText()
     val section = security.substring(security.indexOf("### 4-bis"), security.indexOf("## 5. Stato attuale"))
-    for (name in listOf("PickerActivity", "ShareReceiverActivity", "MediaDocumentsProvider", "FileProvider", "MANAGE_DOCUMENTS", "BackupJobService")) {
+    for (name in listOf("PickerActivity", "ShareReceiverActivity", "MediaDocumentsProvider", "GalleryMediaSourceProvider", "FileProvider", "MANAGE_DOCUMENTS", "BackupJobService")) {
       assertWithMessage("docs/sicurezza.md §4-bis non nomina $name").that(section).contains(name)
     }
   }
@@ -386,10 +388,13 @@ class Phase5BArchitectureTest {
     val PRODUCTION_SETS = listOf("main", "debug", "release", "benchmarkRelease")
     val ALL_SETS_WITH_VARIANTS = listOf("main", "test", "androidTest", "debug", "release", "testDebug", "testRelease", "benchmarkRelease")
 
-    /** §1.1: feature-integrations → backup, library, imaging, mediastore (contratti), designsystem (+ le fondamenta). */
-    val ALLOWED_INTEGRATIONS_DEPS = setOf(BACKUP, "core-library", "core-imaging", "core-mediastore", "core-designsystem", "core-common", "core-model")
+    /** §1.1 + Migrazione R35 Fase 3: feature-integrations → backup, library, imaging, mediastore, designsystem, engine-share-in, engine-media (+ fondamenta). */
+    val ALLOWED_INTEGRATIONS_DEPS = setOf(
+      BACKUP, "core-library", "core-imaging", "core-mediastore", "core-designsystem", "core-common", "core-model",
+      "engine-share-in", "engine-media",
+    )
 
-    val INTEGRATION_CLASS_NAMES = listOf("PickerActivity", "ShareReceiverActivity", "MediaDocumentsProvider", "IntegrationFileProvider")
+    val INTEGRATION_CLASS_NAMES = listOf("PickerActivity", "ShareReceiverActivity", "MediaDocumentsProvider", "GalleryMediaSourceProvider", "IntegrationFileProvider")
 
     // I nomi vietati sono scritti in due pezzi: questo file non contiene mai il nome intero, cosi' non si segnala da solo.
     val NAS_OR_NASOPS_PACKAGE = Regex("""\bdev\.pampa\.mycloudgallery\.core\.nas(ops)?\.""")

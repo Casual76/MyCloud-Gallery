@@ -322,7 +322,7 @@ class LibraryMediaDocuments(
      * Un nome da mostrare e da usare come nome di file dall'altra app: senza separatori di percorso, senza caratteri di controllo, mai solo
      * punti, al massimo [MAX_NAME_LENGTH] caratteri. Il contenuto resta quello dell'utente (non e' un id).
      */
-    internal fun safeName(raw: String, fallback: String): String {
+    fun safeName(raw: String, fallback: String): String {
       val cleaned = buildString {
         for (c in raw) {
           when {
@@ -335,7 +335,7 @@ class LibraryMediaDocuments(
       return if (cleaned.isEmpty() || cleaned.all { it == '.' }) fallback else cleaned
     }
 
-    internal fun safeMime(raw: String): String {
+    fun safeMime(raw: String): String {
       val lower = raw.trim().lowercase()
       return if (MIME.matches(lower)) lower else "application/octet-stream"
     }

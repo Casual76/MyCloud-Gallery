@@ -41,6 +41,7 @@
   <string name="integrations_receive_rejected_title">Non ho copiato alcuni file</string>
   <string name="integrations_receive_rejected_file_scheme">%1$d indicati come percorso del telefono, non come file</string>
   <string name="integrations_receive_rejected_own_provider">%1$d sono file di MyCloud Gallery stessa</string>
+  <string name="integrations_receive_rejected_not_granted">%1$d non autorizzati dall’app che condivide</string>
   <string name="integrations_receive_rejected_too_large">%1$d troppo grandi (al massimo %2$s per file)</string>
   <string name="integrations_receive_rejected_too_many">%1$d oltre i %2$d file per volta</string>
   <string name="integrations_receive_rejected_stage_too_big">%1$d oltre i %2$s in tutto</string>
@@ -83,6 +84,16 @@
   <string name="integrations_receive_failed_gone">I file copiati non ci sono più. Condividili di nuovo.</string>
   <string name="integrations_receive_failed_unavailable">Il salvataggio sul NAS non è disponibile adesso. Riprova più tardi.</string>
   <string name="integrations_receive_retry">Riprova</string>
+  <string name="integrations_receive_retry_staging">Riprova lettura</string>
+
+  <!-- Fase 3 (F8.154): copie interrotte da rivedere (`copiesToReview`) dopo morte del processo; mai nomi file. -->
+  <plurals name="integrations_receive_review_title">
+    <item quantity="one">%1$d copia interrotta da rivedere</item>
+    <item quantity="other">%1$d copie interrotte da rivedere</item>
+  </plurals>
+  <string name="integrations_receive_review_detail">Trovate da una condivisione interrotta prima del salvataggio (%1$s). Puoi recuperarle o scartarle.</string>
+  <string name="integrations_receive_review_recover">Recupera</string>
+  <string name="integrations_receive_review_discard">Scarta</string>
 
   <!-- Fase 7, P10: "Aggiungi ad album" dalla condivisione in arrivo (D35). -->
   <string name="integrations_receive_album_open">Aggiungi ad album…</string>

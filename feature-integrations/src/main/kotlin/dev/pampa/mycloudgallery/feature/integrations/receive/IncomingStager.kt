@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.feature.integrations.receive
 
 import android.graphics.BitmapFactory
+import dev.antigravity.fluidengine.sharein.FluidShareInFiles
 import dev.pampa.mycloudgallery.core.backup.contract.IncomingItem
 import dev.pampa.mycloudgallery.core.backup.contract.IncomingLimits
 import dev.pampa.mycloudgallery.core.backup.contract.IncomingOrigin
@@ -12,6 +13,7 @@ import dev.pampa.mycloudgallery.core.model.Sha256
 import dev.pampa.mycloudgallery.core.trust.nas.ImageBounds
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareCache
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
@@ -38,6 +40,22 @@ import kotlinx.coroutines.withContext
 //  - il nome locale e' l'SHA-256 dei byte: il nome dell'altra app non finisce mai in un percorso;
 //  - niente parte da solo: ricevere non avvia nessun caricamento (E-S11), serve il tocco su "Salva sul NAS".
 // Nessun log: solo i contatori (codici fissi). Cancellazione: i file a meta' si tolgono.
+
+/**
+ * Flusso locale già copiato da `FluidShareIn.copy` dentro `noBackupFilesDir/incoming/.share-in/`:
+ * `IncomingStager` calcola SHA-256, sniffa `IncomingMime`, controlla `ImageBounds` e sposta il file
+ * con rinomina atomica (`renameTo`) senza raddoppiare lo spazio su disco.
+ * Se [moveSource] è falso (es. copia in `copiesToReview` gestita dal suo store), il file
+ * d'origine resta intatto in caso di rifiuto o annullamento e viene copiato invece di spostato.
+ */
+internal class MovableFileInputStream(
+  val file: File,
+  val moveSource: Boolean = true,
+  val sessionDir: File? = null,
+) : FileInputStream(file)
+
+/** Eccezione interna per propagare a `IncomingStager` un rifiuto già accertato da `FluidShareIn.copy`. */
+internal class PreRejectedStreamException(val reason: IncomingReject) : IOException("Flusso rifiutato.")
 
 /** I file che una condivisione ha messo in `incoming/`: chi li carica (P14) li trova da qui. */
 interface IncomingFiles {
@@ -110,42 +128,25 @@ class IncomingStager(
     // Prima di creare la cartella: da quel momento la pulizia dell'avvio non la tocca.
     ownStages += id.value
     val rejected = EnumMap<IncomingReject, Int>(IncomingReject::class.java)
-    fun reject(reason: IncomingReject, count: Int = 1) {
+    val unreadable = LinkedHashSet<Int>()
+    fun reject(reason: IncomingReject, count: Int = 1, position: Int = -1) {
       rejected[reason] = (rejected[reason] ?: 0) + count
+      if (reason == IncomingReject.UNREADABLE && position >= 0) unreadable += position
     }
     val accepted = ArrayList<IncomingItem>()
+    val touchedSessions = LinkedHashSet<File>()
     var total = 0L
     var finished = false
     try {
       withContext(io) { if (!dir.mkdirs() && !dir.isDirectory) throw IOException("Cartella dei file in arrivo non creata.") }
-      for ((position, stream) in streams.withIndex()) {
-        currentCoroutineContext().ensureActive()
-        if (position >= limits.maxExamined) {
-          // Un'infinita' di elementi: gli ultimi non si guardano nemmeno, si contano.
-          reject(IncomingReject.TOO_MANY, streams.size - position)
-          break
-        }
-        when {
-          stream.origin == IncomingOrigin.FILE_SCHEME -> reject(IncomingReject.FILE_SCHEME)
-          stream.origin == IncomingOrigin.OWN_PROVIDER -> reject(IncomingReject.OWN_PROVIDER)
-          accepted.size >= limits.maxItems -> reject(IncomingReject.TOO_MANY)
-          (stream.declaredSize ?: 0L) > limits.maxFileBytes -> reject(IncomingReject.TOO_LARGE)
-          total + (stream.declaredSize ?: 0L) > limits.maxStageBytes -> reject(IncomingReject.STAGE_TOO_BIG)
-          freeBytes() - (stream.declaredSize ?: 0L) < limits.minFreeAfterBytes -> reject(IncomingReject.NO_SPACE)
-          else -> when (val result = copyOne(stream, dir, total)) {
-            is Copied -> {
-              // Lo stesso contenuto due volte nella stessa condivisione si tiene una volta sola.
-              if (accepted.none { it.sha256 == result.item.sha256 }) {
-                accepted += result.item
-                total += result.item.size
-              }
-            }
-            is Refused -> reject(result.reason)
-          }
-        }
-      }
+      stageLoop(streams, dir, accepted, total, touchedSessions, ::reject).also { total = it }
       finished = true
     } finally {
+      if (touchedSessions.isNotEmpty()) {
+        withContext(NonCancellable + io) {
+          for (session in touchedSessions) runCatching { FluidShareInFiles.dropNow(session) }
+        }
+      }
       // Una cancellazione o un guasto non lasciano file a meta'; una condivisione senza niente di buono non lascia nemmeno la cartella.
       if (!finished || accepted.isEmpty()) {
         ownStages -= id.value
@@ -158,7 +159,84 @@ class IncomingStager(
         }
       }
     }
-    return IncomingStage(id, accepted, rejected)
+    return IncomingStage(id, accepted, rejected, unreadable)
+  }
+
+  /**
+   * Aggiunge [streams] dentro la cartella già valida di [existing] senza mai scartare i file già accettati
+   * (recupero copie interrotte F8.154 e «Riprova lettura» dei soli file illeggibili).
+   */
+  suspend fun stageMore(
+    existing: IncomingStage,
+    streams: List<IncomingStream>,
+    replaceUnreadable: Boolean = false,
+  ): IncomingStage {
+    val dir = File(root, existing.id.value)
+    if (!dir.isDirectory || !isIntact(existing)) return stage(streams)
+    ownStages += existing.id.value
+    val rejected = EnumMap<IncomingReject, Int>(IncomingReject::class.java)
+    for ((reason, count) in existing.rejected) {
+      if (!replaceUnreadable || reason != IncomingReject.UNREADABLE) {
+        rejected[reason] = count
+      }
+    }
+    val unreadable = LinkedHashSet<Int>()
+    fun reject(reason: IncomingReject, count: Int = 1, position: Int = -1) {
+      rejected[reason] = (rejected[reason] ?: 0) + count
+      if (reason == IncomingReject.UNREADABLE && position >= 0) unreadable += position
+    }
+    val accepted = ArrayList<IncomingItem>(existing.accepted)
+    val touchedSessions = LinkedHashSet<File>()
+    val total = existing.totalBytes
+    try {
+      stageLoop(streams, dir, accepted, total, touchedSessions, ::reject)
+    } finally {
+      if (touchedSessions.isNotEmpty()) {
+        withContext(NonCancellable + io) {
+          for (session in touchedSessions) runCatching { FluidShareInFiles.dropNow(session) }
+        }
+      }
+    }
+    return IncomingStage(existing.id, accepted, rejected, unreadable)
+  }
+
+  private suspend fun stageLoop(
+    streams: List<IncomingStream>,
+    dir: File,
+    accepted: MutableList<IncomingItem>,
+    initialTotal: Long,
+    touchedSessions: MutableSet<File>,
+    reject: (IncomingReject, Int, Int) -> Unit,
+  ): Long {
+    var total = initialTotal
+    for ((position, stream) in streams.withIndex()) {
+      currentCoroutineContext().ensureActive()
+      if (position >= limits.maxExamined) {
+        // Un'infinita' di elementi: gli ultimi non si guardano nemmeno, si contano.
+        reject(IncomingReject.TOO_MANY, streams.size - position, -1)
+        break
+      }
+      when {
+        stream.origin == IncomingOrigin.FILE_SCHEME -> reject(IncomingReject.FILE_SCHEME, 1, position)
+        stream.origin == IncomingOrigin.OWN_PROVIDER -> reject(IncomingReject.OWN_PROVIDER, 1, position)
+        stream.origin == IncomingOrigin.NOT_GRANTED -> reject(IncomingReject.NOT_GRANTED, 1, position)
+        accepted.size >= limits.maxItems -> reject(IncomingReject.TOO_MANY, 1, position)
+        (stream.declaredSize ?: 0L) > limits.maxFileBytes -> reject(IncomingReject.TOO_LARGE, 1, position)
+        total + (stream.declaredSize ?: 0L) > limits.maxStageBytes -> reject(IncomingReject.STAGE_TOO_BIG, 1, position)
+        freeBytes() - (stream.declaredSize ?: 0L) < limits.minFreeAfterBytes -> reject(IncomingReject.NO_SPACE, 1, position)
+        else -> when (val result = copyOne(stream, dir, total, touchedSessions)) {
+          is Copied -> {
+            // Lo stesso contenuto due volte nella stessa condivisione si tiene una volta sola.
+            if (accepted.none { it.sha256 == result.item.sha256 }) {
+              accepted += result.item
+              total += result.item.size
+            }
+          }
+          is Refused -> reject(result.reason, 1, position)
+        }
+      }
+    }
+    return total
   }
 
   private sealed interface Outcome
@@ -167,20 +245,32 @@ class IncomingStager(
 
   private class Refused(val reason: IncomingReject) : Outcome
 
-  private suspend fun copyOne(stream: IncomingStream, dir: File, totalSoFar: Long): Outcome {
+  private suspend fun copyOne(stream: IncomingStream, dir: File, totalSoFar: Long, touchedSessions: MutableSet<File>): Outcome {
     val live = BlockingGuard.Live()
-    val outcome = guard.run(stallMs, live) { blockingCopy(stream, dir, totalSoFar, live) }
+    val outcome = guard.run(stallMs, live) { blockingCopy(stream, dir, totalSoFar, live, touchedSessions) }
     // Fermo (non consegna piu' byte) o abbandonato: il file a meta' lo toglie il lavoro stesso quando si sblocca; qui non c'e' niente da tenere.
     return outcome ?: Refused(IncomingReject.UNREADABLE)
   }
 
   /** La copia vera, bloccante: gira su un thread di lavoro, mai su quello della UI. */
-  private fun blockingCopy(stream: IncomingStream, dir: File, totalSoFar: Long, live: BlockingGuard.Live): Outcome {
+  private fun blockingCopy(
+    stream: IncomingStream,
+    dir: File,
+    totalSoFar: Long,
+    live: BlockingGuard.Live,
+    touchedSessions: MutableSet<File>,
+  ): Outcome {
     val input: InputStream = try {
       stream.open()
+    } catch (e: PreRejectedStreamException) {
+      return Refused(e.reason)
     } catch (e: Exception) {
       if (e is CancellationException) throw e
       return Refused(IncomingReject.UNREADABLE)
+    }
+    if (input is MovableFileInputStream && input.moveSource) {
+      input.sessionDir?.let { synchronized(touchedSessions) { touchedSessions += it } }
+      return adoptLocalFile(stream, input, dir, totalSoFar, live)
     }
     live.closeable = input
     var temp: File? = null
@@ -248,6 +338,84 @@ class IncomingStager(
     }
   }
 
+  /**
+   * Adotta con spostamento atomico (`renameTo`) un file già copiato da `FluidShareIn.copy` sullo stesso disco
+   * (`noBackupFilesDir/incoming/.share-in/`): verifica MIME dai byte, SHA-256, `ImageBounds` e margine libero
+   * senza scrivere una seconda copia (zero raddoppio spazio su disco).
+   */
+  private fun adoptLocalFile(
+    stream: IncomingStream,
+    input: MovableFileInputStream,
+    dir: File,
+    totalSoFar: Long,
+    live: BlockingGuard.Live,
+  ): Outcome {
+    val sourceFile = input.file
+    live.closeable = input
+    var kept = false
+    try {
+      val mime: String
+      val size: Long
+      val sha: Sha256
+      input.use { source ->
+        val buffer = ByteArray(BUFFER)
+        val first = readUpTo(source, buffer, IncomingMime.HEAD_BYTES)
+        if (first <= 0) return Refused(IncomingReject.NOT_MEDIA)
+        val head = buffer.copyOf(first)
+        mime = IncomingMime.of(head, stream.declaredMime) ?: return Refused(IncomingReject.NOT_MEDIA)
+        live.progress.addAndGet(first.toLong())
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(buffer, 0, first)
+        var readBytes = first.toLong()
+        while (true) {
+          if (live.abandoned) return Refused(IncomingReject.UNREADABLE)
+          val n = source.read(buffer)
+          if (n < 0) break
+          if (n == 0) continue
+          readBytes += n
+          if (readBytes > limits.maxFileBytes) return Refused(IncomingReject.TOO_LARGE)
+          if (totalSoFar + readBytes > limits.maxStageBytes) return Refused(IncomingReject.STAGE_TOO_BIG)
+          digest.update(buffer, 0, n)
+          live.progress.addAndGet(n.toLong())
+        }
+        if (live.abandoned) return Refused(IncomingReject.UNREADABLE)
+        if (freeBytes() < limits.minFreeAfterBytes) return Refused(IncomingReject.NO_SPACE)
+        size = readBytes
+        sha = Sha256(digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) })
+      }
+      if (mime.startsWith("image/")) {
+        val dimensions = bounds.read(sourceFile)
+        if (dimensions != null && !ImageBounds.isDecodable(dimensions.width, dimensions.height)) return Refused(IncomingReject.TOO_LARGE)
+      }
+      val target = File(dir, sha.hex)
+      if (target.exists()) {
+        sourceFile.delete()
+      } else if (!sourceFile.renameTo(target)) {
+        // Fallback solo se i file fossero su mount differenti.
+        val temp = File(dir, ".w${temps.incrementAndGet()}")
+        try {
+          sourceFile.inputStream().use { src -> temp.outputStream().use { dst -> src.copyTo(dst, BUFFER) } }
+          if (!temp.renameTo(target)) {
+            temp.delete()
+            return Refused(IncomingReject.UNREADABLE)
+          }
+          sourceFile.delete()
+        } catch (e: IOException) {
+          temp.delete()
+          throw e
+        }
+      }
+      kept = true
+      return Copied(IncomingItem(name = sha.hex, sha256 = sha, size = size, mime = mime, displayName = cleanName(stream.displayName)))
+    } catch (_: IOException) {
+      return Refused(if (freeBytes() < limits.minFreeAfterBytes) IncomingReject.NO_SPACE else IncomingReject.UNREADABLE)
+    } catch (_: SecurityException) {
+      return Refused(IncomingReject.UNREADABLE)
+    } finally {
+      if (!kept) sourceFile.delete()
+    }
+  }
+
   // --- Dopo --------------------------------------------------------------------------------------------------------------------------
 
   override fun fileOf(stage: IncomingStageId, item: IncomingItem): File? {
@@ -273,6 +441,12 @@ class IncomingStager(
   fun sweep(keep: Set<String>) {
     val children = root.listFiles() ?: return
     for (child in children) {
+      if (child.isDirectory && child.name == SHARE_IN_REVIEW_DIR) {
+        // F8.154: conserva eventuali copie interrotte da rivedere (`copiesToReview`) dopo morte del processo,
+        // pulendo solo le sessioni vuote o scadute tramite `FluidShareInFiles.clean`.
+        FluidShareInFiles.clean(child, olderThanMillis = SHARE_IN_CLEAN_AGE_MS)
+        continue
+      }
       if (child.isDirectory && child.name in ownStages) continue
       if (child.isDirectory && child.name in keep) {
         child.listFiles { f -> f.name.startsWith(".w") }?.forEach { it.delete() }
@@ -295,18 +469,38 @@ class IncomingStager(
     return total
   }
 
-  /** Il nome dell'altra app, ripulito: niente controlli ne' separatori di percorso, al massimo 200 caratteri. Mai usato come nome locale. */
-  private fun cleanName(name: String?): String? {
-    val cleaned = name?.filter { it >= ' ' && it != '/' && it != '\\' && it != '\u007f' }?.trim()?.take(MAX_NAME)
-    return cleaned?.takeIf { it.isNotEmpty() && it != "." && it != ".." }
-  }
+  /** Il nome dell'altra app, ripulito: niente controlli C0/C1, separatori, né marcatori BiDi (`U+202E`, ecc.). Mai usato come nome locale. */
+  private fun cleanName(name: String?): String? = sanitizeDisplayName(name)
 
   companion object {
     const val DEFAULT_STALL_MS: Long = 30_000
 
+    /** Cartella delle sessioni `engine-share-in` sotto `noBackupFilesDir/incoming/` (conservata per `copiesToReview`). */
+    const val SHARE_IN_REVIEW_DIR: String = ".share-in"
+
     /** Quanti elementi di una condivisione si guardano al massimo (il resto si conta come "troppi"). */
     const val MAX_EXAMINED: Int = 2_000
 
+    /** Rimuove caratteri di controllo C0/DEL/C1, separatori di percorso/riga e controlli BiDi (`U+202E` ecc., E-72). */
+    internal fun sanitizeDisplayName(name: String?): String? {
+      val cleaned = name?.filter { c -> !isForbiddenNameChar(c) }?.trim()?.take(MAX_NAME)
+      return cleaned?.takeIf { it.isNotEmpty() && it != "." && it != ".." }
+    }
+
+    private fun isForbiddenNameChar(c: Char): Boolean {
+      val code = c.code
+      return code < 0x20 ||
+        code in 0x7F..0x9F ||
+        c == '/' ||
+        c == '\\' ||
+        code == 0x061C ||
+        code == 0x200E ||
+        code == 0x200F ||
+        code in 0x2028..0x202E ||
+        code in 0x2066..0x2069
+    }
+
+    private const val SHARE_IN_CLEAN_AGE_MS = 24L * 60 * 60 * 1000
     private const val CLEANUP_RETRIES = 50
     private const val CLEANUP_WAIT_MS = 100L
     private const val BUFFER = 256 * 1024

@@ -17,6 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.pampa.mycloudgallery.core.backup.contract.IncomingOrigin
+import dev.pampa.mycloudgallery.core.backup.contract.IncomingStream
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import dev.pampa.mycloudgallery.feature.integrations.contract.IntegrationPorts
 import dev.pampa.mycloudgallery.feature.integrations.drag.DropHandoff
@@ -24,11 +26,14 @@ import dev.pampa.mycloudgallery.feature.integrations.picker.OverlayShield
 import dev.pampa.mycloudgallery.feature.integrations.picker.UnlockFailure
 import dev.pampa.mycloudgallery.feature.integrations.share.FlowCounters
 import dev.pampa.mycloudgallery.feature.integrations.share.ReceiveCounter
+import java.io.IOException
 import java.util.concurrent.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * La ricezione delle condivisioni (Fase 5B, D24, C17, C18; docs/fase5-progetto.md §2.7): "Salva sul NAS" per `SEND` e `SEND_MULTIPLE` di immagini e
@@ -70,19 +75,20 @@ class ShareReceiverActivity : FragmentActivity() {
       window.isNavigationBarContrastEnforced = false
     }
 
-    val resolver = applicationContext.contentResolver
-    val ownPackage = packageName
+    val appContext = applicationContext
     val uploads = ReceivePorts.uploads
     val destinations = ReceivePorts.destinations
     val albums = ReceivePorts.albums
+    val reviewStore = ShareInReviewStore(IncomingShareIn.sessionRoot(appContext))
     // Fase 10 (P6, D21): se il foglio lo apre un rilascio dentro l'app, da dove comincia (un album, una cartella); un evento interno, mai l'intento.
     val hint = DropHandoff.take(SystemClock.elapsedRealtime())
+    lateinit var holder: ReceiveViewModel
     val model = ViewModelProvider(
       this,
       viewModelFactory {
         initializer {
           ReceiveViewModel(
-            streams = { IncomingStreams.of(resolver, ownPackage, request) },
+            streams = { readCurrentIntentStreams(holder, request, appContext) },
             overflow = request.overflow,
             gate = IntegrationPorts.entryGate,
             uploads = uploads,
@@ -90,10 +96,14 @@ class ShareReceiverActivity : FragmentActivity() {
             monotonicMs = { SystemClock.elapsedRealtime() },
             albums = albums,
             hint = hint,
+            reviewStore = reviewStore,
+            streamsForPositions = { positions -> readCurrentIntentStreams(holder, request, appContext, onlyPositions = positions) },
           )
         }
       },
     )[ReceiveViewModel::class.java]
+    holder = model
+    model.attachActivity(this)
     viewModel = model
 
     onBackPressedDispatcher.addCallback(
@@ -121,6 +131,9 @@ class ShareReceiverActivity : FragmentActivity() {
             onSaveToAlbum = model::saveToAlbum,
             onBackFromAlbums = model::closeAlbumPicker,
             onCreateAlbum = model::createAlbum,
+            onRetryStaging = model::retryStaging,
+            onRecoverReviewCopies = model::recoverReviewCopies,
+            onDiscardReviewCopies = model::discardReviewCopies,
           )
         }
         ReceiveScreen(ui = ui, actions = actions)
@@ -163,13 +176,28 @@ class ShareReceiverActivity : FragmentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     val request = ReceiveRequest.from(intent) ?: return
-    setIntent(intent)
+    // SEC-33 / F8.156 (API 35+): conservare la coppia `(intent, currentCaller)` è obbligatorio affinché
+    // `FluidShareIn.read` controlli il `ComponentCaller` del nuovo mittente invece di fallire chiuso o riusare il vecchio.
+    if (Build.VERSION.SDK_INT >= 35) {
+      val caller = try { currentCaller } catch (_: IllegalStateException) { null }
+      if (caller != null) setIntent(intent, caller) else setIntent(intent)
+    } else {
+      setIntent(intent)
+    }
     val model = viewModel ?: return
-    val resolver = applicationContext.contentResolver
-    val ownPackage = packageName
+    val appContext = applicationContext
     // Un altro rilascio sullo stesso foglio: la sua destinazione vale per la copia che parte adesso.
     model.hintForNext(DropHandoff.take(SystemClock.elapsedRealtime()))
-    model.replaceRequest({ IncomingStreams.of(resolver, ownPackage, request) }, request.overflow)
+    model.replaceRequest(
+      source = { readCurrentIntentStreams(model, request, appContext) },
+      extra = request.overflow,
+      sourceForPositions = { positions -> readCurrentIntentStreams(model, request, appContext, onlyPositions = positions) },
+    )
+  }
+
+  override fun onDestroy() {
+    viewModel?.detachActivity(this)
+    super.onDestroy()
   }
 
   /** Lo stato della schermata, per i test (null prima che l'activity sia partita). */
@@ -197,6 +225,32 @@ class ShareReceiverActivity : FragmentActivity() {
         unlocked = false
       }
       model.endUnlock(unlocked, if (unlocked) null else unlock.lastFailure() ?: UnlockFailure.OTHER)
+    }
+  }
+
+  private companion object {
+    suspend fun readCurrentIntentStreams(
+      model: ReceiveViewModel,
+      request: ReceiveRequest,
+      appContext: android.content.Context,
+      onlyPositions: List<Int>? = null,
+    ): List<IncomingStream> {
+      val live = model.liveActivity()
+      val currentIntent = live?.intent
+      if (live == null || currentIntent == null) {
+        // Fail-closed: senza Activity viva non possiamo verificare il ComponentCaller del mittente (SEC-33).
+        return withContext(Dispatchers.IO) {
+          val bounded = request.uris.take(ReceiveRequest.MAX_URIS)
+          val selected = if (onlyPositions != null) onlyPositions.mapNotNull { bounded.getOrNull(it) } else bounded
+          selected.map { uri ->
+            val classified = IncomingOrigins.classify(uri, appContext)
+            IncomingStream(if (classified == IncomingOrigin.CONTENT_OF_ANOTHER_APP) IncomingOrigin.NOT_GRANTED else classified, null, null, null) {
+              throw IOException("Attività non attiva.")
+            }
+          }
+        }
+      }
+      return IncomingShareIn.readStreams(live, currentIntent, request, onlyPositions = onlyPositions)
     }
   }
 }

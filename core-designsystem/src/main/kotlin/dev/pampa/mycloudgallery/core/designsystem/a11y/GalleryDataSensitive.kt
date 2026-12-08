@@ -4,6 +4,11 @@ import android.os.Build
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalView
 
 // Fase 10, P8 (D24, E-AC10): solo gli strumenti di accessibilita' veri leggono i contenuti dell'app.
@@ -33,6 +38,49 @@ fun GalleryAccessibilityDataSensitive(enabled: Boolean = true) {
     }
     onDispose {
       if (enabled && AccessibilityDataSensitiveSupported) view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_AUTO)
+    }
+  }
+}
+
+/**
+ * Modificatore equivalente a [GalleryAccessibilityDataSensitive]: marca la vista della finestra in cui il nodo
+ * viene montato (`LocalView`), senza alterare layout, padding o larghezza. Usato da [GalleryFluidAlert] sul
+ * percorso di ripiego (`Dialog` di piattaforma) dove il contenuto opzionale potrebbe essere nullo.
+ */
+internal fun Modifier.galleryAccessibilityDataSensitive(enabled: Boolean = true): Modifier =
+  if (enabled) this then GalleryAccessibilityDataSensitiveElement else this
+
+private data object GalleryAccessibilityDataSensitiveElement : ModifierNodeElement<GalleryAccessibilityDataSensitiveNode>() {
+  override fun create(): GalleryAccessibilityDataSensitiveNode = GalleryAccessibilityDataSensitiveNode()
+  override fun update(node: GalleryAccessibilityDataSensitiveNode) = Unit
+  override fun InspectorInfo.inspectableProperties() {
+    name = "galleryAccessibilityDataSensitive"
+  }
+}
+
+private class GalleryAccessibilityDataSensitiveNode : Modifier.Node(), CompositionLocalConsumerModifierNode {
+  private var markedView: View? = null
+
+  override fun onAttach() {
+    if (!AccessibilityDataSensitiveSupported) return
+    val view = currentValueOf(LocalView)
+    view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+    markedView = view
+  }
+
+  override fun onDetach() {
+    clear()
+  }
+
+  override fun onReset() {
+    clear()
+  }
+
+  private fun clear() {
+    val view = markedView ?: return
+    markedView = null
+    if (AccessibilityDataSensitiveSupported) {
+      view.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_AUTO)
     }
   }
 }

@@ -13,13 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudQueue
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +32,13 @@ import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.Cloud
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.antigravity.fluidengine.ui.fluid.icons.PriorityHigh
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.CloudDone
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 
 // La nuvola di stato della chrome in alto (B2 della beta, lista dell'utente del 31/10: "la classica nuvolina del cloud con tanti stati
@@ -130,7 +130,7 @@ fun GalleryChromeCloudButton(
           GalleryCloudState.Attention -> ToneMark(ring = m.ring, fill = m.attention, glyph = m.onAttention)
           GalleryCloudState.Alarm -> ToneMark(ring = m.ring, fill = m.alarm, glyph = m.onAlarm)
           // La pausa non ha un tono: il suo segno e' un disco dell'inchiostro con le due barre nel polo opposto.
-          GalleryCloudState.Paused -> ToneMark(ring = m.ring, fill = m.ring, glyph = m.onRing, icon = Icons.Rounded.Pause)
+          GalleryCloudState.Paused -> ToneMark(ring = m.ring, fill = m.ring, glyph = m.onRing, icon = FluidIcons.Pause)
           else -> Unit
         }
       }
@@ -143,7 +143,7 @@ fun GalleryChromeCloudButton(
  * glifo) e dentro un disco del colore del tono con il punto esclamativo (o [icon]: le barre della pausa).
  */
 @Composable
-private fun ToneMark(ring: Color, fill: Color, glyph: Color, icon: ImageVector = Icons.Rounded.PriorityHigh) {
+private fun ToneMark(ring: Color, fill: Color, glyph: Color, icon: ImageVector = FluidIcons.PriorityHigh) {
   Box(
     modifier = Modifier
       .offset(x = MarkOffset, y = MarkOffset)
@@ -159,10 +159,10 @@ private fun ToneMark(ring: Color, fill: Color, glyph: Color, icon: ImageVector =
 
 /** Il glifo di uno stato. Per un problema e per la pausa la nuvola e' vuota: il segno ci si legge sopra. */
 fun GalleryCloudState.glyph(): ImageVector = when (this) {
-  GalleryCloudState.Saved -> Icons.Rounded.CloudDone
-  GalleryCloudState.Syncing -> Icons.Rounded.CloudUpload
-  GalleryCloudState.Waiting, GalleryCloudState.Paused, GalleryCloudState.Attention, GalleryCloudState.Alarm -> Icons.Rounded.CloudQueue
-  GalleryCloudState.Offline -> Icons.Rounded.CloudOff
+  GalleryCloudState.Saved -> FluidIcons.CloudDone
+  GalleryCloudState.Syncing -> FluidIcons.CloudUpload
+  GalleryCloudState.Waiting, GalleryCloudState.Paused, GalleryCloudState.Attention, GalleryCloudState.Alarm -> FluidIcons.Cloud
+  GalleryCloudState.Offline -> FluidIcons.CloudOff
 }
 
 /**

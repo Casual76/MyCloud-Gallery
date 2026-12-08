@@ -3,11 +3,6 @@ package dev.pampa.mycloudgallery.core.designsystem.chrome
 import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
-import androidx.compose.material.icons.rounded.PhotoAlbum
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -33,10 +28,15 @@ import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBar
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarScrollConnection
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Search
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidFloatingTabBarScrollConnection
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import dev.pampa.mycloudgallery.core.designsystem.R
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.AutoAwesomeMosaic
 import kotlin.math.abs
 
 /**
@@ -49,11 +49,12 @@ enum class GalleryTab(
   val route: String,
   @StringRes val label: Int,
   val icon: ImageVector,
+  val selectedIcon: ImageVector = icon,
 ) {
-  Library("library", R.string.tab_library, Icons.Rounded.PhotoLibrary),
-  Albums("albums", R.string.tab_albums, Icons.Rounded.PhotoAlbum),
+  Library("library", R.string.tab_library, FluidIcons.PhotoLibrary, FluidIcons.Filled.PhotoLibrary),
+  Albums("albums", R.string.tab_albums, FluidIcons.PhotoAlbum),
   // Un mosaico e non una pila di foto: con tre schede l'icona di prima (`Collections`) era quasi uguale a quella della Libreria.
-  Collections("collections", R.string.tab_collections, Icons.Rounded.AutoAwesomeMosaic),
+  Collections("collections", R.string.tab_collections, FluidIcons.AutoAwesomeMosaic, FluidIcons.Filled.AutoAwesomeMosaic),
 }
 
 object GalleryTabBarDefaults {
@@ -135,7 +136,7 @@ fun GalleryTabBar(
           // (come fa la forma a elenco dell'engine).
           icon = {
             Icon(
-              item.icon,
+              if (chosen) item.selectedIcon else item.icon,
               contentDescription = null,
               modifier = Modifier.semantics { this.selected = chosen }.tabIconCopy(returnTarget, item),
             )
@@ -153,7 +154,7 @@ fun GalleryTabBar(
         key = GalleryTabBarDefaults.SearchKey,
         icon = {
           Icon(
-            Icons.Rounded.Search,
+            FluidIcons.Search,
             contentDescription = searchLabel,
             // L'icona sta al centro del cerchio: il suo centro e' quello del cerchio (H4). Le copie della barra stanno tutte li', a riposo.
             modifier = if (searchCircle != null) Modifier.onPlaced { searchCircle.coordinates = it } else Modifier,

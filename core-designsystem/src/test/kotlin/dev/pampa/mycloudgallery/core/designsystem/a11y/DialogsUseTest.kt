@@ -9,7 +9,7 @@ import org.junit.Test
  * Fase 10, I3 della revisione di sicurezza (C439): ogni finestra a se' (un `Dialog`, un `AlertDialog`, un `Popup`, un menu a discesa, un foglio
  * modale di Material 3, `FluidSheet` e `FluidAlert` dell'engine, i dialoghi di Android) ha una vista che non discende da quella marcata "dati
  * sensibili per l'accessibilita'" dal tema: un servizio di accessibilita' qualunque la leggerebbe. In tutta la galleria si apre un dialogo
- * solo con [GalleryDialog] o [GalleryAlertDialog] (`a11y/GalleryDialog.kt`), che marcano la loro vista. Questo test fa fallire un file nuovo che
+ * solo con [GalleryDialog], [GalleryAlertDialog] o [GalleryFluidAlert] (`a11y/GalleryDialog.kt`), che marcano la loro vista. Questo test fa fallire un file nuovo che
  * torna a quelle dell'engine, di Compose o di Material 3, e dice il file. I fogli e i menu su `FluidGlassModalPortal` stanno nella
  * composizione dell'app (stessa finestra): non servono e non sono vietati. `engine/` non si tocca da qui e non si guarda.
  */
@@ -41,7 +41,7 @@ class DialogsUseTest {
         }
       }.toList()
     assertWithMessage(
-      "una finestra a se' fuori da GalleryDialog.kt (usare GalleryDialog o GalleryAlertDialog, che marcano la vista del dialogo per l'accessibilita'):\n" +
+      "una finestra a se' fuori da GalleryDialog.kt (usare GalleryDialog, GalleryAlertDialog o GalleryFluidAlert, che marcano la vista del dialogo per l'accessibilita'):\n" +
         offenders.joinToString("\n"),
     ).that(offenders).isEmpty()
   }
@@ -66,6 +66,13 @@ class DialogsUseTest {
       "DropdownMenu(expanded = open, onDismissRequest = close) {",
       "FluidSheet(onDismissRequest = close) {",
       "FluidAlert(visible = shown)",
+      "FluidConfirmationDialog(onDismissRequest = close)",
+      "FluidPromptAlert(onDismissRequest = close)",
+      "rememberFluidPermission(permission = p)",
+      "FluidSyncDetailsSheet(onDismissRequest = close)",
+      "FluidSelect(options = opts, selected = sel, onSelect = {})",
+      "FluidColorEyedropper(onPick = {})",
+      "FluidPagesPreset(onSelect = {})",
       "android.app.AlertDialog.Builder(context)",
       "val d = PopupWindow(view)",
     )) {
@@ -74,6 +81,7 @@ class DialogsUseTest {
     // ... e quelle che no (nomi nostri, parti di un nome, i parametri dell'involucro)
     for (good in listOf(
       "GalleryAlertDialog(onDismissRequest = onDismiss, confirmButton = {})",
+      "GalleryFluidAlert(onDismissRequest = onDismiss, title = t, actions = a)",
       "GalleryDialog(onDismissRequest = close) {",
       "NasUnfreezeDialog(host) {}",
       "import androidx.compose.ui.window.DialogProperties",
@@ -96,8 +104,8 @@ class DialogsUseTest {
       """androidx\.compose\.ui\.window\.(Dialog|Popup)\b|androidx\.compose\.ui\.window\.\*""" +
         """|androidx\.compose\.material3\.(AlertDialog|BasicAlertDialog|DatePickerDialog|TimePickerDialog|ModalBottomSheet|DropdownMenu|ExposedDropdownMenuBox|\*)(?!\w)""" +
         """|android\.app\.(AlertDialog|Dialog|DatePickerDialog|TimePickerDialog)\b|android\.widget\.PopupWindow|androidx\.appcompat\.app\.AlertDialog""" +
-        """|dev\.antigravity\.fluidengine\.ui\.fluid\.(FluidAlert|FluidSheet)\b""" +
-        """|(?<![.\w])(AlertDialog|BasicAlertDialog|DatePickerDialog|TimePickerDialog|ModalBottomSheet|DropdownMenu|ExposedDropdownMenuBox|PopupWindow|FluidAlert|FluidSheet)\b""",
+        """|dev\.antigravity\.fluidengine\.ui\.fluid\.(FluidAlert|FluidConfirmationDialog|FluidPromptAlert|FluidSheet|FluidSelect|FluidSyncDetailsSheet|FluidColorEyedropper|FluidPagesPreset|rememberFluidPermission)\b""" +
+        """|(?<![.\w])(AlertDialog|BasicAlertDialog|DatePickerDialog|TimePickerDialog|ModalBottomSheet|DropdownMenu|ExposedDropdownMenuBox|PopupWindow|FluidAlert|FluidConfirmationDialog|FluidPromptAlert|FluidSheet|FluidSelect|FluidSyncDetailsSheet|FluidColorEyedropper|FluidPagesPreset|rememberFluidPermission)\b""",
     )
   }
 }

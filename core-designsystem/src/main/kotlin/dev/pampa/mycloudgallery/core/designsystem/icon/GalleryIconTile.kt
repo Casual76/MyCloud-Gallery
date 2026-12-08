@@ -6,15 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PriorityHigh
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,10 +31,19 @@ import androidx.compose.ui.unit.min
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.antigravity.fluidengine.ui.fluid.icons.PriorityHigh
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
 import dev.antigravity.fluidengine.ui.theme.AccentPreset
 import dev.antigravity.fluidengine.ui.theme.FluidDefaultBrand
 import dev.antigravity.fluidengine.ui.theme.FluidToneTileSize
 import dev.pampa.mycloudgallery.core.designsystem.R
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.Remove
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.TouchApp
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAccent
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 
@@ -337,14 +337,14 @@ fun GalleryStatusMark(
 
 /** Il glifo del segno di uno stato: la forma dice lo stato anche a chi non distingue i colori. */
 fun GalleryIconStatus.glyph(): ImageVector = when (this) {
-  GalleryIconStatus.Done -> Icons.Rounded.Check
-  GalleryIconStatus.Running -> Icons.Rounded.Sync
-  GalleryIconStatus.Paused -> Icons.Rounded.Pause
-  GalleryIconStatus.Waiting -> Icons.Rounded.HourglassTop
-  GalleryIconStatus.Stopped -> Icons.Rounded.Remove
-  GalleryIconStatus.Attention -> Icons.Rounded.PriorityHigh
-  GalleryIconStatus.Problem -> Icons.Rounded.Close
-  GalleryIconStatus.YourTurn -> Icons.Rounded.TouchApp
+  GalleryIconStatus.Done -> FluidIcons.Check
+  GalleryIconStatus.Running -> FluidIcons.Sync
+  GalleryIconStatus.Paused -> FluidIcons.Pause
+  GalleryIconStatus.Waiting -> FluidIcons.HourglassTop
+  GalleryIconStatus.Stopped -> FluidIcons.Remove
+  GalleryIconStatus.Attention -> FluidIcons.PriorityHigh
+  GalleryIconStatus.Problem -> FluidIcons.Close
+  GalleryIconStatus.YourTurn -> FluidIcons.TouchApp
 }
 
 /** L'etichetta corta di uno stato, per il lettore dello schermo (e per chi la vuole scrivere accanto). */

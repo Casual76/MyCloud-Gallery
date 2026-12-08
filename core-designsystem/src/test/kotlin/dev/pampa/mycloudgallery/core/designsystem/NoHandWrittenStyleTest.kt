@@ -12,25 +12,29 @@ import org.junit.Test
  * Le eccezioni sono poche, dichiarate qui e motivate nel file che le contiene:
  *  - `GalleryTheme.kt`: i colori del marchio Ametista *sono* la definizione del marchio;
  *  - `GalleryTokens.kt`: la coppia "sopra una foto" (`Color.White` sullo scrim);
+ *  - `FluidIconsOutline.kt` e `FluidIconsFilled.kt`: generati da `engine/tools/icons/gen_fluid_icons.py --app`
+ *    (`SolidColor(Color.Black)` e' la maschera tintabile di `ImageVector`, mai un colore UI);
  *  - `GalleryMotion.kt` e `ComponentCatalog.kt`: le `tween` delle specifiche di movimento, costruite
  *    solo con durate ed easing di `FluidMotion` (come fa l'engine in `RouteMotion`).
  */
 class NoHandWrittenStyleTest {
 
-  private val root = File("src/main/kotlin")
+  private val root = File("src/main/kotlin/dev/pampa/mycloudgallery/core/designsystem")
 
   private val sources: List<File> by lazy {
     root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
   }
 
-  private fun violations(pattern: Regex, allowedFiles: Set<String> = emptySet()): List<String> =
+  private fun rel(file: File): String = file.relativeTo(root).invariantSeparatorsPath
+
+  private fun violations(pattern: Regex, allowedPaths: Set<String> = emptySet()): List<String> =
     sources
-      .filter { it.name !in allowedFiles }
+      .filter { rel(it) !in allowedPaths }
       .flatMap { file ->
         file.readLines().mapIndexedNotNull { index, line ->
           val code = line.substringBefore("//")
           val isDoc = code.trimStart().startsWith("*") || code.trimStart().startsWith("/**")
-          if (!isDoc && pattern.containsMatchIn(code)) "${file.name}:${index + 1}: ${line.trim()}" else null
+          if (!isDoc && pattern.containsMatchIn(code)) "${rel(file)}:${index + 1}: ${line.trim()}" else null
         }
       }
 
@@ -43,7 +47,7 @@ class NoHandWrittenStyleTest {
 
   @Test
   fun nessunColoreEsadecimaleFuoriDalMarchio() {
-    val found = violations(Regex("""Color\(\s*0x"""), allowedFiles = setOf("GalleryTheme.kt"))
+    val found = violations(Regex("""Color\(\s*0x"""), allowedPaths = setOf("theme/GalleryTheme.kt"))
     assertWithMessage("Colori scritti a mano:\n" + found.joinToString("\n")).that(found).isEmpty()
   }
 
@@ -51,7 +55,11 @@ class NoHandWrittenStyleTest {
   fun nessunColoreNominatoFuoriDallaCoppiaSopraUnaFoto() {
     val found = violations(
       Regex("""Color\.(White|Black|Red|Green|Blue|Gray|Yellow|Cyan|Magenta|DarkGray|LightGray)\b"""),
-      allowedFiles = setOf("GalleryTokens.kt"),
+      allowedPaths = setOf(
+        "theme/GalleryTokens.kt",
+        "icon/fluid/FluidIconsOutline.kt",
+        "icon/fluid/FluidIconsFilled.kt",
+      ),
     )
     assertWithMessage("Colori nominati a mano:\n" + found.joinToString("\n")).that(found).isEmpty()
   }
@@ -74,7 +82,7 @@ class NoHandWrittenStyleTest {
 
   @Test
   fun nessunaTweenFuoriDallaSpecificaDelMovimento() {
-    val found = violations(Regex("""\btween\s*[<(]"""), allowedFiles = setOf("GalleryMotion.kt", "ComponentCatalog.kt"))
+    val found = violations(Regex("""\btween\s*[<(]"""), allowedPaths = setOf("motion/GalleryMotion.kt"))
     assertWithMessage("tween scritte a mano (usa FluidMotion):\n" + found.joinToString("\n")).that(found).isEmpty()
   }
 }

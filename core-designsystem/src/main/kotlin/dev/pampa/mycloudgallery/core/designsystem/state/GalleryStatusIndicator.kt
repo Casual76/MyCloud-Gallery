@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +38,12 @@ import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.fluid.glassControlSurface
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.pampa.mycloudgallery.core.designsystem.R
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.BatteryChargingFull
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryProgressRing
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 
@@ -218,17 +218,17 @@ private fun GalleryStatus.label(): String = when (this) {
 @Composable
 private fun StatusGlyph(status: GalleryStatus, color: Color) {
   when (status) {
-    GalleryStatus.AllSafe -> StatusIcon(Icons.Rounded.CheckCircle, color)
+    GalleryStatus.AllSafe -> StatusIcon(FluidIcons.CheckCircle, color)
     is GalleryStatus.BackingUp -> GalleryProgressRing(
       progress = if (status.total > 0) status.done.toFloat() / status.total else 0f,
       modifier = Modifier.size(StatusRing),
       color = color,
       trackColor = color.copy(alpha = RingTrackAlpha),
     )
-    GalleryStatus.WaitingForCharge -> StatusIcon(Icons.Rounded.BatteryChargingFull, color)
-    GalleryStatus.NasUnreachable -> StatusIcon(Icons.Rounded.CloudOff, color)
+    GalleryStatus.WaitingForCharge -> StatusIcon(FluidIcons.BatteryChargingFull, color)
+    GalleryStatus.NasUnreachable -> StatusIcon(FluidIcons.CloudOff, color)
     GalleryStatus.WakingNas -> FluidSpinner(size = StatusGlyphSize, color = color)
-    is GalleryStatus.Error -> StatusIcon(Icons.Rounded.ErrorOutline, color)
+    is GalleryStatus.Error -> StatusIcon(FluidIcons.Error, color)
   }
 }
 

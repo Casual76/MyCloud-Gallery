@@ -11,11 +11,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +33,11 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.SearchOff
 import dev.pampa.mycloudgallery.core.designsystem.R
 
 /** I quattro stati vuoti o d'errore della galleria. */
@@ -53,7 +53,7 @@ enum class GalleryStateKind(
     title = R.string.state_library_empty_title,
     detail = R.string.state_library_empty_detail,
     defaultAction = R.string.state_library_empty_action,
-    icon = Icons.Rounded.PhotoLibrary,
+    icon = FluidIcons.PhotoLibrary,
     tone = GalleryIllustrationTone.Brand,
   ),
 
@@ -62,7 +62,7 @@ enum class GalleryStateKind(
     title = R.string.state_no_results_title,
     detail = R.string.state_no_results_detail,
     defaultAction = R.string.state_no_results_action,
-    icon = Icons.Rounded.SearchOff,
+    icon = FluidIcons.SearchOff,
     tone = GalleryIllustrationTone.Brand,
   ),
 
@@ -71,7 +71,7 @@ enum class GalleryStateKind(
     title = R.string.state_nas_title,
     detail = R.string.state_nas_detail,
     defaultAction = R.string.state_nas_action,
-    icon = Icons.Rounded.CloudOff,
+    icon = FluidIcons.CloudOff,
     tone = GalleryIllustrationTone.Caution,
   ),
 
@@ -80,7 +80,7 @@ enum class GalleryStateKind(
     title = R.string.state_permission_title,
     detail = R.string.state_permission_detail,
     defaultAction = R.string.state_permission_action,
-    icon = Icons.Rounded.Lock,
+    icon = FluidIcons.Lock,
     tone = GalleryIllustrationTone.Danger,
   ),
 }

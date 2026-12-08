@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,6 +40,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBackIos
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.pampa.mycloudgallery.core.designsystem.R
 import kotlin.math.abs
 
@@ -235,7 +235,7 @@ fun GalleryTopChrome(
         backdrop = backdrop,
         modifier = Modifier.onGloballyPositioned { backBounds = it.inChromeContent(content) }.galleryChromeTag("indietro"),
       ) {
-        GalleryChromeIconButton(icon = Icons.AutoMirrored.Rounded.ArrowBackIos, contentDescription = backDescription, onClick = onBack)
+        GalleryChromeIconButton(icon = FluidIcons.ArrowBackIos, contentDescription = backDescription, onClick = onBack)
       }
       Spacer(Modifier.width(GalleryChromeDefaults.Gap))
     }

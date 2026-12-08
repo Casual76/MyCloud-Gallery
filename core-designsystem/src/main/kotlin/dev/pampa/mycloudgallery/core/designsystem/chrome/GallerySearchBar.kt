@@ -18,8 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -45,6 +43,8 @@ import androidx.compose.ui.Modifier
 import android.graphics.BlurMaskFilter
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.drawWithCache
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -580,7 +580,7 @@ private fun SearchCloseButton(visible: Boolean, label: String, onClick: () -> Un
     exit = fadeOut(FluidMotion.fadeOut(SwapOutMillis)) + scaleOut(FluidMotion.fadeOut(SwapOutMillis), targetScale = SwapScale),
   ) {
     FluidCapsuleAction(
-      icon = Icons.Rounded.Close,
+      icon = FluidIcons.Close,
       contentDescription = label,
       onClick = onClick,
       tint = MaterialTheme.colorScheme.onSurface,

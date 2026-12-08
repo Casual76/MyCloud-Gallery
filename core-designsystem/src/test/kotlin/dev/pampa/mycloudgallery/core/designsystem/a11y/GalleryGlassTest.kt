@@ -34,6 +34,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.GlassRole
 import dev.antigravity.fluidengine.ui.fluid.GlassTint
+import dev.antigravity.fluidengine.ui.fluid.currentFluidReduceTransparency
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeCapsule
@@ -41,6 +42,8 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeStyles
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeTextButton
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryLegibility
 import dev.pampa.mycloudgallery.core.designsystem.design.ContentRange
+import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridLevelBar
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import java.io.File
@@ -95,12 +98,13 @@ class GalleryGlassTest {
     }
   }
 
-  private enum class Piece { SURFACE, CAPSULE }
+  private enum class Piece { SURFACE, CAPSULE, LEVEL_BAR }
 
   // `setContent` si puo' chiamare una volta per prova: i casi (richieste, tema, pezzo) sono stati osservabili.
   private val pieceState = mutableStateOf(Piece.SURFACE)
   private val prefsState = mutableStateOf(GalleryAccessibilityPrefs.Standard)
   private val darkState = mutableStateOf(false)
+  private var observedReduceTransparency: Boolean? = null
   private var host: View? = null
   private var started = false
 
@@ -119,6 +123,7 @@ class GalleryGlassTest {
   private fun Content() {
     MyCloudGalleryTheme(settings = EngineSettings(themeMode = if (darkState.value) ThemeMode.DARK else ThemeMode.LIGHT), accessibility = prefsState.value) {
       host = LocalView.current
+      observedReduceTransparency = currentFluidReduceTransparency()
       val backdrop = rememberGlassBackdrop()
       val scheme = MaterialTheme.colorScheme
       Box(Modifier.fillMaxSize().glassBackdropSource(backdrop)) {
@@ -134,6 +139,13 @@ class GalleryGlassTest {
                 GalleryChromeTextButton(label = "Seleziona", onClick = {})
               }
             }
+            Piece.LEVEL_BAR -> GalleryGridLevelBar(
+              labels = listOf("Anni", "Mesi", "Giorni", "Tutte"),
+              selected = 2,
+              onSelect = {},
+              backdrop = backdrop,
+              modifier = Modifier.testTag("pezzo"),
+            )
           }
         }
       }
@@ -184,6 +196,39 @@ class GalleryGlassTest {
     for (dark in listOf(false, true)) for (prefs in listOf(GalleryAccessibilityPrefs(highContrast = true), GalleryAccessibilityPrefs(reduceTransparency = true))) {
       val ratio = capsuleContrast(prefs, dark)
       assertWithMessage("$prefs scuro=$dark: contrasto misurato sui pixel $ratio").that(ratio).isAtLeast(4.5f)
+    }
+  }
+
+  @Test
+  fun galleryAccessibilityScopePropagaReduceTransparencyAlMotore() {
+    stage(Piece.SURFACE, GalleryAccessibilityPrefs.Standard)
+    assertThat(observedReduceTransparency).isFalse()
+    stage(Piece.SURFACE, GalleryAccessibilityPrefs(reduceTransparency = true))
+    assertThat(observedReduceTransparency).isTrue()
+    stage(Piece.SURFACE, GalleryAccessibilityPrefs(highContrast = true))
+    assertThat(observedReduceTransparency).isTrue()
+  }
+
+  @Test
+  fun laBarraDeiLivelliHaAltezza48dpEConSuperficiPieneEOpacaSopraLoScacchiere() {
+    val minHeightPx = with(composeRule.density) { GalleryDimens.MinTouchTarget.toPx() } - 1f
+    for (dark in listOf(false, true)) {
+      for (prefs in listOf(GalleryAccessibilityPrefs(highContrast = true), GalleryAccessibilityPrefs(reduceTransparency = true))) {
+        stage(Piece.LEVEL_BAR, prefs, dark)
+        val node = composeRule.onNodeWithTag("pezzo").fetchSemanticsNode()
+        assertWithMessage("$prefs scuro=$dark: altezza track ${node.size.height}").that(node.size.height.toFloat()).isAtLeast(minHeightPx)
+        // Verifica sui pixel: niente strisce dello scacchiere che traspaiono (contrasto testo/fondo >= 4,5:1).
+        var darkest = Color.White
+        var lightest = Color.Black
+        for (argb in pixelsOf("pezzo")) {
+          val c = Color(argb)
+          if (c.alpha < 1f) continue
+          if (c.luminance() < darkest.luminance()) darkest = c
+          if (c.luminance() > lightest.luminance()) lightest = c
+        }
+        val ratio = GalleryLegibility.contrast(darkest, lightest)
+        assertWithMessage("$prefs scuro=$dark: contrasto barra livelli $ratio").that(ratio).isAtLeast(4.5f)
+      }
     }
   }
 

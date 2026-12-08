@@ -1,9 +1,11 @@
 package dev.pampa.mycloudgallery.core.designsystem.chrome
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -11,11 +13,23 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Share
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import org.junit.Rule
 import org.junit.Test
@@ -24,7 +38,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * I tasti di vetro del viewer (G3, B4): il tasto tondo che e' lo stesso per la chiusura e per il ⋮, e le voci del menu della galleria portate nel menu a goccia dell'engine.
+ * I tasti di vetro del viewer (G3, B4, R35 F8.140): il tasto tondo di vetro, la conversione delle voci in
+ * `FluidContextAction`, e il popover `MORPH` ancorato al tasto anche su telefoni compatti (`< 600 dp`).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -35,17 +50,17 @@ class GalleryGlassButtonsTest {
   val composeRule = createComposeRule()
 
   private fun item(label: String, destructive: Boolean = false, enabled: Boolean = true, onClick: () -> Unit = {}) =
-    GalleryMenuEntry.Item(label = label, onClick = onClick, icon = Icons.Rounded.Share, destructive = destructive, enabled = enabled)
+    GalleryMenuEntry.Item(label = label, onClick = onClick, icon = FluidIcons.Share, destructive = destructive, enabled = enabled)
 
   @Test
   fun leVociDiventanoLeVociDelMenuDellEngine_conLeStesseEtichetteIconeEStato() {
     var shared = 0
     val entries = listOf(
-      GalleryMenuEntry.Item("Preferito", {}, Icons.Rounded.Favorite),
+      GalleryMenuEntry.Item("Preferito", {}, FluidIcons.Favorite),
       item("Condividi", onClick = { shared++ }),
       item("Copia", enabled = false),
       GalleryMenuEntry.GroupBreak,
-      GalleryMenuEntry.Item("Elimina…", {}, Icons.Rounded.Delete, destructive = true),
+      GalleryMenuEntry.Item("Elimina…", {}, FluidIcons.Delete, destructive = true),
     )
     val actions = entries.toContextActions()
     assertThat(actions.map { it.label }).containsExactly("Preferito", "Condividi", "Copia", "Elimina…").inOrder()
@@ -75,21 +90,113 @@ class GalleryGlassButtonsTest {
   }
 
   @Test
-  fun ilMenuAGocciaStaNelloSchermoSoloSeLeRigheCi() {
-    // Otto voci in tre gruppi, righe da 48 dp: 12 + 8 x 48 + 2 x 8 = 412 dp.
-    val entries = buildList {
-      repeat(3) { add(item("a$it")) }
-      add(GalleryMenuEntry.GroupBreak)
-      repeat(3) { add(item("b$it")) }
-      add(GalleryMenuEntry.GroupBreak)
-      repeat(2) { add(item("c$it")) }
+  fun ilMenuDelViewerApreIlPopoverMorphEChiudeSullaScelta() {
+    var picked = 0
+    var state: GalleryViewerMenuState? = null
+    composeRule.setContent {
+      MyCloudGalleryTheme {
+        val host = rememberFluidGlassModalHostState()
+        val backdrop = rememberGlassBackdrop()
+        val menuState = rememberGalleryViewerMenuState().also { state = it }
+        CompositionLocalProvider(LocalFluidGlassModalHostState provides host) {
+          Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().glassBackdropSource(backdrop)) {
+              GalleryViewerMenuButton(
+                entries = listOf(
+                  item("Condividi", onClick = { picked++ }),
+                  GalleryMenuEntry.GroupBreak,
+                  GalleryMenuEntry.Item("Elimina…", {}, FluidIcons.Delete, destructive = true),
+                ),
+                state = menuState,
+                contentDescription = "Altre azioni",
+                backdrop = backdrop,
+              )
+            }
+            FluidGlassModalHost(state = host, backdrop = backdrop)
+          }
+        }
+      }
     }
-    assertThat(galleryMenuFits(entries, rowHeight = 48.dp, available = 412.dp)).isTrue()
-    assertThat(galleryMenuFits(entries, rowHeight = 48.dp, available = 411.dp)).isFalse()
-    // Col testo grande le righe crescono: lo stesso menu non ci sta piu'.
-    assertThat(galleryMenuFits(entries, rowHeight = 72.dp, available = 412.dp)).isFalse()
-    // Un menu vuoto sta sempre (e il pulsante non lo apre).
-    assertThat(galleryMenuFits(emptyList(), rowHeight = 48.dp, available = 24.dp)).isTrue()
+    composeRule.waitForIdle()
+    assertThat(state!!.isOpen).isFalse()
+
+    composeRule.onNodeWithContentDescription("Altre azioni").performClick()
+    composeRule.waitUntil(5_000L) { composeRule.onAllNodesWithText("Condividi").fetchSemanticsNodes().isNotEmpty() }
+    composeRule.mainClock.advanceTimeBy(600)
+    assertThat(state!!.isOpen).isTrue()
+
+    // Su telefono compatto (412 dp) il menu resta un Popover ancorato, non uno Sheet a tutta larghezza.
+    val screenWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
+    val actionWidth = composeRule.onNodeWithText("Condividi").fetchSemanticsNode().boundsInRoot.width
+    assertThat(actionWidth).isLessThan(screenWidth * 0.85f)
+
+    composeRule.onNodeWithText("Condividi").performClick()
+    composeRule.mainClock.advanceTimeBy(600)
+    composeRule.waitForIdle()
+    assertThat(picked).isEqualTo(1)
+    assertThat(state!!.isOpen).isFalse()
+  }
+
+  @Test
+  fun dueMenuDelViewerSullaStessaPaginaSonoIndipendenti() {
+    var pickedA = 0
+    var pickedB = 0
+    var stateA: GalleryViewerMenuState? = null
+    var stateB: GalleryViewerMenuState? = null
+    composeRule.setContent {
+      MyCloudGalleryTheme {
+        val host = rememberFluidGlassModalHostState()
+        val backdrop = rememberGlassBackdrop()
+        val first = rememberGalleryViewerMenuState().also { stateA = it }
+        val second = rememberGalleryViewerMenuState().also { stateB = it }
+        CompositionLocalProvider(LocalFluidGlassModalHostState provides host) {
+          Box(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().glassBackdropSource(backdrop), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+              GalleryViewerMenuButton(
+                entries = listOf(item("Voce A", onClick = { pickedA++ })),
+                state = first,
+                contentDescription = "Azioni A",
+                backdrop = backdrop,
+              )
+              GalleryViewerMenuButton(
+                entries = listOf(item("Voce B", onClick = { pickedB++ })),
+                state = second,
+                contentDescription = "Azioni B",
+                backdrop = backdrop,
+              )
+            }
+            FluidGlassModalHost(state = host, backdrop = backdrop)
+          }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithContentDescription("Azioni A").performClick()
+    composeRule.waitUntil(5_000L) { composeRule.onAllNodesWithText("Voce A").fetchSemanticsNodes().isNotEmpty() }
+    composeRule.mainClock.advanceTimeBy(600)
+    assertThat(stateA!!.isOpen).isTrue()
+    assertThat(stateB!!.isOpen).isFalse()
+    assertThat(composeRule.onAllNodesWithText("Voce B").fetchSemanticsNodes()).isEmpty()
+
+    composeRule.onNodeWithText("Voce A").performClick()
+    composeRule.mainClock.advanceTimeBy(600)
+    composeRule.waitForIdle()
+    assertThat(pickedA).isEqualTo(1)
+    assertThat(stateA!!.isOpen).isFalse()
+
+    composeRule.onNodeWithContentDescription("Azioni B").performClick()
+    composeRule.waitUntil(5_000L) { composeRule.onAllNodesWithText("Voce B").fetchSemanticsNodes().isNotEmpty() }
+    composeRule.mainClock.advanceTimeBy(600)
+    assertThat(stateB!!.isOpen).isTrue()
+    assertThat(stateA!!.isOpen).isFalse()
+    assertThat(composeRule.onAllNodesWithText("Voce A").fetchSemanticsNodes()).isEmpty()
+
+    composeRule.onNodeWithText("Voce B").performClick()
+    composeRule.mainClock.advanceTimeBy(600)
+    composeRule.waitForIdle()
+    assertThat(pickedB).isEqualTo(1)
+    assertThat(stateB!!.isOpen).isFalse()
   }
 
   @Test
@@ -97,7 +204,7 @@ class GalleryGlassButtonsTest {
     var clicks = 0
     composeRule.setContent {
       MyCloudGalleryTheme {
-        GalleryGlassIconButton(icon = Icons.Rounded.Favorite, contentDescription = "Preferito", onClick = { clicks++ })
+        GalleryGlassIconButton(icon = FluidIcons.Favorite, contentDescription = "Preferito", onClick = { clicks++ })
       }
     }
     val node = composeRule.onNodeWithContentDescription("Preferito")

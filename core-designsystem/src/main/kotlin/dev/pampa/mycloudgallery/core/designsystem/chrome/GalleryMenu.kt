@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,15 +42,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidCompactAdaptation
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPortal
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPresentation
 import dev.antigravity.fluidengine.ui.fluid.FluidHairline
+import dev.antigravity.fluidengine.ui.fluid.FluidPresentationMode
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import dev.antigravity.fluidengine.ui.fluid.FluidTransitionSource
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.GlassRole
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidRowPressable
+import dev.antigravity.fluidengine.ui.fluid.fluidTransitionSource
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreHoriz
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.pampa.mycloudgallery.core.designsystem.a11y.galleryGlass
 import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidFill
 import dev.pampa.mycloudgallery.core.designsystem.R
@@ -211,12 +217,16 @@ fun GalleryMenuButton(
 ) {
   var open by remember { mutableStateOf(false) }
   var bounds by remember { mutableStateOf<Rect?>(null) }
+  val namespace = rememberFluidGlassNamespace()
+  val source = remember(namespace) { FluidTransitionSource(MenuSourceId, namespace) }
   // CS-5 (fase H): i tre puntini orizzontali, gli stessi del menu della Libreria: un solo segno per "altro" nelle pagine dell'app.
   GalleryBarButton(
-    icon = Icons.Rounded.MoreHoriz,
+    icon = FluidIcons.MoreHoriz,
     contentDescription = contentDescription,
     onClick = { open = true },
-    modifier = modifier.onGloballyPositioned { bounds = it.boundsInRoot() },
+    modifier = modifier
+      .fluidTransitionSource(MenuSourceId, namespace, FluidCapsuleShape)
+      .onGloballyPositioned { bounds = it.boundsInRoot() },
     backdrop = backdrop,
   )
   FluidGlassModalPortal(
@@ -225,6 +235,9 @@ fun GalleryMenuButton(
     origin = { bounds },
     presentation = FluidGlassModalPresentation.Popover,
     paneTitle = contentDescription,
+    source = source,
+    compactAdaptation = FluidCompactAdaptation.Popover,
+    mode = FluidPresentationMode.Modal,
   ) {
     Box(modifier = Modifier.gallerySolidFill()) { GalleryMenuPanel(entries = entries, onItemSelected = { open = false }) }
   }
@@ -317,3 +330,4 @@ private val MenuGlyph = 20.dp
 private val GroupBandHeight = 8.dp
 private const val GroupBandAlpha = 0.07f
 private const val DisabledAlpha = 0.38f
+private const val MenuSourceId = "gallery-menu-button"

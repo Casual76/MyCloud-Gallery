@@ -6,7 +6,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -84,7 +84,7 @@ class ApprovalDockTest {
   fun lapaginaScorreSottoIlTasto_cheNonSiMuove() {
     show()
     val before = approveBounds()
-    rule.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+    rule.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }
     rule.waitForIdle()
     assertThat(approveBounds()).isEqualTo(before)
     approve.assertIsDisplayed()
@@ -108,7 +108,7 @@ class ApprovalDockTest {
   fun inFondoALlaPaginaLUltimaNotaStaSopraIlTasto() {
     // La lista finisce dove comincia la barra: scorsa fino in fondo, l'ultima riga non resta sotto il tasto.
     show()
-    rule.onNode(hasScrollAction()).performScrollToNode(hasText("Prima di approvare", substring = true))
+    rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Prima di approvare", substring = true))
     rule.waitForIdle()
     val note = rule.onNodeWithText("Prima di approvare", substring = true).fetchSemanticsNode().boundsInRoot
     assertThat(note.bottom).isAtMost(approveBounds().top)

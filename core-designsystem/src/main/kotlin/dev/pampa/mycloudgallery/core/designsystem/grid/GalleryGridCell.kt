@@ -6,19 +6,6 @@ import android.graphics.Shader
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrokenImage
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PriorityHigh
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -63,6 +50,19 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Cloud
+import dev.antigravity.fluidengine.ui.fluid.icons.ContentCopy
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.icons.PriorityHigh
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.BrokenImage
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.CloudDone
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.VerifiedUser
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -385,13 +385,13 @@ fun rememberGalleryGridCellStyle(cornerScale: Float = 1f): GalleryGridCellStyle 
   val direction = LocalLayoutDirection.current
   val textMeasurer = rememberTextMeasurer(cacheSize = TextCacheSize)
   val badgeText = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", color = GalleryOnPhoto.Content)
-  val play = rememberVectorPainter(Icons.Rounded.PlayArrow)
-  val favorite = rememberVectorPainter(Icons.Rounded.Favorite)
-  val edited = rememberVectorPainter(Icons.Rounded.Tune)
-  val check = rememberVectorPainter(Icons.Rounded.Check)
-  val broken = rememberVectorPainter(Icons.Rounded.BrokenImage)
+  val play = rememberVectorPainter(FluidIcons.Filled.PlayArrow)
+  val favorite = rememberVectorPainter(FluidIcons.Filled.Favorite)
+  val edited = rememberVectorPainter(FluidIcons.Tune)
+  val check = rememberVectorPainter(FluidIcons.Check)
+  val broken = rememberVectorPainter(FluidIcons.BrokenImage)
   val presenceGlyphs = GalleryPresence.entries.map { rememberVectorPainter(it.glyph) }
-  val copies = rememberVectorPainter(Icons.Rounded.ContentCopy)
+  val copies = rememberVectorPainter(FluidIcons.ContentCopy)
   val selectedText = stringResource(R.string.cell_selected)
   val notSelectedText = stringResource(R.string.cell_not_selected)
   val loadingText = stringResource(R.string.cell_loading)
@@ -929,12 +929,12 @@ private fun CacheDrawScope.layoutBadges(s: GalleryGridCellStyle, badges: Gallery
 /** Il glifo di uno stato di presenza: gli stessi di `GalleryBadge` per telefono, NAS e al sicuro. */
 internal val GalleryPresence.glyph: ImageVector
   get() = when (this) {
-    GalleryPresence.PhoneOnly -> Icons.Rounded.PhoneAndroid
-    GalleryPresence.NasOnly -> Icons.Rounded.Cloud
-    GalleryPresence.ToVerify -> Icons.Rounded.HourglassTop
-    GalleryPresence.Both -> Icons.Rounded.CloudDone
-    GalleryPresence.Safe -> Icons.Rounded.GppGood
-    GalleryPresence.Problem -> Icons.Rounded.PriorityHigh
+    GalleryPresence.PhoneOnly -> FluidIcons.PhoneAndroid
+    GalleryPresence.NasOnly -> FluidIcons.Cloud
+    GalleryPresence.ToVerify -> FluidIcons.HourglassTop
+    GalleryPresence.Both -> FluidIcons.CloudDone
+    GalleryPresence.Safe -> FluidIcons.VerifiedUser
+    GalleryPresence.Problem -> FluidIcons.PriorityHigh
   }
 
 /** Un pennello che disegna [image] ritagliata al centro dentro [size] (come `ContentScale.Crop`), filtrata. */

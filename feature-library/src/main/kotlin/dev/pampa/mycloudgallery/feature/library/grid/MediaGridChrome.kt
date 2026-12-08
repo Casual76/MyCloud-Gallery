@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.feature.library.grid
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -11,6 +12,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import dev.antigravity.fluidengine.ui.fluid.FluidFastScroll
+import dev.antigravity.fluidengine.ui.fluid.FluidFastScrollTarget
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassTint
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
@@ -107,10 +110,59 @@ private fun sectionKeyAt(state: MediaGridState, linePx: Int): SectionKey? {
 }
 
 /**
+ * Adattatore [FluidFastScrollTarget] (`F7.25`) sopra [MediaGridState]: espone righe totali, righe visibili,
+ * indice frazionario continuo e salto immediato su `listState`, pronto per `FluidFastScroller` appena R36
+ * portera' `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp (`MG-04`).
+ */
+@Stable
+internal class MediaGridFastScrollTarget(private val state: MediaGridState) : FluidFastScrollTarget {
+
+  override val totalItems: Int
+    get() = state.layout?.rowCount ?: 0
+
+  override val visibleItems: Int
+    get() = state.listState.layoutInfo.visibleItemsInfo.count { it.key != FooterKey }
+
+  override val firstIndex: Int
+    get() {
+      val count = totalItems
+      return if (count <= 0) 0 else state.listState.firstVisibleItemIndex.coerceIn(0, count - 1)
+    }
+
+  override val fractionalFirstIndex: Float
+    get() {
+      val first = state.listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key != FooterKey }
+      return FluidFastScroll.fractionalFirstIndex(
+        firstIndex = firstIndex,
+        firstOffsetPx = state.listState.firstVisibleItemScrollOffset,
+        firstSizePx = first?.size ?: 0,
+      )
+    }
+
+  override val isScrollInProgress: Boolean
+    get() = state.listState.isScrollInProgress
+
+  override suspend fun scrollToIndex(index: Int) {
+    val count = totalItems
+    if (count <= 0) return
+    state.userScrolled = true
+    state.listState.scrollToItem(index.coerceIn(0, count - 1))
+  }
+}
+
+/** Un [FluidFastScrollTarget] ricordato per [state]. */
+@Composable
+internal fun rememberMediaGridFastScrollTarget(state: MediaGridState): FluidFastScrollTarget =
+  remember(state) { MediaGridFastScrollTarget(state) }
+
+/**
  * Lo **scrubber** della griglia disegnato da chi la ospita, **fuori** dal fondale della pagina (G1, G2): cosi' maniglia e
  * bolla rifrangono il fondale della pagina senza esserci dentro, e la griglia non deve registrare un secondo fondale a
  * tutto schermo solo per loro. Il [modifier] dice dove corre: chi lo posa gli lascia sopra la chrome e sotto la pillola,
  * cosi' la maniglia non arriva mai sotto un altro controllo.
+ *
+ * TODO(R36, MG-04): passare a `FluidFastScroller(target = rememberMediaGridFastScrollTarget(state), ...)` non appena
+ * Fluid Engine R36 allarghera' `FluidFastScrollerDefaults.AccessibilityStrip` da 24 dp a 48 dp (requisito D27 / ATF).
  */
 @Composable
 fun MediaGridScrubber(

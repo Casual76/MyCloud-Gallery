@@ -1,15 +1,15 @@
 package dev.pampa.mycloudgallery.core.designsystem.design
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.RadioButtonUnchecked
 
 /** Le misure del segno di una scelta. */
 object GalleryChoiceMarkDefaults {
@@ -23,7 +23,7 @@ object GalleryChoiceMarkDefaults {
 @Composable
 fun GalleryChoiceMark(selected: Boolean, modifier: Modifier = Modifier) {
   Icon(
-    imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+    imageVector = if (selected) FluidIcons.Filled.CheckCircle else FluidIcons.RadioButtonUnchecked,
     contentDescription = null,
     tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
     modifier = modifier.size(GalleryChoiceMarkDefaults.Size),

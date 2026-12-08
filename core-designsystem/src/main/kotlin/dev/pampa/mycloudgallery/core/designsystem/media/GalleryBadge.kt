@@ -9,17 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.HistoryToggleOff
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PriorityHigh
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,7 +27,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowUpward
+import dev.antigravity.fluidengine.ui.fluid.icons.Cloud
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.icons.PriorityHigh
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
 import dev.pampa.mycloudgallery.core.designsystem.R
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.HistoryToggleOff
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.VerifiedUser
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 import kotlin.math.roundToInt
@@ -97,14 +97,14 @@ val GalleryBadge.isIconOnly: Boolean
 
 private val GalleryBadge.glyph: ImageVector?
   get() = when (this) {
-    is GalleryBadge.VideoDuration -> Icons.Rounded.PlayArrow
-    GalleryBadge.NasOnly -> Icons.Rounded.Cloud
-    GalleryBadge.PhoneOnly -> Icons.Rounded.PhoneAndroid
-    GalleryBadge.Safe -> Icons.Rounded.GppGood
-    GalleryBadge.Favorite -> Icons.Rounded.Favorite
-    GalleryBadge.Shared -> Icons.Rounded.Group
-    GalleryBadge.EditedVersion -> Icons.Rounded.Tune
-    GalleryBadge.EstimatedDate -> Icons.Rounded.HistoryToggleOff
+    is GalleryBadge.VideoDuration -> FluidIcons.Filled.PlayArrow
+    GalleryBadge.NasOnly -> FluidIcons.Cloud
+    GalleryBadge.PhoneOnly -> FluidIcons.PhoneAndroid
+    GalleryBadge.Safe -> FluidIcons.VerifiedUser
+    GalleryBadge.Favorite -> FluidIcons.Filled.Favorite
+    GalleryBadge.Shared -> FluidIcons.Group
+    GalleryBadge.EditedVersion -> FluidIcons.Tune
+    GalleryBadge.EstimatedDate -> FluidIcons.HistoryToggleOff
     is GalleryBadge.Uploading, GalleryBadge.Failed -> null
   }
 
@@ -239,7 +239,7 @@ private fun UploadingBadge(
           trackColor = GalleryOnPhoto.Content.copy(alpha = RingTrackAlpha),
         )
         Icon(
-          imageVector = Icons.Rounded.ArrowUpward,
+          imageVector = FluidIcons.ArrowUpward,
           contentDescription = null,
           modifier = Modifier.size(GalleryDimens.BadgeMiniGlyph),
           tint = GalleryOnPhoto.Content,
@@ -278,7 +278,7 @@ private fun FailedBadge(description: String, modifier: Modifier, labeled: Boolea
     horizontalArrangement = Arrangement.spacedBy(BadgeGlyphGap, Alignment.CenterHorizontally),
   ) {
     Icon(
-      imageVector = Icons.Rounded.PriorityHigh,
+      imageVector = FluidIcons.PriorityHigh,
       contentDescription = null,
       modifier = Modifier.size(GalleryDimens.BadgeGlyph),
       tint = scheme.onError,

@@ -6,6 +6,7 @@ import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -37,7 +39,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
-import dev.antigravity.fluidengine.ui.fluid.FluidSegmentedControl
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize
 import dev.antigravity.fluidengine.ui.fluid.FluidSwitch
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -262,12 +265,15 @@ private fun ApprovalPage(state: ApprovalUiState, actions: ApprovalActions, modif
     item {
       val codeLabel = stringResource(R.string.approve_mode_code)
       val scanLabel = stringResource(R.string.approve_mode_scan)
-      FluidSegmentedControl(
-        options = ProofMode.entries,
-        selected = state.mode,
-        onSelect = actions.onMode,
-        label = { if (it == ProofMode.CODE) codeLabel else scanLabel },
-      )
+      Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        FluidGlassTabs(
+          options = ProofMode.entries,
+          selected = state.mode,
+          onSelect = actions.onMode,
+          size = FluidGlassTabsSize.Large,
+          label = { if (it == ProofMode.CODE) codeLabel else scanLabel },
+        )
+      }
     }
     item {
       when (state.mode) {

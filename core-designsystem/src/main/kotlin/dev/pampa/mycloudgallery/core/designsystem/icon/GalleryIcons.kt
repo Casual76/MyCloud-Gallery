@@ -1,90 +1,89 @@
 package dev.pampa.mycloudgallery.core.designsystem.icon
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.FamilyRestroom
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Rule
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.SignalCellularAlt
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.VpnLock
-import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.antigravity.fluidengine.ui.fluid.icons.Search
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Widgets
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.AccountCircle
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.AutoAwesomeMosaic
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.BatteryChargingFull
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.FamilyRestroom
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.HighQuality
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.Rule
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.SdCard
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.SignalCellularAlt
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.VpnLock
 
 /** Una voce del vocabolario: il glifo e la famiglia (il colore) di una cosa dell'app. */
 @Immutable
 data class GalleryIconSpec(val icon: ImageVector, val family: GalleryIconFamily)
 
 /**
- * Il vocabolario delle icone della galleria (I3, fase I): **la stessa cosa ha lo stesso segno ovunque** (Impostazioni, Backup, Raccolte, fogli).
+ * Il vocabolario delle icone della galleria (I3, fase I; Fluid Engine 4.0 R35: `FluidIcons` peso 500):
+ * **la stessa cosa ha lo stesso segno ovunque** (Impostazioni, Backup, Raccolte, fogli).
  * Le icone dicono la cosa (la nuvola con la freccia per il backup, lo scudo per la sicurezza, il volto per le persone) e la famiglia ne da' il
- * colore. Tutte Material Rounded, gia' nell'APK con l'engine: nessuna dipendenza nuova.
- *
- * Chi ha una cosa che qui non c'e' sceglie un glifo Rounded e una [GalleryIconFamily] esistente; se la cosa torna in piu' pagine, la aggiunge qui.
+ * colore. Tutte Material Symbols Rounded peso 500 (del catalogo dell'engine o generate da `core-designsystem/gallery-fluid-icons.txt`).
  */
 object GalleryIcons {
   // Foto e Libreria.
-  val Library = GalleryIconSpec(Icons.Rounded.PhotoLibrary, GalleryIconFamily.Photos)
-  val Collections = GalleryIconSpec(Icons.Rounded.Collections, GalleryIconFamily.Photos)
-  val Quality = GalleryIconSpec(Icons.Rounded.HighQuality, GalleryIconFamily.Photos)
+  val Library = GalleryIconSpec(FluidIcons.PhotoLibrary, GalleryIconFamily.Photos)
+  val Collections = GalleryIconSpec(FluidIcons.AutoAwesomeMosaic, GalleryIconFamily.Photos)
+  val Quality = GalleryIconSpec(FluidIcons.HighQuality, GalleryIconFamily.Photos)
 
   // Backup e NAS.
-  val Backup = GalleryIconSpec(Icons.Rounded.CloudUpload, GalleryIconFamily.Backup)
-  val Nas = GalleryIconSpec(Icons.Rounded.Dns, GalleryIconFamily.Backup)
-  val ExternalCopy = GalleryIconSpec(Icons.Rounded.SdStorage, GalleryIconFamily.Backup)
-  val Schedule = GalleryIconSpec(Icons.Rounded.Schedule, GalleryIconFamily.Backup)
-  val Battery = GalleryIconSpec(Icons.Rounded.BatteryChargingFull, GalleryIconFamily.Backup)
-  val Rules = GalleryIconSpec(Icons.Rounded.Rule, GalleryIconFamily.Backup)
+  val Backup = GalleryIconSpec(FluidIcons.CloudUpload, GalleryIconFamily.Backup)
+  val Nas = GalleryIconSpec(FluidIcons.Dns, GalleryIconFamily.Backup)
+  val ExternalCopy = GalleryIconSpec(FluidIcons.SdCard, GalleryIconFamily.Backup)
+  val Schedule = GalleryIconSpec(FluidIcons.Schedule, GalleryIconFamily.Backup)
+  val Battery = GalleryIconSpec(FluidIcons.BatteryChargingFull, GalleryIconFamily.Backup)
+  val Rules = GalleryIconSpec(FluidIcons.Rule, GalleryIconFamily.Backup)
 
   // Persone e famiglia.
-  val People = GalleryIconSpec(Icons.Rounded.Face, GalleryIconFamily.People)
-  val Family = GalleryIconSpec(Icons.Rounded.FamilyRestroom, GalleryIconFamily.People)
-  val Account = GalleryIconSpec(Icons.Rounded.AccountCircle, GalleryIconFamily.People)
-  val Share = GalleryIconSpec(Icons.Rounded.IosShare, GalleryIconFamily.People)
+  val People = GalleryIconSpec(FluidIcons.Face, GalleryIconFamily.People)
+  val Family = GalleryIconSpec(FluidIcons.FamilyRestroom, GalleryIconFamily.People)
+  val Account = GalleryIconSpec(FluidIcons.AccountCircle, GalleryIconFamily.People)
+  val Share = GalleryIconSpec(FluidIcons.IosShare, GalleryIconFamily.People)
 
   // Ricordi e luoghi.
-  val Memories = GalleryIconSpec(Icons.Rounded.AutoAwesome, GalleryIconFamily.Memories)
-  val Map = GalleryIconSpec(Icons.Rounded.Map, GalleryIconFamily.Places)
+  val Memories = GalleryIconSpec(FluidIcons.AutoAwesome, GalleryIconFamily.Memories)
+  val Map = GalleryIconSpec(FluidIcons.Map, GalleryIconFamily.Places)
 
   // Ricerca e IA.
-  val Search = GalleryIconSpec(Icons.Rounded.Search, GalleryIconFamily.Search)
+  val Search = GalleryIconSpec(FluidIcons.Search, GalleryIconFamily.Search)
 
   // Sicurezza.
-  val Security = GalleryIconSpec(Icons.Rounded.Shield, GalleryIconFamily.Security)
-  val Keys = GalleryIconSpec(Icons.Rounded.Key, GalleryIconFamily.Security)
-  val Hidden = GalleryIconSpec(Icons.Rounded.VisibilityOff, GalleryIconFamily.Security)
+  val Security = GalleryIconSpec(FluidIcons.Shield, GalleryIconFamily.Security)
+  val Keys = GalleryIconSpec(FluidIcons.Key, GalleryIconFamily.Security)
+  val Hidden = GalleryIconSpec(FluidIcons.VisibilityOff, GalleryIconFamily.Security)
 
   // Rete.
-  val Network = GalleryIconSpec(Icons.Rounded.Wifi, GalleryIconFamily.Network)
-  val Vpn = GalleryIconSpec(Icons.Rounded.VpnLock, GalleryIconFamily.Network)
-  val Cellular = GalleryIconSpec(Icons.Rounded.SignalCellularAlt, GalleryIconFamily.Network)
+  val Network = GalleryIconSpec(FluidIcons.Wifi, GalleryIconFamily.Network)
+  val Vpn = GalleryIconSpec(FluidIcons.VpnLock, GalleryIconFamily.Network)
+  val Cellular = GalleryIconSpec(FluidIcons.SignalCellularAlt, GalleryIconFamily.Network)
 
   // Sistema.
-  val Devices = GalleryIconSpec(Icons.Rounded.Devices, GalleryIconFamily.System)
-  val Widgets = GalleryIconSpec(Icons.Rounded.Widgets, GalleryIconFamily.System)
-  val Advanced = GalleryIconSpec(Icons.Rounded.Tune, GalleryIconFamily.System)
-  val About = GalleryIconSpec(Icons.Rounded.Info, GalleryIconFamily.System)
+  val Devices = GalleryIconSpec(FluidIcons.Devices, GalleryIconFamily.System)
+  val Widgets = GalleryIconSpec(FluidIcons.Widgets, GalleryIconFamily.System)
+  val Advanced = GalleryIconSpec(FluidIcons.Tune, GalleryIconFamily.System)
+  val About = GalleryIconSpec(FluidIcons.Info, GalleryIconFamily.System)
 
   // Pericolo.
-  val Delete = GalleryIconSpec(Icons.Rounded.Delete, GalleryIconFamily.Danger)
+  val Delete = GalleryIconSpec(FluidIcons.Delete, GalleryIconFamily.Danger)
 }

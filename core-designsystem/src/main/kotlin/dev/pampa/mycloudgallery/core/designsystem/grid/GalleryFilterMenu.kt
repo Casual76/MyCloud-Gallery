@@ -4,9 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -22,10 +19,18 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidCompactAdaptation
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPortal
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPresentation
+import dev.antigravity.fluidengine.ui.fluid.FluidPresentationMode
+import dev.antigravity.fluidengine.ui.fluid.FluidTransitionSource
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
+import dev.antigravity.fluidengine.ui.fluid.fluidTransitionSource
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FilterList
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidFill
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
@@ -62,9 +67,15 @@ fun GalleryFilterMenu(
 ) {
   var open by remember { mutableStateOf(false) }
   var bounds by remember { mutableStateOf<Rect?>(null) }
-  Box(modifier = modifier.onGloballyPositioned { bounds = it.boundsInRoot() }) {
+  val namespace = rememberFluidGlassNamespace()
+  val source = remember(namespace) { FluidTransitionSource(FilterMenuSourceId, namespace) }
+  Box(
+    modifier = modifier
+      .fluidTransitionSource(FilterMenuSourceId, namespace, FluidCapsuleShape)
+      .onGloballyPositioned { bounds = it.boundsInRoot() },
+  ) {
     GalleryBarButton(
-      icon = Icons.Rounded.FilterList,
+      icon = FluidIcons.FilterList,
       contentDescription = contentDescription,
       onClick = { open = true },
       backdrop = backdrop,
@@ -86,6 +97,9 @@ fun GalleryFilterMenu(
     origin = { bounds },
     presentation = FluidGlassModalPresentation.Popover,
     paneTitle = contentDescription,
+    source = source,
+    compactAdaptation = FluidCompactAdaptation.Popover,
+    mode = FluidPresentationMode.Modal,
   ) {
     Box(modifier = Modifier.gallerySolidFill()) {
       GalleryMenuPanel(entries = galleryFilterMenuEntries(groups, trailing), onItemSelected = { open = false })
@@ -101,7 +115,7 @@ fun galleryFilterMenuEntries(
   groups.filter { it.isNotEmpty() }.forEach { group ->
     if (isNotEmpty()) add(GalleryMenuEntry.GroupBreak)
     group.forEach { option ->
-      add(GalleryMenuEntry.Item(label = option.label, onClick = option.onSelect, icon = if (option.selected) Icons.Rounded.Check else null))
+      add(GalleryMenuEntry.Item(label = option.label, onClick = option.onSelect, icon = if (option.selected) FluidIcons.Check else null))
     }
   }
   if (trailing.isNotEmpty()) {
@@ -112,3 +126,4 @@ fun galleryFilterMenuEntries(
 
 private val DotSize = 8.dp
 private val DotInset = 6.dp
+private const val FilterMenuSourceId = "gallery-filter-menu"

@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,8 +46,13 @@ import dev.antigravity.fluidengine.ui.fluid.FluidSlider
 import dev.antigravity.fluidengine.ui.fluid.FluidSwitch
 import dev.antigravity.fluidengine.ui.fluid.FluidTextStyles
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.icons.Bolt
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.BatteryChargingFull
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.pampa.mycloudgallery.core.designsystem.R
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
@@ -188,7 +188,7 @@ fun GalleryBatteryGuard(
       when {
         !value.backupEnabled -> GuardPlainRow(
           label = stringResource(R.string.battery_guard_backup_name),
-          icon = { GalleryIconTile(icon = Icons.Rounded.CloudUpload, family = GalleryIconFamily.Backup) },
+          icon = { GalleryIconTile(icon = FluidIcons.CloudUpload, family = GalleryIconFamily.Backup) },
           status = stringResource(R.string.battery_guard_off),
           sign = false,
           words = true,
@@ -197,7 +197,7 @@ fun GalleryBatteryGuard(
           label = stringResource(R.string.battery_guard_backup),
           icon = {
             GalleryIconTile(
-              icon = if (value.backupNeedsPower) Icons.Rounded.Bolt else Icons.Rounded.CloudUpload,
+              icon = if (value.backupNeedsPower) FluidIcons.Bolt else FluidIcons.CloudUpload,
               family = GalleryIconFamily.Backup,
               status = if (value.forBackup && stopping) GalleryIconStatus.Waiting else null,
               statusDescription = null,
@@ -209,7 +209,7 @@ fun GalleryBatteryGuard(
         )
         else -> GuardPlainRow(
           label = stringResource(R.string.battery_guard_backup_name),
-          icon = { GalleryIconTile(icon = Icons.Rounded.CloudUpload, family = GalleryIconFamily.Backup) },
+          icon = { GalleryIconTile(icon = FluidIcons.CloudUpload, family = GalleryIconFamily.Backup) },
           status = stringResource(R.string.battery_guard_only_charging),
           sign = true,
           words = !chargingOnlyBoth,
@@ -219,7 +219,7 @@ fun GalleryBatteryGuard(
       when {
         !value.analysisEnabled -> GuardPlainRow(
           label = stringResource(R.string.battery_guard_analysis_name),
-          icon = { GalleryIconTile(icon = Icons.Rounded.ImageSearch, family = GalleryIconFamily.Search) },
+          icon = { GalleryIconTile(icon = FluidIcons.ImageSearch, family = GalleryIconFamily.Search) },
           status = stringResource(R.string.battery_guard_off),
           sign = false,
           words = true,
@@ -228,7 +228,7 @@ fun GalleryBatteryGuard(
           label = stringResource(R.string.battery_guard_analysis),
           icon = {
             GalleryIconTile(
-              icon = Icons.Rounded.ImageSearch,
+              icon = FluidIcons.ImageSearch,
               family = GalleryIconFamily.Search,
               status = if (value.forAnalysis && stopping) GalleryIconStatus.Waiting else null,
               statusDescription = null,
@@ -240,7 +240,7 @@ fun GalleryBatteryGuard(
         )
         else -> GuardPlainRow(
           label = stringResource(R.string.battery_guard_analysis_name),
-          icon = { GalleryIconTile(icon = Icons.Rounded.ImageSearch, family = GalleryIconFamily.Search) },
+          icon = { GalleryIconTile(icon = FluidIcons.ImageSearch, family = GalleryIconFamily.Search) },
           status = stringResource(R.string.battery_guard_only_charging),
           sign = true,
           words = !chargingOnlyBoth,
@@ -378,7 +378,7 @@ private fun GuardPlainRow(label: String, icon: @Composable () -> Unit, status: S
     leadingTile = false,
     badge = if (sign) {
       {
-        Icon(imageVector = Icons.Rounded.BatteryChargingFull, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Dimens.ChargingGlyph))
+        Icon(imageVector = FluidIcons.BatteryChargingFull, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Dimens.ChargingGlyph))
       }
     } else {
       null

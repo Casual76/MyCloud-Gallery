@@ -10,7 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performScrollToNode
@@ -77,7 +77,7 @@ abstract class ApprovalG3Shots(private val device: String, private val keyboardD
       rule.runOnUiThread { rule.activity.openKeyboard(px) }
       rule.waitForIdle()
       // Chi scrive il codice ha il campo in vista: il campo preso dal fuoco si porta sopra la tastiera (qui lo si fa a mano, senza una tastiera vera).
-      rule.onNode(hasScrollAction()).performScrollToNode(hasSetTextAction())
+      rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasSetTextAction())
       rule.waitForIdle()
     }
     val state = when {

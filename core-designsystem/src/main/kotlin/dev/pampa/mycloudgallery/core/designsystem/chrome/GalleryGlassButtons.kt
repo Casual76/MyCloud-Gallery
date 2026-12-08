@@ -2,12 +2,9 @@ package dev.pampa.mycloudgallery.core.designsystem.chrome
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,15 +13,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -32,48 +26,33 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
+import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidCompactAdaptation
 import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPortal
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPresentation
+import dev.antigravity.fluidengine.ui.fluid.FluidPresentationMode
+import dev.antigravity.fluidengine.ui.fluid.FluidTransitionSource
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
-import dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuButton
-import dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuHost
-import dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuState
-import dev.antigravity.fluidengine.ui.fluidphysics.rememberFluidMorphMenuState
+import dev.antigravity.fluidengine.ui.fluid.fluidTransitionSource
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.pampa.mycloudgallery.core.designsystem.R
 import dev.pampa.mycloudgallery.core.designsystem.a11y.LocalGalleryAccessibility
-import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 
-// I TASTI DI VETRO DEL VIEWER (grafica beta, G3, B4). L'utente: "il tasto con 3 puntini in alto a destra applica il suo blur senza considerare la parte piu chiara dietro e il blur applicati
-// alla parte superiore dello schermo, mentre il tasto per chiudere la modalita' fullscreen applica il vetro in maniera migliore".
+// I TASTI DI VETRO DEL VIEWER (grafica beta, G3, B4; Fluid Engine 4.0 R35 F8.140).
+// Il tasto di chiusura e il ⋮ sono lo stesso pezzo dell'engine (`FluidGlassIconButton`), col fondale
+// che la barra pubblica per i suoi controlli (`currentGlassBackdrop()`).
 //
-// La causa: il tasto di chiusura prende il fondale dalla barra (`currentGlassBackdrop()`: la foto **e** il vetro della barra, che la barra pubblica per i suoi controlli), mentre il ⋮ riceveva dal
-// viewer la sola foto (`backdrop = backdrop`) e ignorava il vetro della barra. Qui i due tasti sono lo stesso pezzo dell'engine, con il fondale che l'engine da' da solo.
-//
-// Solo per il viewer: `GalleryBarButton` resta il tasto del resto dell'app (24 usi), con il suo materiale e il suo bersaglio.
-//
-// IL MENU ⋮ DEL VIEWER (K1, rilievi GF-1, GS-1 e GF-8 delle review sul viewer). Per la beta e' il **pop-up** dell'engine con il velo sotto le voci (come il
-// pop-up della chrome della Libreria) e lo stesso tasto di vetro tondo della chiusura. Il menu a goccia di G3 resta qui, dietro un solo interruttore
-// ([ViewerDropletMenu]), spento: il suo pannello non ha ne' velo ne' pellicola regolabile, e sopra una foto chiara in tema scuro le voci scendevano a
-// 2,4:1 e "Elimina dal telefono" a 1,06:1.
-
-/**
- * L'interruttore del menu a goccia del viewer: **spento** per la beta, e con lui ogni scelta a tempo di esecuzione fra goccia e pop-up (il ⋮ apre sempre
- * il pop-up con il velo, e l'host della goccia non si compone).
- *
- * Da riaccendere quando l'engine avra' **(1)** un velo o una pellicola regolabile per il pannello del menu a goccia (oggi `FluidGlassMenuPanel` disegna
- * le voci con un colore fisso e `FluidMorphMenu` stende la sua pellicola al 50% senza velo: il testo non regge sopra una foto chiara in tema scuro) e
- * **(2)** un'ancora tonda (oggi l'ancora di `FluidMorphMenuButton` e' una capsula di circa 60 x 48 dp accanto al cerchio della chiusura). Riaccendendolo
- * tornano anche le misure del pannello ricopiate dall'engine qui sotto ([galleryMenuFits]): vanno riviste sull'engine di quel momento.
- */
-private const val ViewerDropletMenu: Boolean = false
+// Il menu ⋮ del viewer (K1, GF-1) e' il popover `MORPH` dell'engine (`FluidGlassModalPortal` con
+// `source`, `compactAdaptation = Popover`, `mode = Modal`) e il velo di leggibilita' sotto le voci
+// (`GalleryMenuLegibility.onPhoto`): il tasto tondo si trasforma direttamente nel pannello con il
+// velo che garantisce 4,5:1 anche su foto chiare in tema scuro.
 
 /**
  * Un tasto tondo di vetro sopra una foto: `FluidGlassIconButton` dell'engine (la lente da 44 dp dentro un riquadro da 48, la pressione che cresce e si accende, l'aptica), con l'inchiostro
@@ -119,31 +98,27 @@ fun GalleryGlassIconButton(
  * aperto sopra un'altra foto agirebbe su quella di prima.
  */
 @Stable
-class GalleryViewerMenuState internal constructor(internal val morph: FluidMorphMenuState?) {
+class GalleryViewerMenuState internal constructor() {
 
   /** Il pop-up e' aperto: dal tocco sul ⋮ alla richiesta di chiusura (una voce, Indietro, un tocco fuori, [close]). */
   internal var popoverOpen by mutableStateOf(false)
 
-  /** Il menu e' aperto, pop-up o goccia: dal tocco sul ⋮ alla richiesta di chiusura. */
-  val isOpen: Boolean get() = popoverOpen || morph?.isOpen == true
+  /** Il menu e' aperto: dal tocco sul ⋮ alla richiesta di chiusura. */
+  val isOpen: Boolean get() = popoverOpen
 
   /** Chiude il menu (con la sua animazione d'uscita). Senza menu aperto non fa niente. */
   fun close() {
     popoverOpen = false
-    morph?.dismiss()
   }
 }
 
-/** Lo stato del menu ⋮ di un viewer: uno per viewer, ricordato. Con la goccia spenta ([ViewerDropletMenu]) non porta lo stato della goccia. */
+/** Lo stato del menu ⋮ di un viewer: uno per viewer, ricordato. */
 @Composable
-fun rememberGalleryViewerMenuState(): GalleryViewerMenuState {
-  val morph = if (ViewerDropletMenu) rememberFluidMorphMenuState() else null
-  return remember(morph) { GalleryViewerMenuState(morph) }
-}
+fun rememberGalleryViewerMenuState(): GalleryViewerMenuState = remember { GalleryViewerMenuState() }
 
 /**
- * Il tasto ⋮ del viewer: lo stesso tasto di vetro tondo del tasto di chiusura ([GalleryGlassIconButton], col fondale della barra) e, toccato, il **pop-up**
- * dell'engine che cresce dal tasto, con le voci di [entries] sopra un velo del colore della pagina che le fa leggere sopra qualunque foto
+ * Il tasto ⋮ del viewer: lo stesso tasto di vetro tondo del tasto di chiusura ([GalleryGlassIconButton], col fondale della barra) e, toccato, il **pop-up `MORPH`**
+ * dell'engine che cresce dal tasto cedendogli il posto (`FluidTransitionSource`), con le voci di [entries] sopra un velo del colore della pagina che le fa leggere sopra qualunque foto
  * ([GalleryMenuLegibility.onPhoto]: voci a 4,5:1 col margine dei veli, la voce distruttiva a 4,5:1). Se le voci non ci stanno, scorrono.
  *
  * Il pop-up vive nel `FluidGlassModalHost` alla radice dell'app (senza host il tocco non apre niente) e prende il fuoco: con il menu aperto i tasti
@@ -159,44 +134,20 @@ fun GalleryViewerMenuButton(
   contentDescription: String = stringResource(R.string.topbar_more),
   backdrop: GlassBackdropState = currentGlassBackdrop(),
 ) {
-  val morph = state.morph
-  if (morph != null) {
-    if (dropletMenuFits(entries)) {
-      DropletMenuButton(entries = entries, morph = morph, modifier = modifier, contentDescription = contentDescription, backdrop = backdrop)
-      return
-    }
-  }
-  ViewerMenuPopover(entries = entries, state = state, modifier = modifier, contentDescription = contentDescription, backdrop = backdrop)
-}
-
-/**
- * L'host del menu a goccia del viewer, da montare per ultimo nel viewer (sopra tutto il resto, cosi' anche il suo Indietro vince su quelli del pannello
- * informazioni). Con la goccia spenta ([ViewerDropletMenu]) non compone niente.
- */
-@Composable
-fun GalleryViewerMenuHost(state: GalleryViewerMenuState, backdrop: GlassBackdropState) {
-  val morph = state.morph ?: return
-  FluidMorphMenuHost(state = morph, backdrop = backdrop)
-}
-
-@Composable
-private fun ViewerMenuPopover(
-  entries: List<GalleryMenuEntry>,
-  state: GalleryViewerMenuState,
-  modifier: Modifier,
-  contentDescription: String,
-  backdrop: GlassBackdropState,
-) {
   var armed by remember { mutableStateOf(false) }
   var bounds by remember { mutableStateOf<Rect?>(null) }
+  val namespace = rememberFluidGlassNamespace()
+  val source = remember(namespace) { FluidTransitionSource(ViewerMenuSourceId, namespace) }
   GalleryGlassIconButton(
-    icon = Icons.Rounded.MoreVert,
+    icon = FluidIcons.MoreVert,
     contentDescription = contentDescription,
     onClick = {
       armed = true
       state.popoverOpen = true
     },
-    modifier = modifier.onGloballyPositioned { bounds = it.boundsInRoot() },
+    modifier = modifier
+      .fluidTransitionSource(ViewerMenuSourceId, namespace, FluidCapsuleShape)
+      .onGloballyPositioned { bounds = it.boundsInRoot() },
     backdrop = backdrop,
   )
   // Se il tasto lascia la composizione con il menu aperto (la barra che sparisce), il portale se ne va con lui: il menu non resta "aperto" per il viewer.
@@ -209,6 +160,9 @@ private fun ViewerMenuPopover(
     origin = { bounds },
     presentation = FluidGlassModalPresentation.Popover,
     paneTitle = contentDescription,
+    source = source,
+    compactAdaptation = FluidCompactAdaptation.Popover,
+    mode = FluidPresentationMode.Modal,
   ) {
     Box(modifier = Modifier.background(inks.veil).verticalScroll(rememberScrollState())) {
       GalleryMenuPanel(entries = entries, onItemSelected = { state.popoverOpen = false }, destructiveColor = inks.destructive)
@@ -252,75 +206,5 @@ fun List<GalleryMenuEntry>.toContextActions(): List<FluidContextAction> {
   return actions
 }
 
-// --- Il ramo della goccia (spento: [ViewerDropletMenu]) ---------------------------------------------------------------------------------------------------
-// Tutto cio' che segue decide qualcosa solo con l'interruttore acceso. Le misure del pannello sono ricopiate dall'engine (`fluidMenuPanelLayout`,
-// `FluidGlassMenuPanel` della 3.0.4): **vanno riviste a ogni aggiornamento dell'engine** prima di riaccendere la goccia.
-
-/**
- * Il ⋮ che diventa il menu dalla goccia del tasto (`FluidMorphMenuButton(opensOnTap)`): al congedo torna tasto; tenendo premuto il dito passa sulle voci e
- * la scelta si fa rilasciando. Le voci sono quelle di [entries] (un'interruzione di gruppo diventa l'inizio di una sezione). Il menu vive nell'host del
- * viewer ([GalleryViewerMenuHost]).
- */
-@Composable
-private fun DropletMenuButton(
-  entries: List<GalleryMenuEntry>,
-  morph: FluidMorphMenuState,
-  modifier: Modifier,
-  contentDescription: String,
-  backdrop: GlassBackdropState,
-) {
-  val latest by rememberUpdatedState(entries)
-  FluidMorphMenuButton(
-    state = morph,
-    actions = { latest.toContextActions() },
-    onClick = {},
-    // Il bersaglio e' di 48 dp come quello del tasto di chiusura: l'engine disegna l'ancora da 44.
-    modifier = modifier
-      .heightIn(min = GalleryDimens.MinTouchTarget)
-      .semantics { this.contentDescription = contentDescription },
-    icon = Icons.Rounded.MoreVert,
-    backdrop = backdrop,
-    opensOnTap = true,
-  )
-}
-
-/**
- * Se la goccia va bene per [entries]; se no il ⋮ apre il pop-up, con le stesse voci:
- * - con le **superfici piene** chieste dal sistema ("meno trasparenza", "piu' contrasto"): il pannello a goccia e' vetro dell'engine e non si puo' rendere
- *   pieno da qui, il pop-up si';
- * - quando le voci sono **troppe per lo schermo**: il pannello a goccia non scorre e un "Elimina" in fondo resterebbe sotto il bordo, irraggiungibile.
- */
-@Composable
-private fun dropletMenuFits(entries: List<GalleryMenuEntry>): Boolean {
-  if (LocalGalleryAccessibility.current.solidSurfaces) return false
-  val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-  return galleryMenuFits(entries, menuRowHeight(), screenHeight - MenuReservedHeight)
-}
-
-/**
- * Se un menu a goccia con le voci [entries] sta nello spazio [available]: le righe dell'engine alte [rowHeight] piu' il respiro del pannello e una banda per ogni sezione
- * (`fluidMenuPanelLayout`: 6 dp sopra e sotto, 8 dp a sezione). Pura, per provarla. Decide qualcosa solo con la goccia accesa ([ViewerDropletMenu]).
- */
-fun galleryMenuFits(entries: List<GalleryMenuEntry>, rowHeight: Dp, available: Dp): Boolean {
-  val actions = entries.toContextActions()
-  val height = MenuPanelPadding * 2 + rowHeight * actions.size + MenuSectionGap * actions.count { it.startsSection }
-  return height <= available
-}
-
-/** L'altezza di una riga del menu dell'engine: almeno 48 dp, o la riga del testo piu' 24 dp (cresce col testo grande). */
-@Composable
-private fun menuRowHeight(): Dp {
-  val density = LocalDensity.current
-  val line = MaterialTheme.typography.bodyLarge.lineHeight
-  return with(density) { if (line.isSpecified) maxOf(MenuMinRow, line.toDp() + 24.dp) else MenuMinRow }
-}
-
 private val GlassGlyph = 22.dp
-
-// Misure del pannello a goccia dell'engine (3.0.4), ricopiate: da rivedere a ogni aggiornamento dell'engine.
-private val MenuMinRow = 48.dp
-private val MenuPanelPadding = 6.dp
-private val MenuSectionGap = 8.dp
-
-/** Sopra il pannello ci sono la barra di stato e la riga dei tasti, e attorno un margine: quanto lo schermo non da' al menu. */
-private val MenuReservedHeight = 120.dp
+private const val ViewerMenuSourceId = "gallery-viewer-menu"

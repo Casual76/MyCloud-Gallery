@@ -1,15 +1,13 @@
 package dev.pampa.mycloudgallery.core.designsystem.design
 
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 
 // LA «i» DELLA GALLERIA (fase I, «una sola grammatica»: una sola «i»). Il perche' di uno stato, una regola, un'istruzione lunga stanno dietro la «i»:
@@ -51,20 +51,46 @@ object GalleryInfoDefaults {
   /** Il segno dentro una riga di testo. */
   val Glyph: Dp = 18.dp
 
+  /** L'icona invertita dentro il disco pieno quando la «i» e' aperta. */
+  internal val OpenGlyph: Dp = 16.dp
+
   /** Il segno a sinistra di una riga della «i» e lo spazio fra i pezzi. */
   val RowGlyph: Dp = 20.dp
   val RowGap: Dp = 8.dp
 }
 
-/** Il segno «i»: vuoto da chiuso, pieno da aperto. Decorativo: la riga che lo contiene dice che cosa apre. */
+/**
+ * Il segno «i»: al tratto vuoto da chiuso, disco pieno con segno invertito da aperto (differenza di forma
+ * oltre al colore, WCAG 1.4.1, leggibile anche ad alto contrasto o con una [tint] esplicita). Decorativo: la
+ * riga che lo contiene dice che cosa apre.
+ */
 @Composable
 fun GalleryInfoGlyph(open: Boolean, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-  Icon(
-    imageVector = if (open) Icons.Rounded.Info else Icons.Outlined.Info,
-    contentDescription = null,
-    tint = tint,
-    modifier = modifier.size(GalleryInfoDefaults.Glyph),
-  )
+  val scheme = MaterialTheme.colorScheme
+  val resolvedTint = if (open && tint == scheme.onSurfaceVariant) scheme.primary else tint
+  if (open) {
+    val invertedInk = GalleryChromeStyles.onTone(resolvedTint, scheme.scrim)
+    Box(
+      modifier = modifier
+        .size(GalleryInfoDefaults.Glyph)
+        .background(resolvedTint, FluidCapsuleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = FluidIcons.Info,
+        contentDescription = null,
+        tint = invertedInk,
+        modifier = Modifier.size(GalleryInfoDefaults.OpenGlyph),
+      )
+    }
+  } else {
+    Icon(
+      imageVector = FluidIcons.Info,
+      contentDescription = null,
+      tint = resolvedTint,
+      modifier = modifier.size(GalleryInfoDefaults.Glyph),
+    )
+  }
 }
 
 /**

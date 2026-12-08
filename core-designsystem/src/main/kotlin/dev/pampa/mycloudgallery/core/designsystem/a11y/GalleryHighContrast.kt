@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidReduceTransparency
 import dev.antigravity.fluidengine.ui.theme.FluidMotionScheme
 import dev.pampa.mycloudgallery.core.designsystem.design.ContentRange
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeStyles
@@ -77,15 +78,20 @@ fun highContrastScheme(base: ColorScheme, dark: Boolean): ColorScheme {
 }
 
 /**
- * Fornisce [prefs] ai discendenti e, con il contrasto alto, lo schema a contrasto alto. Sta dentro `FluidTheme`: la forma,
- * il movimento e la tipografia restano quelli del tema.
+ * Fornisce [prefs] ai discendenti (propagando `solidSurfaces` anche a [LocalFluidReduceTransparency] per i controlli
+ * nativi dell'engine come `FluidGlassTabs`) e, con il contrasto alto, lo schema a contrasto alto. Sta dentro
+ * `FluidTheme`: la forma, il movimento e la tipografia restano quelli del tema.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GalleryAccessibilityScope(prefs: GalleryAccessibilityPrefs, content: @Composable () -> Unit) {
   val base = MaterialTheme.colorScheme
   val dark = GlassDefaults.isDarkSurface()
-  CompositionLocalProvider(LocalGalleryAccessibility provides prefs) {
+  val reduceTransparency = prefs.solidSurfaces || LocalFluidReduceTransparency.current
+  CompositionLocalProvider(
+    LocalGalleryAccessibility provides prefs,
+    LocalFluidReduceTransparency provides reduceTransparency,
+  ) {
     if (prefs.highContrast) {
       MaterialTheme(
         colorScheme = highContrastScheme(base, dark),

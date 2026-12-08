@@ -14,15 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NetworkCell
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,10 +50,19 @@ import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidTextStyles
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.Storage
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidStatusBadge
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.NetworkCell
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidFill
 import dev.pampa.mycloudgallery.core.designsystem.R
@@ -287,7 +287,7 @@ fun GalleryDeleteSheetContent(
   title: String? = null,
 ) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.DeleteForever,
+    icon = FluidIcons.DeleteForever,
     tone = GallerySheetTone.Destructive,
     title = title ?: pluralStringResource(R.plurals.delete_title, count, count),
     message = null,
@@ -374,7 +374,7 @@ private fun SheetRadio(selected: Boolean) {
   ) {
     if (selected) {
       Icon(
-        imageVector = Icons.Rounded.Check,
+        imageVector = FluidIcons.Check,
         contentDescription = null,
         modifier = Modifier.size(SheetRadioCheck),
         tint = s.onPrimary,
@@ -387,10 +387,10 @@ private fun SheetRadio(selected: Boolean) {
 private fun DeleteLocationRow(location: GalleryDeleteLocation, scope: GalleryDeleteScope) {
   val affected = location.isAffectedBy(scope)
   val icon = when {
-    !location.deletable -> Icons.Rounded.Lock
-    location.kind == GalleryDeleteLocationKind.Phone -> Icons.Rounded.PhoneAndroid
-    location.kind == GalleryDeleteLocationKind.NasPrivate -> Icons.Rounded.Storage
-    else -> Icons.Rounded.Group
+    !location.deletable -> FluidIcons.Lock
+    location.kind == GalleryDeleteLocationKind.Phone -> FluidIcons.PhoneAndroid
+    location.kind == GalleryDeleteLocationKind.NasPrivate -> FluidIcons.Storage
+    else -> FluidIcons.Group
   }
   FluidListRow(
     title = location.title,
@@ -465,7 +465,7 @@ fun GalleryShareSheetContent(
   permissionLabel: String? = null,
 ) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.Group,
+    icon = FluidIcons.Group,
     tone = GallerySheetTone.Brand,
     title = stringResource(R.string.share_title),
     message = pluralStringResource(R.plurals.share_message, count, count),
@@ -559,7 +559,7 @@ fun GalleryMobileDataSheetContent(
   budgetUsedFraction: Float? = null,
 ) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.NetworkCell,
+    icon = FluidIcons.NetworkCell,
     tone = GallerySheetTone.Caution,
     title = stringResource(R.string.mobile_data_title),
     message = stringResource(R.string.mobile_data_message),
@@ -676,7 +676,7 @@ fun GalleryDeviceApprovalSheetContent(
   modifier: Modifier = Modifier,
 ) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.Devices,
+    icon = FluidIcons.Devices,
     tone = GallerySheetTone.Brand,
     title = stringResource(R.string.device_title),
     message = stringResource(R.string.device_message),

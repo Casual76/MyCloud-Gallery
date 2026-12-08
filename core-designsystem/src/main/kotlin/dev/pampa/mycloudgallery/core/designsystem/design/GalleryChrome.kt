@@ -74,15 +74,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidCompactAdaptation
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPortal
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPresentation
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
+import dev.antigravity.fluidengine.ui.fluid.FluidPresentationMode
+import dev.antigravity.fluidengine.ui.fluid.FluidTransitionSource
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.GlassRole
 import dev.antigravity.fluidengine.ui.fluid.GlassTint
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.fluidTransitionSource
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.pampa.mycloudgallery.core.designsystem.a11y.LocalGalleryAccessibility
 import dev.pampa.mycloudgallery.core.designsystem.a11y.galleryGlass
 import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidSurface
@@ -773,7 +778,13 @@ fun GalleryChromePopoverAnchor(
   var open by remember { mutableStateOf(false) }
   var armed by remember { mutableStateOf(false) }
   var bounds by remember { mutableStateOf<Rect?>(null) }
-  Box(modifier = modifier.onGloballyPositioned { bounds = it.boundsInRoot() }) {
+  val namespace = rememberFluidGlassNamespace()
+  val source = remember(namespace) { FluidTransitionSource(ChromePopoverSourceId, namespace) }
+  Box(
+    modifier = modifier
+      .fluidTransitionSource(ChromePopoverSourceId, namespace, FluidCapsuleShape)
+      .onGloballyPositioned { bounds = it.boundsInRoot() },
+  ) {
     trigger {
       armed = true
       open = true
@@ -787,6 +798,9 @@ fun GalleryChromePopoverAnchor(
     origin = { bounds },
     presentation = FluidGlassModalPresentation.Popover,
     paneTitle = paneTitle,
+    source = source,
+    compactAdaptation = FluidCompactAdaptation.Popover,
+    mode = FluidPresentationMode.Modal,
   ) {
     Box(modifier = Modifier.background(veil).verticalScroll(rememberScrollState())) {
       panel { open = false }
@@ -879,3 +893,4 @@ fun Modifier.galleryChromeTag(name: String): Modifier = testTag("$GalleryChromeT
 const val GalleryChromeTagPrefix: String = "chrome-"
 
 private const val DisabledAlpha = 0.38f
+private const val ChromePopoverSourceId = "gallery-chrome-popover"

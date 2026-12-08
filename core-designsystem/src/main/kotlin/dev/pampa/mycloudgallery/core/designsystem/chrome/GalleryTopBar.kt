@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +47,9 @@ import dev.antigravity.fluidengine.ui.fluid.rememberCombinedGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.fluid.glassControlSurface
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBackIos
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.R
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
@@ -268,8 +268,8 @@ fun GalleryTopBar(
 @Composable
 private fun NavigationButton(onNavigate: () -> Unit, icon: GalleryNavigationIcon, fluid: Boolean) {
   val vector = when (icon) {
-    GalleryNavigationIcon.Back -> Icons.AutoMirrored.Rounded.ArrowBackIos
-    GalleryNavigationIcon.Close -> Icons.Rounded.Close
+    GalleryNavigationIcon.Back -> FluidIcons.ArrowBackIos
+    GalleryNavigationIcon.Close -> FluidIcons.Close
   }
   val description = stringResource(
     when (icon) {

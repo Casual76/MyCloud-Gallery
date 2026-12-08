@@ -7,12 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +30,12 @@ import dev.antigravity.fluidengine.ui.fluid.FluidSlider
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassRole
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.icons.Replay
+import dev.antigravity.fluidengine.ui.fluid.icons.VolumeOff
+import dev.antigravity.fluidengine.ui.fluid.icons.VolumeUp
 import dev.pampa.mycloudgallery.core.designsystem.a11y.galleryGlass
 import dev.pampa.mycloudgallery.core.designsystem.R
 import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryTintOnPhoto
@@ -111,9 +111,9 @@ fun GalleryVideoBar(
   ) {
     BarIconButton(
       icon = when {
-        ended -> Icons.Rounded.Replay
-        playing -> Icons.Rounded.Pause
-        else -> Icons.Rounded.PlayArrow
+        ended -> FluidIcons.Replay
+        playing -> FluidIcons.Filled.Pause
+        else -> FluidIcons.Filled.PlayArrow
       },
       description = stringResource(
         when {
@@ -161,7 +161,7 @@ fun GalleryVideoBar(
     )
     if (muted != null) {
       BarIconButton(
-        icon = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+        icon = if (muted) FluidIcons.VolumeOff else FluidIcons.VolumeUp,
         description = stringResource(if (muted) R.string.videobar_unmute else R.string.videobar_mute),
         onClick = onToggleMute,
       )

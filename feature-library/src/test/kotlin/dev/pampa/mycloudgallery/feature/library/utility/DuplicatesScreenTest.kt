@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -29,6 +30,9 @@ import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
+import dev.pampa.mycloudgallery.core.designsystem.testing.A11yAssertions
+import dev.pampa.mycloudgallery.core.designsystem.testing.A11yConfig
+import dev.pampa.mycloudgallery.core.designsystem.testing.A11yRule
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.library.duplicates.CleanupPlan
 import dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaIntents
@@ -457,13 +461,16 @@ open class DuplicatesScreenTest : ComposeScreenTest() {
     val nodes = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick), useUnmergedTree = false).fetchSemanticsNodes()
     assertThat(nodes).isNotEmpty()
     for (node in nodes) {
-      // La misura del controllo, non quella visibile: uno scatto tagliato dal bordo della riga che scorre e' largo uguale. Un nodo non ancora
-      // disposto (la lista lo prepara in anticipo) non e' ancora un bersaglio.
+      // Il bersaglio effettivo e' il maggiore fra i limiti del tocco (che comprendono l'estensione a 48 dp di Compose)
+      // e la misura del nodo (per gli scatti parzialmente tagliati dal bordo della riga che scorre), come in `A11yAssertions`.
       val b = node.size
       if (b.width == 0 && b.height == 0) continue
+      val t = node.touchBoundsInRoot
+      val width = maxOf(t.width, b.width.toFloat())
+      val height = maxOf(t.height, b.height.toFloat())
       val name = node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
         ?: node.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text
-      assertWithMessage("$where: bersaglio \"$name\" $b").that(minOf(b.width, b.height).toFloat()).isAtLeast(min)
+      assertWithMessage("$where: bersaglio \"$name\" ${width.toInt()}x${height.toInt()} (layout $b)").that(minOf(width, height)).isAtLeast(min)
     }
   }
 
@@ -471,9 +478,27 @@ open class DuplicatesScreenTest : ComposeScreenTest() {
   fun iControlliSonoAlmeno48dp_IdenticiESimili() {
     openSimilar()
     assertTargets("Simili")
+    assertTabsLayoutAndNoOverlap("Simili")
     composeRule.onNodeWithText("Identici").performClick()
     composeRule.waitForIdle()
     assertTargets("Identici")
+    assertTabsLayoutAndNoOverlap("Identici")
+  }
+
+  /**
+   * Verifica che `DuplicatesTabs` (`FluidGlassTabsSize.Large`) abbia altezza di layout >= 48 dp (non solo
+   * estensione di tocco) e che le sue schede non si sovrappongano ai controlli vicini (`A11yRule.OVERLAP`).
+   */
+  private fun assertTabsLayoutAndNoOverlap(where: String) {
+    val min = with(composeRule.density) { GalleryDimens.MinTouchTarget.toPx() } - 1f
+    val tabNode = composeRule.onNodeWithText("Identici").fetchSemanticsNode()
+    val trackHeight = tabNode.parent?.size?.height?.toFloat() ?: 0f
+    assertWithMessage("$where: altezza di layout del track DuplicatesTabs ($trackHeight)").that(trackHeight).isAtLeast(min)
+    val overlaps = A11yAssertions.check(
+      composeRule.onRoot().fetchSemanticsNode(),
+      A11yConfig(density = composeRule.density, rules = setOf(A11yRule.OVERLAP)),
+    )
+    assertWithMessage("$where: sovrapposizioni sui bersagli di tocco:\n${overlaps.joinToString("\n")}").that(overlaps).isEmpty()
   }
 
   @Test

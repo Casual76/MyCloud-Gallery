@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.feature.onboarding.steps
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,13 +23,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
-import dev.antigravity.fluidengine.ui.fluid.FluidSegmentedControl
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidMetricTile
@@ -354,13 +357,15 @@ internal fun PresetScreen(
       Column(verticalArrangement = Arrangement.spacedBy(OnboardingDimens.CardGap)) {
         val options = PreviewQuality.entries
         val labels = options.associateWith { stringResource(it.label()) }
-        FluidSegmentedControl(
-          options = options,
-          selected = form.quality,
-          onSelect = { form.quality = it },
-          modifier = Modifier.fillMaxWidth(),
-          label = { labels.getValue(it) },
-        )
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+          FluidGlassTabs(
+            options = options,
+            selected = form.quality,
+            onSelect = { form.quality = it },
+            size = FluidGlassTabsSize.Regular,
+            label = { labels.getValue(it) },
+          )
+        }
         Text(
           text = stringResource(form.quality.detail()),
           style = MaterialTheme.typography.bodyMedium,

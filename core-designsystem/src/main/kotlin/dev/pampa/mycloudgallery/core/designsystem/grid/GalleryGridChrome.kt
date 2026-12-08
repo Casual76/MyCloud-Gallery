@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,13 +38,17 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
-import dev.antigravity.fluidengine.ui.fluid.FluidSegmentedControl
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.GlassRole
+import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.pampa.mycloudgallery.core.designsystem.a11y.LocalGalleryAccessibility
 import dev.pampa.mycloudgallery.core.designsystem.a11y.galleryGlass
+import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidSurface
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
@@ -53,9 +58,10 @@ import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 // sulla riga).
 
 /**
- * I **segmenti dei livelli** (§2.4): Anni · Mesi · Giorni · Tutte, in una capsula di vetro che galleggia sopra la
- * griglia. E' l'alternativa al pinch per chi non puo' pizzicare (accessibilita') e la via piu' rapida per saltare
- * piu' livelli; dentro c'e' il controllo a segmenti dell'engine (la lente che scivola sul segmento scelto).
+ * I **segmenti dei livelli** (§2.4; Fluid Engine 4.0 R35 `F8.135`): Anni · Mesi · Giorni · Tutte, con
+ * [FluidGlassTabs] direttamente sul fondale della griglia (nessun contenitore di vetro attorno: zero
+ * vetro-su-vetro). E' l'alternativa al pinch per chi non puo' pizzicare (accessibilita') e la via piu'
+ * rapida per saltare piu' livelli.
  */
 @Composable
 fun GalleryGridLevelBar(
@@ -65,19 +71,29 @@ fun GalleryGridLevelBar(
   backdrop: GlassBackdropState,
   modifier: Modifier = Modifier,
 ) {
+  if (labels.isEmpty()) return
+  val solid = LocalGalleryAccessibility.current.solidSurfaces
+  val trackModifier = if (solid) {
+    Modifier.gallerySolidSurface(tint = GlassDefaults.floatingTint(), shape = FluidCapsuleShape)
+  } else {
+    Modifier
+  }
   Box(
     modifier = modifier
       .widthIn(max = LevelBarMaxWidth)
-      .fillMaxWidth()
-      .galleryGlass(state = backdrop, tint = GlassDefaults.floatingTint(), shape = FluidCapsuleShape, role = GlassRole.Floating)
-      .padding(LevelBarPadding),
+      .fillMaxWidth(),
+    contentAlignment = Alignment.Center,
   ) {
-    FluidSegmentedControl(
-      options = labels.indices.toList(),
-      selected = selected.coerceIn(0, labels.lastIndex),
-      onSelect = onSelect,
-      label = { labels[it] },
-    )
+    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+      FluidGlassTabs(
+        options = labels.indices.toList(),
+        selected = selected.coerceIn(0, labels.lastIndex),
+        onSelect = onSelect,
+        modifier = trackModifier,
+        size = FluidGlassTabsSize.Large,
+        label = { labels[it] },
+      )
+    }
   }
 }
 
@@ -272,7 +288,6 @@ fun GalleryGridJumpButton(
 /** La larghezza massima della capsula dei livelli: su un tablet non attraversa lo schermo. */
 val LevelBarMaxWidth: Dp = 360.dp
 
-private val LevelBarPadding = 6.dp
 private val NoticeMaxWidth = 560.dp
 private val NoticePadding = 12.dp
 private val NoticeGap = 12.dp

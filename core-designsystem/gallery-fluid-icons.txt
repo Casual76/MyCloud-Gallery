@@ -1,0 +1,26 @@
+# Icone di dominio di MyCloud Gallery (Material Symbols Rounded, peso 500), non presenti in engine/tools/icons/fluid-icons.txt.
+# Rigenera con:
+#   python3 engine/tools/icons/gen_fluid_icons.py --app core-designsystem/gallery-fluid-icons.txt \
+#     --package dev.pampa.mycloudgallery.core.designsystem.icon.fluid \
+#     --out core-designsystem/src/main/kotlin/dev/pampa/mycloudgallery/core/designsystem/icon/fluid
+
+account_circle               # account / profilo
+auto_awesome_mosaic   pieno  # scheda Raccolte nella tab bar (mosaico distinto da PhotoLibrary)
+battery_charging_full        # batteria e stato in carica
+broken_image                 # miniatura / immagine corrotta
+cloud_done                   # backup completato (nuvola spuntata)
+devices                      # dispositivi della famiglia
+family_restroom              # famiglia
+high_quality                 # qualita' delle anteprime
+history_toggle_off           # data stimata (badge)
+hourglass_top                # attesa finestra approvazione / verifica
+motion_photos_on             # foto in movimento
+network_cell                 # rete dati mobili (conferme)
+radio_button_unchecked       # scelta non selezionata (GalleryChoiceMark)
+remove                       # stato fermo (GalleryIconStatus.Stopped)
+rule                         # regole di backup
+sd_card                      # copia su disco/scheda esterna (Material Symbols per sd_storage)
+signal_cellular_alt          # rete cellulare
+touch_app                    # stato "tocca a te" (GalleryIconStatus.YourTurn)
+verified_user                # copia al sicuro sul NAS (sostituisce GppGood)
+vpn_lock                     # VPN di casa (WireGuard)

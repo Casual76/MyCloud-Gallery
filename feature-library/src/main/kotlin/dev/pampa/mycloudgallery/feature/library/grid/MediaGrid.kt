@@ -757,7 +757,7 @@ private val NoImage: State<ImageBitmap?> = mutableStateOf(null)
 /** La pausa prima di riscaldare le descrizioni delle celle in vista (solo con uno strumento di accessibilita' attivo). */
 private const val WarmDelayMs = 150L
 
-private const val FooterKey = "footer"
+internal const val FooterKey = "footer"
 
 /** Oltre questo numero di elementi l'intestazione non verifica se la sezione e' tutta selezionata (sarebbe lento). */
 private const val SectionCheckLimit = 600

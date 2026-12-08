@@ -90,7 +90,6 @@ import dev.antigravity.fluidengine.ui.fluidphysics.fluidPhysicsClip
 import dev.antigravity.fluidengine.ui.fluidphysics.rememberFluidPhysicsState
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryViewerMenuButton
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryViewerMenuHost
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryViewerMenuState
 import dev.pampa.mycloudgallery.core.designsystem.chrome.rememberGalleryViewerMenuState
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryExpandSpec
@@ -1390,10 +1389,6 @@ private fun ViewerOverlays(
   }
   // L'altra copia di un gruppo che non sta nell'indice: sopra tutto il resto.
   outsideCopy?.let { copyId -> OutsideCopyLayer(id = copyId, services = services, playback = playback, onClose = { outsideCopy = null }) }
-
-  // Il menu ⋮ a goccia (B4): il suo host, per ultimo (sopra tutto il resto, e il suo Indietro vince su quello del pannello informazioni). Con la goccia spenta (K1) non compone
-  // niente: il pop-up vive nel `FluidGlassModalHost` dell'app, che ha il suo Indietro.
-  GalleryViewerMenuHost(state = menuState, backdrop = backdrop)
 }
 
 /** Restringe di [end] pixel il lato destro: il chrome sta nella parte della foto, accanto alla colonna informazioni. */

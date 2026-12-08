@@ -3,8 +3,6 @@ package dev.pampa.mycloudgallery.core.designsystem.design
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,6 +13,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 
 /**
@@ -28,7 +28,7 @@ fun GalleryWarningNote(text: String, modifier: Modifier = Modifier) {
     horizontalArrangement = Arrangement.spacedBy(GalleryDimens.BadgeInset),
     verticalAlignment = Alignment.Top,
   ) {
-    Icon(imageVector = Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Glyph))
+    Icon(imageVector = FluidIcons.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Glyph))
     Text(text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }

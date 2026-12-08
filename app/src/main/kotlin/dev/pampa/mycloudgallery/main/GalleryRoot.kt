@@ -21,10 +21,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHost
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.fluidGlassModalObscured
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.GalleryPaneRules
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.GalleryPanes
@@ -173,6 +176,7 @@ val LocalViewerHost = staticCompositionLocalOf<ViewerHostState?> { null }
 fun GalleryRoot(content: @Composable () -> Unit) {
   val viewer = rememberSaveable(saver = ViewerHostState.Saver) { ViewerHostState(null) }
   val modal = rememberFluidGlassModalHostState()
+  val notifications = rememberFluidNotificationHostState()
   val backdrop = rememberGlassBackdrop()
   // Fase 10 (P5, D13 (5)): da finestra ampia, con "Affianca" scelto, la Libreria sta a sinistra (40%) e il viewer a destra (60%): ogni pannello e' una finestra piu' stretta
   // per le schermate dentro. Il posto di `content` e del viewer nell'albero e' sempre lo stesso: cambiare pannelli non ricrea niente (E-T2).
@@ -183,6 +187,7 @@ fun GalleryRoot(content: @Composable () -> Unit) {
   // R7 (revisione 4B): i fogli di conferma nascondono le sovrapposizioni delle altre app mentre sono aperti (L34).
   CompositionLocalProvider(
     LocalFluidGlassModalHostState provides modal,
+    LocalFluidNotificationHostState provides notifications,
     LocalViewerHost provides viewer,
     LocalViewerDock provides viewer,
     LocalConfirmSheetShield provides ConfirmSheetShield,
@@ -194,11 +199,19 @@ fun GalleryRoot(content: @Composable () -> Unit) {
       // dentro), in un RenderThread gia' oltre il budget di memoria: sull'S25 le miniature si ricaricavano a ogni
       // fotogramma. Il pop-up si compone un fotogramma dopo l'apertura (il portale scrive `visible` in un SideEffect):
       // nello stesso fotogramma questa radice si ricompone con il fondale, che si registra prima che il vetro lo legga.
+      // TODO(R36): esporre `isOnScreen` su `FluidNotificationHostState` per estendere `rootSource` anche alle notifiche
+      // senza modale aperto mantenendo zero layer a riposo; finche' `modal.isOnScreen` e' falso, `backdrop = null` usa
+      // la superficie dipinta senza campionare un fondale non registrato.
       val rootSource = if (modal.isOnScreen) Modifier.glassBackdropSource(backdrop) else Modifier
       Box(modifier = Modifier.fillMaxSize().then(rootSource).fluidGlassModalObscured()) {
         GalleryPanesLayout(panes = panes, split = split, library = content, viewer = { ViewerLayer(viewer) })
       }
       FluidGlassModalHost(state = modal, backdrop = backdrop)
+      FluidNotificationHost(
+        state = notifications,
+        modifier = Modifier.align(Alignment.TopCenter),
+        backdrop = if (modal.isOnScreen) backdrop else null,
+      )
     }
   }
 }

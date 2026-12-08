@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDone
@@ -67,6 +66,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidHairline
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeCloudButton
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromePopoverAnchor
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryCloudState
@@ -529,7 +530,7 @@ private fun ProblemNote(note: GalleryFooterNote) {
     GalleryFooterPill(
       note = note,
       onClick = if (detail != null) ({ open = !open }) else null,
-      trailing = if (detail != null) Icons.Outlined.Info else null,
+      trailing = if (detail != null) FluidIcons.Info else null,
     )
     if (open && detail != null) {
       Text(

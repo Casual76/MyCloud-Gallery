@@ -1,15 +1,26 @@
 package dev.pampa.mycloudgallery.core.designsystem.a11y
 
 import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.window.Dialog
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import org.junit.Rule
 import org.junit.Test
@@ -114,5 +125,109 @@ class GalleryDialogTest {
     shown = false
     composeRule.waitForIdle()
     assertThat(view.isAccessibilityDataSensitive).isFalse()
+  }
+
+  @Test
+  fun galleryFluidAlertSenzaHostMarcaLaFinestraDelDialogo_ancheSenzaContenuto() {
+    var root: View? = null
+    var alertView: View? = null
+    var shown by mutableStateOf(true)
+    composeRule.setContent {
+      MyCloudGalleryTheme(protectAccessibilityData = false) {
+        root = LocalView.current
+        if (shown) {
+          GalleryFluidAlert(
+            onDismissRequest = {},
+            title = "Conferma",
+            message = "Messaggio di prova",
+            actions = listOf(FluidAlertAction(label = "Ok", onClick = {})),
+            content = { alertView = LocalView.current },
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    assertThat(root!!.isAccessibilityDataSensitive).isFalse()
+    assertThat(alertView).isNotNull()
+    assertThat(alertView).isNotSameInstanceAs(root)
+    assertThat(alertView!!.isAccessibilityDataSensitive).isTrue()
+
+    shown = false
+    composeRule.waitForIdle()
+    assertThat(alertView!!.isAccessibilityDataSensitive).isFalse()
+  }
+
+  @Test
+  fun galleryFluidAlertSenzaHostConContentNullo_marcaLaFinestraDelDialogo() {
+    var root: View? = null
+    var dialogView: View? = null
+    composeRule.setContent {
+      MyCloudGalleryTheme(protectAccessibilityData = false) {
+        root = LocalView.current
+        GalleryFluidAlert(
+          onDismissRequest = {},
+          title = "Titolo solo testo",
+          message = "Nessun contenuto aggiuntivo",
+          actions = listOf(FluidAlertAction(label = "Chiudi", onClick = {})),
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Titolo solo testo").assertExists()
+    // Verifica la vista reale della finestra Dialog risalendo dal rootView della Dialog tramite Android View decor.
+    val roots = android.view.inspector.WindowInspector.getGlobalWindowViews()
+    dialogView = roots.lastOrNull { it !== root!!.rootView }
+    assertThat(root!!.isAccessibilityDataSensitive).isFalse()
+    assertThat(dialogView).isNotNull()
+    assertThat(hasSensitiveDescendant(dialogView!!)).isTrue()
+  }
+
+  @Test
+  fun galleryFluidAlertNellHostUsaLaFinestraPrincipaleELaLasciaMarcataAllaChiusura() {
+    var root: View? = null
+    var alertView: View? = null
+    var shown by mutableStateOf(true)
+    composeRule.setContent {
+      MyCloudGalleryTheme(protectAccessibilityData = true) {
+        root = LocalView.current
+        val host = rememberFluidGlassModalHostState()
+        val backdrop = rememberGlassBackdrop()
+        CompositionLocalProvider(LocalFluidGlassModalHostState provides host) {
+          Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().glassBackdropSource(backdrop)) {
+              if (shown) {
+                GalleryFluidAlert(
+                  onDismissRequest = {},
+                  title = "Avviso in host",
+                  actions = listOf(FluidAlertAction(label = "Ok", onClick = {})),
+                  content = { alertView = LocalView.current },
+                )
+              }
+            }
+            FluidGlassModalHost(state = host, backdrop = backdrop)
+          }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Avviso in host").assertExists()
+    assertThat(alertView).isSameInstanceAs(root)
+    assertThat(root!!.isAccessibilityDataSensitive).isTrue()
+
+    shown = false
+    composeRule.mainClock.advanceTimeBy(600)
+    composeRule.waitForIdle()
+    // Chiudere l'avviso in-host NON deve mai togliere la marcatura della finestra principale!
+    assertThat(root!!.isAccessibilityDataSensitive).isTrue()
+  }
+
+  private fun hasSensitiveDescendant(view: View): Boolean {
+    if (view.isAccessibilityDataSensitive) return true
+    if (view is android.view.ViewGroup) {
+      for (i in 0 until view.childCount) {
+        if (hasSensitiveDescendant(view.getChildAt(i))) return true
+      }
+    }
+    return false
   }
 }

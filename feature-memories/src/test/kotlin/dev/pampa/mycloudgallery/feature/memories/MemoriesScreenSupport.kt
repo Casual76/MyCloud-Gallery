@@ -23,13 +23,26 @@ internal abstract class MemoriesScreenTest : MemoriesComposeTest() {
   protected val rig = MemoriesRig()
   protected val images = TestMemoriesThumbnails()
 
-  protected fun showAll(fontScale: Float? = null, dark: Boolean = false, content: @Composable () -> Unit) =
-    show(dark = dark, fontScale = fontScale) { MemoriesHost { content() } }
+  protected fun showAll(fontScale: Float? = null, dark: Boolean = false, autoAdvance: Boolean = true, content: @Composable () -> Unit) =
+    show(dark = dark, fontScale = fontScale, autoAdvance = autoAdvance) { MemoriesHost { content() } }
 
   protected fun shows(text: String): Boolean = composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
+  protected fun speaks(text: String): Boolean {
+    if (shows(text)) return true
+    val described = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)).fetchSemanticsNodes()
+      .any { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.contains(text) } }
+    if (described) return true
+    return composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription)).fetchSemanticsNodes()
+      .any { node -> node.config.getOrNull(SemanticsProperties.StateDescription)?.contains(text) == true }
+  }
+
   protected fun assertShows(scene: String, vararg texts: String) {
     for (text in texts) assertWithMessage("$scene: manca «$text»").that(shows(text)).isTrue()
+  }
+
+  protected fun assertSpoken(scene: String, vararg texts: String) {
+    for (text in texts) assertWithMessage("$scene: manca (testo o descrizione) «$text»").that(speaks(text)).isTrue()
   }
 
   protected fun assertDoesNotShow(scene: String, vararg texts: String) {
@@ -93,12 +106,12 @@ internal abstract class MemoriesScreenTest : MemoriesComposeTest() {
    * Le stesse prove per piu' scene in un test solo: la composizione si fa una volta (`setContent` non si puo' richiamare) e le scene si danno il cambio.
    * A 1,3x i controlli non si sovrappongono, mai.
    */
-  protected fun checkScenes(fontScale: Float?, vararg scenes: Pair<String, @Composable () -> Unit>) {
+  protected fun checkScenes(fontScale: Float?, vararg scenes: Pair<String, @Composable () -> Unit>, autoAdvance: Boolean = true) {
     val current = mutableStateOf(0)
-    showAll(fontScale = fontScale) { scenes[current.value].second() }
+    showAll(fontScale = fontScale, autoAdvance = autoAdvance) { scenes[current.value].second() }
     for ((index, scene) in scenes.withIndex()) {
       composeRule.runOnUiThread { current.value = index }
-      composeRule.waitForIdle()
+      settle()
       val shown = if (fontScale != null) "${scene.first} 1,3x" else scene.first
       if (fontScale != null) assertNoOverlappingControls(shown)
       assertTouchTargets(shown)
@@ -109,12 +122,12 @@ internal abstract class MemoriesScreenTest : MemoriesComposeTest() {
    * Compone [content] una volta sola e restituisce il modo di cambiare lo stato mostrato: i test che guardano piu' stati della stessa schermata
    * non possono comporre due volte (`setContent` si chiama una volta per test).
    */
-  protected fun <T> switching(initial: T, fontScale: Float? = null, dark: Boolean = false, content: @Composable (T) -> Unit): (T) -> Unit {
+  protected fun <T> switching(initial: T, fontScale: Float? = null, dark: Boolean = false, autoAdvance: Boolean = true, content: @Composable (T) -> Unit): (T) -> Unit {
     val current = mutableStateOf(initial)
-    showAll(fontScale = fontScale, dark = dark) { content(current.value) }
+    showAll(fontScale = fontScale, dark = dark, autoAdvance = autoAdvance) { content(current.value) }
     return { next ->
       composeRule.runOnUiThread { current.value = next }
-      composeRule.waitForIdle()
+      settle()
     }
   }
 

@@ -61,6 +61,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMark
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMarkShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSwitch
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
@@ -296,6 +298,40 @@ internal fun ToggleRow(
         if (info != null) GalleryInfoButton(label = info, open = open, onToggle = { open = !open })
         FluidSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
       }
+    },
+    onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
+    disclosure = false,
+  )
+}
+
+/** Una riga di checklist con casella di spunta (`FluidSelectionMark`, ruolo Checkbox): tutta la riga e' il bersaglio (48 dp). */
+@Composable
+internal fun CheckRow(
+  title: String,
+  subtitle: String,
+  icon: ImageVector,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  tone: FluidTone = FluidTone.Primary,
+  enabled: Boolean = true,
+) {
+  FluidListRow(
+    title = title,
+    subtitle = subtitle,
+    modifier = modifier.semantics(mergeDescendants = true) {
+      role = Role.Checkbox
+      toggleableState = ToggleableState(checked)
+    },
+    tone = tone,
+    leading = { Icon(imageVector = icon, contentDescription = null) },
+    badge = {
+      FluidSelectionMark(
+        selected = checked,
+        shape = FluidSelectionMarkShape.Rounded,
+        enabled = enabled,
+        contentDescription = null,
+      )
     },
     onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
     disclosure = false,

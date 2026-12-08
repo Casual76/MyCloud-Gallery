@@ -2,6 +2,8 @@
 <resources>
   <!-- Libreria (P7: library/ e grid/, docs/fase3-progetto.md §2.4). -->
   <string name="library_title">Libreria</string>
+  <string name="library_open_transfers">Trasferimenti</string>
+  <string name="library_activity_open_description">%1$s · Apri Trasferimenti</string>
   <string name="library_open_settings">Impostazioni</string>
 
   <!-- Intestazioni e scrubber. -->

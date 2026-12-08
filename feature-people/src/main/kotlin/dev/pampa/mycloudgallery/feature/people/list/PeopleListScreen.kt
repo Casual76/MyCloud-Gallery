@@ -21,18 +21,26 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMode
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionState
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidSelectionBarPlacement
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidSelectionLabels
+import dev.antigravity.fluidengine.ui.fluid.toolbar.selectButton
+import dev.antigravity.fluidengine.ui.fluid.toolbar.selection
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
@@ -106,24 +114,48 @@ internal fun PeopleListScreen(
   val columns = metrics.columns(minColumn = PeopleDimens.TileMin, spacing = PeopleDimens.BlockGap, maxColumns = MAX_COLUMNS)
   // Giro 1 (CU-2): la sfumatura sopra il nome si sceglie dall'altezza vera delle schede (corta sotto i 140 dp: la bocca resta libera).
   val fade = personFadeHeight(personCardHeight(metrics.contentWidth, columns, PeopleDimens.BlockGap))
+  val resources = LocalContext.current.resources
   val ready = ui.state as? PeopleListState.Ready
   if (ready != null && !ui.selecting) KeepInstantShape(PeopleInstant.CODE, PeopleInstant.shapeOf(ready, columns))
+  val selectionState = remember(ui.selected) { FluidSelectionState(FluidSelectionMode.Explicit(ui.selected)) }
+  val selectLabel = stringResource(R.string.persone_select)
+  val doneLabel = stringResource(R.string.persone_select_done)
+  val mergeLabel = stringResource(R.string.persone_merge_action)
+  val selectionLabels = remember(resources, selectLabel, doneLabel) {
+    FluidSelectionLabels(
+      select = selectLabel,
+      done = doneLabel,
+      none = resources.getQuantityString(R.plurals.persone_selected, 0, 0),
+      count = { n -> resources.getQuantityString(R.plurals.persone_selected, n, n) },
+    )
+  }
   FluidScreen(
-    title = if (ui.selecting) LocalContext.current.resources.getQuantityString(R.plurals.persone_selected, ui.selected.size, ui.selected.size) else stringResource(R.string.persone_title),
+    title = if (ui.selecting) resources.getQuantityString(R.plurals.persone_selected, ui.selected.size, ui.selected.size) else stringResource(R.string.persone_title),
     modifier = modifier,
     onBack = handlers::onBack,
     listState = listState,
     metrics = metrics,
     contentMaxWidth = PeopleDimens.PageWidth,
-    actions = {
+    toolbar = {
       if (ui.selecting) {
-        GalleryBarButton(
-          icon = Icons.Rounded.CallMerge, contentDescription = stringResource(R.string.persone_merge_action), onClick = handlers::onMergeSelected,
-          enabled = ui.selected.size >= 2,
-        )
-        GalleryBarButton(icon = Icons.Rounded.Close, contentDescription = stringResource(R.string.persone_select_done), onClick = { handlers.onSetSelecting(false) })
+        selection(
+          state = selectionState,
+          count = ui.selected.size,
+          onSelectAll = null,
+          onDone = { handlers.onSetSelecting(false) },
+          placement = FluidSelectionBarPlacement.Top,
+          labels = selectionLabels,
+        ) {
+          button(
+            id = "merge",
+            icon = Icons.Rounded.CallMerge,
+            label = mergeLabel,
+            onClick = handlers::onMergeSelected,
+            enabled = ui.selected.size >= 2,
+          )
+        }
       } else if (ready != null) {
-        GalleryBarButton(icon = Icons.Rounded.Check, contentDescription = stringResource(R.string.persone_select), onClick = { handlers.onSetSelecting(true) })
+        selectButton(onClick = { handlers.onSetSelecting(true) }, label = selectLabel)
       }
     },
   ) {
@@ -135,7 +167,7 @@ internal fun PeopleListScreen(
     when (val state = ui.state) {
       is PeopleListState.Working -> working(state)
       PeopleListState.Empty -> item(key = "empty") {
-        PeopleFigureState(icon = Icons.Rounded.Face, title = stringResource(R.string.persone_empty_title))
+        PeopleFigureState(icon = FluidIcons.Face, title = stringResource(R.string.persone_empty_title))
       }
       is PeopleListState.Ready -> {
         if (!ui.selecting) proposals(ui.proposals, crops, handlers)
@@ -147,7 +179,7 @@ internal fun PeopleListScreen(
         }
         if (state.named.isEmpty() && state.unnamed.isEmpty()) {
           item(key = "none-named") {
-            PeopleFigureState(icon = Icons.Rounded.Face, title = stringResource(R.string.persone_none_named_title), why = stringResource(R.string.persone_none_named_detail))
+            PeopleFigureState(icon = FluidIcons.Face, title = stringResource(R.string.persone_none_named_title), why = stringResource(R.string.persone_none_named_detail))
           }
         }
         if (!ui.selecting && state.hiddenCount > 0) hiddenRow(state.hiddenCount, handlers)

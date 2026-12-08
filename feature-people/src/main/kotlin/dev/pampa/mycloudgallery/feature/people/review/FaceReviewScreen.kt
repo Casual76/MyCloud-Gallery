@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
@@ -19,8 +20,19 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMode
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionState
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidSelectionBarPlacement
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidSelectionLabels
+import dev.antigravity.fluidengine.ui.fluid.toolbar.selection
+import androidx.compose.runtime.remember
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryLargeFontSubtitleItem
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryToolbarSubtitle
 import dev.pampa.mycloudgallery.core.model.FaceLocator
 import dev.pampa.mycloudgallery.feature.people.R
 import dev.pampa.mycloudgallery.feature.people.contract.FaceReviewState
@@ -74,32 +86,68 @@ internal fun FaceReviewScreen(
   val grid = ui.state as? FaceReviewState.Grid
   val split = grid?.purpose == ReviewPurpose.SPLIT
   val who = personName ?: stringResource(R.string.persone_unnamed_in_sentence)
+  val rejectLabel = stringResource(R.string.persone_review_not_icon, who)
+  val ignoreLabel = stringResource(R.string.persone_review_ignore)
+  val splitLabel = stringResource(R.string.persone_split_apply)
+  val reviewTitle = stringResource(if (split) R.string.persone_split_title else R.string.persone_review_title)
+  val doneLabel = stringResource(R.string.persone_select_done)
+  val pageSubtitle = grid?.let { if (split) stringResource(R.string.persone_split_subtitle) else stringResource(R.string.persone_review_subtitle, who) }
+  val fontScale = LocalDensity.current.fontScale
+  val selectionState = remember(grid?.selection) { FluidSelectionState(FluidSelectionMode.Explicit(grid?.selection.orEmpty())) }
+  val selectionLabels = remember(resources, doneLabel, reviewTitle) {
+    FluidSelectionLabels(
+      done = doneLabel,
+      none = reviewTitle,
+      count = { n -> resources.getQuantityString(R.plurals.persone_selected, n, n) },
+    )
+  }
   FluidScreen(
-    title = stringResource(if (split) R.string.persone_split_title else R.string.persone_review_title),
-    subtitle = grid?.let { if (split) stringResource(R.string.persone_split_subtitle) else stringResource(R.string.persone_review_subtitle, who) },
+    title = reviewTitle,
+    subtitle = galleryToolbarSubtitle(pageSubtitle),
     modifier = modifier,
     onBack = handlers::onBack,
     listState = listState,
     metrics = metrics,
     contentMaxWidth = PeopleDimens.PageWidth,
-    actions = {
-      if (grid != null && !split) {
-        GalleryBarButton(
-          icon = Icons.Rounded.Close, contentDescription = stringResource(R.string.persone_review_not_icon, who), onClick = handlers::onReject,
-          enabled = grid.selection.isNotEmpty(),
-        )
-        GalleryBarButton(
-          icon = Icons.Rounded.VisibilityOff, contentDescription = stringResource(R.string.persone_review_ignore), onClick = handlers::onIgnore,
-          enabled = grid.selection.isNotEmpty(),
-        )
-      }
-      if (grid != null && split) {
-        GalleryBarButton(
-          icon = Icons.Rounded.CallSplit, contentDescription = stringResource(R.string.persone_split_apply), onClick = handlers::onSplit, enabled = grid.canApply,
-        )
+    toolbar = {
+      if (grid != null) {
+        selection(
+          state = selectionState,
+          count = grid.selection.size,
+          onSelectAll = null,
+          onDone = handlers::onBack,
+          placement = FluidSelectionBarPlacement.Top,
+          labels = selectionLabels,
+        ) {
+          if (!split) {
+            button(
+              id = "reject",
+              icon = FluidIcons.Close,
+              label = rejectLabel,
+              onClick = handlers::onReject,
+              enabled = grid.selection.isNotEmpty(),
+            )
+            button(
+              id = "ignore",
+              icon = FluidIcons.VisibilityOff,
+              label = ignoreLabel,
+              onClick = handlers::onIgnore,
+              enabled = grid.selection.isNotEmpty(),
+            )
+          } else {
+            button(
+              id = "split",
+              icon = Icons.Rounded.CallSplit,
+              label = splitLabel,
+              onClick = handlers::onSplit,
+              enabled = grid.canApply,
+            )
+          }
+        }
       }
     },
   ) {
+    galleryLargeFontSubtitleItem(pageSubtitle, fontScale)
     ui.message?.let { message -> item(key = "message") { PeopleMessageBlock(message, handlers::onDismissMessage) } }
     when (val state = ui.state) {
       FaceReviewState.Applying -> item(key = "applying") { FluidLoadingBlock() }
@@ -134,7 +182,7 @@ internal fun FaceReviewScreen(
           }
         }
         if (state.faces.isEmpty()) {
-          item(key = "empty") { PeopleFigureState(icon = Icons.Rounded.Face, title = stringResource(R.string.persone_review_empty_title)) }
+          item(key = "empty") { PeopleFigureState(icon = FluidIcons.Face, title = stringResource(R.string.persone_review_empty_title)) }
         } else {
           faceGrid("faces", state.faces, columns) { index, face, tileModifier ->
             val chosen = face.face in state.selection

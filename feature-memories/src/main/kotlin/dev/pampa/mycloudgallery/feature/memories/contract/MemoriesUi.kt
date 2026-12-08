@@ -71,6 +71,8 @@ data class PlayerUi(
   val controls: Boolean = false,
   val musicMissing: Boolean = false,
   val gone: Boolean = false,
+  /** Contatore monotono dei cambi o annullamenti di navigazione (es. «Precedente» che annulla un filtro in corso). */
+  val navigationRevision: Long = 0L,
 ) {
   override fun toString(): String = "PlayerUi($state, ${items.size} elementi, gone=$gone)"
 }

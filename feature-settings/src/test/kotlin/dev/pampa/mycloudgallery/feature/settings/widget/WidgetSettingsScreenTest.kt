@@ -129,13 +129,16 @@ class WidgetSettingsScreenTest {
   fun laPaginaMostraLeDueScelteELaSceltaAttivaEQuellaGiusta() {
     page(WidgetContent.PHOTOS_ONLY, WidgetRefresh.HOURS_6)
     for (id in listOf(R.string.widget_content_memory_then_photos, R.string.widget_content_photos_only, R.string.widget_content_memories_only)) assertThat(has(string(id))).isTrue()
-    for (id in listOf(R.string.widget_period_hours_3, R.string.widget_period_hours_6, R.string.widget_period_daily)) assertThat(has(string(id))).isTrue()
+    // Il selettore frequenza mostra subito la scelta attiva ("Ogni 6 ore") e apre le 3 opzioni al tocco.
+    assertThat(has(string(R.string.widget_period_hours_6))).isTrue()
     val selected = rule.onAllNodes(SemanticsMatcher("scelta attiva") { it.config.getOrNull(SemanticsProperties.Selected) == true && it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton })
       .fetchSemanticsNodes()
-    assertThat(selected).hasSize(2)
+    assertThat(selected).hasSize(1)
     val names = selected.map { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ") }
     assertThat(names.any { it.contains(string(R.string.widget_content_photos_only)) }).isTrue()
-    assertThat(names.any { it.contains(string(R.string.widget_period_hours_6)) }).isTrue()
+    rule.onNodeWithText(string(R.string.widget_period_hours_6)).performClick()
+    rule.waitForIdle()
+    for (id in listOf(R.string.widget_period_hours_3, R.string.widget_period_hours_6, R.string.widget_period_daily)) assertThat(has(string(id))).isTrue()
   }
 
   @Test
@@ -145,8 +148,14 @@ class WidgetSettingsScreenTest {
     page(WidgetContent.MEMORY_THEN_PHOTOS, WidgetRefresh.HOURS_3, { contents += it }, { periods += it })
     rule.onNodeWithText(string(R.string.widget_content_photos_only)).performClick()
     rule.onNodeWithText(string(R.string.widget_content_memory_then_photos)).performClick()
-    rule.onNodeWithText(string(R.string.widget_period_daily)).performClick()
+    // Apre il selettore frequenza (mostra "Ogni 3 ore"), sceglie "Ogni giorno", poi riapre e tocca "Ogni 3 ore" (gia' attiva).
     rule.onNodeWithText(string(R.string.widget_period_hours_3)).performClick()
+    rule.waitForIdle()
+    rule.onNodeWithText(string(R.string.widget_period_daily)).performClick()
+    rule.waitForIdle()
+    rule.onNodeWithText(string(R.string.widget_period_hours_3)).performClick()
+    rule.waitForIdle()
+    rule.onAllNodes(hasText(string(R.string.widget_period_hours_3)))[1].performClick()
     rule.waitForIdle()
     assertThat(contents).containsExactly(WidgetContent.PHOTOS_ONLY)
     assertThat(periods).containsExactly(WidgetRefresh.DAILY)
@@ -157,8 +166,8 @@ class WidgetSettingsScreenTest {
   fun perIlBloccoEPerLaSchermataDiBloccoCeSoloLaRegola() {
     page()
     val allChoices = rule.onAllNodes(SemanticsMatcher("scelta") { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton }).fetchSemanticsNodes()
-    // Sei scelte in tutto (tre contenuti e tre frequenze): nessun interruttore e nessuna scelta per il blocco.
-    assertThat(allChoices).hasSize(6)
+    // Tre scelte contenuto a vista (piu' il selettore frequenza chiuso): nessun interruttore e nessuna scelta per il blocco.
+    assertThat(allChoices).hasSize(3)
     assertThat(rule.onAllNodes(SemanticsMatcher("interruttore") { it.config.getOrNull(SemanticsProperties.Role) == Role.Switch }).fetchSemanticsNodes()).isEmpty()
     // I3 (fase I): le regole stanno dietro la «i» della sezione, a un tocco.
     // Giro 2 (CS-21): la riga della «i» e' quella comune (GalleryInfoRow): un tasto con l'etichetta e il perche' nella descrizione.

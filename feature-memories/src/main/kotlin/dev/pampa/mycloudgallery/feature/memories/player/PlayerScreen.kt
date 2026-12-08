@@ -1,58 +1,57 @@
 package dev.pampa.mycloudgallery.feature.memories.player
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.NavigateBefore
-import androidx.compose.material.icons.rounded.NavigateNext
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
-import kotlin.math.abs
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
-import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidIcon
+import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
+import dev.antigravity.fluidengine.ui.fluid.FluidStories
+import dev.antigravity.fluidengine.ui.fluid.FluidStoriesLabels
+import dev.antigravity.fluidengine.ui.fluid.FluidStory
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronLeft
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidStoriesState
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
+import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
+import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.memories.R
 import dev.pampa.mycloudgallery.feature.memories.contract.MemoriesThumbnails
 import dev.pampa.mycloudgallery.feature.memories.contract.PlayerClipSurface
@@ -62,14 +61,14 @@ import dev.pampa.mycloudgallery.feature.memories.contract.PlayerState
 import dev.pampa.mycloudgallery.feature.memories.contract.PlayerUi
 import dev.pampa.mycloudgallery.feature.memories.page.cellDescription
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesDimens
+import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesHost
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesText
-import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
-import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
+import kotlinx.coroutines.flow.distinctUntilChanged
 
-// LA PRESENTAZIONE (`MemoryPlayer`; Fase 9, P9; docs/fase9-progetto.md §1.5 `PlayerState`, §2.4, D13, E-MEM19): schermo intero, scuro. Il palco con
-// l'immagine, in basso i comandi (dopo un tocco, in pausa, sulla carta finale, con TalkBack sempre), in alto "Chiudi" e dove si e'. Il titolo sta
-// sopra la copertina nei primi 2 secondi, **su un velo** che lo rende leggibile. Mai due controlli sovrapposti, bersagli da 48 dp, testo a 1,3x.
-// Con TalkBack: niente parte da solo, ogni foto ha la sua descrizione e le azioni "Foto successiva" e "Foto precedente".
+// LA PRESENTAZIONE (`MemoryPlayer`; Fase 9, P9 -> Fluid Engine 4.0 R35 `FluidStories`, F8.99): schermo intero, scuro, sopra tutto nel portale
+// `FluidGlassModalHost` (`MemoriesHost`). `PlayerController` resta l'unica fonte di verita' per il filtro finale dei Nascosti (D31/E-H8),
+// il focus audio, la musica, TalkBack e la carta finale (`EndCard`). `FluidStories` fornisce barre di avanzamento segmentate, gesti di storia
+// (tocco lati, pressione lunga con barre nascoste, trascinamento giu' con elastico, Indietro), azioni TalkBack e barre di sistema coerenti.
 
 /** Cosa la presentazione chiede fuori da se': ognuna passa dal controllore. */
 internal interface PlayerHandlers {
@@ -86,6 +85,12 @@ internal interface PlayerHandlers {
   fun onRestart()
 
   fun onExit()
+
+  /** Il dito tenuto fermo su `FluidStories`: ferma l'avanzamento senza fermare la musica. */
+  fun onHeldChanged(held: Boolean) = Unit
+
+  /** Collega/scollega l'orologio unico di `FluidStories` sul controllore (evita doppi timer e rispetta «Tempo per agire»). */
+  fun onExternalClock(enabled: Boolean) = Unit
 }
 
 @Composable
@@ -97,17 +102,292 @@ internal fun PlayerScreen(
   handlers: PlayerHandlers,
   modifier: Modifier = Modifier,
 ) {
-  // La presentazione e' sempre scura (§2.4): un tema scuro dedicato, qualunque sia il tema dell'app.
-  PlayerTheme {
-    val state = ui.state
-    val snapshot = ui.snapshot
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-      when {
-        ui.gone -> Gone(handlers)
-        state == null || snapshot == null -> Loading()
-        state is PlayerState.Ended -> EndCard(ui, state, snapshot, thumbnails, handlers)
-        else -> Playing(ui, state, snapshot, thumbnails, images, clips, handlers)
+  // Un host dei modali c'e' sempre (la radice di `:app`, o il ripiego di `MemoriesHost` nei test e nelle anteprime).
+  MemoriesHost {
+    // La presentazione e' sempre scura (§2.4): un tema scuro dedicato, qualunque sia il tema dell'app.
+    PlayerTheme {
+      val state = ui.state
+      val snapshot = ui.snapshot
+      val darkGround = MaterialTheme.colorScheme.background
+      val darkAccent = MaterialTheme.colorScheme.primary
+      val darkInk = MaterialTheme.colorScheme.onBackground
+
+      val storiesVisible = !ui.gone &&
+        snapshot != null &&
+        (state is PlayerState.Playing || state is PlayerState.Paused) &&
+        ui.items.isNotEmpty()
+
+      Box(modifier = modifier.fillMaxSize().background(darkGround)) {
+        when {
+          ui.gone -> Gone(handlers)
+          state == null || snapshot == null || ui.items.isEmpty() -> Loading()
+          state is PlayerState.Ended -> EndCard(ui, state, snapshot, thumbnails, handlers)
+          else -> Unit
+        }
       }
+
+      // Orologio unico: mentre `PlayerScreen` è montato, `FluidStories` guida i tempi delle slide (compreso «Tempo per agire»).
+      DisposableEffect(handlers) {
+        handlers.onExternalClock(true)
+        onDispose { handlers.onExternalClock(false) }
+      }
+
+      val memoryId = ui.header?.id
+      val activeItem = state?.itemOrNull()
+      val activeMedia = activeItem?.media
+      val currentMediaIds = remember(ui.items) { ui.items.mapTo(HashSet(ui.items.size)) { it.media } }
+      val vettedStore = remember(memoryId) { LinkedHashSet<MediaId>() }
+      // D31 / E-H8: una foto futura non ancora approvata da `PlayerController` (`FinalFilter.hiddenAmong`) non espone
+      // mai né la sua immagine né la sua descrizione TalkBack prima che il controllore la pubblichi come elemento corrente;
+      // se il ricordo sparisce (`ui.gone`) o esce dalla riproduzione, svuotiamo subito lo stato autorizzato.
+      val vettedIds = remember(memoryId, storiesVisible, ui.gone, activeMedia, currentMediaIds) {
+        if (!storiesVisible || ui.gone) {
+          vettedStore.clear()
+          emptySet()
+        } else {
+          vettedStore.retainAll(currentMediaIds)
+          if (activeMedia != null) vettedStore.add(activeMedia)
+          vettedStore.toSet()
+        }
+      }
+      val introLatch = remember(memoryId) { IntroLatch() }
+      if (ui.intro != null) introLatch.seen = true
+
+      val context = LocalContext.current
+      val resources = context.resources
+      val accessibility = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+      var systemTalkBack by remember(accessibility) { mutableStateOf(accessibility?.isTouchExplorationEnabled == true) }
+      DisposableEffect(accessibility) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { systemTalkBack = it }
+        accessibility?.addTouchExplorationStateChangeListener(listener)
+        systemTalkBack = accessibility?.isTouchExplorationEnabled == true
+        onDispose { accessibility?.removeTouchExplorationStateChangeListener(listener) }
+      }
+
+      val controllerIndex = state?.indexOrNull()?.coerceIn(0, (ui.items.size - 1).coerceAtLeast(0)) ?: 0
+      val isPlaying = state is PlayerState.Playing
+      val isTalkBack = state?.talkBack == true
+      val talkBackActive = isTalkBack || systemTalkBack
+      val controllerPaused = state is PlayerState.Paused || talkBackActive
+      val isReducedMotion = state?.reducedMotion == true
+
+      val memoryTitle = remember(resources, ui.header) {
+        ui.header?.let { header ->
+          MemoriesText.title(resources, header.kind, header.title, header.personName, header.placeNames)
+        }
+      }
+      val labels = remember(resources) {
+        FluidStoriesLabels(
+          next = resources.getString(R.string.memorie_player_next),
+          previous = resources.getString(R.string.memorie_player_previous),
+          pause = resources.getString(R.string.memorie_player_pause),
+          resume = resources.getString(R.string.memorie_player_play),
+          close = resources.getString(R.string.memorie_player_close_short),
+          paused = resources.getString(R.string.memorie_player_pause),
+          position = { n, total -> resources.getString(R.string.memorie_player_position, n, total) },
+        )
+      }
+
+      val showFooter = ui.musicMissing || ui.intro != null || (ui.controls && !systemTalkBack)
+      val activeStories = if (storiesVisible) {
+        val snap = checkNotNull(snapshot)
+        val count = ui.items.size
+        ui.items.mapIndexed { i, item ->
+          val isVetted = item.media in vettedIds
+          val at = snap.indexOf(item.media)
+          val baseDescription = if (isVetted) describe(resources, ui, snap, at) else ""
+          val position = resources.getString(R.string.memorie_player_position, i + 1, count)
+          val spoken = when {
+            !isVetted -> ""
+            isTalkBack -> "$baseDescription. $position"
+            else -> baseDescription
+          }
+          val introExtra = if (i == 0 && introLatch.seen) PlayerTimings.INTRO_MS else 0L
+          // Orologio unico in `FluidStories` (onora «Tempo per agire», pausa, dito tenuto fermo, trascinamento e TalkBack).
+          val storyDuration = durationOf(item) + introExtra
+          FluidStory(
+            key = item.media.value,
+            description = spoken,
+            durationMillis = storyDuration,
+            ground = darkGround,
+            accent = darkAccent,
+            ink = darkInk,
+            background = {
+              PlayerTheme {
+                Box(Modifier.fillMaxSize()) {
+                  if (isVetted) {
+                    PlayerStage(
+                      snapshot = snap,
+                      item = item,
+                      index = i,
+                      moving = isCurrent && isPlaying && ui.intro == null,
+                      reducedMotion = isReducedMotion,
+                      durationMs = durationOf(item),
+                      thumbnails = thumbnails,
+                      images = images,
+                      clips = clips,
+                      modifier = Modifier.fillMaxSize(),
+                    )
+                  }
+                  TopScrim(modifier = Modifier.align(Alignment.TopCenter))
+                }
+              }
+            },
+            footer = if (showFooter) {
+              {
+                PlayerTheme {
+                  StoryFooter(
+                    ui = ui,
+                    playing = isPlaying,
+                    talkBack = isTalkBack,
+                    systemTalkBack = systemTalkBack,
+                    handlers = handlers,
+                  )
+                }
+              }
+            } else {
+              null
+            },
+            content = {},
+          )
+        }
+      } else {
+        // D31 / E-H8: nessun contenuto vecchio mantenuto in cache durante l'uscita o quando il ricordo diventa `gone`.
+        emptyList()
+      }
+
+      val storiesState = rememberFluidStoriesState(initialIndex = controllerIndex)
+      val bridge = remember {
+        StoriesBridge(
+          syncedIndex = controllerIndex,
+          syncedPaused = controllerPaused,
+          syncedHeld = false,
+          ready = false,
+        )
+      }
+      val currentHandlers by rememberUpdatedState(handlers)
+      val currentTalkBack by rememberUpdatedState(talkBackActive)
+      val fallbackPaneTitle = stringResource(R.string.memorie_player_loading)
+
+      FluidStories(
+        visible = storiesVisible,
+        stories = activeStories,
+        onDismissRequest = {
+          // TODO(R36, MG-06): in R35 `FluidStories` lega `state.onEnd` e chiusura allo stesso callback `onDismissRequest`;
+          // appena R36 espone `onFinished`, instradare `onFinished` direttamente a `currentHandlers.onNext()` così anche
+          // tap a destra / TalkBack «Foto successiva» sull'ultima foto aprono sempre `EndCard`.
+          val reachedAutoEnd = storiesState.progress >= 1f &&
+            activeStories.isNotEmpty() &&
+            storiesState.index == activeStories.lastIndex
+          if (reachedAutoEnd) currentHandlers.onNext() else currentHandlers.onExit()
+        },
+        state = storiesState,
+        title = if (ui.intro == null) memoryTitle else null,
+        paneTitle = memoryTitle ?: fallbackPaneTitle,
+        labels = labels,
+      )
+
+      // 1. Controllore -> FluidStories: mantiene l'indice e la pausa allineati senza generare echi verso il controllore.
+      // `ui.navigationRevision` garantisce il riallineamento anche quando `previous()` annulla un avanzamento in corso
+      // lasciando invariato `controllerIndex` (es. tocco sul lato destro in pausa seguito dal tasto «Precedente» in basso).
+      LaunchedEffect(storiesVisible, controllerIndex, controllerPaused, activeStories.size, ui.navigationRevision) {
+        if (!storiesVisible) {
+          bridge.ready = false
+          if (bridge.syncedHeld) {
+            bridge.syncedHeld = false
+            currentHandlers.onHeldChanged(false)
+          }
+          return@LaunchedEffect
+        }
+        bridge.syncedIndex = controllerIndex
+        bridge.syncedPaused = controllerPaused
+        if (storiesState.index != controllerIndex) storiesState.goTo(controllerIndex)
+        if (controllerPaused && !storiesState.paused) storiesState.pause()
+        else if (!controllerPaused && storiesState.paused) storiesState.resume()
+        bridge.ready = true
+      }
+
+      // 2. FluidStories -> Controllore: gesti di storia (tocco lati, pausa/riprendi, dito tenuto fermo, azioni TalkBack).
+      LaunchedEffect(storiesState, storiesVisible) {
+        if (!storiesVisible) return@LaunchedEffect
+        snapshotFlow { StoriesSignal(storiesState.index, storiesState.paused, storiesState.held) }
+          .distinctUntilChanged()
+          .collect { signal ->
+            if (!bridge.ready) return@collect
+            if (signal.index != bridge.syncedIndex) {
+              val previous = bridge.syncedIndex
+              bridge.syncedIndex = signal.index
+              if (signal.index > previous) currentHandlers.onNext() else currentHandlers.onPrevious()
+            }
+            if (signal.paused != bridge.syncedPaused) {
+              if (currentTalkBack && !signal.paused) {
+                // TODO(R36, MG-06): con TalkBack l'avanzamento è solo manuale; ripristina subito la pausa così lo stato
+                // annunciato da `FluidStories` resta coerente finché R36 non nasconde Pausa/Riproduci in modalità TalkBack.
+                storiesState.pause()
+                bridge.syncedPaused = true
+              } else {
+                bridge.syncedPaused = signal.paused
+                if (signal.paused) currentHandlers.onPause() else currentHandlers.onPlay()
+              }
+            }
+            if (signal.held != bridge.syncedHeld) {
+              bridge.syncedHeld = signal.held
+              currentHandlers.onHeldChanged(signal.held)
+            }
+          }
+      }
+    }
+  }
+}
+
+private class IntroLatch(var seen: Boolean = false)
+
+private class StoriesBridge(
+  var syncedIndex: Int,
+  var syncedPaused: Boolean,
+  var syncedHeld: Boolean,
+  var ready: Boolean,
+)
+
+private data class StoriesSignal(val index: Int, val paused: Boolean, val held: Boolean)
+
+@Composable
+private fun TopScrim(modifier: Modifier = Modifier) {
+  val scrim = MaterialTheme.colorScheme.scrim
+  Box(
+    modifier = modifier
+      .fillMaxWidth()
+      .height(MemoriesDimens.PlayerTopScrim)
+      .background(Brush.verticalGradient(listOf(scrim.copy(alpha = VEIL_ALPHA), scrim.copy(alpha = 0f)))),
+  )
+}
+
+@Composable
+private fun StoryFooter(
+  ui: PlayerUi,
+  playing: Boolean,
+  talkBack: Boolean,
+  systemTalkBack: Boolean,
+  handlers: PlayerHandlers,
+) {
+  val scrim = MaterialTheme.colorScheme.scrim
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .background(Brush.verticalGradient(listOf(scrim.copy(alpha = 0f), scrim.copy(alpha = VEIL_ALPHA))))
+      .padding(MemoriesDimens.PlayerInset),
+    verticalArrangement = Arrangement.spacedBy(MemoriesDimens.TightGap),
+  ) {
+    if (ui.musicMissing) {
+      FluidInlineMessage(
+        message = stringResource(R.string.memorie_player_music_missing),
+        tone = FluidTone.Warning,
+        title = stringResource(R.string.memorie_message_title),
+      )
+    }
+    ui.intro?.let { intro -> Intro(intro, talkBack = talkBack) }
+    if (ui.controls && !systemTalkBack) {
+      Controls(playing = playing, talkBack = talkBack, handlers = handlers)
     }
   }
 }
@@ -115,7 +395,11 @@ internal fun PlayerScreen(
 @Composable
 private fun Loading() {
   Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Text(text = stringResource(R.string.memorie_player_loading), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+      text = stringResource(R.string.memorie_player_loading),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
   }
 }
 
@@ -127,100 +411,13 @@ private fun Gone(handlers: PlayerHandlers) {
     title = stringResource(R.string.memorie_gone_title),
     modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(MemoriesDimens.PlayerInset),
   ) {
-    FluidButton(text = stringResource(R.string.memorie_back_to_memories), onClick = handlers::onExit, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true)
-  }
-}
-
-@Composable
-private fun Playing(
-  ui: PlayerUi,
-  state: PlayerState,
-  snapshot: TimelineSnapshot,
-  thumbnails: MemoriesThumbnails,
-  images: PlayerImages,
-  clips: PlayerClipSurface,
-  handlers: PlayerHandlers,
-) {
-  val resources = LocalContext.current.resources
-  val item = checkNotNull(state.itemOrNull())
-  val index = checkNotNull(state.indexOrNull())
-  val density = LocalDensity.current.density
-  var size by remember { mutableStateOf(IntSize.Zero) }
-  var drag by remember { mutableFloatStateOf(0f) }
-  val at = snapshot.indexOf(item.media)
-  val description = describe(resources, ui, snapshot, at)
-  val position = stringResource(R.string.memorie_player_position, index + 1, ui.items.size)
-  val next = stringResource(R.string.memorie_player_next)
-  val previous = stringResource(R.string.memorie_player_previous)
-  Box(
-    modifier = Modifier
-      .fillMaxSize()
-      .onSizeChanged { size = it }
-      .pointerInput(Unit) { detectTapGestures(onTap = { handlers.onTap() }) }
-      .pointerInput(Unit) {
-        var dx = 0f
-        var dy = 0f
-        detectDragGestures(
-          onDragStart = {
-            dx = 0f
-            dy = 0f
-            drag = 0f
-          },
-          onDragEnd = {
-            drag = 0f
-            when (PlayerGestures.resolve(dx, dy, size.width.toFloat(), size.height.toFloat(), density = density)) {
-              PlayerGesture.NEXT -> handlers.onNext()
-              PlayerGesture.PREVIOUS -> handlers.onPrevious()
-              PlayerGesture.EXIT -> handlers.onExit()
-              PlayerGesture.NONE -> Unit
-            }
-          },
-          onDragCancel = { drag = 0f },
-          onDrag = { change, amount ->
-            change.consume()
-            dx += amount.x
-            dy += amount.y
-            if (abs(dy) > abs(dx) && dy > 0f && !state.reducedMotion) drag = dy
-          },
-        )
-      }
-      .semantics {
-        customActions = listOf(
-          CustomAccessibilityAction(next) {
-            handlers.onNext()
-            true
-          },
-          CustomAccessibilityAction(previous) {
-            handlers.onPrevious()
-            true
-          },
-        )
-      }
-      .graphicsLayer { translationY = drag },
-  ) {
-    PlayerStage(
-      snapshot = snapshot,
-      item = item,
-      index = index,
-      moving = state is PlayerState.Playing && ui.intro == null,
-      reducedMotion = state.reducedMotion,
-      durationMs = durationOf(item),
-      thumbnails = thumbnails,
-      images = images,
-      clips = clips,
-      modifier = Modifier
-        .fillMaxSize()
-        .semantics {
-          contentDescription = if (state.talkBack) "$description. $position" else description
-          liveRegion = LiveRegionMode.Polite
-        }
+    FluidButton(
+      text = stringResource(R.string.memorie_back_to_memories),
+      onClick = handlers::onExit,
+      style = FluidButtonStyle.Tinted,
+      size = FluidButtonSize.Large,
+      fillWidth = true,
     )
-    ui.intro?.let { intro -> Intro(intro, talkBack = state.talkBack, modifier = Modifier.align(Alignment.BottomStart)) }
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(MemoriesDimens.PlayerInset), verticalArrangement = Arrangement.SpaceBetween) {
-      TopBar(position = position, notice = ui.musicMissing, handlers = handlers)
-      if (ui.controls) Controls(playing = state is PlayerState.Playing, talkBack = state.talkBack, handlers = handlers)
-      else Progress(index, ui.items.size)
-    }
   }
 }
 
@@ -232,29 +429,10 @@ internal fun describe(resources: android.content.res.Resources, ui: PlayerUi, sn
   return ui.header?.personName?.let { resources.getString(R.string.memorie_player_photo_with, withPlace, it) } ?: withPlace
 }
 
-/** In alto: "Chiudi" a sinistra, dove si e' a destra; sotto, se serve, l'avviso che la canzone non c'e' piu'. */
-@Composable
-private fun TopBar(position: String, notice: Boolean, handlers: PlayerHandlers) {
-  Column(verticalArrangement = Arrangement.spacedBy(MemoriesDimens.TightGap)) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-      FluidButton(
-        text = stringResource(R.string.memorie_player_close_short), onClick = handlers::onExit, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, grip = FluidPressGrip.YieldsToScroll,
-        leading = { Icon(imageVector = Icons.Rounded.Close, contentDescription = null) },
-      )
-      Text(text = position, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (notice) {
-      FluidInlineMessage(message = stringResource(R.string.memorie_player_music_missing), tone = FluidTone.Warning, title = stringResource(R.string.memorie_message_title))
-    }
-  }
-}
-
 /**
- * In basso: "Pausa" o "Riproduci" a tutta larghezza e, sotto, "Foto precedente" e "Foto successiva" una accanto all'altra (mai tre bottoni stretti in una riga: le
- * parole si spezzerebbero). Con TalkBack niente "Riproduci": non parte niente da solo.
- *
- * Fluid Engine 3.0: un pulsante tiene il dito di serie, e questi stanno sopra i gesti della presentazione (avanti e indietro di lato, esci in basso). Tutti i
- * pulsanti della presentazione cedono il dito (`FluidPressGrip.YieldsToScroll`): un dito che parte su "Avanti" e scorre fa il gesto, e il pulsante non clicca.
+ * In basso (dentro `FluidStory.footer`, raggiungibile da TalkBack): "Pausa" o "Riproduci" a tutta larghezza e, sotto,
+ * "Foto precedente" e "Foto successiva" una accanto all'altra. Con TalkBack niente "Riproduci": non parte niente da solo.
+ * Tutti i pulsanti cedono il dito (`FluidPressGrip.YieldsToScroll`) sopra i gesti della storia.
  */
 @Composable
 private fun Controls(playing: Boolean, talkBack: Boolean, handlers: PlayerHandlers) {
@@ -263,32 +441,35 @@ private fun Controls(playing: Boolean, talkBack: Boolean, handlers: PlayerHandle
       FluidButton(
         text = stringResource(if (playing) R.string.memorie_player_pause else R.string.memorie_player_play),
         onClick = if (playing) handlers::onPause else handlers::onPlay,
-        size = FluidButtonSize.Large, fillWidth = true, grip = FluidPressGrip.YieldsToScroll,
-        leading = { Icon(imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null) },
+        size = FluidButtonSize.Large,
+        fillWidth = true,
+        grip = FluidPressGrip.YieldsToScroll,
+        leading = { FluidIcon(imageVector = if (playing) FluidIcons.Pause else FluidIcons.PlayArrow, contentDescription = null) },
       )
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MemoriesDimens.TightGap)) {
-      // Il testo e' corto (un bottone da 50 dp non regge due righe a testo grande); per TalkBack la frase intera.
+      // Il testo e' corto (un bottone da 54 dp non regge due righe a testo grande); per TalkBack la frase intera.
       val previous = stringResource(R.string.memorie_player_previous)
       val next = stringResource(R.string.memorie_player_next)
       FluidButton(
-        text = stringResource(R.string.memorie_player_back), onClick = handlers::onPrevious, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, grip = FluidPressGrip.YieldsToScroll,
-        modifier = Modifier.weight(1f).semantics { contentDescription = previous }, leading = { Icon(imageVector = Icons.Rounded.NavigateBefore, contentDescription = null) },
+        text = stringResource(R.string.memorie_player_back),
+        onClick = handlers::onPrevious,
+        style = FluidButtonStyle.Tinted,
+        size = FluidButtonSize.Large,
+        grip = FluidPressGrip.YieldsToScroll,
+        modifier = Modifier.weight(1f).semantics { contentDescription = previous },
+        leading = { FluidIcon(imageVector = FluidIcons.ChevronLeft, contentDescription = null) },
       )
       FluidButton(
-        text = stringResource(R.string.memorie_player_forward), onClick = handlers::onNext, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, grip = FluidPressGrip.YieldsToScroll,
-        modifier = Modifier.weight(1f).semantics { contentDescription = next }, leading = { Icon(imageVector = Icons.Rounded.NavigateNext, contentDescription = null) },
+        text = stringResource(R.string.memorie_player_forward),
+        onClick = handlers::onNext,
+        style = FluidButtonStyle.Tinted,
+        size = FluidButtonSize.Large,
+        grip = FluidPressGrip.YieldsToScroll,
+        modifier = Modifier.weight(1f).semantics { contentDescription = next },
+        leading = { FluidIcon(imageVector = FluidIcons.ChevronRight, contentDescription = null) },
       )
     }
-  }
-}
-
-/** Una striscia sottile in basso che dice a che punto si e': non si tocca, non porta testo. */
-@Composable
-private fun Progress(index: Int, count: Int) {
-  val fraction = if (count <= 0) 0f else (index + 1).toFloat() / count
-  Box(modifier = Modifier.fillMaxWidth().height(MemoriesDimens.ProgressHeight).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(fraction).background(MaterialTheme.colorScheme.primary))
   }
 }
 
@@ -299,20 +480,21 @@ private fun Intro(intro: PlayerIntro, talkBack: Boolean, modifier: Modifier = Mo
   val header = intro.header
   val title = MemoriesText.title(resources, header.kind, header.title, header.personName, header.placeNames)
   val subtitle = MemoriesText.subtitle(resources, header.title, header.placeNames)
-  val scrim = MaterialTheme.colorScheme.scrim
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .background(Brush.verticalGradient(listOf(scrim.copy(alpha = 0f), scrim.copy(alpha = VEIL_ALPHA))))
-      .navigationBarsPadding()
-      .padding(MemoriesDimens.PlayerInset)
-      .padding(top = MemoriesDimens.PlayerButton, bottom = MemoriesDimens.PlayerButton)
       .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     verticalArrangement = Arrangement.spacedBy(MemoriesDimens.TightGap),
   ) {
     Text(text = title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
     Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (talkBack) Text(text = stringResource(R.string.memorie_player_intro_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (talkBack) {
+      Text(
+        text = stringResource(R.string.memorie_player_intro_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
   }
 }
 

@@ -12,6 +12,7 @@ import android.graphics.Shader
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -123,7 +124,8 @@ abstract class MemoriesComposeTest {
   }
 
   /** Mostra [content] nel tema della galleria e aspetta che tutto sia assestato. */
-  protected fun show(dark: Boolean = false, fontScale: Float? = null, content: @Composable () -> Unit) {
+  protected fun show(dark: Boolean = false, fontScale: Float? = null, autoAdvance: Boolean = true, content: @Composable () -> Unit) {
+    composeRule.mainClock.autoAdvance = autoAdvance
     composeRule.setContent {
       val settings = EngineSettings(themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT)
       MyCloudGalleryTheme(settings = settings) {
@@ -135,7 +137,24 @@ abstract class MemoriesComposeTest {
         }
       }
     }
-    composeRule.waitForIdle()
+    settle()
+  }
+
+  /**
+   * Assesta composizione, animazioni di ingresso/uscita e coda principale. Con `autoAdvance = false` (necessario per
+   * `FluidStories` in riproduzione continua) avanza di [millis] ms senza far scorrere tutta la presentazione fino in fondo.
+   */
+  protected fun settle(millis: Long = SETTLE_MS) {
+    if (composeRule.mainClock.autoAdvance) {
+      composeRule.waitForIdle()
+      return
+    }
+    shadowOf(android.os.Looper.getMainLooper()).idle()
+    Snapshot.sendApplyNotifications()
+    composeRule.mainClock.advanceTimeBy(millis)
+    Snapshot.sendApplyNotifications()
+    composeRule.mainClock.advanceTimeByFrame()
+    shadowOf(android.os.Looper.getMainLooper()).idle()
   }
 
   /**
@@ -158,6 +177,10 @@ abstract class MemoriesComposeTest {
   protected fun clickText(text: String, substring: Boolean = true) {
     val action = checkNotNull(clickActionOf(text, substring)) { "nessun controllo con il testo «$text»" }
     composeRule.runOnUiThread { action() }
-    composeRule.waitForIdle()
+    settle()
+  }
+
+  private companion object {
+    const val SETTLE_MS = 800L
   }
 }

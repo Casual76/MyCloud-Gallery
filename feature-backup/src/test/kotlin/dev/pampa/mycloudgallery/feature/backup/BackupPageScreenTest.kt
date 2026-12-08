@@ -1,17 +1,26 @@
 package dev.pampa.mycloudgallery.feature.backup
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationTestTags
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
 import dev.pampa.mycloudgallery.core.backup.contract.BackupKind
 import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
@@ -23,10 +32,13 @@ import dev.pampa.mycloudgallery.core.backup.contract.BackupTrigger
 import dev.pampa.mycloudgallery.core.backup.contract.SourceStatus
 import dev.pampa.mycloudgallery.core.backup.contract.StopBy
 import dev.pampa.mycloudgallery.core.backup.contract.WaitReason
+import dev.pampa.mycloudgallery.feature.backup.contract.BackupActions
 import dev.pampa.mycloudgallery.feature.backup.contract.BackupScreen
 import dev.pampa.mycloudgallery.feature.backup.page.BackupPageActions
+import dev.pampa.mycloudgallery.feature.backup.page.BackupPageRoute
 import dev.pampa.mycloudgallery.feature.backup.page.BackupPageScreen
 import dev.pampa.mycloudgallery.feature.backup.page.BackupPageUi
+import dev.pampa.mycloudgallery.feature.backup.page.BackupPageViewModel
 import dev.pampa.mycloudgallery.feature.backup.page.SourceState
 import dev.pampa.mycloudgallery.feature.backup.page.SourcesHalt
 import dev.pampa.mycloudgallery.feature.backup.page.sourceState
@@ -36,8 +48,15 @@ import dev.pampa.mycloudgallery.feature.backup.page.coverNameLines
 import dev.pampa.mycloudgallery.feature.backup.page.sourcesHalt
 import dev.pampa.mycloudgallery.feature.backup.page.otherProblems
 import dev.pampa.mycloudgallery.feature.backup.testing.BackupSamples
+import dev.pampa.mycloudgallery.feature.backup.testing.FakeBackupOverview
 import dev.pampa.mycloudgallery.feature.backup.testing.RecordingBackupActions
+import java.util.Optional
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import org.junit.Test
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * La pagina Backup (`docs/fase5-progetto.md` §1.5, §2.6, D16; I3 della fase I): **ogni caso di `BackupStatus` ha la sua testata** (un'etichetta,
@@ -68,8 +87,8 @@ class BackupPageScreenTest : ComposeBackupTest() {
 
   private val actions = RecordingBackupActions()
 
-  /** Un tasto con questo testo (nel foglio "Stanotte" e' anche il titolo di una riga della stima: quella non si tocca). */
-  private fun button(text: String) = composeRule.onNode(hasText(text) and hasClickAction())
+  /** Un tasto con questo testo (anche `FluidDropletActionButton`, che espone l'etichetta come contentDescription). */
+  private fun button(text: String) = composeRule.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction())
   private val ui = mutableStateOf(page(BackupStatus.TestOnly))
 
   private fun page(
@@ -126,7 +145,7 @@ class BackupPageScreenTest : ComposeBackupTest() {
     // I3: i passi che mancano sono piastrelle con un'etichetta corta, non frasi con il punto elenco.
     composeRule.onNodeWithText("Foto e video").assertExists()
     composeRule.onNodeWithText("La cartella sul NAS").assertExists()
-    composeRule.onNodeWithText("Consenti l’accesso").performClick()
+    button("Consenti l’accesso").performClick()
     assertThat(actions.performed).containsExactly(BackupAction.GRANT_MEDIA)
     composeRule.onNodeWithText("Apri le impostazioni").performClick()
     assertThat(actions.opened).containsExactly(BackupScreen.SETTINGS)
@@ -156,10 +175,10 @@ class BackupPageScreenTest : ComposeBackupTest() {
   @Test
   fun bk3_unNasPienoOUnaQuotaOffronoRiprova() {
     start(BackupStatus.Problem(BackupProblemCode.NAS_FULL, 0))
-    composeRule.onNodeWithText("Riprova").performClick()
+    button("Riprova").performClick()
     assertThat(actions.performed).containsExactly(BackupAction.RETRY)
     set(BackupStatus.Problem(BackupProblemCode.QUOTA, 0))
-    composeRule.onNodeWithText("Riprova").assertExists()
+    button("Riprova").assertExists()
     openWhy()
     composeRule.onNodeWithText("Chiedi all’admin del NAS", substring = true).assertExists()
   }
@@ -229,7 +248,7 @@ class BackupPageScreenTest : ComposeBackupTest() {
     // R4: "Ferma" e' una pausa, e la pagina dice "In pausa" (non "Fermo", che resta per Android e per l'azzeramento).
     composeRule.onNodeWithText("In pausa").assertExists()
     composeRule.onNodeWithText("Fermo").assertDoesNotExist()
-    composeRule.onNodeWithText("Riprendi").performClick()
+    button("Riprendi").performClick()
     assertThat(actions.backupNowCalls).isEqualTo(1)
     set(BackupStatus.Stopped(StopBy.SYSTEM))
     composeRule.onNodeWithText("Fermo").assertExists()
@@ -244,15 +263,36 @@ class BackupPageScreenTest : ComposeBackupTest() {
     start(BackupStatus.FirstBackupReady(BackupSamples.firstBackupSummary))
     composeRule.onNodeWithText("Pronto per partire").assertExists()
     composeRule.onAllNodes(hasText("Stanotte")).assertCountEquals(0)
-    composeRule.onNodeWithText("Vedi il riepilogo").performClick()
+    button("Vedi il riepilogo").performClick()
     composeRule.waitForIdle()
     button("Stanotte").assertExists()
     button("Inizia ora").assertExists()
     button("Stanotte").performClick()
     composeRule.waitForIdle()
     assertThat(actions.firstBackupChoices).containsExactly(true)
-    // La scelta chiude il foglio.
+    // La scelta chiude il foglio ma la conferma NON parte prima che la richiesta sia accettata.
     composeRule.onAllNodes(hasText("Inizia ora")).assertCountEquals(0)
+    composeRule.onAllNodes(hasText("Primo backup pianificato")).assertCountEquals(0)
+
+    // Un semplice stato intermedio `Waiting` (es. dopo scelta cartella in attesa di conferma dati mobili) NON deve
+    // mostrare la conferma: la conferma parte solo sul segnale esplicito di accettazione (`firstBackupConfirmedTonight`).
+    set(BackupStatus.Waiting(items = 10, bytes = 1_000_000L, reason = WaitReason.NIGHT_WINDOW))
+    composeRule.onAllNodes(hasText("Primo backup pianificato")).assertCountEquals(0)
+    composeRule.onAllNodes(hasText("Primo backup avviato")).assertCountEquals(0)
+
+    composeRule.mainClock.autoAdvance = false
+    try {
+      composeRule.runOnUiThread {
+        ui.value = ui.value.copy(firstBackupConfirmedTonight = true)
+        Snapshot.sendApplyNotifications()
+      }
+      repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+      composeRule.mainClock.advanceTimeBy(400L)
+      composeRule.onNodeWithTag(FluidConfirmationTestTags.Overlay).assertExists()
+      composeRule.onNodeWithText("Primo backup pianificato", useUnmergedTree = true).assertExists()
+    } finally {
+      composeRule.mainClock.autoAdvance = true
+    }
   }
 
   @Test
@@ -287,7 +327,7 @@ class BackupPageScreenTest : ComposeBackupTest() {
         val label = composeRule.activity.getString(dev.pampa.mycloudgallery.feature.backup.ui.BackupActionTexts.of(action).label)
         if (dev.pampa.mycloudgallery.feature.backup.ui.BackupActionTexts.of(action).isButton) {
           // Un tasto: una volta il tocco, una volta la porta (il tasto "Fai ora" del problema dei dati e' un'azione, non "backupNow").
-          composeRule.onAllNodes(hasText(label))[0].performClick()
+          composeRule.onAllNodes(hasText(label) or hasContentDescription(label))[0].performClick()
         } else {
           composeRule.onNodeWithText(label, substring = true).assertExists()
         }
@@ -517,5 +557,105 @@ class BackupPageScreenTest : ComposeBackupTest() {
     composeRule.waitForIdle()
     button("Stanotte").assertIsEnabled()
     button("Inizia ora").assertIsEnabled()
+  }
+
+  /**
+   * Nel percorso Backup (`PAGE`) -> Impostazioni backup -> Primo backup (`FIRST_BACKUP`), due `BackupPageViewModel`
+   * coesistono nello stack condividendo lo stesso `BackupActions.firstBackupAccepted`:
+   * solo la pagina in primo piano (`Lifecycle.State.RESUMED`) consuma atomicamente la conferma, mentre quella
+   * coperta (`Lifecycle.State.CREATED`) non può mai rubarla e una pausa del lifecycle (es. passaggio su `DEVICE_FOLDER`)
+   * non perde mai l'evento.
+   */
+  @Test
+  fun dueBackupPageNelloStack_soloLaPaginaInPrimoPianoRiceveLaConferma() {
+    val acceptedFlow = MutableStateFlow<Boolean?>(null)
+    val sharedActions = object : BackupActions {
+      override val firstBackupAccepted: StateFlow<Boolean?> = acceptedFlow.asStateFlow()
+      override fun consumeFirstBackupAccepted(): Boolean? = acceptedFlow.getAndUpdate { null }
+      override fun perform(action: BackupAction) = Unit
+      override fun backupNow() = Unit
+      override fun stop() = Unit
+      override fun startFirstBackup(tonight: Boolean) = Unit
+      override fun open(screen: BackupScreen) = Unit
+    }
+    val underlyingVm = BackupPageViewModel(Optional.of(FakeBackupOverview()), Optional.empty(), Optional.of(sharedActions))
+    val foregroundVm = BackupPageViewModel(Optional.of(FakeBackupOverview()), Optional.empty(), Optional.of(sharedActions))
+    val underlyingOwner = object : LifecycleOwner {
+      val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.CREATED }
+      override val lifecycle: Lifecycle get() = registry
+    }
+    val foregroundOwner = object : LifecycleOwner {
+      val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+      override val lifecycle: Lifecycle get() = registry
+    }
+
+    composeRule.mainClock.autoAdvance = false
+    try {
+      show {
+        CompositionLocalProvider(LocalLifecycleOwner provides underlyingOwner) {
+          BackupPageRoute(viewModel = underlyingVm)
+        }
+        CompositionLocalProvider(LocalLifecycleOwner provides foregroundOwner) {
+          BackupPageRoute(viewModel = foregroundVm)
+        }
+      }
+      repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+
+      // 1) Emissione mentre `underlyingOwner` è CREATED e `foregroundOwner` è RESUMED: solo la pagina visibile consuma l'evento.
+      composeRule.runOnUiThread {
+        acceptedFlow.value = true
+        Snapshot.sendApplyNotifications()
+      }
+      repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+      composeRule.mainClock.advanceTimeBy(400L)
+      assertThat(foregroundVm.state.value.firstBackupConfirmedTonight).isEqualTo(true)
+      assertThat(underlyingVm.state.value.firstBackupConfirmedTonight).isNull()
+      assertThat(acceptedFlow.value).isNull()
+      composeRule.onNodeWithTag(FluidConfirmationTestTags.Overlay).assertExists()
+      composeRule.onNodeWithText("Primo backup pianificato", useUnmergedTree = true).assertExists()
+
+      // 2) Simulazione passaggio su `DEVICE_FOLDER`: prima chiudiamo l'overlay del punto 1, poi `ON_PAUSE` nello stesso
+      // frame dell'accettazione NON perde l'evento e al rientro su `foregroundOwner` (`RESUMED`) viene mostrato «avviato ora».
+      composeRule.runOnUiThread {
+        foregroundVm.dismissFirstBackupConfirmation()
+        Snapshot.sendApplyNotifications()
+      }
+      ShadowLooper.idleMainLooper()
+      repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+      composeRule.runOnUiThread {
+        foregroundOwner.registry.currentState = Lifecycle.State.CREATED
+        acceptedFlow.value = false
+        Snapshot.sendApplyNotifications()
+      }
+      ShadowLooper.idleMainLooper()
+      repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+      assertThat(underlyingVm.state.value.firstBackupConfirmedTonight).isNull()
+
+      composeRule.runOnUiThread {
+        foregroundOwner.registry.currentState = Lifecycle.State.RESUMED
+        Snapshot.sendApplyNotifications()
+      }
+      ShadowLooper.idleMainLooper()
+      repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+      composeRule.mainClock.advanceTimeBy(400L)
+      ShadowLooper.idleMainLooper()
+      assertThat(foregroundVm.state.value.firstBackupConfirmedTonight).isEqualTo(false)
+      assertThat(underlyingVm.state.value.firstBackupConfirmedTonight).isNull()
+      assertThat(acceptedFlow.value).isNull()
+      composeRule.onNodeWithText("Primo backup avviato", useUnmergedTree = true).assertExists()
+
+      // 3) Al ritorno indietro alla pagina sottostante (`PAGE` diventa RESUMED), nessun evento residuo viene mostrato.
+      composeRule.runOnUiThread {
+        foregroundVm.dismissFirstBackupConfirmation()
+        foregroundOwner.registry.currentState = Lifecycle.State.CREATED
+        underlyingOwner.registry.currentState = Lifecycle.State.RESUMED
+        Snapshot.sendApplyNotifications()
+      }
+      ShadowLooper.idleMainLooper()
+      repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+      assertThat(underlyingVm.state.value.firstBackupConfirmedTonight).isNull()
+    } finally {
+      composeRule.mainClock.autoAdvance = true
+    }
   }
 }

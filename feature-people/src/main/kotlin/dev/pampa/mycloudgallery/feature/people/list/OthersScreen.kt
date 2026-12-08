@@ -8,13 +8,24 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMode
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionState
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidButtonRole
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidSelectionBarPlacement
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidSelectionLabels
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarPlacement
+import dev.antigravity.fluidengine.ui.fluid.toolbar.selectButton
+import dev.antigravity.fluidengine.ui.fluid.toolbar.selection
 import dev.pampa.mycloudgallery.core.model.PersonId
 import dev.pampa.mycloudgallery.feature.people.R
 import dev.pampa.mycloudgallery.feature.people.contract.FaceReviewState
@@ -73,6 +84,20 @@ internal fun OthersScreen(
   val columns = metrics.columns(minColumn = PeopleDimens.TileMin, spacing = PeopleDimens.BlockGap, maxColumns = MAX_COLUMNS)
   val grid = ui.state as? FaceReviewState.Grid
   val chosen = grid?.faces?.filter { it.face in grid.selection }?.mapNotNull { it.person }.orEmpty()
+  val chosenSet = remember(chosen) { chosen.toSet() }
+  val selectionState = remember(chosenSet) { FluidSelectionState(FluidSelectionMode.Explicit(chosenSet)) }
+  val selectLabel = stringResource(R.string.persone_select)
+  val doneLabel = stringResource(R.string.persone_select_done)
+  val mergeLabel = stringResource(R.string.persone_merge_action)
+  val forgetLabel = stringResource(R.string.persone_forget_action)
+  val selectionLabels = remember(resources, selectLabel, doneLabel) {
+    FluidSelectionLabels(
+      select = selectLabel,
+      done = doneLabel,
+      none = resources.getQuantityString(R.plurals.persone_selected_groups, 0, 0),
+      count = { n -> resources.getQuantityString(R.plurals.persone_selected_groups, n, n) },
+    )
+  }
   FluidScreen(
     title = if (ui.selecting) resources.getQuantityString(R.plurals.persone_selected_groups, chosen.size, chosen.size) else stringResource(R.string.persone_others_title),
     // I1 (fase I): niente frase sotto il titolo, i volti dicono che cosa c'e'.
@@ -81,19 +106,38 @@ internal fun OthersScreen(
     listState = listState,
     metrics = metrics,
     contentMaxWidth = PeopleDimens.PageWidth,
-    actions = {
+    toolbar = {
       if (ui.selecting) {
-        GalleryBarButton(
-          icon = Icons.Rounded.CallMerge, contentDescription = stringResource(R.string.persone_merge_action), onClick = handlers::onMergeSelected,
-          enabled = chosen.size >= 2,
-        )
-        GalleryBarButton(
-          icon = Icons.Rounded.Delete, contentDescription = stringResource(R.string.persone_forget_action), onClick = handlers::onAskForget,
-          enabled = chosen.isNotEmpty(),
-        )
-        GalleryBarButton(icon = Icons.Rounded.Close, contentDescription = stringResource(R.string.persone_select_done), onClick = { handlers.onSetSelecting(false) })
+        selection(
+          state = selectionState,
+          count = chosen.size,
+          onSelectAll = null,
+          onDone = { handlers.onSetSelecting(false) },
+          placement = FluidSelectionBarPlacement.Floating,
+          labels = selectionLabels,
+          captions = false,
+        ) {
+          button(
+            id = "merge",
+            icon = Icons.Rounded.CallMerge,
+            label = mergeLabel,
+            onClick = handlers::onMergeSelected,
+            placement = FluidToolbarPlacement.BottomBar,
+            enabled = chosen.size >= 2,
+          )
+          spacer(PeopleDimens.TightGap)
+          button(
+            id = "forget",
+            icon = FluidIcons.Delete,
+            label = forgetLabel,
+            onClick = handlers::onAskForget,
+            placement = FluidToolbarPlacement.BottomBar,
+            role = FluidButtonRole.Destructive,
+            enabled = chosen.isNotEmpty(),
+          )
+        }
       } else if (grid != null && grid.faces.isNotEmpty()) {
-        GalleryBarButton(icon = Icons.Rounded.Check, contentDescription = stringResource(R.string.persone_select), onClick = { handlers.onSetSelecting(true) })
+        selectButton(onClick = { handlers.onSetSelecting(true) }, label = selectLabel)
       }
     },
   ) {
@@ -102,7 +146,7 @@ internal fun OthersScreen(
       grid == null -> item(key = "loading") { FluidLoadingBlock() }
       grid.faces.isEmpty() -> item(key = "empty") {
         PeopleFigureState(
-          icon = Icons.Rounded.Group,
+          icon = FluidIcons.Group,
           title = stringResource(R.string.persone_others_empty_title),
           why = stringResource(R.string.persone_others_empty_detail),
         )

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -45,7 +46,7 @@ class ApprovalDockTest {
 
   private val request = DeviceMapper.requests(listOf(Samples.request), Samples.familyAsAdmin(), Samples.NOW).single()
 
-  private val approve get() = rule.onNodeWithText("Approva questo dispositivo")
+  private val approve get() = rule.onNodeWithContentDescription("Approva questo dispositivo")
 
   private fun show(fontScale: Float? = null) {
     rule.setContent {

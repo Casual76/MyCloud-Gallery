@@ -30,9 +30,13 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
+import dev.antigravity.fluidengine.ui.fluid.action.FluidDropletActionButton
 import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 import dev.pampa.mycloudgallery.core.family.contract.OnboardingStep
 import dev.pampa.mycloudgallery.core.family.contract.OnboardingWarning
@@ -46,6 +50,7 @@ internal data class DockAction(
   val enabled: Boolean = true,
   val loading: Boolean = false,
   val style: FluidButtonStyle = FluidButtonStyle.Filled,
+  val droplet: Boolean = false,
 )
 
 /** "Passo 3 di 14": il numero del passo di adesso e quanti sono nel percorso. L'etichetta la compone la pagina (e' una risorsa). */
@@ -169,6 +174,19 @@ private fun StepDock(primary: DockAction?, secondary: DockAction?, modifier: Mod
 
 @Composable
 private fun DockButton(action: DockAction) {
+  if (action.droplet) {
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+      FluidDropletActionButton(
+        label = action.label,
+        state = if (action.loading) FluidActionState.Working() else FluidActionState.Idle,
+        onClick = action.onClick,
+        enabled = action.enabled,
+        style = FluidGlassButtonStyle.Prominent,
+        size = FluidGlassSize.Large,
+      )
+    }
+    return
+  }
   FluidButton(
     text = action.label,
     onClick = action.onClick,

@@ -126,6 +126,10 @@ fun MemoryPlayerRoute(
 
       override fun onRestart() = controller.restart()
 
+      override fun onHeldChanged(held: Boolean) = controller.setHeld(held)
+
+      override fun onExternalClock(enabled: Boolean) = controller.setExternalClock(enabled)
+
       override fun onExit() {
         controller.exit()
         onExit()

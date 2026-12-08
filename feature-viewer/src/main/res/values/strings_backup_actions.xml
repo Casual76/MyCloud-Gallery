@@ -38,4 +38,14 @@
     <item quantity="other">%1$d copie nell’area comune</item>
   </plurals>
   <string name="viewer_backup_everywhere_common_detail">Le vedono tutti i familiari.</string>
+
+  <!-- Confronto originale / attuale (`FluidBeforeAfter`, Fase 2 Blocco 2E). -->
+  <string name="viewer_compare_original">Originale</string>
+  <string name="viewer_compare_current">Attuale</string>
+  <string name="viewer_compare_divider">Confronto tra originale e versione attuale</string>
+  <string name="viewer_compare_state">Originale al %1$d%%</string>
+  <string name="viewer_compare_close">Chiudi confronto</string>
+  <string name="viewer_compare_loading">Carico la versione originale</string>
+  <string name="viewer_compare_unavailable">Versione originale non disponibile adesso.</string>
+  <string name="viewer_compare_current_unavailable">Versione attuale non disponibile adesso.</string>
 </resources>

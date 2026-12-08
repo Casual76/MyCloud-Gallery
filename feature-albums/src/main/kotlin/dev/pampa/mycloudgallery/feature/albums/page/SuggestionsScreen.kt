@@ -21,16 +21,21 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryLargeFontSubtitleItem
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryToolbarSubtitle
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridInteractionState
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryWall
 import dev.pampa.mycloudgallery.core.designsystem.grid.rememberGalleryGridCellStyle
@@ -120,26 +125,36 @@ fun SuggestionsScreen(
       onLong = {},
     )
   }
+  val doneLabel = stringResource(R.string.suggestions_done)
+  val selectLabel = stringResource(R.string.suggestions_select)
+  val pageSubtitle = ui.album?.title
+  val fontScale = LocalDensity.current.fontScale
   Column(modifier = modifier.fillMaxSize()) {
     FluidScreen(
       title = stringResource(if (toShare) R.string.suggestions_to_share_title else R.string.suggestions_title),
-      subtitle = ui.album?.title,
+      subtitle = galleryToolbarSubtitle(pageSubtitle),
       modifier = Modifier.weight(1f),
       onBack = handlers::onBack,
       listState = listState,
       metrics = metrics,
       itemSpacing = GalleryWall.Gap,
       contentMaxWidth = AlbumDimens.PageWidth,
-      actions = {
+      toolbar = {
         if (ui.count > 0) {
-          GalleryBarButton(
-            icon = if (ui.selecting) Icons.Rounded.Check else Icons.Rounded.CheckCircleOutline,
-            contentDescription = stringResource(if (ui.selecting) R.string.suggestions_done else R.string.suggestions_select),
-            onClick = handlers::onToggleSelecting,
-          )
+          if (ui.selecting) {
+            confirm(onClick = handlers::onToggleSelecting, label = doneLabel)
+          } else {
+            button(
+              id = "select",
+              icon = FluidIcons.CheckCircle,
+              label = selectLabel,
+              onClick = handlers::onToggleSelecting,
+            )
+          }
         }
       },
     ) {
+      galleryLargeFontSubtitleItem(pageSubtitle, fontScale)
       item(key = "intro") {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = AlbumDimens.BlockGap), verticalArrangement = Arrangement.spacedBy(AlbumDimens.TightGap)) {
           ui.message?.let { message ->
@@ -156,7 +171,7 @@ fun SuggestionsScreen(
       if (view == null || ui.count == 0) {
         item(key = "empty") {
           AlbumFigureState(
-            icon = Icons.Rounded.PhotoLibrary,
+            icon = FluidIcons.PhotoLibrary,
             title = stringResource(R.string.suggestions_empty_title),
             detail = stringResource(if (toShare) R.string.suggestions_to_share_empty_detail else R.string.suggestions_empty_detail),
           )

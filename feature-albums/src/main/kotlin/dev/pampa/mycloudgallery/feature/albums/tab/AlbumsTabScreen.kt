@@ -53,15 +53,18 @@ import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.Add
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.albums.contract.Album
 import dev.pampa.mycloudgallery.core.albums.contract.SharedAlbumNotice
 import dev.pampa.mycloudgallery.core.designsystem.R as DesignR
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
+import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
 import dev.pampa.mycloudgallery.core.designsystem.instant.InstantBlock
 import dev.pampa.mycloudgallery.core.designsystem.instant.InstantShape
 import dev.pampa.mycloudgallery.core.designsystem.instant.KeepInstantShape
@@ -159,6 +162,11 @@ fun AlbumsTabScreen(
   val tiles = remember(ready, remembered) { tilesOf(ready, skeletonCount(remembered)) }
   // Le copertine in una finestra sola che segue le righe in vista (come la griglia della Libreria): ogni richiesta fuori dalla finestra si annulla.
   FollowCoverWindow(listState, tiles, columns, thumbnails)
+  val newLabel = stringResource(R.string.albums_new)
+  val moreLabel = stringResource(R.string.albums_tab_more)
+  val moreActions = listOf(
+    GalleryMenuEntry.Item(label = stringResource(R.string.albums_all), onClick = handlers::onOpenAllAlbums, icon = FluidIcons.PhotoAlbum),
+  ).toContextActions()
   FluidScreen(
     title = stringResource(R.string.albums_title),
     modifier = modifier,
@@ -166,12 +174,9 @@ fun AlbumsTabScreen(
     metrics = metrics,
     contentMaxWidth = AlbumDimens.PageWidth,
     extraBottomPadding = contentPadding.calculateBottomPadding(),
-    actions = {
-      GalleryBarButton(icon = Icons.Rounded.Add, contentDescription = stringResource(R.string.albums_new), onClick = handlers::onCreate)
-      GalleryMenuButton(
-        entries = listOf(GalleryMenuEntry.Item(label = stringResource(R.string.albums_all), onClick = handlers::onOpenAllAlbums, icon = Icons.Rounded.PhotoAlbum)),
-        contentDescription = stringResource(R.string.albums_tab_more),
-      )
+    toolbar = {
+      primary(id = "create", icon = FluidIcons.Add, label = newLabel, onClick = handlers::onCreate)
+      action(id = "more", icon = FluidIcons.MoreVert, label = moreLabel, menu = { moreActions })
     },
     // La pillola non e' qui dentro (e' una sola per tutte le schede): questa pagina le consegna solo il suo fondale.
     overlay = { pageBackdrop -> SideEffect { backdropOut(pageBackdrop) } },

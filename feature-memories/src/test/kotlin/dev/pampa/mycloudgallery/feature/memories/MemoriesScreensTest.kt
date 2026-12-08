@@ -6,14 +6,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
+import dev.antigravity.fluidengine.ui.fluid.FluidStoriesTags
 import dev.pampa.mycloudgallery.core.memories.contract.LessChoice
 import dev.pampa.mycloudgallery.core.memories.contract.LessLevel
 import dev.pampa.mycloudgallery.core.memories.contract.LockScreenMode
@@ -246,13 +250,16 @@ internal class MemoriesScreensTest : MemoriesScreenTest() {
 
   @Test
   fun laPresentazione_ognuStato() {
-    val set = switching(scenes.playerIntro) { PlayerScreen(it, thumbs, NoPlayerImages, NoPlayerClipSurface, NoPlayerHandlers) }
-    assertShows("titolo", "Un anno fa", "Chiudi", "1 di 9")
+    val set = switching(scenes.playerIntro, autoAdvance = false) { PlayerScreen(it, thumbs, NoPlayerImages, NoPlayerClipSurface, NoPlayerHandlers) }
+    assertShows("titolo", "Un anno fa")
+    assertSpoken("titolo", "Chiudi", "1 di 9")
     set(scenes.playerPhoto)
-    assertShows("foto", "Chiudi", "4 di 9")
+    assertShows("foto", "Un anno fa")
+    assertSpoken("foto", "Chiudi", "4 di 9")
     assertDoesNotShow("foto", "Pausa")
     set(scenes.playerPaused)
-    assertShows("pausa", "Indietro", "Riproduci", "Avanti", "Chiudi")
+    assertShows("pausa", "Indietro", "Riproduci", "Avanti")
+    assertSpoken("pausa", "Chiudi")
     set(scenes.playerEnded)
     assertShows("fine", "Fine del ricordo", "9 foto", "Rivedi", "Chiudi")
     set(scenes.playerMusicMissing)
@@ -266,8 +273,9 @@ internal class MemoriesScreensTest : MemoriesScreenTest() {
   /** Con TalkBack niente "Riproduci": non parte niente da solo; i gesti avanti e indietro ci sono, e ogni foto ha la sua descrizione (§2.4, E-MEM19). */
   @Test
   fun conTalkBackNonCeRiproduci_eOgniFotoHaLaSuaDescrizione() {
-    val set = switching(scenes.playerTalkBack) { PlayerScreen(it, thumbs, NoPlayerImages, NoPlayerClipSurface, NoPlayerHandlers) }
-    assertShows("talkback", "Indietro", "Avanti", "Chiudi")
+    val set = switching(scenes.playerTalkBack, autoAdvance = false) { PlayerScreen(it, thumbs, NoPlayerImages, NoPlayerClipSurface, NoPlayerHandlers) }
+    assertShows("talkback", "Indietro", "Avanti")
+    assertSpoken("talkback", "Chiudi")
     assertDoesNotShow("talkback", "Riproduci", "Pausa")
     assertThat(countDescribed("Foto, ")).isAtLeast(1)
     set(scenes.playerTalkBackIntro)
@@ -280,11 +288,12 @@ internal class MemoriesScreensTest : MemoriesScreenTest() {
   @Test
   fun iComandiDellaPresentazioneRispondono() {
     val log = PlayerLog()
-    val set = switching(scenes.playerPaused) { PlayerScreen(it, thumbs, NoPlayerImages, NoPlayerClipSurface, log) }
+    val set = switching(scenes.playerPaused, autoAdvance = false) { PlayerScreen(it, thumbs, NoPlayerImages, NoPlayerClipSurface, log) }
     clickText("Indietro")
     clickText("Riproduci")
     clickText("Avanti")
-    clickText("Chiudi")
+    composeRule.onNodeWithTag(FluidStoriesTags.Close).performClick()
+    settle()
     assertThat(log.calls).containsExactly("previous", "play", "next", "exit").inOrder()
     set(scenes.playerEnded)
     clickText("Rivedi")
@@ -292,29 +301,30 @@ internal class MemoriesScreensTest : MemoriesScreenTest() {
   }
 
   /**
-   * Fluid Engine 3.0: un pulsante tiene il dito di serie, e quelli della presentazione stanno sopra i suoi gesti. Cedono il dito (`YieldsToScroll`): un tocco
-   * vero su "Avanti" clicca ancora, un dito che parte su "Indietro" e scorre a sinistra fa il gesto (avanti, e "Indietro" non clicca), uno che parte su
-   * "Chiudi" e scende esce. Con il pulsante che tiene il dito i due gesti non farebbero niente.
+   * Fluid Engine 4.0 R35 (`FluidStories`): i controlli in basso restano cliccabili (`YieldsToScroll`), i tocchi sui lati
+   * dello schermo (2/3 avanti, 1/3 indietro) pilotano la storia e il trascinamento verso il basso chiude la presentazione.
    */
   @Test
-  fun iGestiDellaPresentazionePartonoAncheDaiPulsanti() {
+  fun iGestiDellaPresentazioneRispondonoConFluidStories() {
     val log = PlayerLog()
     switching(scenes.playerPaused) { PlayerScreen(it, thumbs, NoPlayerImages, NoPlayerClipSurface, log) }
-    composeRule.onNodeWithText("Avanti").performClick()
-    composeRule.waitForIdle()
-    composeRule.onNodeWithText("Indietro").performTouchInput {
-      down(center)
-      repeat(STEPS) { moveBy(Offset(-STEP_DP.dp.toPx(), 0f)) }
-      up()
+    clickText("Avanti")
+    assertThat(log.calls).containsExactly("next")
+    composeRule.onNodeWithTag(FluidStoriesTags.Story).performTouchInput {
+      click(Offset(width * 0.8f, height * 0.4f))
     }
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("Chiudi").performTouchInput {
-      down(center)
-      repeat(STEPS * 3) { moveBy(Offset(0f, STEP_DP.dp.toPx())) }
-      up()
+    assertThat(log.calls).containsExactly("next", "next").inOrder()
+    composeRule.onNodeWithTag(FluidStoriesTags.Story).performTouchInput {
+      click(Offset(width * 0.1f, height * 0.4f))
     }
     composeRule.waitForIdle()
-    assertThat(log.calls).containsExactly("next", "next", "exit").inOrder()
+    assertThat(log.calls).containsExactly("next", "next", "previous").inOrder()
+    composeRule.onNodeWithTag(FluidStoriesTags.Story).performTouchInput {
+      swipeDown(startY = height * 0.25f, endY = height * 0.75f, durationMillis = 250)
+    }
+    composeRule.waitForIdle()
+    assertThat(log.calls).containsExactly("next", "next", "previous", "exit").inOrder()
   }
 
   // --- Le impostazioni --------------------------------------------------------------------------------------------------------------
@@ -411,6 +421,7 @@ internal class MemoriesScreensTest : MemoriesScreenTest() {
       "impostazioni" to settings(scenes.settingsFull),
       "impostazioni, permesso" to settings(scenes.settingsDenied),
       "impostazioni, brani" to settings(scenes.settingsTracks),
+      autoAdvance = false,
     )
   }
 

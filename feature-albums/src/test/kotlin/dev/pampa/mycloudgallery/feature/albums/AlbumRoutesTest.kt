@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.feature.albums
 
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -261,7 +262,7 @@ class AlbumRoutesTest : AlbumsComposeTest() {
     var opened: AlbumId? = null
     val model = TripsViewModel(deps(trips = trips))
     show { TripsRoute(thumbs, onBack = {}, onOpenAlbum = { opened = it }, viewModel = model) }
-    clickText("Crea album")
+    composeRule.onNodeWithContentDescription("Crea album").performClick()
     composeRule.waitUntil(5_000) { opened != null }
     assertThat(trips.accepted).containsExactly(trip.id)
     assertThat(opened).isEqualTo(scenes.lake)
@@ -283,7 +284,7 @@ class AlbumRoutesTest : AlbumsComposeTest() {
     var opened: AlbumId? = null
     val model = TripsViewModel(deps(trips = trips))
     show { TripsRoute(thumbs, onBack = {}, onOpenAlbum = { opened = it }, viewModel = model) }
-    clickText("Crea album")
+    composeRule.onNodeWithContentDescription("Crea album").performClick()
     composeRule.waitUntil(5_000) { trips.accepted.isNotEmpty() }
     composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("La proposta non c’è più", substring = true).fetchSemanticsNodes().isNotEmpty() }
     assertThat(opened).isNull()

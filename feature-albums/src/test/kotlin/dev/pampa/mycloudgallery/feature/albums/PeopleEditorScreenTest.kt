@@ -263,8 +263,8 @@ class PeopleEditorScreenTest : AlbumsComposeTest() {
   fun ilFoglioElencaLePersoneConIConteggiEDiceQualiSonoScelte() {
     showPicker()
     for (text in listOf("Scegli le persone", "Marco", "120 foto", "Anna", "80 foto", "Giulia", "12 foto", "Fatto")) assertText(text)
-    // Un interruttore per riga, con lo stato letto dal lettore di schermo.
-    val rows = composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes()
+    // Una casella per riga, con lo stato letto dal lettore di schermo.
+    val rows = composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).fetchSemanticsNodes()
     assertThat(rows).hasSize(3)
     val states = rows.map { it.config.getOrNull(SemanticsProperties.ToggleableState) }
     assertThat(states.count { it == ToggleableState.On }).isEqualTo(1)

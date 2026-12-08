@@ -111,12 +111,19 @@ class FreeSpaceScreenTest : ComposeBackupTallTest() {
   @Test
   fun iTreFiltriDelProgettoCiSono_EQuelloScelto_ESelezionato() {
     showState(summary(kind = FreeSpaceKind.VIDEOS_ONLY))
+    // Il selettore mostra subito la scelta attiva ("Solo i video") e apre le 3 opzioni al tocco.
+    composeRule.onNodeWithText("Solo i video").performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithText("Tutto ciò che è al sicuro").assertExists()
-    composeRule.onNodeWithText("Solo i video").assertExists()
     composeRule.onNodeWithText("Più vecchi di un anno").assertExists()
     composeRule.onNodeWithText("Più vecchi di un anno").performClick()
+    composeRule.waitForIdle()
+    // Riapre il selettore e sceglie "Tutto ciò che è al sicuro".
     composeRule.onNodeWithText("Solo i video").performClick()
-    assertThat(calls.chosen).containsExactly(FreeSpaceKind.OLDER_THAN_A_YEAR, FreeSpaceKind.VIDEOS_ONLY).inOrder()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Tutto ciò che è al sicuro").performClick()
+    composeRule.waitForIdle()
+    assertThat(calls.chosen).containsExactly(FreeSpaceKind.OLDER_THAN_A_YEAR, FreeSpaceKind.ALL).inOrder()
   }
 
   @Test

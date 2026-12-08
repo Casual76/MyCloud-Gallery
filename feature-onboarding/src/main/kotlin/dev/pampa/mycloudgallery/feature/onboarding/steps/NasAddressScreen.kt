@@ -108,6 +108,7 @@ internal fun NasAddressScreen(
       onClick = { address?.let(actions.onCheck) },
       enabled = confirmed && address != null && !ui.checking,
       loading = ui.checking,
+      droplet = true,
     ),
   ) {
     item(key = "home-header") { GallerySectionHeader(title = stringResource(R.string.address_section_home)) }

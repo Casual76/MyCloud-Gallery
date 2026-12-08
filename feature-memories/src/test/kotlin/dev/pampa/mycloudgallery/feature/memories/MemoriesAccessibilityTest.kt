@@ -64,14 +64,14 @@ internal class MemoriesAccessibilityTest : MemoriesScreenTest() {
   private val scale = mutableStateOf(1f)
 
   /** Mostra [content] e controlla le regole a testo 1,0 e poi a 2,0 sulla stessa scena. */
-  private fun clean(name: String, content: @Composable () -> Unit) {
-    showAll {
+  private fun clean(name: String, content: @Composable () -> Unit, autoAdvance: Boolean = true) {
+    showAll(autoAdvance = autoAdvance) {
       val d = LocalDensity.current
       CompositionLocalProvider(LocalDensity provides Density(d.density, scale.value)) { content() }
     }
     for (value in listOf(1f, 2f)) {
       scale.value = value
-      composeRule.waitForIdle()
+      settle()
       val found = A11yAssertions.check(root(), config())
       assertWithMessage("$name a testo $value: " + found.joinToString(" | ")).that(found).isEmpty()
     }
@@ -104,19 +104,19 @@ internal class MemoriesAccessibilityTest : MemoriesScreenTest() {
 
   // --- La presentazione -------------------------------------------------------------------------------------------------------
 
-  @Test fun presentazioneTitolo() = clean("titolo", player(scenes.playerIntro))
+  @Test fun presentazioneTitolo() = clean("titolo", player(scenes.playerIntro), autoAdvance = false)
 
-  @Test fun presentazioneFoto() = clean("foto", player(scenes.playerPhoto))
+  @Test fun presentazioneFoto() = clean("foto", player(scenes.playerPhoto), autoAdvance = false)
 
   @Test fun presentazionePausa() = clean("pausa", player(scenes.playerPaused))
 
-  @Test fun presentazioneAnimazioniRidotte() = clean("animazioni ridotte", player(scenes.playerReduced))
+  @Test fun presentazioneAnimazioniRidotte() = clean("animazioni ridotte", player(scenes.playerReduced), autoAdvance = false)
 
   @Test fun presentazioneTalkBack() = clean("talkback", player(scenes.playerTalkBack))
 
   @Test fun presentazioneTalkBackTitolo() = clean("talkback titolo", player(scenes.playerTalkBackIntro))
 
-  @Test fun presentazioneMusicaSparita() = clean("musica sparita", player(scenes.playerMusicMissing))
+  @Test fun presentazioneMusicaSparita() = clean("musica sparita", player(scenes.playerMusicMissing), autoAdvance = false)
 
   @Test fun presentazioneFine() = clean("fine", player(scenes.playerEnded))
 
@@ -140,7 +140,8 @@ internal class MemoriesAccessibilityTest : MemoriesScreenTest() {
   fun conTalkBackLaPresentazioneHaAvantiEIndietro() {
     showAll(content = player(scenes.playerTalkBack))
     val labels = A11yAssertions.nodes(root()).flatMap(A11yAssertions::customActionLabels)
-    assertThat(labels).hasSize(2)
+    assertThat(labels).hasSize(4)
+    assertThat(labels).containsAtLeast("Foto successiva", "Foto precedente", "Chiudi")
     val names = A11yAssertions.nodes(root()).map(A11yAssertions::name)
     assertThat(names).contains("Foto successiva")
     assertThat(names).contains("Foto precedente")

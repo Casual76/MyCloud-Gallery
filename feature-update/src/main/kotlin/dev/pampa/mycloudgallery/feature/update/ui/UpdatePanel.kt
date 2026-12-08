@@ -45,7 +45,14 @@ import dev.antigravity.fluidengine.foundation.UpdateChannel
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidUpdate
+import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
+import dev.antigravity.fluidengine.ui.fluid.action.FluidDropletActionButton
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Refresh
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoButton
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoDetail
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
@@ -154,19 +161,37 @@ fun UpdatePanel(state: UpdatesState, actions: UpdateActions, modifier: Modifier 
 @Composable
 internal fun PanelButtons(model: UpdatePanelModel, actions: UpdateActions, fillWidth: Boolean) {
   model.primary?.let { action ->
-    FluidButton(
-      text = stringResource(action.label),
-      onClick = actionFor(action, actions),
-      modifier = Modifier.widthIn(max = UpdateDimens.PromptMaxWidth),
-      style = if (model.primaryFilled) FluidButtonStyle.Filled else FluidButtonStyle.Plain,
-      size = FluidButtonSize.Large,
-      fillWidth = fillWidth && model.primaryFilled,
-      leading = if (action == UpdateAction.INSTALL || action == UpdateAction.DOWNLOAD_METERED) {
-        { Icon(Icons.Rounded.Download, contentDescription = null) }
-      } else {
-        null
-      },
-    )
+    if (model.primaryFilled) {
+      val icon = when (action) {
+        UpdateAction.INSTALL, UpdateAction.INSTALL_READY, UpdateAction.DOWNLOAD_METERED -> FluidIcons.Download
+        UpdateAction.CHECK, UpdateAction.RECHECK, UpdateAction.RETRY -> FluidIcons.Refresh
+        else -> FluidIcons.Download
+      }
+      val dropletState = when {
+        model.progress != null -> FluidActionState.Working(progress = { model.progress })
+        model.figure == UpdateFigure.WORKING || model.figure == UpdateFigure.CHECKING -> FluidActionState.Working()
+        else -> FluidActionState.Idle
+      }
+      Box(modifier = Modifier.widthIn(max = UpdateDimens.PromptMaxWidth).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        FluidDropletActionButton(
+          label = stringResource(action.label),
+          state = dropletState,
+          onClick = actionFor(action, actions),
+          icon = icon,
+          style = FluidGlassButtonStyle.Prominent,
+          size = FluidGlassSize.Large,
+        )
+      }
+    } else {
+      FluidButton(
+        text = stringResource(action.label),
+        onClick = actionFor(action, actions),
+        modifier = Modifier.widthIn(max = UpdateDimens.PromptMaxWidth),
+        style = FluidButtonStyle.Plain,
+        size = FluidButtonSize.Large,
+        fillWidth = false,
+      )
+    }
   }
   model.secondary?.let { action ->
     FluidButton(text = stringResource(action.label), onClick = actionFor(action, actions), style = FluidButtonStyle.Plain, size = FluidButtonSize.Large)

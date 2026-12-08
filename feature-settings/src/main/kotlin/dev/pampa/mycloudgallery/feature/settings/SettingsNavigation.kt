@@ -142,6 +142,8 @@ fun NavGraphBuilder.settingsGraph(
   resumeStep: (OnboardingStep) -> Unit,
   developerSection: (@Composable () -> Unit)? = null,
   openBackup: (() -> Unit)? = null,
+  /** Fase 2 (Blocco 2C): ingresso stabile al Centro Trasferimenti unificato (`TransfersDestination`); null = la voce non c'e'. */
+  openTransfers: (() -> Unit)? = null,
   /** Fase 6 (P11): la pagina Ricerca e modelli di feature-search (la scrive `:app`); null = la voce non c'e'. */
   openSearch: (() -> Unit)? = null,
   /** Fase 7 (P9, D33): la pagina dei Nascosti di feature-library (la scrive `:app`); null = la voce "Nascosti" delle Impostazioni non c'e'. */
@@ -154,6 +156,8 @@ fun NavGraphBuilder.settingsGraph(
   openMap: (() -> Unit)? = null,
   /** Pacchetto U (12/11/2026): la pagina Impostazioni -> Aggiornamenti di feature-update (la scrive `:app`); null = la voce "Aggiornamenti" non c'e'. */
   openUpdates: (() -> Unit)? = null,
+  /** Fase 2 (Blocco 2E): la vetrina del widget di `:feature-widget` (Glance/`engine-widget` restano confinati lì). */
+  widgetShowcase: (@Composable () -> Unit)? = null,
 ) {
   val back: () -> Unit = { nav.popBackStack() }
   navigation<SettingsGraphRoute>(startDestination = SettingsHomeRoute) {
@@ -177,6 +181,7 @@ fun NavGraphBuilder.settingsGraph(
                 openQuality = { open(SettingsPage.QUALITY) },
                 openRules = { open(SettingsPage.RULES) },
                 openBackup = openBackup,
+                openTransfers = openTransfers,
                 openSharing = { open(SettingsPage.SHARING) },
                 openSearch = openSearch,
                 openHidden = openHidden,
@@ -192,11 +197,11 @@ fun NavGraphBuilder.settingsGraph(
               developerSection = developerSection,
             )
           },
-          detail = { page, close -> SettingsPaneHost(page = page, close = close, resumeStep = resumeStep) },
+          detail = { page, close -> SettingsPaneHost(page = page, close = close, resumeStep = resumeStep, widgetShowcase = widgetShowcase) },
         )
       }
     }
-    settingsPages(nav = nav, back = back, resumeStep = resumeStep)
+    settingsPages(nav = nav, back = back, resumeStep = resumeStep, widgetShowcase = widgetShowcase)
   }
 }
 
@@ -212,6 +217,7 @@ internal fun NavGraphBuilder.settingsPages(
   back: () -> Unit,
   resumeStep: (OnboardingStep) -> Unit,
   backSwipe: FluidBackSwipe = FluidBackSwipe.Anywhere,
+  widgetShowcase: (@Composable () -> Unit)? = null,
 ) {
   // --- Dispositivi ---
   composable<SettingsDevicesRoute>(backSwipe = backSwipe) {
@@ -300,7 +306,7 @@ internal fun NavGraphBuilder.settingsPages(
 
   // --- Condivisioni senza posizione (Fase 5B) ---
   composable<SettingsSharingRoute>(backSwipe = backSwipe) { SettingsHost { SharingRoute(onBack = back) } }
-  composable<SettingsWidgetRoute>(backSwipe = backSwipe) { SettingsHost { WidgetSettingsRoute(onBack = back) } }
+  composable<SettingsWidgetRoute>(backSwipe = backSwipe) { SettingsHost { WidgetSettingsRoute(onBack = back, widgetShowcase = widgetShowcase) } }
   composable<SettingsAppIconRoute>(backSwipe = backSwipe) { SettingsHost { AppIconRoute(onBack = back) } }
 
   // --- Informazioni e licenze ---

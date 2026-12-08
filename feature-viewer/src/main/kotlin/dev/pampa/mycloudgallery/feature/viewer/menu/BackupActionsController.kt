@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
 import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.core.model.MediaRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,5 +102,11 @@ class BackupActionsController(
   suspend fun everywhere(): EverywhereSummary? {
     val id = current ?: return null
     return actions.everywhere(id)
+  }
+
+  /** Indirizzo della versione originale del media di adesso per il confronto `FluidBeforeAfter`, o null. */
+  suspend fun originalRef(): MediaRef? {
+    val id = current ?: return null
+    return actions.originalRef(id)
   }
 }

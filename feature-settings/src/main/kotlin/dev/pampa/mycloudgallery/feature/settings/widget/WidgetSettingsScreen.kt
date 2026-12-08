@@ -27,10 +27,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectOption
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidSelect
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
@@ -60,10 +62,21 @@ class WidgetSettingsViewModel @Inject constructor(private val settings: WidgetSe
 }
 
 @Composable
-internal fun WidgetSettingsRoute(onBack: () -> Unit, viewModel: WidgetSettingsViewModel = hiltViewModel()) {
+internal fun WidgetSettingsRoute(
+  onBack: () -> Unit,
+  widgetShowcase: (@Composable () -> Unit)? = null,
+  viewModel: WidgetSettingsViewModel = hiltViewModel(),
+) {
   val content by viewModel.content.collectAsStateWithLifecycle()
   val period by viewModel.period.collectAsStateWithLifecycle()
-  WidgetSettingsScreen(content = content, period = period, onBack = onBack, onContent = viewModel::setContent, onPeriod = viewModel::setPeriod)
+  WidgetSettingsScreen(
+    content = content,
+    period = period,
+    onBack = onBack,
+    onContent = viewModel::setContent,
+    onPeriod = viewModel::setPeriod,
+    widgetShowcase = widgetShowcase,
+  )
 }
 
 /** La pagina per uno stato dato: cosa mostra, ogni quanto cambia, e cio' che il widget non fa. Nessun effetto. */
@@ -74,6 +87,7 @@ fun WidgetSettingsScreen(
   onBack: () -> Unit,
   onContent: (WidgetContent) -> Unit,
   onPeriod: (WidgetRefresh) -> Unit,
+  widgetShowcase: (@Composable () -> Unit)? = null,
 ) {
   FluidScreen(title = stringResource(R.string.widget_title), onBack = onBack) {
     item { GallerySectionHeader(title = stringResource(R.string.widget_section_content)) }
@@ -95,18 +109,19 @@ fun WidgetSettingsScreen(
 
     item { GallerySectionHeader(title = stringResource(R.string.widget_section_period)) }
     item {
-      FluidListGroup {
-        WidgetRefresh.entries.forEachIndexed { index, option ->
-          if (index > 0) FluidListDivider()
-          ChoiceRow(
-            title = stringResource(periodTitle(option)),
-            detail = null,
-            icon = Icons.Rounded.Schedule,
-            selected = option == period,
-            onSelect = { if (option != period) onPeriod(option) },
-          )
-        }
+      val periodOptions = WidgetRefresh.entries.map { option ->
+        FluidSelectOption(
+          value = option,
+          label = stringResource(periodTitle(option)),
+          icon = Icons.Rounded.Schedule,
+        )
       }
+      GalleryFluidSelect(
+        options = periodOptions,
+        selected = period,
+        onSelect = { if (it != period) onPeriod(it) },
+        modifier = Modifier.fillMaxWidth(),
+      )
     }
     item { FluidSectionFootnote(text = stringResource(R.string.widget_period_footnote)) }
 
@@ -114,6 +129,9 @@ fun WidgetSettingsScreen(
     item {
       GalleryInfoRow(label = stringResource(R.string.widget_section_privacy), detail = stringResource(R.string.widget_privacy_hidden) + " " + stringResource(R.string.widget_privacy_lock) + " " +
           stringResource(R.string.widget_privacy_home), modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsDimens.CardPadding))
+    }
+    if (widgetShowcase != null) {
+      item(key = "widget_showcase") { widgetShowcase() }
     }
     item { GalleryInfoRow(label = stringResource(R.string.widget_section_add), detail = stringResource(R.string.widget_add_how), modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsDimens.CardPadding)) }
   }

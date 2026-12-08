@@ -22,12 +22,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHost
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectHost
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
+import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityHost
+import dev.antigravity.fluidengine.ui.fluid.activity.rememberFluidActivityHostState
 import dev.antigravity.fluidengine.ui.fluid.fluidGlassModalObscured
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidNotificationHostState
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSelectHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.GalleryPaneRules
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.GalleryPanes
@@ -35,6 +39,7 @@ import dev.pampa.mycloudgallery.core.designsystem.adaptive.PaneWindows
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.ProvidePaneWindow
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
 import dev.pampa.mycloudgallery.core.designsystem.sheet.LocalConfirmSheetShield
+import dev.pampa.mycloudgallery.core.designsystem.sheet.LocalViewerActive
 import dev.pampa.mycloudgallery.core.library.contract.ViewerRequest
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.security.screen.OverlayShield
@@ -177,6 +182,8 @@ fun GalleryRoot(content: @Composable () -> Unit) {
   val viewer = rememberSaveable(saver = ViewerHostState.Saver) { ViewerHostState(null) }
   val modal = rememberFluidGlassModalHostState()
   val notifications = rememberFluidNotificationHostState()
+  val activities = rememberFluidActivityHostState()
+  val selectHost = rememberFluidSelectHostState()
   val backdrop = rememberGlassBackdrop()
   // Fase 10 (P5, D13 (5)): da finestra ampia, con "Affianca" scelto, la Libreria sta a sinistra (40%) e il viewer a destra (60%): ogni pannello e' una finestra piu' stretta
   // per le schermate dentro. Il posto di `content` e del viewer nell'albero e' sempre lo stesso: cambiare pannelli non ricrea niente (E-T2).
@@ -190,28 +197,33 @@ fun GalleryRoot(content: @Composable () -> Unit) {
     LocalFluidNotificationHostState provides notifications,
     LocalViewerHost provides viewer,
     LocalViewerDock provides viewer,
+    LocalViewerActive provides (viewer.request != null),
     LocalConfirmSheetShield provides ConfirmSheetShield,
   ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-      // Il fondale della radice lo campiona solo il vetro dei pop-up (`FluidGlassModalHost`): c'e' solo mentre un pop-up
-      // e' sullo schermo, dall'apertura alla fine dell'uscita (`isOnScreen`). Senza pop-up era un layer fuori schermo a
-      // tutto schermo in piu', ridisegnato a ogni fotogramma di scorrimento, pinch e apertura del viewer (che ci sta
-      // dentro), in un RenderThread gia' oltre il budget di memoria: sull'S25 le miniature si ricaricavano a ogni
-      // fotogramma. Il pop-up si compone un fotogramma dopo l'apertura (il portale scrive `visible` in un SideEffect):
-      // nello stesso fotogramma questa radice si ricompone con il fondale, che si registra prima che il vetro lo legga.
-      // TODO(R36): esporre `isOnScreen` su `FluidNotificationHostState` per estendere `rootSource` anche alle notifiche
-      // senza modale aperto mantenendo zero layer a riposo; finche' `modal.isOnScreen` e' falso, `backdrop = null` usa
-      // la superficie dipinta senza campionare un fondale non registrato.
-      val rootSource = if (modal.isOnScreen) Modifier.glassBackdropSource(backdrop) else Modifier
-      Box(modifier = Modifier.fillMaxSize().then(rootSource).fluidGlassModalObscured()) {
-        GalleryPanesLayout(panes = panes, split = split, library = content, viewer = { ViewerLayer(viewer) })
+    FluidActivityHost(state = activities) {
+      FluidSelectHost(modifier = Modifier.fillMaxSize(), state = selectHost) {
+        Box(modifier = Modifier.fillMaxSize()) {
+          // Il fondale della radice lo campiona solo il vetro dei pop-up (`FluidGlassModalHost`): c'e' solo mentre un pop-up
+          // e' sullo schermo, dall'apertura alla fine dell'uscita (`isOnScreen`). Senza pop-up era un layer fuori schermo a
+          // tutto schermo in piu', ridisegnato a ogni fotogramma di scorrimento, pinch e apertura del viewer (che ci sta
+          // dentro), in un RenderThread gia' oltre il budget di memoria: sull'S25 le miniature si ricaricavano a ogni
+          // fotogramma. Il pop-up si compone un fotogramma dopo l'apertura (il portale scrive `visible` in un SideEffect):
+          // nello stesso fotogramma questa radice si ricompone con il fondale, che si registra prima che il vetro lo legga.
+          // TODO(R36): esporre `isOnScreen` su `FluidNotificationHostState` per estendere `rootSource` anche alle notifiche
+          // senza modale aperto mantenendo zero layer a riposo; finche' `modal.isOnScreen` e' falso, `backdrop = null` usa
+          // la superficie dipinta senza campionare un fondale non registrato.
+          val rootSource = if (modal.isOnScreen) Modifier.glassBackdropSource(backdrop) else Modifier
+          Box(modifier = Modifier.fillMaxSize().then(rootSource).fluidGlassModalObscured()) {
+            GalleryPanesLayout(panes = panes, split = split, library = content, viewer = { ViewerLayer(viewer) })
+          }
+          FluidGlassModalHost(state = modal, backdrop = backdrop)
+          FluidNotificationHost(
+            state = notifications,
+            modifier = Modifier.align(Alignment.TopCenter),
+            backdrop = if (modal.isOnScreen) backdrop else null,
+          )
+        }
       }
-      FluidGlassModalHost(state = modal, backdrop = backdrop)
-      FluidNotificationHost(
-        state = notifications,
-        modifier = Modifier.align(Alignment.TopCenter),
-        backdrop = if (modal.isOnScreen) backdrop else null,
-      )
     }
   }
 }

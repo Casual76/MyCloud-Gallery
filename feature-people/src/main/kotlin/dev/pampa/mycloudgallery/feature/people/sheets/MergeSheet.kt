@@ -21,6 +21,8 @@ import androidx.compose.ui.text.style.TextAlign
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMark
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMarkShape
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -106,7 +108,7 @@ private fun ChooseContent(title: String, sheet: MergeSheetState.Choose, crops: P
             selected = chosen,
             onClick = { handlers.onToggleCandidate(card.id) },
             leading = { PersonAvatar(card.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow)) },
-            badge = { RadioMark(selected = chosen) },
+            badge = { FluidSelectionMark(selected = chosen, shape = FluidSelectionMarkShape.Rounded, contentDescription = null) },
             modifier = Modifier.semantics(mergeDescendants = true) {
               role = Role.Checkbox
               selected = chosen
@@ -145,7 +147,7 @@ private fun PickNameContent(title: String, sheet: MergeSheetState.PickName, crop
             selected = chosen,
             onClick = { handlers.onPick(card.id) },
             leading = { PersonAvatar(card.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow)) },
-            badge = { RadioMark(selected = chosen) },
+            badge = { FluidSelectionMark(selected = chosen, shape = FluidSelectionMarkShape.Circle, contentDescription = null) },
             modifier = Modifier.semantics(mergeDescendants = true) {
               role = Role.RadioButton
               selected = chosen

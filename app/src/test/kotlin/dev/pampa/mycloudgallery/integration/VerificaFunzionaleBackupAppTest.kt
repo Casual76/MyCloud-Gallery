@@ -436,6 +436,33 @@ class VerificaFunzionaleBackupAppTest {
     assertThat(backup.isPaused()).isFalse()
   }
 
+  @Test
+  fun f2b_primoBackupIniziaOraEmetteAccettazioneSoloDopoConfermaDatiMobili() = runBlocking<Unit> {
+    val jobs = RecordingJobs(accept = true)
+    val rig = openRig(photos = 1, jobs = jobs)
+    val mobile = RuleDecision.NeedsConfirmation(setOf(ConfirmationKind.MOBILE_DATA), TrafficEstimate(bytes = 1_000_000, monthlyUsedBytes = 0, monthlyCapBytes = null))
+    val actions = rig.actions { _, confirmed -> if (confirmed) RuleDecision.Run(network = NetworkClass.MOBILE) else mobile }
+    // «Inizia ora» con conferma dati mobili pendente: nessuna accettazione emessa prima della conferma dell'utente.
+    actions.startFirstBackup(tonight = false)
+    withTimeout(Attese.TETTO) { actions.prompt.first { it != null } }
+    delay(200)
+    assertThat(actions.firstBackupAccepted.value).isNull()
+
+    // Annullare la conferma dati mobili non emette alcuna accettazione.
+    actions.dismissPrompt()
+    delay(200)
+    assertThat(actions.firstBackupAccepted.value).isNull()
+
+    // Confermare i dati mobili fa partire il lavoro e solo allora pubblica `false` («avviato ora»), consumabile una sola volta.
+    actions.startFirstBackup(tonight = false)
+    withTimeout(Attese.TETTO) { actions.prompt.first { it != null } }
+    actions.confirm()
+    until("accettazione primo backup emessa") { actions.firstBackupAccepted.value != null }
+    assertThat(actions.firstBackupAccepted.value).isEqualTo(false)
+    assertThat(actions.consumeFirstBackupAccepted()).isEqualTo(false)
+    assertThat(actions.consumeFirstBackupAccepted()).isNull()
+  }
+
   /** Senza dati mobili da confermare "Riprendi" finisce la pausa e programma il lavoro, come sempre; "Stanotte" la finisce senza lavoro dell'utente. */
   @Test
   fun bk4_riprendiESenzaConfermaFinisceLaPausaEProgrammaIlLavoro() = runBlocking<Unit> {

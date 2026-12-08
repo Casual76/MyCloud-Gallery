@@ -31,7 +31,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,7 +43,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationPreset
+import dev.antigravity.fluidengine.ui.fluid.FluidFullScreenConfirmation
+import dev.antigravity.fluidengine.ui.fluid.FluidSweepHost
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSweepController
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
@@ -157,48 +164,67 @@ internal fun FreeSpaceScreen(
   hostPadding: PaddingValues = PaddingValues(),
   backdropOut: ((GlassBackdropState) -> Unit)? = null,
 ) {
-  BackupPage(
-    label = BackupLabel(title = stringResource(R.string.backup_free_title)),
-    modifier = modifier,
-    onBack = onBack,
-    backdropOut = backdropOut,
-    hostPadding = hostPadding,
-  ) { insets ->
-    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-      LazyColumn(
-        modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
-        contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
-        verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
-      ) {
-        when (state) {
-          FreeSpaceUi.Idle -> item(key = "idle") {
-            BackupCard(
-              tone = BackupTone.Working,
-              glyph = Icons.Rounded.CleaningServices,
-              title = stringResource(R.string.backup_free_idle_title),
-              detail = stringResource(R.string.backup_free_idle_detail),
-              busy = true,
-            )
+  val sweep = rememberFluidSweepController()
+  var previousWasDone by remember { mutableStateOf(state is FreeSpaceUi.Done) }
+  var celebrate by remember { mutableStateOf<FreeSpaceUi.Done?>(null) }
+  LaunchedEffect(state) {
+    if (state is FreeSpaceUi.Done && !previousWasDone && state.items > 0) {
+      celebrate = state
+    }
+    previousWasDone = state is FreeSpaceUi.Done
+  }
+  FluidSweepHost(controller = sweep, modifier = modifier) {
+    BackupPage(
+      label = BackupLabel(title = stringResource(R.string.backup_free_title)),
+      onBack = onBack,
+      backdropOut = backdropOut,
+      hostPadding = hostPadding,
+    ) { insets ->
+      Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+          modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
+          contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
+          verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
+        ) {
+          when (state) {
+            FreeSpaceUi.Idle -> item(key = "idle") {
+              BackupCard(
+                tone = BackupTone.Working,
+                glyph = Icons.Rounded.CleaningServices,
+                title = stringResource(R.string.backup_free_idle_title),
+                detail = stringResource(R.string.backup_free_idle_detail),
+                busy = true,
+              )
+            }
+            is FreeSpaceUi.Summary -> summary(state, actions)
+            is FreeSpaceUi.Guarding -> progress(state.done, state.total, bytes = null, actions = actions, waitingForBackup = state.waitingForBackup)
+            is FreeSpaceUi.Verifying -> progress(state.done, state.total, bytes = state.bytes, actions = actions)
+            is FreeSpaceUi.Ready -> ready(state, nowMs, actions)
+            is FreeSpaceUi.Confirming -> item(key = "confirming") {
+              BackupCard(
+                tone = BackupTone.Working,
+                // I6 (CU-33): aspetto la risposta al dialogo del telefono: l'attesa e' la clessidra comune.
+                glyph = GalleryIconStatus.Waiting.glyph(),
+                title = stringResource(R.string.backup_free_confirming_title),
+                detail = stringResource(R.string.backup_free_confirming_detail, state.batch, state.of),
+                busy = true,
+              )
+            }
+            is FreeSpaceUi.Done -> done(state, actions)
+            is FreeSpaceUi.Blocked -> blocked(state, actions)
           }
-          is FreeSpaceUi.Summary -> summary(state, actions)
-          is FreeSpaceUi.Guarding -> progress(state.done, state.total, bytes = null, actions = actions, waitingForBackup = state.waitingForBackup)
-          is FreeSpaceUi.Verifying -> progress(state.done, state.total, bytes = state.bytes, actions = actions)
-          is FreeSpaceUi.Ready -> ready(state, nowMs, actions)
-          is FreeSpaceUi.Confirming -> item(key = "confirming") {
-            BackupCard(
-              tone = BackupTone.Working,
-              // I6 (CU-33): aspetto la risposta al dialogo del telefono: l'attesa e' la clessidra comune.
-              glyph = GalleryIconStatus.Waiting.glyph(),
-              title = stringResource(R.string.backup_free_confirming_title),
-              detail = stringResource(R.string.backup_free_confirming_detail, state.batch, state.of),
-              busy = true,
-            )
-          }
-          is FreeSpaceUi.Done -> done(state, actions)
-          is FreeSpaceUi.Blocked -> blocked(state, actions)
         }
       }
     }
+    val doneState = celebrate
+    FluidFullScreenConfirmation(
+      visible = doneState != null,
+      title = doneState?.let { stringResource(R.string.backup_free_done_title, BackupText.size(it.freedBytes)) }.orEmpty(),
+      subtitle = doneState?.let { pluralStringResource(R.plurals.backup_free_done_detail, it.items, BackupText.count(it.items)) },
+      preset = FluidConfirmationPreset.Success,
+      sweepController = sweep,
+      onDismiss = { celebrate = null },
+    )
   }
   FreeSheets(sheet = sheet, taps = taps, actions = actions)
 }
@@ -249,12 +275,7 @@ private fun LazyListScope.summary(state: FreeSpaceUi.Summary, actions: FreeSpace
   }
   item(key = "filter-title") { BackupSectionTitle(stringResource(R.string.backup_free_filter_title)) }
   item(key = "filter") {
-    FluidListGroup {
-      FreeSpaceKind.entries.forEachIndexed { index, kind ->
-        if (index > 0) FluidListDivider()
-        FreeKindRow(kind = kind, selected = kind == state.kind, onSelect = { actions.choose(kind) })
-      }
-    }
+    FreeKindSelector(selected = state.kind, onSelect = actions.choose)
   }
   if (plan.needsGuardian > 0) {
     item(key = "guardian") { FluidListGroup { GuardianRow(plan.needsGuardian) } }

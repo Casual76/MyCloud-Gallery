@@ -19,7 +19,12 @@ import dev.pampa.mycloudgallery.feature.map.places.PlacesEntryTarget
 import dev.pampa.mycloudgallery.feature.memories.nav.memoriesGraph
 import dev.pampa.mycloudgallery.feature.memories.nav.openMemoriesEntry
 import dev.pampa.mycloudgallery.feature.memories.nav.openMemoriesSettings
+import dev.pampa.mycloudgallery.feature.backup.contract.BackupScreen
+import dev.pampa.mycloudgallery.feature.nas.contract.NasScreen
 import dev.pampa.mycloudgallery.feature.nas.hub.nasGraph
+import dev.pampa.mycloudgallery.transfers.TransferOpenTarget
+import dev.pampa.mycloudgallery.transfers.TransfersActivityEffect
+import dev.pampa.mycloudgallery.transfers.TransfersRoute
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,17 +32,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
+import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationPreset
+import dev.antigravity.fluidengine.ui.fluid.FluidFullScreenConfirmation
+import dev.antigravity.fluidengine.ui.fluid.FluidSweepHost
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSweepController
 import dev.antigravity.fluidengine.ui.navigation.FluidNavHost
 import dev.antigravity.fluidengine.ui.navigation.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.antigravity.fluidengine.ui.theme.FluidScreenSurface
+import dev.pampa.mycloudgallery.R
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryTab
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagAction
 import dev.pampa.mycloudgallery.core.family.contract.BlockReason
@@ -72,6 +83,7 @@ import dev.pampa.mycloudgallery.feature.settings.SettingsGraphRoute
 import dev.pampa.mycloudgallery.feature.settings.SettingsNetworkRoute
 import dev.pampa.mycloudgallery.feature.settings.SettingsPasswordRoute
 import dev.pampa.mycloudgallery.feature.settings.settingsGraph
+import dev.pampa.mycloudgallery.feature.widget.ui.GalleryWidgetShowcase
 import dev.pampa.mycloudgallery.feature.update.ui.openUpdates
 import dev.pampa.mycloudgallery.feature.update.ui.updatesGraph
 import dev.pampa.mycloudgallery.feature.viewer.ViewerServices
@@ -108,6 +120,10 @@ import kotlinx.serialization.Serializable
 /** La galleria: schede, indicatore, Impostazioni. */
 @Serializable
 data object MainRoute
+
+/** Il Centro Trasferimenti unificato (`F8.20` / `FluidTransfersPage`), aperto dalla pillola delle attività. */
+@Serializable
+data object TransfersDestination
 
 /**
  * L'attesa dell'approvazione. **Senza argomenti** (revisione 2, F5): il codice da mostrare viene dallo stato del
@@ -158,15 +174,34 @@ fun AppNavHost(
       AfterFirstDraw.open()
     }
   }
-  key(destination) {
-    val nav = rememberNavController()
-    onNavController(nav)
-    if (destination == RootDestination.Main) {
-      // La galleria: host dei pop-up e del viewer sopra tutta la navigazione (Libreria, Raccolte, Impostazioni).
-      GalleryRoot { AppNavGraph(destination, nav, status, actions) }
-    } else {
-      AppNavGraph(destination, nav, status, actions)
+  val onboardingSweep = rememberFluidSweepController()
+  var previousDestination by remember { mutableStateOf<RootDestination?>(null) }
+  var onboardingConfirmed by remember { mutableStateOf(false) }
+  LaunchedEffect(destination) {
+    if (previousDestination == RootDestination.Onboarding && destination == RootDestination.Main) {
+      onboardingConfirmed = true
     }
+    previousDestination = destination
+  }
+  FluidSweepHost(controller = onboardingSweep, modifier = Modifier.fillMaxSize()) {
+    key(destination) {
+      val nav = rememberNavController()
+      onNavController(nav)
+      if (destination == RootDestination.Main) {
+        // La galleria: host dei pop-up e del viewer sopra tutta la navigazione (Libreria, Raccolte, Impostazioni).
+        GalleryRoot { AppNavGraph(destination, nav, status, actions) }
+      } else {
+        AppNavGraph(destination, nav, status, actions)
+      }
+    }
+    FluidFullScreenConfirmation(
+      visible = onboardingConfirmed,
+      title = stringResource(R.string.onboarding_confirmed_title),
+      subtitle = stringResource(R.string.onboarding_confirmed_subtitle),
+      preset = FluidConfirmationPreset.Success,
+      sweepController = onboardingSweep,
+      onDismiss = { onboardingConfirmed = false },
+    )
   }
 }
 
@@ -188,6 +223,10 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
   if (gallery != null) FiveBHostEffect(gallery.fiveB, nav)
   // Correzioni 5B (R4, MC-1, MC-2): la scelta dell'app di "Condividi" (viewer e selezione della Libreria), anche senza backup.
   if (gallery != null) ShareHostEffect(gallery.shares)
+  // Fase 2 R35 (F8.20 / F8.36 / F8.111): la pillola viva dei trasferimenti alla radice (solo in Main; a riposo non pubblica nulla).
+  if (destination == RootDestination.Main) {
+    TransfersActivityEffect(onOpenTransfers = { nav.navigate(TransfersDestination) })
+  }
   // Fase 6 (P11): le azioni di Cerca (viewer sui risultati, pagine della ricerca), anche per la pagina Ricerca e modelli.
   val searchActions = if (destination == RootDestination.Main) rememberSearchActions(nav, viewer) else null
   // Fase 6 (TS-3): "Trova simili" da un viewer aperto fuori dalla schermata principale (Raccolte, Cartelle NAS) si consuma qui, alla radice: il viewer
@@ -300,6 +339,20 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
           if (mapHost != null && mapActions != null) mapGraph(nav = nav, actions = mapActions, thumbnails = mapHost.thumbnails)
           // Fase 4B (P16): Cartelle NAS, Spazio NAS, Eliminati di recente del NAS, Operazioni in corso (rotte a schermo intero).
           nasGraph(nav = nav, onOpenFile = nasOpener::open, trashPage = GatedNasTrashPage)
+          // Fase 2 R35 (F8.20 / F8.121): Centro Trasferimenti unificato (`FluidTransfersPage`), aperto dalla pillola di attività.
+          composable<TransfersDestination> {
+            TransfersRoute(
+              onBack = { nav.popBackStack() },
+              onOpenTarget = { target ->
+                when (target) {
+                  TransferOpenTarget.NAS_OPERATIONS -> nav.navigate(NasScreen.OPERATIONS.route)
+                  TransferOpenTarget.BACKUP -> if (gallery?.backupAvailable == true) nav.openBackupPage()
+                  TransferOpenTarget.RECEIVED -> if (gallery?.backupAvailable == true) nav.navigate(BackupScreen.RECEIVED.route)
+                  TransferOpenTarget.PENDING_TASKS -> if (gallery?.backupAvailable == true) nav.navigate(BackupScreen.PENDING_TASKS.route)
+                }
+              },
+            )
+          }
           // Fase 5A (P7): la pagina Backup, le impostazioni, la cartella del dispositivo e il riepilogo del primo backup.
           if (gallery?.backupAvailable == true) {
             backupGraph(
@@ -317,6 +370,8 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
             developerSection = DeveloperTools.settingsSection(nav),
             // Fase 5A (D16): la voce "Backup" delle Impostazioni, solo se il backup c'e'.
             openBackup = if (gallery?.backupAvailable == true) ({ nav.openBackupPage() }) else null,
+            // Fase 2 (Blocco 2C): ingresso stabile al Centro Trasferimenti unificato, raggiungibile anche a riposo.
+            openTransfers = { nav.navigate(TransfersDestination) },
             // Fase 6 (P11): "Ricerca e modelli".
             openSearch = { nav.navigate(SearchSettingsPageRoute) },
             // Fase 7 (P9, D33): Privacy → Nascosti, sempre (anche con la sezione nascosta dalle Raccolte), dietro il suo cancello.
@@ -328,6 +383,8 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
             openMap = if (mapHost != null) ({ nav.openMapSettings() }) else null,
             // Pacchetto U (12/11/2026): Impostazioni -> Aggiornamenti (sezione "Avanzate"), la pagina di feature-update.
             openUpdates = { nav.openUpdates() },
+            // Fase 2 (Blocco 2E): vetrina in-app del widget (Glance/engine-widget confinati in :feature-widget).
+            widgetShowcase = { GalleryWidgetShowcase() },
           )
           // Pacchetto U: la pagina Aggiornamenti (canale, controllo, scaricamento, installazione).
           updatesGraph(nav = nav)
@@ -561,6 +618,7 @@ private fun MainDestination(
       }
     },
     onOpenSettings = { nav.navigate(SettingsGraphRoute) },
+    onOpenTransfers = { nav.navigate(TransfersDestination) },
     // NA-9: "Lavori fermi" e le altre voci del NAS aprono la Diagnostica; l'azione della rete (WireGuard, la password) resta alla capsula della rete.
     onNasStatusClick = { nav.navigate(DiagnosticsGraphRoute) },
     // Fase 5A (D16): la capsula del backup nel piede della Libreria porta alla pagina Backup.

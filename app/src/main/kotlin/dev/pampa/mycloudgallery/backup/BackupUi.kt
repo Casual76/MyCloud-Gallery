@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -331,6 +332,13 @@ class AppBackupActions(
   /** La conferma aperta adesso (dati mobili, roaming, tetto), o null. */
   val prompt: StateFlow<BackupPrompt?> = promptFlow.asStateFlow()
 
+  private val firstBackupAcceptedFlow = MutableStateFlow<Boolean?>(null)
+
+  /** Conferma pendente del primo backup accettato (`true` = stanotte, `false` = ora), consumabile una sola volta. */
+  override val firstBackupAccepted: StateFlow<Boolean?> = firstBackupAcceptedFlow.asStateFlow()
+
+  override fun consumeFirstBackupAccepted(): Boolean? = firstBackupAcceptedFlow.getAndUpdate { null }
+
   /** Il primo backup aspetta che l'utente scelga la cartella ("Continua li'" / "Nuova cartella"): null = niente in attesa. */
   @Volatile
   private var pendingFirst: Boolean? = null
@@ -460,6 +468,7 @@ class AppBackupActions(
       // "Stanotte" (la predefinita): il lavoro dei tipi segue il preset; qui si chiede solo che parta il giro delle regole.
       BackupWorkScheduling.afterPhoneRead(context, backup)
       backup.kick()
+      firstBackupAcceptedFlow.value = true
     } else {
       // "Inizia ora": la pausa finisce solo se il lavoro parte davvero (BK-4), non se l'utente annulla la conferma dei dati mobili.
       startUser(BackupTrigger.FIRST_BACKUP, confirmed = false)
@@ -492,7 +501,10 @@ class AppBackupActions(
             backup.resumeFromPause()
             // Fase I (BF-1, BS2-2): fino a quando il motore non prende il giro, la pagina dice che sta partendo (non «al prossimo giro»), ma **solo se
             // Android ha accettato il lavoro**; un motivo di adesso che ferma proprio questo lavoro lo dice lo stato al posto di «sto partendo».
-            if (backup.jobs.userInitiated(trigger, confirmed)) backup.userStarting(trigger)
+            if (backup.jobs.userInitiated(trigger, confirmed)) {
+              backup.userStarting(trigger)
+              if (trigger == BackupTrigger.FIRST_BACKUP) firstBackupAcceptedFlow.value = false
+            }
           }
         }
       } catch (e: CancellationException) {

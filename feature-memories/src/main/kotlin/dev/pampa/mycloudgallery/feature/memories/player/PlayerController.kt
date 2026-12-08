@@ -116,13 +116,26 @@ class PlayerController(
   private var introActive = false
   private var userPaused = false
   private var focusPaused = false
+  private var held = false
   private var lostForGood = false
   private var ended = false
+  private var filterTimedOut = false
+  private var navigationRevision = 0L
   private var controlsShown = false
   private var music = PlayerMusic.MUTED
   private var musicMissing = false
   private var wanted: Triple<TimelineSnapshot, MediaId, List<MediaId>>? = null
   private var ticker: Job? = null
+
+  /** Avanzamento singolo (`advanceJob`): serializza `next()` per evitare doppi salti mentre `FinalFilter.hiddenAmong` è sospeso. */
+  private var advanceJob: Job? = null
+
+  /**
+   * Orologio esterno (`FluidStories`): quando vero il controllore gestisce solo il titolo iniziale (2 s) e la preparazione
+   * delle clip video (`ensureClip`), delegando a `FluidStories` l'unico orologio di avanzamento (che rispetta anche
+   * «Tempo per agire», pausa, dito tenuto fermo, trascinamento e TalkBack).
+   */
+  private var externalClock = false
 
   /** L'apertura del brano in corso (MU-1): si annulla all'uscita, a una nuova partenza e quando la presentazione finisce o sparisce. */
   private var musicJob: Job? = null
@@ -141,9 +154,19 @@ class PlayerController(
     environment.value = value
   }
 
+  /** Attiva o disattiva l'orologio esterno (`FluidStories`): un solo timer evita doppi avanzamenti con filtro lento. */
+  fun setExternalClock(enabled: Boolean) {
+    if (externalClock == enabled) return
+    externalClock = enabled
+    if (loaded && !ended) restartTimer()
+  }
+
   // --- Il ricordo --------------------------------------------------------------------------------------------------------------------
 
   private suspend fun onView(view: MemoryView?) {
+    // Una volta fallito chiuso per timeout del filtro e svuotato (`gone()`), questo player resta chiuso per tutta
+    // la sessione: nessuna emissione successiva può farlo ripartire con gli elementi troncati.
+    if (filterTimedOut && !loaded) return
     if (view == null) {
       gone()
       return
@@ -162,12 +185,18 @@ class PlayerController(
   }
 
   private fun begin(shown: List<MediaId>) {
+    if (filterTimedOut) {
+      gone()
+      return
+    }
     loaded = true
     items = shown
     index = 0
     ended = false
     focusPaused = false
+    held = false
     introActive = true
+    navigationRevision++
     // Con TalkBack il titolo si legge e non parte niente da solo.
     userPaused = talkBack
     controlsShown = talkBack
@@ -181,31 +210,49 @@ class PlayerController(
   private fun reconcile(shown: List<MediaId>) {
     val before = items
     val current = before.getOrNull(index)
-    items = shown
+    val nextItems = if (filterTimedOut) {
+      // Dopo un timeout del filtro finale restiamo in modalità fail-closed: nessuna emissione successiva del ricordo
+      // può ripopolare gli elementi troncati (né nella carta finale né con «Rivedi»), mentre eventuali nuovi nascosti
+      // continuano a essere rimossi subito.
+      before.filter { it in shown }
+    } else {
+      shown
+    }
+    if (filterTimedOut && nextItems.isEmpty()) {
+      gone()
+      return
+    }
+    items = nextItems
+    if (cover !in items) cover = items.firstOrNull()
     if (ended) {
+      index = index.coerceIn(0, items.lastIndex.coerceAtLeast(0))
+      navigationRevision++
       publish()
       return
     }
-    if (current != null && current in shown) {
-      index = shown.indexOf(current)
+    if (current != null && current in items) {
+      index = items.indexOf(current)
     } else {
-      val after = before.drop(index + 1).firstOrNull { it in shown }
+      val after = before.drop(index + 1).firstOrNull { it in items }
       if (after == null) {
         finish()
         return
       }
-      index = shown.indexOf(after)
+      index = items.indexOf(after)
       introActive = false
       restartTimer()
     }
+    navigationRevision++
     publish()
   }
 
   private fun gone() {
     ticker?.cancel()
+    advanceJob?.cancel()
     items = emptyList()
     ended = false
     loaded = false
+    held = false
     stopMusic()
     images.clear()
     wanted = null
@@ -218,12 +265,17 @@ class PlayerController(
 
   private fun restartTimer() {
     ticker?.cancel()
-    if (!loaded || ended || isPaused() || talkBack) return
+    if (!loaded || ended || isPaused() || held || talkBack) return
     ticker = scope.launch {
       if (introActive) {
         delay(pace.intro)
         introActive = false
         publish()
+      }
+      if (externalClock) {
+        val current = items.getOrNull(index) ?: return@launch
+        ensureClip(current)
+        return@launch
       }
       while (true) {
         val current = items.getOrNull(index) ?: break
@@ -248,27 +300,44 @@ class PlayerController(
   }
 
   /**
-   * Il passaggio al prossimo elemento. **Il filtro finale dei Nascosti** guarda i prossimi prima di muoversi: chi e' nascosto si toglie e non si mostra
-   * piu' (D31, E-H8); un filtro lento o guasto vale "nascosto" (fallisce chiuso) e non fa aspettare. Falso se la presentazione e' finita.
+   * Il passaggio al prossimo elemento. **Il filtro finale dei Nascosti** verifica in ciclo finché il candidato successivo
+   * non appartiene al lotto appena approvato dal filtro (D31, E-H8): anche se tutti i prossimi 3 elementi vengono esclusi,
+   * il quarto non diventa mai corrente senza essere ricontrollato. Se il filtro non risponde entro `maskWait`, fallisce
+   * chiuso chiudendo la presentazione senza esporre alcun elemento non verificato.
    */
   private suspend fun advance(): Boolean {
-    val ahead = items.drop(index + 1).take(PlayerState.Playing.PRELOAD + 1)
-    if (ahead.isNotEmpty()) {
-      val hidden = withTimeoutOrNull(pace.maskWait) { filter.hiddenAmong(ahead) } ?: ahead.toSet()
-      if (hidden.isNotEmpty()) items = items.filter { it !in hidden }
+    while (index + 1 < items.size) {
+      val ahead = items.drop(index + 1).take(PlayerState.Playing.PRELOAD + 1)
+      val hidden = withTimeoutOrNull(pace.maskWait) { filter.hiddenAmong(ahead) }
+      if (hidden == null) {
+        // Fallisce chiuso: un filtro bloccato o lento non lascia mai passare un elemento successivo non verificato,
+        // e la sessione resta troncata anche su emissioni successive del ricordo o su «Rivedi».
+        filterTimedOut = true
+        items = items.take(index + 1)
+        if (cover !in items) cover = items.firstOrNull()
+        finish()
+        return false
+      }
+      if (hidden.isNotEmpty()) {
+        items = items.filter { it !in hidden }
+      }
+      val candidate = items.getOrNull(index + 1) ?: break
+      if (candidate in ahead && candidate !in hidden) {
+        index++
+        navigationRevision++
+        publish()
+        return true
+      }
     }
-    if (index + 1 >= items.size) {
-      finish()
-      return false
-    }
-    index++
-    publish()
-    return true
+    finish()
+    return false
   }
 
   private fun finish() {
     ticker?.cancel()
+    advanceJob?.cancel()
     ended = true
+    held = false
     controlsShown = true
     stopMusic()
     publish()
@@ -319,16 +388,34 @@ class PlayerController(
   /** Scorrimento avanti (o il tasto "Foto successiva"). Dopo l'ultimo elemento: la carta finale. */
   fun next() {
     if (!loaded || ended) return
+    if (advanceJob?.isActive == true) return
     introActive = false
-    scope.launch {
-      if (advance()) restartTimer() else Unit
+    ticker?.cancel()
+    advanceJob = scope.launch {
+      try {
+        if (advance()) restartTimer()
+      } finally {
+        advanceJob = null
+      }
     }
   }
 
   /** Scorrimento indietro (o "Foto precedente"); dalla carta finale si torna all'ultimo elemento. */
   fun previous() {
     if (!loaded) return
+    val hadPendingAdvance = advanceJob?.isActive == true
+    advanceJob?.cancel()
+    advanceJob = null
     introActive = false
+    if (hadPendingAdvance) {
+      // L'utente ha premuto «Precedente» mentre `next()` era ancora sospeso sul filtro finale (e `FluidStories` aveva
+      // già spostato l'indice in avanti): annulla l'avanzamento pendente, incrementa `navigationRevision` così la UI
+      // riallinea `FluidStories` anche quando `index` resta invariato (es. dal pulsante in basso in pausa) e resta sulla foto di partenza.
+      navigationRevision++
+      restartTimer()
+      publish()
+      return
+    }
     if (ended) {
       ended = false
       index = items.lastIndex
@@ -338,6 +425,7 @@ class PlayerController(
     } else {
       return
     }
+    navigationRevision++
     restartTimer()
     publish()
   }
@@ -345,21 +433,35 @@ class PlayerController(
   /** "Rivedi": dall'inizio, senza il titolo; con TalkBack si resta fermi. */
   fun restart() {
     if (!loaded) return
+    advanceJob?.cancel()
+    advanceJob = null
     index = 0
     ended = false
     introActive = false
     focusPaused = false
+    held = false
     lostForGood = false
     userPaused = talkBack
     controlsShown = talkBack
+    navigationRevision++
     startMusic()
     restartTimer()
     publish()
   }
 
+  /** Dito tenuto fermo su `FluidStories`: congela l'avanzamento senza mettere in pausa la musica né aprire i comandi. */
+  fun setHeld(active: Boolean) {
+    if (!loaded || ended || held == active) return
+    held = active
+    if (active) ticker?.cancel() else restartTimer()
+  }
+
   /** L'uscita (trascinamento in basso, indietro, la X): si ferma tutto, musica compresa. */
   fun exit() {
     ticker?.cancel()
+    advanceJob?.cancel()
+    advanceJob = null
+    held = false
     stopMusic()
     images.clear()
     wanted = null
@@ -484,6 +586,7 @@ class PlayerController(
       snapshot = snap,
       controls = controlsShown || isPaused() || ended || env.talkBack,
       musicMissing = musicMissing,
+      navigationRevision = navigationRevision,
     )
   }
 

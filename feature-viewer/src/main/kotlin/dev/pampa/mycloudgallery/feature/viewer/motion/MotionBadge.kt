@@ -7,11 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.MotionPhotosOn
-import androidx.compose.material.icons.rounded.SignalCellularAlt
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +29,12 @@ import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.fluid.glassControlSurface
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Stop
 import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryBarInk
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.MotionPhotosOn
+import dev.pampa.mycloudgallery.core.designsystem.icon.fluid.SignalCellularAlt
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryViewerNotice
 import dev.pampa.mycloudgallery.feature.viewer.R
@@ -96,7 +96,7 @@ internal fun MotionBadge(
         CircularProgressIndicator(modifier = Modifier.size(BadgeGlyph), strokeWidth = 2.dp, color = galleryBarInk())
       } else {
         Icon(
-          imageVector = if (playing) Icons.Rounded.Stop else Icons.Rounded.MotionPhotosOn,
+          imageVector = if (playing) FluidIcons.Stop else FluidIcons.MotionPhotosOn,
           contentDescription = null,
           tint = galleryBarInk(),
           modifier = Modifier.size(BadgeGlyph),
@@ -132,7 +132,7 @@ internal fun MotionNoticeView(
     is MotionNotice.NeedsMobileData -> {
       val size = Formatter.formatShortFileSize(LocalContext.current, notice.sizeBytes)
       GalleryViewerNotice(
-        icon = Icons.Rounded.SignalCellularAlt,
+        icon = FluidIcons.SignalCellularAlt,
         title = stringResource(R.string.motion_notice_mobile_title),
         detail = stringResource(R.string.motion_notice_mobile_detail_size, size),
         backdrop = backdrop,
@@ -142,7 +142,7 @@ internal fun MotionNoticeView(
       )
     }
     is MotionNotice.Unavailable -> GalleryViewerNotice(
-      icon = Icons.Rounded.CloudOff,
+      icon = FluidIcons.CloudOff,
       title = stringResource(R.string.motion_notice_unavailable_title),
       detail = stringResource(R.string.motion_notice_unavailable_detail),
       backdrop = backdrop,

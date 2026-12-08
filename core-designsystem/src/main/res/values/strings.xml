@@ -126,4 +126,7 @@
   <string name="device_approve">Approva</string>
   <string name="device_reject">Rifiuta</string>
 
+  <!-- Copertine Ricordi / Raccolte -->
+  <string name="cover_badge_new">Nuovo</string>
+
 </resources>

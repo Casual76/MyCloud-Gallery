@@ -473,7 +473,7 @@ class AlbumsBehaviourTest : AlbumsComposeTest() {
   @Test
   fun iDueTastiDiUnaPropostaDiViaggioNonSiToccano() {
     showAll(fontScale = LARGE_TEXT) { TripsScreen(TripsState.Proposals(listOf(AlbumSamples.trip), hasOlder = false), scenes.thumbnails.thumbnails, NoTripsHandlers) }
-    val create = composeRule.onNode(hasText("Crea album") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+    val create = composeRule.onNode((hasText("Crea album") or hasContentDescription("Crea album")) and hasClickAction()).fetchSemanticsNode().boundsInRoot
     val dismiss = composeRule.onNode(hasContentDescription("Non mi interessa", substring = true) and hasClickAction()).fetchSemanticsNode().boundsInRoot
     assertThat(dismiss.bottom).isAtMost(create.top + 1f)
     assertThat(dismiss.right).isWithin(2f).of(create.right)

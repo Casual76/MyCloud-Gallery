@@ -59,6 +59,9 @@ dependencies {
   testImplementation appDeps.robolectric
   testImplementation appDeps.androidxTestCore
   testImplementation appDeps.androidxTestExtJunit
+  testImplementation platform("androidx.compose:compose-bom:${engine.composeBom}")
+  testImplementation appDeps.composeUiTestJunit4
+  testImplementation appDeps.composeUiTestManifest
   testImplementation appDeps.workTesting
   testImplementation appDeps.roborazzi
 }

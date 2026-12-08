@@ -15,6 +15,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.RestoreAvailability
 import dev.pampa.mycloudgallery.core.backup.contract.VersionPlace
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.feature.viewer.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -149,6 +150,9 @@ interface BackupMediaActions {
 
   /** VE-4: [id] si puo' ruotare davvero (il formato si scrive nel file). Di default si'. */
   suspend fun canRotate(id: MediaId): Boolean = true
+
+  /** Fase 2 (Blocco 2E): indirizzo dei byte della versione originale di [id] per il confronto a tendina (`FluidBeforeAfter`), o null. */
+  suspend fun originalRef(id: MediaId): MediaRef? = null
 
   /**
    * Una voce scelta dall'utente: `:app` apre il foglio o l'activity giusta sopra il viewer. Solo da un tocco: il viewer non la chiama mai da solo.

@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.feature.onboarding
 
 import android.app.Application
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -40,7 +41,7 @@ internal class PasswordStrengthUiTest : OnboardingComposeBase() {
   private fun str(id: Int): String = app.getString(id)
 
   private fun click(text: String) {
-    composeRule.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick()
+    composeRule.onAllNodes(hasText(text) or hasContentDescription(text)).onFirst().performClick()
     composeRule.waitForIdle()
   }
 

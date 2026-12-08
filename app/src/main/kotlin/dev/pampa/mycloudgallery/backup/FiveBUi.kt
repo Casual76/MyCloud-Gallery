@@ -15,6 +15,7 @@ import dev.pampa.mycloudgallery.core.backup.free.EverywhereArea
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.database.MediaCatalog
 import dev.pampa.mycloudgallery.core.metadata.write.ExifMetadataWriter
+import dev.pampa.mycloudgallery.core.model.ContentKey
 import dev.pampa.mycloudgallery.core.model.ExifOrientation
 import dev.pampa.mycloudgallery.core.model.Location
 import dev.pampa.mycloudgallery.core.model.LocationState
@@ -485,7 +486,7 @@ class FiveBUi(
     override val capabilities: BackupMenuCapabilities = BackupMenuCapabilities(
       correct = true,
       editWith = true,
-      viewOriginal = false,
+      viewOriginal = true,
       share = true,
       phoneOnlyDelete = true,
       // MC-5: "Scarica e modifica in Galleria" per i solo-NAS.
@@ -503,6 +504,31 @@ class FiveBUi(
       return ExifMetadataWriter().canWrite(mime)
     }
 
+    /** Fase 2 (Blocco 2E): risolve i byte della versione originale per il confronto `FluidBeforeAfter` nel viewer. */
+    override suspend fun originalRef(id: MediaId): MediaRef? {
+      val cat = catalog() ?: return null
+      val media = cat.media(id) ?: return null
+      val original = media.originalVersion
+      if (original.id == media.currentVersionId) return null
+      val mime = cat.versionMetadata(original.id)?.mimeType
+      val copies = media.locations.filter { it.versionId == original.id && it.state.exists }
+      for (copy in copies) {
+        val phone = copy.location as? Location.Phone ?: continue
+        if (copy.state != LocationState.PRESENT) continue
+        val msId = phone.mediaStoreId ?: continue
+        val cursorVersion = cat.mediaStoreCursor(phone.volume)?.msVersion
+        if (cursorVersion != null && phone.mediaStoreVersion == cursorVersion) {
+          return MediaRef.Phone(phone.volume, msId, mime)
+        }
+      }
+      val nasCopy = copies
+        .filter { it.location is Location.Nas }
+        .minWithOrNull(compareBy({ if (it.state == LocationState.PRESENT) 0 else 1 }, { it.id.value }))
+        ?: return null
+      val contentKey = ContentKey.of(original.fingerprint.quickHash, original.fingerprint.size).short
+      return MediaRef.Nas(nasCopy.id.value, contentKey, mime)
+    }
+
     override fun perform(action: BackupMenuAction, id: MediaId) {
       when (action) {
         BackupMenuAction.VERSIONS -> sheetFlow.value = FiveBSheet.Versions(id, VersionsStart.LIST)
@@ -516,7 +542,7 @@ class FiveBUi(
           val video = catalog()?.media(id)?.kind == MediaKind.VIDEO
           sheetFlow.value = FiveBSheet.PhoneOnly(setOf(id), offerTrash = true, isVideo = video)
         }
-        // Non dichiarata (`viewOriginal = false`): il viewer non la mostra.
+        // Gestita direttamente dal viewer tramite `ViewerBeforeAfterOverlay` (`FluidBeforeAfter`) con `originalRef(id)`.
         BackupMenuAction.VIEW_ORIGINAL -> Unit
       }
     }

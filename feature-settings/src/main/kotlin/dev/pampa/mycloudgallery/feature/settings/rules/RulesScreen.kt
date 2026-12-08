@@ -22,7 +22,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import dev.antigravity.fluidengine.ui.fluid.FluidChip
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectOption
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidSelect
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.feature.settings.ui.ChoiceCard
 import dev.pampa.mycloudgallery.feature.settings.ui.Condition
@@ -197,26 +198,26 @@ private fun Preset.family(): GalleryIconFamily = when (this) {
 }
 
 /**
- * Il tetto dei dati mobili come capsule: «Come il preset» (con il suo tetto), i tagli, «Nessun tetto». Una sola e' accesa. Prima erano sette righe
- * con la stessa frase.
+ * Il tetto dei dati mobili in un selettore fluido `GalleryFluidSelect` (C439-safe): «Come il preset»
+ * (con il nome del preset e il suo tetto), i tagli, «Nessun tetto».
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CapChips(state: RulesUiState, onCap: (CapChoice) -> Unit) {
-  FlowRow(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsDimens.TightGap),
-    horizontalArrangement = Arrangement.spacedBy(SettingsDimens.PillGap),
-    verticalArrangement = Arrangement.spacedBy(SettingsDimens.PillGap),
-  ) {
-    // Giro 1 della fase I (CU-20): la capsula dice il nome del preset scelto, non la parola «preset».
-    val name = PresetCatalog.info(state.preset).title
-    val preset = state.presetCapBytes?.let { stringResource(R.string.rules_cap_preset_chip, name, ByteFormat.size(it)) } ?: stringResource(R.string.rules_cap_preset, name)
-    FluidChip(label = preset, selected = state.cap == CapChoice.FromPreset, onClick = { onCap(CapChoice.FromPreset) })
+  val name = PresetCatalog.info(state.preset).title
+  val preset = state.presetCapBytes?.let { stringResource(R.string.rules_cap_preset_chip, name, ByteFormat.size(it)) } ?: stringResource(R.string.rules_cap_preset, name)
+  val options = buildList<FluidSelectOption<CapChoice>> {
+    add(FluidSelectOption(value = CapChoice.FromPreset, label = preset))
     for (bytes in MobileCapOptions) {
-      FluidChip(label = ByteFormat.size(bytes), selected = state.cap == CapChoice.Limit(bytes), onClick = { onCap(CapChoice.Limit(bytes)) })
+      add(FluidSelectOption(value = CapChoice.Limit(bytes), label = ByteFormat.size(bytes)))
     }
-    FluidChip(label = stringResource(R.string.rules_cap_none), selected = state.cap == CapChoice.Unlimited, onClick = { onCap(CapChoice.Unlimited) })
+    add(FluidSelectOption(value = CapChoice.Unlimited, label = stringResource(R.string.rules_cap_none)))
   }
+  GalleryFluidSelect(
+    options = options,
+    selected = state.cap,
+    onSelect = onCap,
+    modifier = Modifier.fillMaxWidth(),
+  )
 }
 
 private fun Preset.icon(): ImageVector = when (this) {

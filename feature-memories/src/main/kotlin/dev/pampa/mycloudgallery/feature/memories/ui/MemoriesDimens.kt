@@ -50,6 +50,9 @@ internal object MemoriesDimens {
   val PlayerInset: Dp = 16.dp
   val PlayerButton: Dp = 56.dp
 
+  /** L'altezza del velo scuro in cima alle storie, sotto barre e titolo, per mantenere il contrasto anche su foto molto chiare. */
+  val PlayerTopScrim: Dp = 112.dp
+
   /** La miniatura nella carta finale. */
   val EndThumbMin: Dp = 72.dp
 

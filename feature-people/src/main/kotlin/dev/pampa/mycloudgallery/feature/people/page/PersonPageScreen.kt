@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,13 +39,17 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryLargeFontSubtitleItem
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryToolbarSubtitle
+import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridInteractionState
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryWall
 import dev.pampa.mycloudgallery.core.designsystem.grid.rememberGalleryGridCellStyle
@@ -192,17 +197,26 @@ private fun ReadyPage(
   val interaction = remember { GalleryGridInteractionState() }
   val actions = rememberCellActions(page.view, stringResource(R.string.persone_cell_open), handlers::onOpenPhoto)
   FollowGridWindow(listState, thumbnails, "photos", page.view, columns)
+  val moreLabel = stringResource(R.string.persone_more)
+  val moreActions = menuEntries(page.actions, handlers).toContextActions()
+  val pageSubtitle = PeopleText.photos(LocalContext.current.resources, page.header.count)
+  val fontScale = LocalDensity.current.fontScale
   FluidScreen(
     title = titleOf(page.header),
-    subtitle = PeopleText.photos(LocalContext.current.resources, page.header.count),
+    subtitle = galleryToolbarSubtitle(pageSubtitle),
     modifier = modifier,
     onBack = handlers::onBack,
     listState = listState,
     metrics = metrics,
     itemSpacing = GalleryWall.Gap,
     contentMaxWidth = PeopleDimens.PageWidth,
-    actions = { GalleryMenuButton(entries = menuEntries(page.actions, handlers), contentDescription = stringResource(R.string.persone_more)) },
+    toolbar = {
+      if (moreActions.isNotEmpty()) {
+        action(id = "more", icon = FluidIcons.MoreVert, label = moreLabel, menu = { moreActions })
+      }
+    },
   ) {
+    galleryLargeFontSubtitleItem(pageSubtitle, fontScale)
     ui.message?.let { message -> item(key = "message") { PeopleMessageBlock(message, handlers::onDismissMessage) } }
     header(page, crops, handlers)
     proposals(page.proposals, crops, handlers)

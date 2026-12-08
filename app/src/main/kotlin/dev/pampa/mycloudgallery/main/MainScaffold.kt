@@ -57,6 +57,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.R
 import dev.pampa.mycloudgallery.core.common.perf.AvvioTrace
@@ -136,6 +138,7 @@ fun MainScaffold(
   onSelectTab: (GalleryTab) -> Unit,
   onStatusClick: () -> Unit,
   onOpenSettings: () -> Unit,
+  onOpenTransfers: (() -> Unit)? = null,
   onBackupStatusClick: () -> Unit = {},
   /** Pacchetto X: la riga dell'analisi nella nuvola porta alla pagina "Analisi delle foto". */
   onAnalysisStatusClick: () -> Unit = {},
@@ -284,6 +287,7 @@ fun MainScaffold(
             backdropOut = { backdrop = it },
             onOpenViewer = { viewer.open(it, services, fromLibrary = true) },
             onOpenSettings = onOpenSettings,
+            onOpenTransfers = onOpenTransfers,
             // B2 (beta): la rete non e' piu' una voce in fondo alla Libreria, e' uno degli stati della nuvola in alto (LibraryCloudNetwork.kt).
             network = libraryNetworkOf(status),
             onNetworkClick = onStatusClick,
@@ -445,12 +449,14 @@ private fun EmptyTab(
   onOpenSettings: () -> Unit,
   backdropOut: (GlassBackdropState) -> Unit,
 ) {
+  val settingsLabel = stringResource(R.string.main_open_settings)
   FluidScreen(
     title = title,
-    actions = {
-      GalleryBarButton(
-        icon = Icons.Rounded.Settings,
-        contentDescription = stringResource(R.string.main_open_settings),
+    toolbar = {
+      button(
+        id = "settings",
+        icon = FluidIcons.Settings,
+        label = settingsLabel,
         onClick = onOpenSettings,
       )
     },

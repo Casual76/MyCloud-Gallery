@@ -39,6 +39,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.SwapVert
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
@@ -101,6 +103,8 @@ class SettingsLinks(
    * conoscono: la callback la scrive `:app`). Null = la voce non c'e'.
    */
   val openBackup: (() -> Unit)? = null,
+  /** Fase 2 (Blocco 2C): ingresso stabile al Centro Trasferimenti unificato (`TransfersDestination`), raggiungibile anche a riposo. */
+  val openTransfers: (() -> Unit)? = null,
   /**
    * Fase 5B (P12): la voce "Condivisioni" (rimuovi la posizione). La pagina e' delle Impostazioni stesse, quindi `settingsGraph` la scrive sempre;
    * null (il default dello scaffold) = la voce non c'e'.
@@ -280,6 +284,17 @@ fun SettingsScreen(
         // Fase 5A (D16): la voce "Backup" (lo stato a destra), solo se `:app` ha scritto dove porta.
         links.openBackup?.let { openBackup ->
           BackupEntryRow(status = backupStatus, onClick = openBackup)
+          FluidListDivider()
+        }
+        // Fase 2 (Blocco 2C): ingresso stabile al Centro Trasferimenti unificato, consultabile anche a trasferimenti fermi.
+        links.openTransfers?.let { openTransfers ->
+          FluidListRow(
+            title = stringResource(R.string.settings_transfers),
+            subtitle = NO_SUBTITLE,
+            leading = { RowTile(FluidIcons.SwapVert, family = GalleryIconFamily.Backup) },
+            leadingTile = false,
+            onClick = openTransfers,
+          )
           FluidListDivider()
         }
         FluidListRow(

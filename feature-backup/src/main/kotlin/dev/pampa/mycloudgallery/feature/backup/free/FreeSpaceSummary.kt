@@ -40,7 +40,12 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhonelinkErase
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectOption
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Movie
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidSelect
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material.icons.rounded.Today
@@ -307,6 +312,31 @@ private const val FreePreviewOwner = "libera-spazio"
 
 // --- Le scelte -------------------------------------------------------------------------------------------------------------------
 
+/** Il selettore fluido `GalleryFluidSelect` (C439-safe) delle tre scelte su cosa liberare. */
+@Composable
+internal fun FreeKindSelector(selected: FreeSpaceKind, onSelect: (FreeSpaceKind) -> Unit) {
+  val options = FreeSpaceKind.entries.map { kind ->
+    val (titleRes, detailRes) = filterTexts(kind)
+    val icon = when (kind) {
+      FreeSpaceKind.ALL -> FluidIcons.PhotoLibrary
+      FreeSpaceKind.VIDEOS_ONLY -> FluidIcons.Movie
+      FreeSpaceKind.OLDER_THAN_A_YEAR -> FluidIcons.History
+    }
+    FluidSelectOption(
+      value = kind,
+      label = stringResource(titleRes),
+      supportingText = stringResource(detailRes),
+      icon = icon,
+    )
+  }
+  GalleryFluidSelect(
+    options = options,
+    selected = selected,
+    onSelect = onSelect,
+    modifier = Modifier.fillMaxWidth(),
+  )
+}
+
 /**
  * Una scelta di cosa liberare: la piastrella che dice la cosa (tutto, i video, il vecchio), il nome e il segno di scelta a destra (il tondo vuoto, la
  * spunta piena). Il dettaglio lo sente TalkBack; per lui e' un raggio con il suo stato.
@@ -317,9 +347,9 @@ internal fun FreeKindRow(kind: FreeSpaceKind, selected: Boolean, onSelect: () ->
   val title = stringResource(titleRes)
   val detail = stringResource(detailRes)
   val (icon, family) = when (kind) {
-    FreeSpaceKind.ALL -> Icons.Rounded.PhotoLibrary to GalleryIconFamily.Photos
-    FreeSpaceKind.VIDEOS_ONLY -> Icons.Rounded.Videocam to GalleryIconFamily.Photos
-    FreeSpaceKind.OLDER_THAN_A_YEAR -> Icons.Rounded.History to GalleryIconFamily.Memories
+    FreeSpaceKind.ALL -> FluidIcons.PhotoLibrary to GalleryIconFamily.Photos
+    FreeSpaceKind.VIDEOS_ONLY -> FluidIcons.Movie to GalleryIconFamily.Photos
+    FreeSpaceKind.OLDER_THAN_A_YEAR -> FluidIcons.History to GalleryIconFamily.Memories
   }
   FluidListRow(
     title = title,
@@ -327,11 +357,10 @@ internal fun FreeKindRow(kind: FreeSpaceKind, selected: Boolean, onSelect: () ->
     leading = { GalleryIconTile(icon = icon, family = family) },
     leadingTile = false,
     badge = {
-      Icon(
-        imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+      dev.antigravity.fluidengine.ui.fluid.FluidSelectionMark(
+        selected = selected,
+        shape = dev.antigravity.fluidengine.ui.fluid.FluidSelectionMarkShape.Circle,
         contentDescription = null,
-        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-        modifier = Modifier.size(BackupDimens.RowGlyph),
       )
     },
     selected = selected,

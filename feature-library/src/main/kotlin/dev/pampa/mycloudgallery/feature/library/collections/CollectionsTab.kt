@@ -30,16 +30,26 @@ import dev.antigravity.fluidengine.ui.fluid.FluidDetailContent
 import dev.antigravity.fluidengine.ui.fluid.FluidListDetailScaffold
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMode
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionState
 import dev.antigravity.fluidengine.ui.fluid.fluidScreenPadding
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.Edit
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidSelectionBarPlacement
+import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidSelectionLabels
+import dev.antigravity.fluidengine.ui.fluid.toolbar.selection
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.FluidPaneSizes
+import dev.pampa.mycloudgallery.core.designsystem.chrome.TakeGalleryTabBarSlot
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTileDefaults
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
+import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
 import dev.pampa.mycloudgallery.core.library.contract.ViewerRequest
 import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.hidden.HiddenRoute
@@ -281,28 +291,49 @@ private fun CollectionsList(
   // I1: i caroselli sporgono fino al bordo: il margine e' quello che FluidScreen da' alla colonna in questo pannello.
   val gutter = fluidScreenPadding(maxWidth, FluidScreenDefaults.HorizontalPadding, FluidScreenDefaults.ContentMaxWidth)
   CompositionLocalProvider(LocalCollectionsGutter provides gutter, LocalCoverViewport provides viewport, LocalCollectionsScrolling provides scrolling) {
+  val doneLabel = stringResource(R.string.collections_edit_done)
+  val editTitle = stringResource(R.string.collections_edit_title)
+  val moreLabel = stringResource(R.string.collections_more)
+  val moreActions = listOf(
+    GalleryMenuEntry.Item(label = stringResource(R.string.collections_edit), onClick = onEdit, icon = FluidIcons.Edit),
+    GalleryMenuEntry.GroupBreak,
+    GalleryMenuEntry.Item(label = stringResource(R.string.collections_open_settings), onClick = onOpenSettings, icon = FluidIcons.Settings),
+  ).toContextActions()
+  // In modifica Raccolte: riserva lo slot della barra delle schede e usa la toolbar di selezione R35 (`selection { }`)
+  // così Indietro e «Fine» escono dalla modifica senza perdere lo stato.
+  TakeGalleryTabBarSlot(active = state.editing)
+  val shownCodes = remember(state.sections) { state.sections.filter { it.shown }.mapTo(LinkedHashSet()) { it.code } }
+  val editSelectionState = remember(shownCodes) { FluidSelectionState(FluidSelectionMode.Explicit(shownCodes)) }
+  val editSelectionLabels = remember(doneLabel, editTitle) {
+    FluidSelectionLabels(
+      done = doneLabel,
+      none = editTitle,
+      count = { editTitle },
+      countShort = { editTitle },
+    )
+  }
   FluidScreen(
     listState = listState,
-    title = stringResource(if (state.editing) R.string.collections_edit_title else R.string.collections_title),
-    actions = {
-      // Un solo gruppo di tasti per volta: in modifica c'e' "Fine" e basta, cosi' nessun comando sta accanto a un altro che non c'entra.
+    title = if (state.editing) editTitle else stringResource(R.string.collections_title),
+    toolbar = {
+      // Un solo gruppo di tasti per volta: in modifica c'e' la barra di selezione con «Fine» e Indietro gestito dal DSL.
       if (state.editing) {
-        GalleryBarButton(
-          icon = Icons.Rounded.Check,
-          contentDescription = stringResource(R.string.collections_edit_done),
-          onClick = onDone,
-        )
+        selection(
+          state = editSelectionState,
+          count = shownCodes.size,
+          onSelectAll = null,
+          onDone = onDone,
+          placement = FluidSelectionBarPlacement.Top,
+          labels = editSelectionLabels,
+        ) {}
       } else {
         // H5 (11/11): un solo tasto, il menu, come la scheda Album e la Libreria. Le Impostazioni sono un comando dell'app (l'ultima voce, dopo
-        // una banda, come nel menu della Libreria), non un tasto con l'ingranaggio accanto alle raccolte: l'utente le leggeva come "un'altra
-        // raccolta" e la barra aveva due tondi uguali per due cose diverse.
-        GalleryMenuButton(
-          entries = listOf(
-            GalleryMenuEntry.Item(label = stringResource(R.string.collections_edit), onClick = onEdit, icon = Icons.Rounded.Edit),
-            GalleryMenuEntry.GroupBreak,
-            GalleryMenuEntry.Item(label = stringResource(R.string.collections_open_settings), onClick = onOpenSettings, icon = Icons.Rounded.Settings),
-          ),
-          contentDescription = stringResource(R.string.collections_more),
+        // una banda, come nel menu della Libreria), non un tasto con l'ingranaggio accanto alle raccolte.
+        action(
+          id = "more",
+          icon = FluidIcons.MoreVert,
+          label = moreLabel,
+          menu = { moreActions },
         )
       }
     },
@@ -318,7 +349,7 @@ private fun CollectionsList(
     if (state.visible.isEmpty()) {
       item(key = "all-hidden") {
         CollectionEmptyState(
-          icon = Icons.Rounded.VisibilityOff,
+          icon = FluidIcons.VisibilityOff,
           title = stringResource(R.string.collections_all_hidden_title),
           actionLabel = stringResource(R.string.collections_edit),
           onAction = onEdit,

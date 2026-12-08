@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMark
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMarkShape
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.pampa.mycloudgallery.feature.people.contract.PeopleCrops
 import dev.pampa.mycloudgallery.feature.people.contract.ReviewFace
@@ -85,7 +87,12 @@ internal fun FaceTile(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       if (selected) {
-        Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(PeopleDimens.CheckGlyph), tint = scheme.primary)
+        FluidSelectionMark(
+          selected = true,
+          shape = FluidSelectionMarkShape.Circle,
+          size = PeopleDimens.CheckGlyph,
+          contentDescription = null,
+        )
         Text(text = selectedLabel, style = MaterialTheme.typography.labelMedium, color = scheme.primary, maxLines = 1)
       } else if (label != null) {
         Text(

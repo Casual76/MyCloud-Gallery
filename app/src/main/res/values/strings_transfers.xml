@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="transfers_title">Trasferimenti</string>
+  <string name="transfers_backup_title">Backup sul NAS</string>
+  <string name="transfers_backup_first_title">Primo backup sul NAS</string>
+  <string name="transfers_backup_starting">Avvio in corso</string>
+  <string name="transfers_backup_waiting">In attesa per il backup</string>
+  <string name="transfers_backup_paused_user">Messo in pausa da te</string>
+  <string name="transfers_backup_paused_system">Fermato da Android · riprende da solo</string>
+  <string name="transfers_backup_problem">Il backup chiede attenzione</string>
+  <string name="transfers_open_backup">Apri Backup</string>
+  <string name="transfers_open_nas_ops">Apri Operazioni</string>
+  <string name="transfers_open_received">Apri Ricevuti</string>
+  <string name="transfers_received_photo">Foto ricevuta</string>
+  <string name="transfers_received_video">Video ricevuto</string>
+  <string name="transfers_received_waiting">In attesa del NAS</string>
+  <string name="transfers_received_verifying">Controllo sul NAS</string>
+  <string name="transfers_received_problem">Non salvato sul NAS</string>
+  <string name="transfers_received_retry_queued">Elemento rimesso in coda per il salvataggio sul NAS</string>
+  <string name="transfers_received_retry_blocked">Salvataggio ancora bloccato: apri Ricevuti per controllare</string>
+  <string name="transfers_received_retry_no_copy">Copia locale non più disponibile sul telefono</string>
+  <string name="transfers_received_retry_already_saved">Elemento già salvato sul NAS</string>
+  <string name="transfers_received_retry_unknown">Impossibile riprovare ora: apri Ricevuti</string>
+  <string name="transfers_pending_video_title">Video modificato</string>
+  <string name="transfers_pending_video_detail">L’originale occupa spazio sul NAS: decidi se tenerlo</string>
+</resources>

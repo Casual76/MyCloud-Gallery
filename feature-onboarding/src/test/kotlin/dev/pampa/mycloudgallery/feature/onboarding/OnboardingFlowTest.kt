@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -80,9 +81,9 @@ internal class OnboardingFlowTest : OnboardingComposeBase() {
     return harness
   }
 
-  /** Un bottone: il nodo che ha il testo e un'azione di tocco. */
+  /** Un bottone: il nodo che ha il testo (o la contentDescription per `FluidDropletActionButton`) e un'azione di tocco. */
   private fun click(text: String) {
-    composeRule.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick()
+    composeRule.onAllNodes((hasText(text) or hasContentDescription(text)) and hasClickAction()).onFirst().performClick()
     composeRule.waitForIdle()
   }
 
@@ -206,9 +207,9 @@ internal class OnboardingFlowTest : OnboardingComposeBase() {
     click(str(R.string.account_submit))
     assertVisible(str(R.string.problem_auth_failed_title))
     // un solo tentativo: il bottone resta spento finche' la password non e' riscritta
-    composeRule.onNode(hasText(str(R.string.account_submit)) and hasClickAction()).assertIsNotEnabled()
+    composeRule.onNode(hasText(str(R.string.account_submit)) or hasContentDescription(str(R.string.account_submit))).assertIsNotEnabled()
     type(1, strongPassword)
-    composeRule.onNode(hasText(str(R.string.account_submit)) and hasClickAction()).assertIsEnabled()
+    composeRule.onNode(hasText(str(R.string.account_submit)) or hasContentDescription(str(R.string.account_submit))).assertIsEnabled()
     assertThat(env.coordinator.inputs).containsExactly("Credentials")
     assertThat(h.done).isEqualTo(0)
   }
@@ -220,7 +221,7 @@ internal class OnboardingFlowTest : OnboardingComposeBase() {
     type(0, "Admin")
     type(1, strongPassword)
     assertVisible(str(R.string.account_user_admin))
-    composeRule.onNode(hasText(str(R.string.account_submit)) and hasClickAction()).assertIsNotEnabled()
+    composeRule.onNode(hasText(str(R.string.account_submit)) or hasContentDescription(str(R.string.account_submit))).assertIsNotEnabled()
     assertThat(env.coordinator.inputs).isEmpty()
   }
 

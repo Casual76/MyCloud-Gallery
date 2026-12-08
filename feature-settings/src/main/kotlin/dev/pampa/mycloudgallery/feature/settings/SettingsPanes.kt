@@ -99,7 +99,10 @@ internal fun SettingsPaneHost(
   close: () -> Unit,
   resumeStep: (OnboardingStep) -> Unit,
   modifier: Modifier = Modifier,
-  pages: NavGraphBuilder.(nav: NavController, back: () -> Unit) -> Unit = { nav, back -> settingsPages(nav = nav, back = back, resumeStep = resumeStep, backSwipe = FluidBackSwipe.EdgeOnly) },
+  widgetShowcase: (@Composable () -> Unit)? = null,
+  pages: NavGraphBuilder.(nav: NavController, back: () -> Unit) -> Unit = { nav, back ->
+    settingsPages(nav = nav, back = back, resumeStep = resumeStep, backSwipe = FluidBackSwipe.EdgeOnly, widgetShowcase = widgetShowcase)
+  },
 ) {
   key(page) {
     val paneNav = rememberNavController()

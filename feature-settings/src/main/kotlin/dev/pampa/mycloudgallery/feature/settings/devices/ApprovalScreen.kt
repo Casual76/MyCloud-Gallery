@@ -17,7 +17,12 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,6 +37,16 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationPreset
+import dev.antigravity.fluidengine.ui.fluid.FluidFullScreenConfirmation
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
+import dev.antigravity.fluidengine.ui.fluid.FluidSweepHost
+import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
+import dev.antigravity.fluidengine.ui.fluid.action.FluidDropletActionButton
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSweepController
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
@@ -124,22 +139,48 @@ internal fun ApprovalScreen(state: ApprovalUiState, actions: ApprovalActions) {
   // B6 (G3): "Approva" sta **fermo in fondo**, sopra la tastiera, e la pagina gli scorre sotto: prima era l'ultimo elemento della lista, sotto la piega, e la tastiera lo copriva. Solo
   // la pagina del modulo di approvazione ha la barra (non quella dell'esito, ne' quella di una richiesta che non c'e': li' il tasto e' uno e la pagina e' corta).
   val hasDock = state.phase != ApprovalPhase.DONE && request != null
-  PinnedActionDock(
-    actions = if (hasDock) {
-      {
-        FluidButton(
-          text = stringResource(R.string.approve_action),
-          onClick = actions.onApprove,
-          size = FluidButtonSize.Large,
-          fillWidth = true,
-          enabled = state.canSubmit,
-          loading = state.phase == ApprovalPhase.SUBMITTING,
-        )
-      }
-    } else {
-      null
-    },
-  ) { pageModifier -> ApprovalPage(state = state, actions = actions, modifier = pageModifier) }
+  val sweep = rememberFluidSweepController()
+  var previousWasDone by remember { mutableStateOf(state.phase == ApprovalPhase.DONE) }
+  var celebrate by remember { mutableStateOf(false) }
+  LaunchedEffect(state.phase) {
+    if (state.phase == ApprovalPhase.DONE && !previousWasDone) {
+      celebrate = true
+    }
+    previousWasDone = state.phase == ApprovalPhase.DONE
+  }
+  FluidSweepHost(controller = sweep) {
+    PinnedActionDock(
+      actions = if (hasDock) {
+        {
+          Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            FluidDropletActionButton(
+              label = stringResource(R.string.approve_action),
+              state = when (state.phase) {
+                ApprovalPhase.SUBMITTING -> FluidActionState.Working()
+                ApprovalPhase.DONE -> FluidActionState.Succeeded
+                else -> FluidActionState.Idle
+              },
+              onClick = actions.onApprove,
+              icon = FluidIcons.Check,
+              enabled = state.canSubmit,
+              style = FluidGlassButtonStyle.Prominent,
+              size = FluidGlassSize.Large,
+            )
+          }
+        }
+      } else {
+        null
+      },
+    ) { pageModifier -> ApprovalPage(state = state, actions = actions, modifier = pageModifier) }
+    FluidFullScreenConfirmation(
+      visible = celebrate,
+      title = stringResource(R.string.approve_done_title),
+      subtitle = stringResource(R.string.approve_done_detail),
+      preset = FluidConfirmationPreset.Verified,
+      sweepController = sweep,
+      onDismiss = { celebrate = false },
+    )
+  }
 }
 
 /** La pagina di approvazione: il modulo che scorre. [modifier] la fa finire sopra la barra dei tasti ([PinnedActionDock]). */

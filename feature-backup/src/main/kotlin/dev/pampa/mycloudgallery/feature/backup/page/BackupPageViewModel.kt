@@ -51,6 +51,8 @@ internal data class BackupPageUi(
   val received: ReceivedCounts = ReceivedCounts.NONE,
   val live: dev.pampa.mycloudgallery.core.backup.contract.BackupLive = dev.pampa.mycloudgallery.core.backup.contract.BackupLive.EMPTY,
   val sourcesLoading: Boolean = false,
+  /** Conferma del primo backup effettivamente accettata (`true` = stanotte, `false` = avviato ora, `null` = nessuna). */
+  val firstBackupConfirmedTonight: Boolean? = null,
 )
 
 @HiltViewModel
@@ -72,6 +74,21 @@ class BackupPageViewModel @Inject constructor(
   private val settingsLoaded = settings.orElse(null)?.loaded ?: MutableStateFlow(true)
   private val acts: BackupActions = actions.orElse(NoBackupActions)
   private val sheet = MutableStateFlow(false)
+  private val firstBackupConfirmed = MutableStateFlow<Boolean?>(null)
+
+  /**
+   * Raccoglie le conferme esplicite del primo backup solo mentre la pagina è visibile (`Lifecycle.State.RESUMED`):
+   * evita che un `BackupPageViewModel` sottostante nello stack (es. `backup` sotto `backup/first`) consumi l'evento
+   * al posto della schermata in primo piano.
+   */
+  internal suspend fun collectFirstBackupAccepted() {
+    acts.firstBackupAccepted.collect { pending ->
+      if (pending != null) {
+        val consumed = acts.consumeFirstBackupAccepted()
+        if (consumed != null) firstBackupConfirmed.value = consumed
+      }
+    }
+  }
 
   private val pending: StateFlow<List<PendingTask>> = tasks.orElse(null)?.tasks ?: MutableStateFlow(emptyList())
 
@@ -81,13 +98,37 @@ class BackupPageViewModel @Inject constructor(
     BackupPageUi(status = status, sources = sources, deviceFolder = deviceFolder, sheetOpen = open, pendingTasks = open5b.size)
   }
 
-  internal val state: StateFlow<BackupPageUi> = combine(base, receivedItems, port.live, chosen, settingsLoaded) { ui, arrived, live, sources, loaded ->
-    ui.copy(received = ReceivedCounts.of(arrived), live = live, sourcesLoading = !loaded || (ui.sources.isEmpty() && !sources.isEmpty))
+  private val extras = combine(receivedItems, port.live, chosen, settingsLoaded, firstBackupConfirmed) { arrived, live, sources, loaded, confirmed ->
+    PageExtras(ReceivedCounts.of(arrived), live, sources, loaded, confirmed)
+  }
+
+  internal val state: StateFlow<BackupPageUi> = combine(base, extras) { ui, extra ->
+    ui.copy(
+      received = extra.received,
+      live = extra.live,
+      sourcesLoading = !extra.loaded || (ui.sources.isEmpty() && !extra.sources.isEmpty),
+      firstBackupConfirmedTonight = extra.confirmedTonight,
+    )
   }.stateIn(
     scope = viewModelScope,
     started = SharingStarted.WhileSubscribed(StopTimeoutMillis),
-    initialValue = BackupPageUi(port.status.value, port.sources.value, folder.value, sheet.value, pending.value.size, ReceivedCounts.of(receivedItems.value),
-      sourcesLoading = !settingsLoaded.value || (port.sources.value.isEmpty() && !chosen.value.isEmpty)),
+    initialValue = BackupPageUi(
+      port.status.value,
+      port.sources.value,
+      folder.value,
+      sheet.value,
+      pending.value.size,
+      ReceivedCounts.of(receivedItems.value),
+      sourcesLoading = !settingsLoaded.value || (port.sources.value.isEmpty() && !chosen.value.isEmpty),
+    ),
+  )
+
+  private data class PageExtras(
+    val received: ReceivedCounts,
+    val live: dev.pampa.mycloudgallery.core.backup.contract.BackupLive,
+    val sources: BackupSources,
+    val loaded: Boolean,
+    val confirmedTonight: Boolean?,
   )
 
   /** Il riepilogo del primo backup (§2.11): il foglio si apre da un tocco, o da solo quando si arriva dalla rotta `backup/first`. */
@@ -103,6 +144,11 @@ class BackupPageViewModel @Inject constructor(
   fun startFirstBackup(tonight: Boolean) {
     sheet.value = false
     acts.startFirstBackup(tonight)
+  }
+
+  /** Chiude l'overlay di conferma del primo backup dopo la visualizzazione o il tocco. */
+  fun dismissFirstBackupConfirmation() {
+    firstBackupConfirmed.value = null
   }
 
   /** Il tasto di un problema (§2.6, colonna "Azione"): `:app` apre la Diagnostica, chiede il permesso, ecc. */

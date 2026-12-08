@@ -18,12 +18,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
@@ -35,7 +38,9 @@ import dev.pampa.mycloudgallery.core.albums.contract.AlbumContent
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.DropTarget
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.mediaDropTarget
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberNewWindowEntry
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuButton
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryLargeFontSubtitleItem
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryToolbarSubtitle
+import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridInteractionState
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryWall
 import dev.pampa.mycloudgallery.core.designsystem.grid.rememberGalleryGridCellStyle
@@ -225,9 +230,15 @@ private fun ReadyPage(
     onLong = handlers::onItemMenu,
   )
   FollowGridWindow(listState, thumbnails, listOf(GridWindowSource("items", content.items, columns)))
+  // Fase 10 (P5, D16): da finestra estesa il menu offre "Apri in una nuova finestra" su questo album.
+  val newWindow = rememberNewWindowEntry(stringResource(R.string.album_open_new_window)) { port -> port.openAlbum(album.id.value) }
+  val moreLabel = stringResource(R.string.album_more)
+  val moreActions = pageMenu(ui.actions, handlers::onAction, newWindow).toContextActions()
+  val pageSubtitle = facts(album, content)
+  val fontScale = LocalDensity.current.fontScale
   FluidScreen(
     title = album.title,
-    subtitle = facts(album, content),
+    subtitle = galleryToolbarSubtitle(pageSubtitle),
     // Fase 10 (P6, D21, E-T16): una foto trascinata da un'altra app su questa pagina apre il foglio della ricezione con "Aggiungi ad album"; solo dove l'utente puo' aggiungere (un album
     // condiviso dove "guardano" soltanto non e' una destinazione).
     modifier = modifier.mediaDropTarget(DropTarget.Album(album.id.value), enabled = AlbumAction.ADD_MEDIA in ui.actions),
@@ -236,12 +247,13 @@ private fun ReadyPage(
     metrics = metrics,
     itemSpacing = GalleryWall.Gap,
     contentMaxWidth = AlbumDimens.PageWidth,
-    actions = {
-      // Fase 10 (P5, D16): da finestra estesa il menu offre "Apri in una nuova finestra" su questo album.
-      val newWindow = rememberNewWindowEntry(stringResource(R.string.album_open_new_window)) { port -> port.openAlbum(album.id.value) }
-      GalleryMenuButton(entries = pageMenu(ui.actions, handlers::onAction, newWindow), contentDescription = stringResource(R.string.album_more))
+    toolbar = {
+      if (moreActions.isNotEmpty()) {
+        action(id = "more", icon = FluidIcons.MoreVert, label = moreLabel, menu = { moreActions })
+      }
     },
   ) {
+    galleryLargeFontSubtitleItem(pageSubtitle, fontScale)
     header(ui, strips, handlers, page.permissions != null)
     if (content.items.size == 0) {
       emptyAlbum(album, ui, handlers)

@@ -77,6 +77,9 @@ class UpdatesScreenTest {
   private fun choice(name: String) =
     rule.onNode(hasContentDescription(name, substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
 
+  /** Tasto principale: trova sia `FluidButton` (`Text`) che `FluidDropletActionButton` (`ContentDescription`). */
+  private fun primaryAction(label: String) = rule.onNode(hasText(label) or hasContentDescription(label))
+
   @Test
   fun primaDiControllare_laVersioneInstallataUnaVoltaEUnTasto() {
     page(UpdateSamples.idle)
@@ -93,7 +96,7 @@ class UpdatesScreenTest {
       string(R.string.update_channel_beta_detail),
       // Con Stabile (di serie) nessuna riga «Se torno a Stabile»: e' solo per chi riceve le beta (giro 2, UU2-5).
     )
-    rule.onNodeWithText(string(R.string.update_check_now)).performClick()
+    primaryAction(string(R.string.update_check_now)).performClick()
     assertThat(called).containsExactly("check")
   }
 
@@ -139,7 +142,7 @@ class UpdatesScreenTest {
     // Il `### Novità` del changelog non si ripete sotto il titolo del riquadro.
     val whatsNew = string(R.string.update_whats_new)
     assertThat(texts().none { it != whatsNew && it.startsWith(whatsNew) }).isTrue()
-    rule.onNodeWithText(string(R.string.update_action)).performClick()
+    primaryAction(string(R.string.update_action)).performClick()
     assertThat(called).containsExactly("install")
   }
 
@@ -164,7 +167,7 @@ class UpdatesScreenTest {
     page(UpdateSamples.metered)
     rule.onNodeWithText(string(R.string.update_metered)).assertExists()
     assertThat(rule.onAllNodesWithText("110 MB", substring = true).fetchSemanticsNodes()).hasSize(1)
-    rule.onNodeWithText(string(R.string.update_download_anyway)).performClick()
+    primaryAction(string(R.string.update_download_anyway)).performClick()
     rule.onNodeWithText(string(R.string.update_cancel)).performClick()
     assertThat(called).containsExactly("metered", "cancelMetered").inOrder()
   }
@@ -175,7 +178,7 @@ class UpdatesScreenTest {
     rule.onNodeWithText(string(R.string.update_permission)).assertExists()
     rule.onNodeWithText(string(R.string.update_permission_detail)).assertExists()
     rule.onNodeWithContentDescription(string(R.string.update_permission_why)).assertExists()
-    rule.onNodeWithText(string(R.string.update_allow)).performClick()
+    primaryAction(string(R.string.update_allow)).performClick()
     rule.onNodeWithText(string(R.string.update_close)).performClick()
     assertThat(called).containsExactly("allow", "close").inOrder()
   }
@@ -186,7 +189,7 @@ class UpdatesScreenTest {
     page(UpdateSamples.ready)
     rule.onNodeWithText(string(R.string.update_ready)).assertExists()
     rule.onNodeWithText(string(R.string.update_closes)).assertExists()
-    rule.onNodeWithText(string(R.string.update_install)).performClick()
+    primaryAction(string(R.string.update_install)).performClick()
     rule.onNodeWithText(string(R.string.update_cancel)).performClick()
     assertThat(called).containsExactly("install", "cancelReady").inOrder()
   }
@@ -220,7 +223,7 @@ class UpdatesScreenTest {
   fun unGuastoCheSiRisolveRiprovando_haRiprova() {
     page(UpdateSamples.noSpace)
     rule.onNodeWithText(string(R.string.update_problem_space)).assertExists()
-    rule.onNodeWithText(string(R.string.update_retry)).performClick()
+    primaryAction(string(R.string.update_retry)).performClick()
     assertThat(called).containsExactly("install")
   }
 
@@ -248,7 +251,7 @@ class UpdatesScreenTest {
     // Giro 2, UU2-10: dopo un controllo non riuscito il tasto e' «Riprova» (lo stesso controllo).
     page(UpdateSamples.unavailable)
     rule.onNodeWithText(string(R.string.update_unavailable)).assertExists()
-    rule.onNodeWithText(string(R.string.update_retry)).performClick()
+    primaryAction(string(R.string.update_retry)).performClick()
     assertThat(called).containsExactly("check")
   }
 
@@ -261,7 +264,7 @@ class UpdatesScreenTest {
     show { UpdatePanel(state = UpdateSamples.upToDate, actions = actions, stopped = true) }
     rule.onNodeWithText(string(R.string.update_coming)).assertExists()
     assertThat(rule.onAllNodesWithText(string(R.string.update_up_to_date)).fetchSemanticsNodes()).isEmpty()
-    rule.onNodeWithText(string(R.string.update_check_now)).performClick()
+    primaryAction(string(R.string.update_check_now)).performClick()
     assertThat(called).containsExactly("check")
   }
 

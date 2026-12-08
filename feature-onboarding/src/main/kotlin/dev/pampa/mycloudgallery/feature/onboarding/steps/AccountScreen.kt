@@ -141,6 +141,7 @@ internal fun AccountScreen(
       onClick = submit,
       enabled = canSubmit,
       loading = ui.submitting,
+      droplet = true,
     ),
   ) {
     item(key = "one-attempt") {

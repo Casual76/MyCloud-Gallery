@@ -50,10 +50,14 @@ import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
+import dev.antigravity.fluidengine.ui.fluid.action.FluidDropletActionButton
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
 import dev.pampa.mycloudgallery.core.backup.contract.BackupKind
@@ -408,14 +412,27 @@ internal fun BackupHero(model: HeroModel, share: SafeShare, modifier: Modifier =
     if (model.actions.isNotEmpty()) {
       Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BackupDimens.LineGap)) {
         model.actions.forEachIndexed { index, action ->
-          FluidButton(
-            text = action.label,
-            onClick = action.onClick,
-            style = if (index == 0 && !model.calmAction) FluidButtonStyle.Filled else FluidButtonStyle.Tinted,
-            size = FluidButtonSize.Large,
-            fillWidth = true,
-            leading = { Icon(imageVector = action.icon, contentDescription = null) },
-          )
+          if (index == 0 && !model.calmAction) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+              FluidDropletActionButton(
+                label = action.label,
+                state = if (model.busy) FluidActionState.Working() else FluidActionState.Idle,
+                onClick = action.onClick,
+                icon = action.icon,
+                style = FluidGlassButtonStyle.Prominent,
+                size = FluidGlassSize.Large,
+              )
+            }
+          } else {
+            FluidButton(
+              text = action.label,
+              onClick = action.onClick,
+              style = FluidButtonStyle.Tinted,
+              size = FluidButtonSize.Large,
+              fillWidth = true,
+              leading = { Icon(imageVector = action.icon, contentDescription = null) },
+            )
+          }
         }
       }
     }

@@ -1,28 +1,27 @@
 package dev.pampa.mycloudgallery.core.designsystem.design
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassBadge
+import dev.pampa.mycloudgallery.core.designsystem.R
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 
 // LA SCHEDA DI COPERTINA (I1 e I4, fase I: «l'anteprima vince sull'icona»). Una sola forma per le gallerie dell'app: la copertina a tutta scheda, il titolo
@@ -87,7 +86,17 @@ fun GalleryCoverCard(
         modifier = Modifier.align(Alignment.BottomStart),
       )
     }
-    if (isNew) GalleryNewDot(Modifier.align(Alignment.TopEnd))
+    if (isNew) {
+      FluidGlassBadge(
+        text = stringResource(R.string.cover_badge_new),
+        color = MaterialTheme.colorScheme.primary,
+        contentDescription = if (labelsSpoken) stringResource(R.string.cover_badge_new) else null,
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .padding(GalleryCoverCardDefaults.TextInset)
+          .then(if (labelsSpoken) Modifier else Modifier.semantics { hideFromAccessibility() }),
+      )
+    }
   }
 }
 
@@ -115,17 +124,4 @@ private fun GalleryCoverLines(title: String, caption: String?, titleStyle: TextS
       Text(text = caption, style = MaterialTheme.typography.labelMedium, color = GalleryOnPhoto.Content, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = quiet)
     }
   }
-}
-
-/** Il punto "nuovo" in alto a destra: l'accento con un filo chiaro. */
-@Composable
-private fun GalleryNewDot(modifier: Modifier) {
-  Box(
-    modifier = modifier
-      .padding(GalleryCoverCardDefaults.TextInset)
-      .size(GalleryCoverCardDefaults.NewDot)
-      .clip(FluidCapsuleShape)
-      .background(MaterialTheme.colorScheme.primary)
-      .border(GalleryCoverCardDefaults.NewDotRing, GalleryOnPhoto.Content, FluidCapsuleShape),
-  )
 }

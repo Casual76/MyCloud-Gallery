@@ -1,24 +1,31 @@
 package dev.pampa.mycloudgallery.feature.map.map
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.antigravity.fluidengine.ui.fluid.FluidSheetDetent
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.GalleryPaneRules
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.GalleryPanes
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
+import dev.pampa.mycloudgallery.core.designsystem.sheet.LocalViewerActive
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.feature.map.R
 import dev.pampa.mycloudgallery.feature.map.contract.MapActions
 import dev.pampa.mycloudgallery.feature.map.contract.MapThumbnails
 import dev.pampa.mycloudgallery.feature.map.grid.ZoneGridController
@@ -86,7 +93,6 @@ fun MapRoute(
   val snapshot by viewModel.snapshot.collectAsState()
   val zoneKey by viewModel.zonePane.zone.collectAsState()
   val window = rememberGalleryWindow()
-  val windowNow by rememberUpdatedState(window)
   val dark = isDarkTheme()
   LaunchedEffect(controller, dark) { controller.setDark(dark) }
   // Uscendo dalla pagina l'ultima posizione si salva subito, **solo in locale** (D29).
@@ -98,8 +104,8 @@ fun MapRoute(
       override fun onBubble(bubble: PlacedBubble) {
         when (val tap = controller.tapOf(bubble)) {
           is BubbleTap.ZoomTo -> surface.animateTo(tap.spot)
-          // Da finestra estesa la griglia della zona si apre accanto alla mappa; sotto, e' una pagina (D13 (2)).
-          is BubbleTap.OpenZone -> if (GalleryPaneRules.twoPanes(windowNow)) viewModel.zonePane.open(tap.key) else actions.openZone(tap.key)
+          // Da finestra estesa apre il pannello affiancato; su schermo compatto apre il foglio di vetro 3-detent sopra la mappa viva.
+          is BubbleTap.OpenZone -> viewModel.zonePane.open(tap.key)
         }
       }
 
@@ -108,7 +114,7 @@ fun MapRoute(
       }
 
       override fun onBubbleZone(bubble: PlacedBubble) {
-        if (GalleryPaneRules.twoPanes(windowNow)) viewModel.zonePane.open(bubble.key) else actions.openZone(bubble.key)
+        viewModel.zonePane.open(bubble.key)
       }
 
       override fun onNotice() = actions.openMapSettings()
@@ -118,32 +124,45 @@ fun MapRoute(
       override fun onRetry() = controller.retry()
     }
   }
-  // Una finestra che si stringe sotto la soglia con una zona aperta: la griglia diventa la pagina di sempre e la zona torna "chiusa" qui (E-T2). Il percorso inverso lo fa la pagina.
   val twoPanes = GalleryPaneRules.twoPanes(window)
-  LaunchedEffect(zoneKey, twoPanes) {
-    val key = zoneKey
-    if (key != null && !twoPanes) {
-      viewModel.zonePane.close()
-      actions.openZone(key)
-    }
-  }
+  val viewerActive = LocalViewerActive.current
+  var sheetDetent by rememberSaveable(stateSaver = FluidSheetDetent.Saver) { mutableStateOf<FluidSheetDetent>(FluidSheetDetent.Medium) }
   val panes = GalleryPaneRules.mapZone(window, zoneOpen = zoneKey != null)
   val split = remember(window, panes) { (panes as? GalleryPanes.Docked)?.let { GalleryPaneRules.split(window, it) } }
-  MapPanesLayout(
-    panes = panes,
-    split = split,
-    modifier = modifier,
-    map = { mapModifier ->
-      MapScreen(ui = ui, surface = surface, content = viewModel.content, thumbnails = thumbnails, snapshot = snapshot, handlers = handlers, modifier = mapModifier)
-    },
-    zone = { zoneModifier ->
+  val sheetPaneTitle = stringResource(R.string.mappa_zone_title)
+  MapHost {
+    MapPanesLayout(
+      panes = panes,
+      split = split,
+      modifier = modifier,
+      map = { mapModifier ->
+        MapScreen(ui = ui, surface = surface, content = viewModel.content, thumbnails = thumbnails, snapshot = snapshot, handlers = handlers, modifier = mapModifier)
+      },
+      zone = { zoneModifier ->
+        val key = zoneKey
+        if (key != null) {
+          val zone = viewModel.zonePane.controllerFor(key)
+          val state by zone.state.collectAsState()
+          val zoneHandlers = remember(zone, actions, viewModel) { handlersOf(zone, actions) { viewModel.zonePane.close() } }
+          ZoneGridScreen(state, thumbnails, zoneHandlers, zoneModifier)
+        }
+      },
+    )
+    MapZoneGlassSheet(
+      // Sospende la visibilita' del foglio mentre il viewer globale e' aperto sopra la mappa, conservando zona e detent al ritorno.
+      visible = !twoPanes && zoneKey != null && !viewerActive,
+      selectedDetent = sheetDetent,
+      onSelectedDetentChange = { sheetDetent = it },
+      onDismiss = { viewModel.zonePane.close() },
+      paneTitle = sheetPaneTitle,
+    ) {
       val key = zoneKey
       if (key != null) {
         val zone = viewModel.zonePane.controllerFor(key)
         val state by zone.state.collectAsState()
         val zoneHandlers = remember(zone, actions, viewModel) { handlersOf(zone, actions) { viewModel.zonePane.close() } }
-        ZoneGridScreen(state, thumbnails, zoneHandlers, zoneModifier)
+        ZoneGridScreen(state, thumbnails, zoneHandlers, Modifier.fillMaxWidth().weight(1f))
       }
-    },
-  )
+    }
+  }
 }

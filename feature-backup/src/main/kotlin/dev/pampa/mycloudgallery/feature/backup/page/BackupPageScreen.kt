@@ -24,8 +24,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationPreset
+import dev.antigravity.fluidengine.ui.fluid.FluidFullScreenConfirmation
+import dev.antigravity.fluidengine.ui.fluid.FluidSweepHost
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSweepController
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
 import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStatus
@@ -59,6 +65,7 @@ internal class BackupPageActions(
   val openSheet: () -> Unit = {},
   val closeSheet: () -> Unit = {},
   val startFirstBackup: (tonight: Boolean) -> Unit = {},
+  val dismissFirstBackupConfirmation: () -> Unit = {},
 )
 
 /**
@@ -75,7 +82,15 @@ fun BackupPageRoute(
   viewModel: BackupPageViewModel = hiltViewModel(),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val lifecycleOwner = LocalLifecycleOwner.current
   LaunchedEffect(openFirstBackup) { if (openFirstBackup) viewModel.openFirstBackup() }
+  // Raccoglie la conferma del primo backup solo quando questa pagina è effettivamente in primo piano (`RESUMED`),
+  // così un `BackupPageRoute` sottostante nello stack (es. Backup -> Impostazioni -> Primo backup) non ruba l'evento.
+  LaunchedEffect(viewModel, lifecycleOwner) {
+    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      viewModel.collectFirstBackupAccepted()
+    }
+  }
   // BK-3, BK-13: a ogni ritorno alla pagina (dalla Diagnostica, dalla password, dal dialogo dei permessi) lo stato si ricalcola.
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResumed() }
   val actions = remember(viewModel) {
@@ -87,6 +102,7 @@ fun BackupPageRoute(
       openSheet = viewModel::openFirstBackup,
       closeSheet = viewModel::closeFirstBackup,
       startFirstBackup = viewModel::startFirstBackup,
+      dismissFirstBackupConfirmation = viewModel::dismissFirstBackupConfirmation,
     )
   }
   // I3: le copertine delle sorgenti (la Libreria visibile e la cache delle miniature); senza la porta, le piastrelle.
@@ -110,28 +126,46 @@ internal fun BackupPageScreen(
   BackupCoverWindow(LocalBackupCovers.current, sourceList)
   val share = remember(state.status, state.sources) { SafeShare.of(state.status, state.sources) }
   val hero = heroModel(state.status, actions, share)
-  BackupPage(
-    label = BackupLabel(title = stringResource(R.string.backup_title), subtitle = null),
-    modifier = modifier,
-    onBack = onBack,
-    backdropOut = backdropOut,
-    commands = settingsCommands(settingsLabel) { actions.open(BackupScreen.SETTINGS) },
-    hostPadding = hostPadding,
-  ) { insets ->
-    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-      LazyColumn(
-        modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
-        contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
-        verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
-      ) {
-        // Punto 3: con il foglio del primo backup aperto la testata non si anima (il foglio sfoca la pagina: ogni fotogramma dietro costa).
-        item(key = "status") { BackupHero(model = hero, share = share, still = state.sheetOpen) }
-        item(key = "live") { BackupLane(state.live, state.status, still = state.sheetOpen) }
-        toCheckSection(state, actions)
-        sourcesSection(state.sources, sourcesHalt(state.status), state.sourcesLoading)
-        deviceSection(state, actions)
+  // La conferma a tutto schermo del primo backup vive sull'host persistente della pagina Backup e si apre solo sul
+  // segnale esplicito di accettazione da `:app` (`BackupActions.firstBackupAccepted`), mai su stati intermedi (`Waiting`
+  // dopo scelta cartella o in attesa di conferma dati mobili).
+  val sweep = rememberFluidSweepController()
+  FluidSweepHost(controller = sweep, modifier = modifier) {
+    BackupPage(
+      label = BackupLabel(title = stringResource(R.string.backup_title), subtitle = null),
+      onBack = onBack,
+      backdropOut = backdropOut,
+      commands = settingsCommands(settingsLabel) { actions.open(BackupScreen.SETTINGS) },
+      hostPadding = hostPadding,
+    ) { insets ->
+      Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+          modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
+          contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
+          verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
+        ) {
+          // Punto 3: con il foglio del primo backup aperto la testata non si anima (il foglio sfoca la pagina: ogni fotogramma dietro costa).
+          item(key = "status") { BackupHero(model = hero, share = share, still = state.sheetOpen) }
+          item(key = "live") { BackupLane(state.live, state.status, still = state.sheetOpen) }
+          toCheckSection(state, actions)
+          sourcesSection(state.sources, sourcesHalt(state.status), state.sourcesLoading)
+          deviceSection(state, actions)
+        }
       }
     }
+    val confirmedTonight = state.firstBackupConfirmedTonight
+    FluidFullScreenConfirmation(
+      visible = confirmedTonight != null,
+      title = stringResource(
+        if (confirmedTonight == true) R.string.backup_first_confirmed_tonight_title else R.string.backup_first_confirmed_now_title,
+      ),
+      subtitle = stringResource(
+        if (confirmedTonight == true) R.string.backup_first_confirmed_tonight_detail else R.string.backup_first_confirmed_now_detail,
+      ),
+      preset = FluidConfirmationPreset.Success,
+      sweepController = sweep,
+      onDismiss = actions.dismissFirstBackupConfirmation,
+    )
   }
   val ready = state.status as? BackupStatus.FirstBackupReady
   FirstBackupSheet(

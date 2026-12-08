@@ -37,9 +37,16 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
+import dev.antigravity.fluidengine.ui.fluid.action.FluidDropletActionButton
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.Add
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -197,20 +204,20 @@ private fun ProposalCard(trip: TripProposal, thumbnails: AlbumThumbnails, handle
           modifier = Modifier.size(AlbumDimens.TripDismissDisc).background(GalleryOnPhoto.scrim(), FluidCapsuleShape),
           contentAlignment = Alignment.Center,
         ) {
-          Icon(imageVector = Icons.Rounded.Close, contentDescription = null, tint = GalleryOnPhoto.Content, modifier = Modifier.size(AlbumDimens.TileGlyph))
+          Icon(imageVector = FluidIcons.Close, contentDescription = null, tint = GalleryOnPhoto.Content, modifier = Modifier.size(AlbumDimens.TileGlyph))
         }
       }
     }
-    FluidButton(
-      text = stringResource(if (busy) R.string.trips_creating else R.string.trips_create),
+    FluidDropletActionButton(
+      label = stringResource(R.string.trips_create),
+      pendingLabel = stringResource(R.string.trips_creating),
+      state = if (busy) FluidActionState.Working() else FluidActionState.Idle,
       onClick = { handlers.onCreate(trip.id) },
+      modifier = Modifier.fillMaxWidth().heightIn(min = AlbumDimens.Touch),
+      icon = FluidIcons.Add,
       enabled = !busy,
-      loading = busy,
-      style = FluidButtonStyle.Tinted,
-      size = FluidButtonSize.Medium,
-      fillWidth = true,
-      leading = { Icon(imageVector = Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(AlbumDimens.TileGlyph)) },
-      modifier = Modifier.heightIn(min = AlbumDimens.Touch),
+      style = FluidGlassButtonStyle.Glass,
+      size = FluidGlassSize.Regular,
     )
   }
 }

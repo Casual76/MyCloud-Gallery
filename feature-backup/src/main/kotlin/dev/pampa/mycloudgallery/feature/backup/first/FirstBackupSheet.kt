@@ -117,6 +117,8 @@ internal fun FirstBackupSheetContent(
     },
     actions = {
       // "Stanotte" e' la scelta predefinita: il tasto pieno. Le due scelte aspettano solo la fine della ricerca sul NAS (Fase I).
+      // La conferma `FluidFullScreenConfirmation` vive sulla pagina Backup persistente (`BackupPageScreen`) e parte solo
+      // dopo che la richiesta di avvio o pianificazione viene accettata.
       FluidButton(
         text = stringResource(R.string.backup_first_tonight),
         onClick = onTonight,

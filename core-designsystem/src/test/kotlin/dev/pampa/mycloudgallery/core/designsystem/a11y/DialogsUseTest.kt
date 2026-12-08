@@ -82,6 +82,7 @@ class DialogsUseTest {
     for (good in listOf(
       "GalleryAlertDialog(onDismissRequest = onDismiss, confirmButton = {})",
       "GalleryFluidAlert(onDismissRequest = onDismiss, title = t, actions = a)",
+      "GalleryFluidSelect(options = opts, selected = sel, onSelect = {})",
       "GalleryDialog(onDismissRequest = close) {",
       "NasUnfreezeDialog(host) {}",
       "import androidx.compose.ui.window.DialogProperties",

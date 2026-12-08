@@ -3,9 +3,11 @@ package dev.pampa.mycloudgallery.feature.diagnostics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassBadge
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
@@ -13,7 +15,6 @@ import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
-import dev.antigravity.fluidengine.ui.theme.FluidStatusBadge
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagSection
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagSeverity
@@ -116,7 +117,17 @@ private fun SectionRow(section: DiagSection, state: DiagnosticsUiState, onClick:
     // GF-21: la pillola sta in `labels` (va sotto il titolo se ruberebbe la riga), non in `badge`, che prende la larghezza per primo: a 360 dp con il testo
     // grande «Attività» si spezzava in «Attivit/à» e «Rete e NAS» in «Rete e / NAS» (la stessa correzione di K4 per Impostazioni, Persone e Cerca).
     labels = if (attention > 0) {
-      { FluidStatusBadge(label = pluralStringResource(R.plurals.diagnostics_section_attention, attention, attention), tone = worst?.tone() ?: FluidTone.Warning) }
+      {
+        val badgeColor = when (worst) {
+          DiagSeverity.ERROR -> MaterialTheme.colorScheme.error
+          DiagSeverity.WARNING -> MaterialTheme.colorScheme.tertiary
+          else -> MaterialTheme.colorScheme.primary
+        }
+        FluidGlassBadge(
+          text = pluralStringResource(R.plurals.diagnostics_section_attention, attention, attention),
+          color = badgeColor,
+        )
+      }
     } else {
       null
     },

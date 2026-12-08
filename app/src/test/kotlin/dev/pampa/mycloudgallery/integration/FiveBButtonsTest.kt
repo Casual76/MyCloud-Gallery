@@ -164,8 +164,8 @@ class FiveBButtonsTest {
     val actions = ui.mediaActions
     val id = rig.gallery.repository.view(LibraryFilter.ALL).first { it.size == 1 }.let { it.snapshot.idAt(it.snapshotIndex(0)) }
     val caps = actions.capabilities
-    // Le voci dichiarate: ognuna ha il suo effetto. "Vedi originale" non e' dichiarata (il viewer mostra solo l'attuale): non compare.
-    assertThat(caps.viewOriginal).isFalse()
+    // Le voci dichiarate: ognuna ha il suo effetto. "Vedi originale" e' attiva per il confronto a tendina (`FluidBeforeAfter`) nel viewer.
+    assertThat(caps.viewOriginal).isTrue()
     for (action in BackupMenuAction.entries) {
       val declared = when (action) {
         BackupMenuAction.VERSIONS, BackupMenuAction.RESTORE_ORIGINAL -> true

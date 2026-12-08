@@ -57,6 +57,8 @@ fun LibraryTab(
   network: LibraryNetworkStatus? = null,
   onNetworkClick: () -> Unit = {},
   search: LibrarySearchLayer? = null,
+  /** Fase 2 (Blocco 2C): apre il Centro Trasferimenti dalla chrome (pillola attività o menu vista) anche a riposo. */
+  onOpenTransfers: (() -> Unit)? = null,
 ) {
   LibraryModalHost(modifier) {
     LibraryEffects(state)
@@ -72,6 +74,7 @@ fun LibraryTab(
         LibraryCloudActions(onNetwork = onNetworkClick, onNas = onNasStatusClick, onBackup = onBackupStatusClick, onAnalysis = onAnalysisStatusClick)
       },
       search = search,
+      onOpenTransfers = onOpenTransfers,
     )
   }
 }

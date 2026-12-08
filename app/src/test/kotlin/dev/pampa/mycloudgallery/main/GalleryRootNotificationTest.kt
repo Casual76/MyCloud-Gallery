@@ -12,6 +12,9 @@ import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ui.fluid.FluidNotification
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
+import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivity
+import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityHostState
+import dev.antigravity.fluidengine.ui.fluid.activity.LocalFluidActivityHostState
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import org.junit.Rule
 import org.junit.Test
@@ -77,5 +80,32 @@ class GalleryRootNotificationTest {
     assertThat(provided).isNotNull()
     compose.onNodeWithText("Backup pronto").assertExists()
     compose.onNodeWithText("Le nuove foto sono al sicuro").assertExists()
+  }
+
+  @Test
+  fun galleryRootFornisceLHostDelleAttivitaERegistraLeAttivitaPubblicate() {
+    var hostState: FluidActivityHostState? = null
+    compose.setContent {
+      MyCloudGalleryTheme {
+        GalleryRoot {
+          val activities = LocalFluidActivityHostState.current
+          hostState = activities
+          LaunchedEffect(activities) {
+            activities?.publish(
+              FluidActivity.transfer(
+                id = "test-transfer-1",
+                progress = { 0.5f },
+                title = "Backup sul NAS",
+                upload = true,
+              ),
+            )
+          }
+        }
+      }
+    }
+    compose.waitForIdle()
+    assertThat(hostState).isNotNull()
+    assertThat(hostState?.current?.id).isEqualTo("test-transfer-1")
+    assertThat(hostState?.current?.title).isEqualTo("Backup sul NAS")
   }
 }

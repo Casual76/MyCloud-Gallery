@@ -12,14 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.window.Dialog
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectHost
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectOption
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSelectHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import org.junit.Rule
@@ -219,6 +223,65 @@ class GalleryDialogTest {
     composeRule.waitForIdle()
     // Chiudere l'avviso in-host NON deve mai togliere la marcatura della finestra principale!
     assertThat(root!!.isAccessibilityDataSensitive).isTrue()
+  }
+
+  @Test
+  fun galleryFluidSelectNellHostRestaNellaFinestraPrincipaleESeleziona() {
+    var root: View? = null
+    var picked by mutableStateOf("A")
+    val options = listOf(FluidSelectOption("A", "Opzione A"), FluidSelectOption("B", "Opzione B"))
+    composeRule.setContent {
+      MyCloudGalleryTheme(protectAccessibilityData = true) {
+        root = LocalView.current
+        val selectHost = rememberFluidSelectHostState()
+        FluidSelectHost(modifier = Modifier.fillMaxSize(), state = selectHost) {
+          GalleryFluidSelect(
+            options = options,
+            selected = picked,
+            onSelect = { picked = it },
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    val beforeWindows = android.view.inspector.WindowInspector.getGlobalWindowViews().size
+    composeRule.onNodeWithText("Opzione A").performClick()
+    composeRule.mainClock.advanceTimeBy(600)
+    composeRule.waitForIdle()
+    assertThat(android.view.inspector.WindowInspector.getGlobalWindowViews().size).isEqualTo(beforeWindows)
+    assertThat(root!!.isAccessibilityDataSensitive).isTrue()
+    composeRule.onNodeWithText("Opzione B").performClick()
+    composeRule.mainClock.advanceTimeBy(600)
+    composeRule.waitForIdle()
+    assertThat(picked).isEqualTo("B")
+    assertThat(root!!.isAccessibilityDataSensitive).isTrue()
+  }
+
+  @Test
+  fun galleryFluidSelectSenzaHostMarcaLaFinestraDiRipiego() {
+    var root: View? = null
+    var picked by mutableStateOf("A")
+    val options = listOf(FluidSelectOption("A", "Prima"), FluidSelectOption("B", "Seconda"))
+    composeRule.setContent {
+      MyCloudGalleryTheme(protectAccessibilityData = false) {
+        root = LocalView.current
+        GalleryFluidSelect(
+          options = options,
+          selected = picked,
+          onSelect = { picked = it },
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Prima").performClick()
+    composeRule.waitForIdle()
+    val roots = android.view.inspector.WindowInspector.getGlobalWindowViews()
+    val dialogView = roots.lastOrNull { it !== root!!.rootView }
+    assertThat(dialogView).isNotNull()
+    assertThat(hasSensitiveDescendant(dialogView!!)).isTrue()
+    composeRule.onNodeWithText("Seconda").performClick()
+    composeRule.waitForIdle()
+    assertThat(picked).isEqualTo("B")
   }
 
   private fun hasSensitiveDescendant(view: View): Boolean {

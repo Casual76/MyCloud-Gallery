@@ -35,6 +35,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMark
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMarkShape
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
@@ -227,21 +229,16 @@ private fun ShotTile(
   ) {
     Box(modifier = Modifier.size(UtilityDimens.ThumbLarge)) {
       MediaThumb(media, loader, refOf, UtilityDimens.ThumbLarge)
-      Box(
+      FluidSelectionMark(
+        selected = removed,
+        shape = FluidSelectionMarkShape.Rounded,
+        onPhoto = true,
+        tint = MaterialTheme.colorScheme.error,
+        contentDescription = null,
         modifier = Modifier
           .align(Alignment.BottomStart)
-          .padding(CollectionsDimens.PillGap)
-          .size(UtilityDimens.ShotBadge)
-          .background(GalleryOnPhoto.scrim(), FluidCapsuleShape),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = if (removed) Icons.Rounded.Delete else Icons.Rounded.Check,
-          contentDescription = null,
-          modifier = Modifier.size(UtilityDimens.BadgeGlyph),
-          tint = GalleryOnPhoto.Content,
-        )
-      }
+          .padding(CollectionsDimens.PillGap),
+      )
       if (tag != null) Pill(text = tag, modifier = Modifier.align(Alignment.TopStart).padding(CollectionsDimens.PillGap))
     }
     Text(

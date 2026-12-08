@@ -31,7 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
-import dev.antigravity.fluidengine.ui.fluid.FluidChip
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectOption
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidSelect
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
@@ -344,31 +345,24 @@ internal fun SecurityScreen(state: SecurityUiState, actions: SecurityActions) {
   }
 }
 
-/** I tempi di richiusura come capsule; quella consigliata ha la stella, e per TalkBack lo dice. */
-@OptIn(ExperimentalLayoutApi::class)
+/** I tempi di richiusura in un selettore fluido `GalleryFluidSelect` (C439-safe); il predefinito indica "Consigliato". */
 @Composable
 private fun TimeoutChips(selected: AppLockTimeout, onTimeout: (AppLockTimeout) -> Unit) {
   val recommended = stringResource(R.string.security_timeout_default)
-  FlowRow(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsDimens.TightGap),
-    horizontalArrangement = Arrangement.spacedBy(SettingsDimens.PillGap),
-    verticalArrangement = Arrangement.spacedBy(SettingsDimens.PillGap),
-  ) {
-    AppLockTimeout.entries.forEach { timeout ->
-      val isDefault = timeout == AppLockTimeout.DEFAULT
-      FluidChip(
-        label = stringResource(timeout.chipRes()),
-        selected = timeout == selected,
-        onClick = { onTimeout(timeout) },
-        modifier = if (isDefault) Modifier.semantics { stateDescription = recommended } else Modifier,
-        leading = if (isDefault) {
-          { Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(SettingsDimens.ConditionGlyph)) }
-        } else {
-          null
-        },
-      )
-    }
+  val options = AppLockTimeout.entries.map { timeout ->
+    FluidSelectOption(
+      value = timeout,
+      label = stringResource(timeout.chipRes()),
+      supportingText = if (timeout == AppLockTimeout.DEFAULT) recommended else null,
+      icon = if (timeout == AppLockTimeout.DEFAULT) Icons.Rounded.Star else Icons.Rounded.LockClock,
+    )
   }
+  GalleryFluidSelect(
+    options = options,
+    selected = selected,
+    onSelect = onTimeout,
+    modifier = Modifier.fillMaxWidth(),
+  )
 }
 
 /** Che cosa protegge il blocco: due piastrelle con la spunta e il loro nome sotto. Per TalkBack una frase sola. */

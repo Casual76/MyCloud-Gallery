@@ -67,8 +67,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -118,6 +120,7 @@ import dev.pampa.mycloudgallery.feature.viewer.gesture.ViewerKeyCallbacks
 import dev.pampa.mycloudgallery.feature.viewer.gesture.viewerKeyboard
 import dev.pampa.mycloudgallery.feature.viewer.menu.AlbumMenuResult
 import dev.pampa.mycloudgallery.feature.viewer.menu.BackupActionsController
+import dev.pampa.mycloudgallery.feature.viewer.menu.BackupMenuAction
 import dev.pampa.mycloudgallery.feature.viewer.menu.BackupMenuHandlers
 import dev.pampa.mycloudgallery.feature.viewer.menu.BackupNoticeView
 import dev.pampa.mycloudgallery.feature.viewer.menu.BackupShareNotice
@@ -193,6 +196,7 @@ import kotlinx.coroutines.withContext
 internal object ViewerTags {
   const val Pager = "viewer_pager"
   const val InfoPanel = "viewer_info"
+  const val BeforeAfter = "viewer_before_after"
 }
 
 /**
@@ -273,6 +277,8 @@ private fun ViewerHost(
   val info = remember { InfoPanelState(initialOpen = state.infoOpen) }
   // Il menu ⋮ (K1, GS-1): il suo stato sta qui perche' lo leggono le frecce della tastiera (qui sotto) e la barra (in `ViewerOverlays`).
   val menuState = rememberGalleryViewerMenuState()
+  // Fase 2 (Blocco 2E): confronto originale / attuale (`FluidBeforeAfter`) aperto da «Vedi originale».
+  var comparingOriginal by remember { mutableStateOf(false) }
   val startPage = remember {
     view.viewIndexOf(state.currentId).takeIf { it >= 0 } ?: view.viewIndexOf(request.start).coerceAtLeast(0)
   }
@@ -413,6 +419,7 @@ private fun ViewerHost(
     }
   }
   LaunchedEffect(currentId) {
+    comparingOriginal = false
     controller.motion.state.notice = null
     // Cambio pagina: il video di prima si ferma e libera il decoder.
     if (playback.videoFor != null && playback.videoFor != currentId) playback.clear()
@@ -466,7 +473,7 @@ private fun ViewerHost(
   // Il foglio informazioni si chiude prima del viewer (dichiarato dopo: ha la precedenza quando e' attivo).
   // H1: l'Indietro predittivo guida lo stesso stato della chiusura col dito (il contenuto si rimpicciolisce, lo sfondo sfuma a meta') e al rilascio
   // prende la stessa uscita: il volo alla cella.
-  PredictiveBackHandler(enabled = !controller.closing && controller.sheet == null) { events ->
+  PredictiveBackHandler(enabled = !controller.closing && controller.sheet == null && !comparingOriginal) { events ->
     try {
       events.collect { event ->
         controller.onBackProgress(event.progress, fromLeft = event.swipeEdge == androidx.activity.BackEventCompat.EDGE_LEFT)
@@ -486,7 +493,7 @@ private fun ViewerHost(
   // farebbe agire "Aggiungi ad album" o "Trova simili" sulla foto di prima. Il pop-up prende comunque il fuoco (i tasti vanno a lui); questa e' la seconda
   // difesa, e vale anche per la goccia, che il fuoco non lo prende. Chiuso il menu, il viewer si riprende il fuoco.
   fun stepPage(delta: Int): Boolean {
-    if (!atRest || controller.closing || controller.sheet != null || controller.liveText.active || controller.cutout.active || menuState.isOpen) return false
+    if (!atRest || controller.closing || controller.sheet != null || controller.liveText.active || controller.cutout.active || menuState.isOpen || comparingOriginal) return false
     val target = pager.currentPage + delta
     if (target !in 0 until pager.pageCount) return false
     scope.launch { pager.animateScrollToPage(target) }
@@ -549,7 +556,13 @@ private fun ViewerHost(
           // anche in chiusura, mentre le barre sfumano. Durante l'espansione era un altro layer a schermo intero da
           // ridisegnare a ogni fotogramma, in un RenderThread gia' oltre il budget di memoria (sull'S25 ogni fotogramma
           // dell'espansione riallocava i layer e ricaricava le miniature: 25-37 ms).
-          Box(Modifier.fillMaxSize().then(if (chromeBackdrop) Modifier.glassBackdropSource(backdrop) else Modifier)) {
+          Box(
+            Modifier
+              .fillMaxSize()
+              .then(if (chromeBackdrop) Modifier.glassBackdropSource(backdrop) else Modifier)
+              // Mentre il confronto originale è aperto, esclude dall'accessibilità il pager sottostante (azioni e pagine).
+              .then(if (comparingOriginal) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier),
+          ) {
             PagerLayer(
               controller = controller,
               view = view,
@@ -560,6 +573,7 @@ private fun ViewerHost(
               opened = { opened },
               format = format,
               reverseLayout = reversePager,
+              comparingOriginal = comparingOriginal,
             )
             if (!opened) {
               TransitionPhoto(controller = controller, services = services, origin = originRect)
@@ -585,6 +599,8 @@ private fun ViewerHost(
         sidePanel = sidePanel,
         panelPx = panelPx,
         menuState = menuState,
+        comparingOriginal = comparingOriginal,
+        onCompareOriginal = { comparingOriginal = it },
       )
     }
   }
@@ -602,6 +618,7 @@ private fun PagerLayer(
   opened: () -> Boolean,
   format: ViewerFormat,
   reverseLayout: Boolean,
+  comparingOriginal: Boolean,
 ) {
   val state = controller.state
   val pager = controller.pager
@@ -654,6 +671,10 @@ private fun PagerLayer(
       // (H2) sposta ogni pagina con le sue proporzioni (`infoPageLayer`, qui sotto). Letti nel disegno: un fotogramma di gesto non ricompone niente.
       .viewerContentLayer(visible = opened) { controller.dismiss.layer() }
       .semantics {
+        if (comparingOriginal) {
+          hideFromAccessibility()
+          return@semantics
+        }
         contentDescription = positionText
         if (state.zoomed) stateDescription = zoomedText
         // Fase 10 P8 (D23, E-AC7, E-AC9): si va avanti e indietro, si apre Informazioni e si sceglie il preferito senza gesti
@@ -679,8 +700,8 @@ private fun PagerLayer(
       pageSpacing = PageSpacing,
       reverseLayout = reverseLayout,
       beyondViewportPageCount = if (neighbors) 1 else 0,
-      // ... e con una selezione o un soggetto staccato aperti il pager non scorre: si chiude prima (E-V13).
-      userScrollEnabled = atRest() && !controller.closing && !controller.liveText.active && !controller.cutout.active,
+      // ... e con una selezione, un soggetto staccato o il confronto originale aperti il pager non scorre: si chiude prima (E-V13).
+      userScrollEnabled = atRest() && !controller.closing && !controller.liveText.active && !controller.cutout.active && !comparingOriginal,
       flingBehavior = PagerDefaults.flingBehavior(state = pager, snapAnimationSpec = FluidMotion.smooth()),
       key = { index -> if (index < view.size) view.snapshot.idAt(view.snapshotIndex(index)).value else "gone-$index" },
     ) { page ->
@@ -823,6 +844,8 @@ private fun ViewerOverlays(
   sidePanel: Boolean,
   panelPx: Float,
   menuState: GalleryViewerMenuState,
+  comparingOriginal: Boolean,
+  onCompareOriginal: (Boolean) -> Unit,
 ) {
   val state = controller.state
   val info = controller.info
@@ -952,7 +975,18 @@ private fun ViewerOverlays(
     null
   }
   val backupEntries = if (backupController != null) {
-    backupMenuEntries(resources, backupController.capabilities, backupTarget, BackupMenuHandlers(backupController::perform))
+    backupMenuEntries(
+      resources,
+      backupController.capabilities,
+      backupTarget,
+      BackupMenuHandlers { action ->
+        if (action == BackupMenuAction.VIEW_ORIGINAL) {
+          onCompareOriginal(true)
+        } else {
+          backupController.perform(action)
+        }
+      },
+    )
   } else {
     emptyList()
   }
@@ -1048,8 +1082,8 @@ private fun ViewerOverlays(
     null
   }
 
-  // Con il soggetto staccato i controlli sono i suoi (la barra del ritaglio): niente chrome sotto, niente controlli uno sopra l'altro.
-  val chromeShown = atRest && chromeBackdropReady && !controller.closing && !controller.cutout.active && (state.chromeVisible || touchExploration)
+  // Con il soggetto staccato o il confronto originale i controlli sono i loro: niente chrome sotto, niente controlli uno sopra l'altro.
+  val chromeShown = atRest && chromeBackdropReady && !controller.closing && !controller.cutout.active && !comparingOriginal && (state.chromeVisible || touchExploration)
   val infoClosed by remember { derivedStateOf { info.progress.value < INFO_CLOSED } }
   // CU-5: la barra in alto riassume l'elemento a pannello chiuso; da meta' corsa in su il pannello dice data, ora e luogo per esteso, e la
   // barra tiene solo i suoi tasti (una cosa si legge una volta sola). Cambia una volta per apertura, non a ogni fotogramma.
@@ -1389,6 +1423,21 @@ private fun ViewerOverlays(
   }
   // L'altra copia di un gruppo che non sta nell'indice: sopra tutto il resto.
   outsideCopy?.let { copyId -> OutsideCopyLayer(id = copyId, services = services, playback = playback, onClose = { outsideCopy = null }) }
+  // Confronto a tendina originale / attuale (`FluidBeforeAfter`, Fase 2 Blocco 2E): sopra il viewer.
+  if (comparingOriginal) {
+    val originalLookup by produceState<Pair<Boolean, MediaRef?>>(initialValue = false to null, backupController, currentId) {
+      value = true to backupController?.originalRef()
+    }
+    ViewerBeforeAfterOverlay(
+      currentId = currentId,
+      currentBitmap = state.images[currentId]?.best,
+      currentRef = currentRef,
+      originalRef = originalLookup.second,
+      lookedUp = originalLookup.first,
+      services = services,
+      onClose = { onCompareOriginal(false) },
+    )
+  }
 }
 
 /** Restringe di [end] pixel il lato destro: il chrome sta nella parte della foto, accanto alla colonna informazioni. */

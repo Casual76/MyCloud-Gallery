@@ -34,6 +34,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectOption
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidSelect
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.antigravity.fluidengine.ui.fluid.FluidSlider
 import dev.antigravity.fluidengine.ui.fluid.FluidSwitch
@@ -163,16 +165,21 @@ internal fun PlaceSection(place: PlaceRule?, alternatives: List<PlaceAlternative
         }
         if (alternatives.size > 1) {
           FluidListDivider()
-          Text(stringResource(R.string.editor_place_alternatives), modifier = Modifier.padding(AlbumDimens.Inset), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-          alternatives.forEachIndexed { index, alternative ->
-            if (index > 0) FluidListDivider()
-            OptionRow(
-              title = alternative.rule.label,
-              detail = resources.getQuantityString(R.plurals.editor_place_alt_count, alternative.mediaCount, alternative.mediaCount),
-              selected = alternative.rule == place,
-              onSelect = { handlers.onPlace(alternative) },
+          val currentAlt = alternatives.firstOrNull { it.rule == place }
+          val options = alternatives.map { alternative ->
+            FluidSelectOption(
+              value = alternative,
+              label = alternative.rule.label,
+              supportingText = resources.getQuantityString(R.plurals.editor_place_alt_count, alternative.mediaCount, alternative.mediaCount),
             )
           }
+          GalleryFluidSelect(
+            options = options,
+            selected = currentAlt,
+            onSelect = handlers::onPlace,
+            label = stringResource(R.string.editor_place_alternatives),
+            modifier = Modifier.fillMaxWidth().padding(AlbumDimens.Inset),
+          )
         }
         FluidListDivider()
         FluidListRow(title = stringResource(R.string.editor_place_remove), subtitle = "", tone = FluidTone.Danger, disclosure = false, onClick = handlers::onRemovePlace, leading = { Icon(Icons.Rounded.Close, contentDescription = null) })

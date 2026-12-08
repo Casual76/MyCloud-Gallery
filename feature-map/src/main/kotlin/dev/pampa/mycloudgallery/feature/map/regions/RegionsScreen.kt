@@ -21,11 +21,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import dev.antigravity.fluidengine.ui.fluid.FluidExpandableSearch
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationSearching
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
-import dev.antigravity.fluidengine.ui.fluid.FluidTextField
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -245,25 +247,30 @@ private fun LazyListScope.aroundPage(around: AroundState, handlers: RegionsHandl
   }
   if (around.picked == null) {
     item(key = "field") {
-      FluidTextField(value = around.query, onValueChange = handlers::onQuery, placeholder = stringResource(R.string.regions_around_hint), modifier = Modifier.fillMaxWidth())
-    }
-    if (around.hits.isNotEmpty()) {
-      item(key = "hits") {
-        FluidListGroup {
-          around.hits.forEachIndexed { index, hit ->
-            if (index > 0) FluidListDivider()
-            FluidListRow(
-              title = hit.name,
-              subtitle = hit.detail.orEmpty(),
-              tone = FluidTone.Info,
-              leading = { Icon(imageVector = Icons.Rounded.LocationSearching, contentDescription = null) },
-              onClick = { handlers.onPick(hit) },
-            )
+      FluidExpandableSearch(
+        query = around.query,
+        onQueryChange = handlers::onQuery,
+        expanded = around.hits.isNotEmpty() || around.searched,
+        placeholder = stringResource(R.string.regions_around_hint),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        if (around.hits.isNotEmpty()) {
+          FluidListGroup {
+            around.hits.forEachIndexed { index, hit ->
+              if (index > 0) FluidListDivider()
+              FluidListRow(
+                title = hit.name,
+                subtitle = hit.detail.orEmpty(),
+                tone = FluidTone.Info,
+                leading = { Icon(imageVector = FluidIcons.LocationSearching, contentDescription = null) },
+                onClick = { handlers.onPick(hit) },
+              )
+            }
           }
+        } else if (around.searched) {
+          FluidSectionFootnote(text = stringResource(R.string.regions_around_none))
         }
       }
-    } else if (around.searched) {
-      item(key = "none") { FluidSectionFootnote(text = stringResource(R.string.regions_around_none)) }
     }
   } else {
     val picked = around.picked

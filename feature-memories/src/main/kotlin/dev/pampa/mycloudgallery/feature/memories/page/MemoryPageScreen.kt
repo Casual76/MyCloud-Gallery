@@ -21,15 +21,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberNewWindowEntry
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryLargeFontSubtitleItem
+import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryToolbarSubtitle
+import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridInteractionState
 import dev.pampa.mycloudgallery.core.designsystem.instant.InstantBlock
 import dev.pampa.mycloudgallery.core.designsystem.instant.InstantShape
@@ -150,21 +156,28 @@ private fun ReadyPage(
   val header = page.header
   val cover = remember(page.view, page.cover) { coverRequest(thumbnails, page.view.snapshot, page.cover, ThumbBucket.L) }
   FollowGridWindow(listState, thumbnails, "photos", page.view, columns, extra = listOfNotNull(cover))
+  // Fase 10 (P5, D16): da finestra estesa il menu offre "Apri in una nuova finestra" su questo ricordo.
+  val newWindow = rememberNewWindowEntry(stringResource(R.string.memorie_open_new_window)) { port -> port.openMemory(header.id.value) }
+  val moreLabel = stringResource(R.string.memorie_more)
+  val moreActions = menuEntries(header, page.actions, handlers, newWindow).toContextActions()
+  val pageSubtitle = MemoriesText.subtitle(resources, header.title, header.placeNames)
+  val fontScale = LocalDensity.current.fontScale
   FluidScreen(
     title = MemoriesText.title(resources, header.kind, header.title, header.personName, header.placeNames),
-    subtitle = MemoriesText.subtitle(resources, header.title, header.placeNames),
+    subtitle = galleryToolbarSubtitle(pageSubtitle),
     modifier = modifier,
     onBack = handlers::onBack,
     listState = listState,
     metrics = metrics,
     itemSpacing = GalleryWall.Gap,
     contentMaxWidth = MemoriesDimens.PageWidth,
-    actions = {
-      // Fase 10 (P5, D16): da finestra estesa il menu offre "Apri in una nuova finestra" su questo ricordo.
-      val newWindow = rememberNewWindowEntry(stringResource(R.string.memorie_open_new_window)) { port -> port.openMemory(header.id.value) }
-      GalleryMenuButton(entries = menuEntries(header, page.actions, handlers, newWindow), contentDescription = stringResource(R.string.memorie_more))
+    toolbar = {
+      if (moreActions.isNotEmpty()) {
+        action(id = "more", icon = FluidIcons.MoreVert, label = moreLabel, menu = { moreActions })
+      }
     },
   ) {
+    galleryLargeFontSubtitleItem(pageSubtitle, fontScale)
     ui.message?.let { message -> item(key = "message") { MemoriesMessageBlock(message, handlers::onDismissMessage) } }
     ui.undo?.let { offer -> item(key = "undo") { UndoBar(offer, handlers::onUndo) } }
     item(key = "header") {
@@ -178,7 +191,7 @@ private fun ReadyPage(
           onClick = handlers::onPlay,
           size = FluidButtonSize.Large,
           fillWidth = true,
-          leading = { Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null) },
+          leading = { Icon(imageVector = FluidIcons.PlayArrow, contentDescription = null) },
         )
       }
     }

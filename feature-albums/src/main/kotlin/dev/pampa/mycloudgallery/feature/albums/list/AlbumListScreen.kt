@@ -38,6 +38,9 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.Add
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
@@ -49,9 +52,8 @@ import dev.pampa.mycloudgallery.core.albums.contract.Album
 import dev.pampa.mycloudgallery.core.albums.contract.AlbumListSort
 import dev.pampa.mycloudgallery.core.albums.contract.SharedAlbumNotice
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
+import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbRequest
 import dev.pampa.mycloudgallery.core.model.AlbumId
 import dev.pampa.mycloudgallery.feature.albums.R
@@ -126,6 +128,9 @@ fun AlbumListScreen(
   // Le copertine di tutti gli album in vista in una finestra sola: ogni richiesta fuori dalla finestra si annulla.
   val covers = remember(ready) { ready?.let { coverRequests(it, thumbnails) }.orEmpty() }
   LaunchedEffect(covers, thumbnails) { thumbnails.loader.window(covers, emptyList()) }
+  val newLabel = stringResource(R.string.albums_new)
+  val sortLabel = stringResource(R.string.albums_sort)
+  val sortActions = sortEntries(ui.state, handlers).toContextActions()
   FluidScreen(
     title = stringResource(R.string.albums_title),
     modifier = modifier,
@@ -133,9 +138,9 @@ fun AlbumListScreen(
     listState = listState,
     metrics = metrics,
     contentMaxWidth = AlbumDimens.PageWidth,
-    actions = {
-      GalleryBarButton(icon = Icons.Rounded.Add, contentDescription = stringResource(R.string.albums_new), onClick = handlers::onCreate)
-      GalleryMenuButton(entries = sortEntries(ui.state, handlers), contentDescription = stringResource(R.string.albums_sort))
+    toolbar = {
+      primary(id = "create", icon = FluidIcons.Add, label = newLabel, onClick = handlers::onCreate)
+      action(id = "sort", icon = FluidIcons.MoreVert, label = sortLabel, menu = { sortActions })
     },
   ) {
     when (val state = ui.state) {

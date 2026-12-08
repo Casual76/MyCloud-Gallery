@@ -9,6 +9,10 @@
   <string name="backup_first_tonight">Stanotte</string>
   <string name="backup_first_now">Inizia ora</string>
   <string name="backup_first_later">Non ora</string>
+  <string name="backup_first_confirmed_now_title">Primo backup avviato</string>
+  <string name="backup_first_confirmed_now_detail">Le tue foto e i tuoi video stanno salendo sul NAS.</string>
+  <string name="backup_first_confirmed_tonight_title">Primo backup pianificato</string>
+  <string name="backup_first_confirmed_tonight_detail">Partirà stanotte quando il telefono sarà pronto.</string>
 
   <!-- Fase I (12/11): la riga della ricerca sul NAS (il numero, la barra sotto) e quella piccola del confronto delle copie simili, che non ferma
        niente. «Riprende da sola» solo per le attese che riprendono davvero da sole (fascia, carica, batteria, risparmio energetico, caldo: BF-9). -->

@@ -10,6 +10,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.VersionPlace
 import dev.pampa.mycloudgallery.core.backup.contract.VersionRole
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.model.VersionId
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +71,8 @@ internal class FakeBackupMediaActions(
   var rotatable: Boolean = true,
   /** LS-14: il media ha piu' copie sul telefono (`:app` le toglie tutte con un dialogo suo). */
   var morePhoneCopies: Boolean = false,
+  /** Fase 2 (Blocco 2E): indirizzo finto della versione originale per `FluidBeforeAfter`. */
+  var originalMediaRef: MediaRef? = null,
 ) : BackupMediaActions {
 
   /** LS-14: i media per cui "Ovunque" ha chiesto a `:app` di togliere tutte le copie del telefono. */
@@ -124,4 +127,6 @@ internal class FakeBackupMediaActions(
   override suspend fun everywhere(id: MediaId): EverywhereSummary? = everywhereSummary
 
   override suspend fun canRotate(id: MediaId): Boolean = rotatable
+
+  override suspend fun originalRef(id: MediaId): MediaRef? = originalMediaRef
 }

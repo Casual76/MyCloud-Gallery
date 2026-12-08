@@ -1,6 +1,9 @@
 package dev.pampa.mycloudgallery.feature.backup.contract
 
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 // Fase 5A (docs/fase5-progetto.md §1.1, §1.5, §2.6; righe P5 e P12 del §4.4): le schermate di feature-backup e le loro rotte. Il
 // contratto fra questo modulo e `:app` (che le inserisce nella navigazione, P7): `:app` conosce le rotte, non le composable. I feature
@@ -60,8 +63,24 @@ interface BackupActions {
   fun open(screen: BackupScreen)
 
   /**
+   * Conferma esplicita di accettazione del primo backup in attesa di visualizzazione: `true` se pianificato per stanotte
+   * (`proceedFirst(true)`), `false` solo se avviato subito dopo eventuali scelte cartella e conferme dati mobili
+   * (`userInitiated == true`), `null` se nessuna conferma è pendente.
+   *
+   * Esposto come `StateFlow` consumabile atomicamente tramite [consumeFirstBackupAccepted]: una sospensione del lifecycle
+   * (`ON_PAUSE`) non può mai perdere l'evento (a differenza di un `Channel`) e solo la pagina Backup in primo piano
+   * (`Lifecycle.State.RESUMED`) lo consuma.
+   */
+  val firstBackupAccepted: StateFlow<Boolean?> get() = NoFirstBackupAccepted
+
+  /** Consuma atomicamente la conferma pendente del primo backup una sola volta (`null` se assente o già consumata). */
+  fun consumeFirstBackupAccepted(): Boolean? = null
+
+  /**
    * La pagina Backup e' di nuovo davanti all'utente (a ogni ritorno: dalla Diagnostica, dalla password, dal dialogo dei permessi, dallo
    * sfondo). `:app` ricalcola lo stato (BK-13) e, se l'utente era uscito per sistemare un problema, rifa' il giro (BK-3). Di serie niente.
    */
   fun onPageResumed() = Unit
 }
+
+private val NoFirstBackupAccepted: StateFlow<Boolean?> = MutableStateFlow<Boolean?>(null).asStateFlow()

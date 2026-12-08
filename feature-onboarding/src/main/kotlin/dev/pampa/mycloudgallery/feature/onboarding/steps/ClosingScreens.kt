@@ -39,6 +39,7 @@ import dev.pampa.mycloudgallery.feature.onboarding.R
 import dev.pampa.mycloudgallery.feature.onboarding.model.LocalStepUi
 import dev.pampa.mycloudgallery.feature.onboarding.model.SummaryUi
 import dev.pampa.mycloudgallery.feature.onboarding.titleRes
+import dev.pampa.mycloudgallery.feature.onboarding.ui.CheckRow
 import dev.pampa.mycloudgallery.feature.onboarding.ui.DockAction
 import dev.pampa.mycloudgallery.feature.onboarding.ui.NoticeCard
 import dev.pampa.mycloudgallery.feature.onboarding.ui.NoticeTone
@@ -155,7 +156,7 @@ internal fun SecurityNoticeScreen(
       FluidListGroup {
         RouterCheck.entries.forEachIndexed { index, check ->
           if (index > 0) FluidListDivider()
-          ToggleRow(
+          CheckRow(
             title = stringResource(check.title()),
             subtitle = stringResource(check.detail()),
             icon = check.icon(),
@@ -197,6 +198,8 @@ internal fun SummaryScreen(
   val pending = progress.pending
   // E-O1: con "Continua piu' tardi" i passi del NAS (non saltabili) restano da fare. Finche' ci sono, il tasto li
   // riprende (dal primo) invece di provare a finire: "Vai alla Libreria" non si puo' ancora.
+  // La conferma `FluidFullScreenConfirmation` parte sull'host persistente `AppNavHost` solo dopo il completamento
+  // effettivo dell'onboarding (`Onboarding -> Main`), mai prima di `onFinish`.
   val essentialPending = pending.firstOrNull { !it.skippable }
   StepScaffold(
     title = stringResource(R.string.summary_title),

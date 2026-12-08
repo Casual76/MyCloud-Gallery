@@ -30,6 +30,7 @@
     <item quantity="other">%1$d richieste da approvare</item>
   </plurals>
   <string name="settings_family">Famiglia</string>
+  <string name="settings_transfers">Trasferimenti</string>
   <string name="settings_nas_account">Account del NAS</string>
   <string name="settings_network">Rete e VPN</string>
   <string name="settings_security">Sicurezza</string>

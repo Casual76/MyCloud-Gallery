@@ -54,11 +54,11 @@ internal abstract class MemoriesShots(private val dark: Boolean, private val dev
   private val look: String get() = if (dark) "scuro" else "chiaro"
 
   /** [scrollTo]: una pagina piu' lunga dello schermo si fotografa dov'e' [scrollTo] (la lista e' pigra: quello che sta sotto non e' composto). */
-  private fun shoot(name: String, vararg expect: String, fontScale: Float? = null, scrollTo: String? = null, content: @Composable () -> Unit) {
-    showAll(dark = dark, fontScale = fontScale, content = content)
+  private fun shoot(name: String, vararg expect: String, fontScale: Float? = null, scrollTo: String? = null, autoAdvance: Boolean = true, content: @Composable () -> Unit) {
+    showAll(dark = dark, fontScale = fontScale, autoAdvance = autoAdvance, content = content)
     if (scrollTo != null) {
       composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(scrollTo, substring = true))
-      composeRule.waitForIdle()
+      settle()
     }
     for (text in expect) assertShows(name, text)
     val suffix = if (fontScale != null) "-testo-grande" else ""
@@ -143,23 +143,23 @@ internal abstract class MemoriesShots(private val dark: Boolean, private val dev
 
   // --- Presentazione ---------------------------------------------------------------------------------------------------------------
 
-  @Test fun presentazioneTitolo() = shoot("presentazione-titolo", "Un anno fa", content = player(scenes.playerIntro))
+  @Test fun presentazioneTitolo() = shoot("presentazione-titolo", "Un anno fa", autoAdvance = false, content = player(scenes.playerIntro))
 
-  @Test fun presentazioneFoto() = shoot("presentazione-foto", "Chiudi", content = player(scenes.playerPhoto))
+  @Test fun presentazioneFoto() = shoot("presentazione-foto", "Un anno fa", autoAdvance = false, content = player(scenes.playerPhoto))
 
-  @Test fun presentazioneVideo() = shoot("presentazione-video", "Chiudi", content = player(scenes.playerVideo))
+  @Test fun presentazioneVideo() = shoot("presentazione-video", "Un anno fa", autoAdvance = false, content = player(scenes.playerVideo))
 
   @Test fun presentazionePausa() = shoot("presentazione-pausa", "Riproduci", "Avanti", content = player(scenes.playerPaused))
 
   @Test fun presentazionePausaTestoGrande() = shoot("presentazione-pausa", "Riproduci", fontScale = LARGE_TEXT, content = player(scenes.playerPaused))
 
-  @Test fun presentazioneAnimazioniRidotte() = shoot("presentazione-animazioni-ridotte", "Chiudi", content = player(scenes.playerReduced))
+  @Test fun presentazioneAnimazioniRidotte() = shoot("presentazione-animazioni-ridotte", "Un anno fa", autoAdvance = false, content = player(scenes.playerReduced))
 
   @Test fun presentazioneTalkBack() = shoot("presentazione-talkback", "Avanti", content = player(scenes.playerTalkBack))
 
   @Test fun presentazioneTalkBackTitolo() = shoot("presentazione-talkback-titolo", "Tocca per cominciare", content = player(scenes.playerTalkBackIntro))
 
-  @Test fun presentazioneMusicaSparita() = shoot("presentazione-musica-sparita", "La canzone che avevi scelto non c’è più: la presentazione resta muta.", content = player(scenes.playerMusicMissing))
+  @Test fun presentazioneMusicaSparita() = shoot("presentazione-musica-sparita", "La canzone che avevi scelto non c’è più: la presentazione resta muta.", autoAdvance = false, content = player(scenes.playerMusicMissing))
 
   @Test fun presentazioneFine() = shoot("presentazione-fine", "Fine del ricordo", "Rivedi", content = player(scenes.playerEnded))
 

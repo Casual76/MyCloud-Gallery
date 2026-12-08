@@ -53,7 +53,11 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivity
+import dev.antigravity.fluidengine.ui.fluid.activity.LocalFluidActivityHostState
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.SwapVert
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.DropTarget
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.mediaDropTarget
@@ -125,6 +129,7 @@ internal fun LibraryScreen(
   network: LibraryNetworkStatus?,
   cloudActions: LibraryCloudActions,
   search: LibrarySearchLayer? = null,
+  onOpenTransfers: (() -> Unit)? = null,
 ) {
   val grid = state.grid
   val phone by state.phone.collectAsState()
@@ -291,6 +296,7 @@ internal fun LibraryScreen(
         permission = showPermission,
         empty = empty,
         onOpenSettings = onOpenSettings,
+        onOpenTransfers = onOpenTransfers,
         network = network,
         cloudActions = cloudActions,
         searching = searching,
@@ -318,7 +324,8 @@ internal fun LibraryScreen(
     }
 
     // In selezione la barra delle azioni sta al posto della pillola (che `:app` nasconde), mai sopra di lei. G2: i margini del posto (barra di
-    // sistema compresa) li mette la barra, che entra ed esce come la capsula `ReplacingTabBar` dell'engine.
+    // sistema compresa) li mette la barra, che entra ed esce come la capsula `ReplacingTabBar` dell'engine. Resta su `GridSelectionBar`
+    // (non `FluidScreen` / `FluidBottomBar`) per preservare la pellicola di vetro adattiva misurata sulle foto chiare (`GalleryChromeActionBar`).
     GridSelectionBar(
       visible = grid.selecting && !showPermission && !empty,
       grid = grid,
@@ -362,6 +369,7 @@ private fun LibraryTopChrome(
   permission: Boolean,
   empty: Boolean,
   onOpenSettings: () -> Unit,
+  onOpenTransfers: (() -> Unit)?,
   network: LibraryNetworkStatus?,
   cloudActions: LibraryCloudActions,
   searching: Boolean,
@@ -384,13 +392,15 @@ private fun LibraryTopChrome(
   val cloudState by remember(network) { derivedStateOf { libraryCloud(network, nas.value, backup.value)?.state } }
   val lastSync = rememberLastSync(nas, backup)
   val cloud = cloudState
+  // Fase 2 (Blocco 2C): collega la pillola viva di `FluidActivityHost` alla chrome adattiva della Libreria.
+  val activity = LocalFluidActivityHostState.current?.current
   GridTopChrome(
     grid = grid,
     backdrop = backdrop,
     label = libraryLabel(state, section),
     topChrome = topChrome,
     modifier = modifier,
-    showCommands = !permission || cloud != null,
+    showCommands = !permission || cloud != null || activity != null,
     // H4: con la ricerca aperta il calendario non si apre (anche mentre questi pezzi escono in dissolvenza o tornano per una selezione).
     titleAction = rememberDateJump(state, topChrome).takeIf { !permission && !empty && !grid.selecting && !searching },
   ) {
@@ -400,6 +410,8 @@ private fun LibraryTopChrome(
       showSelect = !empty,
       showToday = farFromToday && !empty,
       onOpenSettings = onOpenSettings,
+      onOpenTransfers = onOpenTransfers,
+      activity = activity,
       showCloud = cloud != null,
     ) { cloudModifier ->
       val shown = rememberLastNonNull(cloud)
@@ -501,11 +513,14 @@ private fun LibraryCommandsContent(
   showSelect: Boolean,
   showToday: Boolean,
   onOpenSettings: () -> Unit,
+  onOpenTransfers: (() -> Unit)?,
+  activity: FluidActivity?,
   showCloud: Boolean,
   cloud: @Composable (Modifier) -> Unit,
 ) {
   val grid = state.grid
   val scope = rememberCoroutineScope()
+  val lastActivity = rememberLastNonNull(activity)
   GalleryChromeSwap(state = grid.selecting && !permission) { selecting ->
     if (selecting) {
       GalleryChromeTextButton(label = stringResource(R.string.library_done), onClick = { grid.stopSelecting() }, modifier = Modifier.galleryChromeTag("fine"))
@@ -518,6 +533,19 @@ private fun LibraryCommandsContent(
           modifier = Modifier.galleryChromeTag("oggi"),
         )
       }
+      GalleryChromeSlot(visible = activity != null) {
+        val current = lastActivity
+        if (current != null) {
+          val openTarget = current.onOpen ?: onOpenTransfers
+          GalleryChromeIconButton(
+            icon = current.icon ?: current.kind.icon,
+            contentDescription = stringResource(R.string.library_activity_open_description, current.title),
+            onClick = { openTarget?.invoke() },
+            enabled = openTarget != null,
+            modifier = Modifier.galleryChromeTag("attivita"),
+          )
+        }
+      }
       GalleryChromeSlot(visible = showCloud) { cloud(Modifier.galleryChromeTag("nuvola")) }
       GalleryChromeSlot(visible = showSelect && !permission) {
         GalleryChromeIconButton(
@@ -527,14 +555,14 @@ private fun LibraryCommandsContent(
           modifier = Modifier.galleryChromeTag("seleziona"),
         )
       }
-      if (!permission) LibraryViewMenu(state, onOpenSettings)
+      if (!permission) LibraryViewMenu(state, onOpenSettings, onOpenTransfers)
     }
   }
 }
 
 /** Il tasto del menu della vista: i tre puntini, o il filtro se un filtro e' attivo. */
 @Composable
-private fun LibraryViewMenu(state: LibraryTabState, onOpenSettings: () -> Unit) {
+private fun LibraryViewMenu(state: LibraryTabState, onOpenSettings: () -> Unit, onOpenTransfers: (() -> Unit)?) {
   val scope = rememberCoroutineScope()
   val description = stringResource(R.string.library_view_menu)
   val filterActive = state.filter != LibraryFilter.ALL
@@ -545,7 +573,7 @@ private fun LibraryViewMenu(state: LibraryTabState, onOpenSettings: () -> Unit) 
   GalleryChromeMenuAnchor(
     paneTitle = description,
     modifier = Modifier.galleryChromeTag("vista"),
-    entries = { libraryMenu(state, onOpenSettings, scope, reducedMotion) },
+    entries = { libraryMenu(state, onOpenSettings, onOpenTransfers, scope, reducedMotion) },
   ) { open ->
     GalleryChromeIconButton(icon = if (filterActive) Icons.Rounded.FilterAlt else Icons.Rounded.MoreHoriz, contentDescription = description, onClick = open)
   }
@@ -553,11 +581,17 @@ private fun LibraryViewMenu(state: LibraryTabState, onOpenSettings: () -> Unit) 
 
 /**
  * Il menu della vista ("Vista", il nome che cercano anche gli scenari di misura): i livelli (scelta 4 dell'utente: nel
- * menu, non sempre in vista), il filtro (D16), lo stile (D4), in debug la Libreria sintetica, le Impostazioni. Si compone
+ * menu, non sempre in vista), il filtro (D16), lo stile (D4), in debug la Libreria sintetica, i Trasferimenti, le Impostazioni. Si compone
  * dentro il pop-up, a menu aperto; [scope] e' quello di chi posa il menu.
  */
 @Composable
-private fun libraryMenu(state: LibraryTabState, onOpenSettings: () -> Unit, scope: CoroutineScope, reducedMotion: Boolean): List<GalleryMenuEntry> {
+private fun libraryMenu(
+  state: LibraryTabState,
+  onOpenSettings: () -> Unit,
+  onOpenTransfers: (() -> Unit)?,
+  scope: CoroutineScope,
+  reducedMotion: Boolean,
+): List<GalleryMenuEntry> {
   val grid = state.grid
   val labels = levelLabels()
   val levels = GridLevel.entries.map { level ->
@@ -595,10 +629,14 @@ private fun libraryMenu(state: LibraryTabState, onOpenSettings: () -> Unit, scop
   } else {
     null
   }
+  val openTransfersEntry = onOpenTransfers?.let { open ->
+    GalleryMenuEntry.Item(label = stringResource(R.string.library_open_transfers), onClick = open, icon = FluidIcons.SwapVert)
+  }
   return galleryFilterMenuEntries(
     groups = listOf(levels, filters, styles, sizes),
     trailing = listOfNotNull(
       openNewWindow,
+      openTransfersEntry,
       GalleryMenuEntry.Item(label = stringResource(R.string.library_open_settings), onClick = onOpenSettings, icon = Icons.Rounded.Settings),
     ),
   )

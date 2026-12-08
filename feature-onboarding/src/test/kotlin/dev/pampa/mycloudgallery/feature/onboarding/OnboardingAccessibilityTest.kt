@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -109,7 +110,7 @@ internal class OnboardingAccessibilityTest : OnboardingComposeBase() {
   @Test
   fun ilBottonePrincipaleELaBarraDellaPasswordHannoAlmeno48dp() {
     show { AccountScreen(chrome(), AccountUi(), AccountForm("marta", "una-password-molto-lunga"), AccountActions()) }
-    composeRule.onNode(hasText(str(R.string.account_submit)) and hasClickAction())
+    composeRule.onNode((hasText(str(R.string.account_submit)) or hasContentDescription(str(R.string.account_submit))) and hasClickAction())
       .assertHeightIsAtLeast(48.dp)
       .assertWidthIsAtLeast(48.dp)
     composeRule.onNodeWithContentDescription(str(R.string.reveal_show))
@@ -184,8 +185,8 @@ internal class OnboardingAccessibilityTest : OnboardingComposeBase() {
     show { AccountScreen(chrome(), AccountUi(), AccountForm("marta", "una-password-molto-lunga"), AccountActions()) }
     val title = str(R.string.account_title)
     val button = str(R.string.account_submit)
-    val order = composeRule.onAllNodes(hasText(title) or (hasText(button) and hasClickAction())).fetchSemanticsNodes()
-      .map { node -> node.config[SemanticsProperties.Text].first().text }
+    val order = composeRule.onAllNodes(hasText(title) or ((hasText(button) or hasContentDescription(button)) and hasClickAction())).fetchSemanticsNodes()
+      .map { node -> node.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text ?: node.config[SemanticsProperties.ContentDescription].first() }
     assertThat(order.first()).isEqualTo(title)
     assertThat(order.last()).isEqualTo(button)
   }
@@ -201,6 +202,6 @@ internal class OnboardingAccessibilityTest : OnboardingComposeBase() {
   @Test
   fun ilBottonePrincipaleRestaInVistaConIlTestoGrande() {
     show(fontScale = 1.3f) { AccountScreen(chrome(), AccountUi(), AccountForm("marta", "una-password-molto-lunga"), AccountActions()) }
-    composeRule.onNode(hasText(str(R.string.account_submit)) and hasClickAction()).assertIsDisplayed()
+    composeRule.onNode((hasText(str(R.string.account_submit)) or hasContentDescription(str(R.string.account_submit))) and hasClickAction()).assertIsDisplayed()
   }
 }

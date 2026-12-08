@@ -22,6 +22,7 @@ import dev.pampa.mycloudgallery.core.library.similar.SimilarCopies
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaIntents
 import dev.pampa.mycloudgallery.core.metadata.contract.ExifDetailsReader
 import dev.pampa.mycloudgallery.core.metadata.noop.NoExifDetailsReader
+import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.places.contract.PlaceNames
 import dev.pampa.mycloudgallery.core.places.contract.ReverseGeocoder
@@ -181,6 +182,11 @@ class ViewerServices(
    * «Modifica» o «Annota» nel viewer (D13); mai offerto nei Nascosti (`ViewerRequest.secure`).
    */
   val editor: ViewerEditorPort? = null,
+  /**
+   * Fase 5B (R35): «Chiedi ad Aria» sulla foto aperta (la voce del menu ⋮). Null = nessuna voce. **Mai** offerta per un media aperto dai Nascosti
+   * (`ViewerRequest.secure`): il viewer non la mostra, qualunque cosa contenga questo campo. `:app` apre la superficie di Aria sopra il viewer.
+   */
+  val askAria: ((MediaId) -> Unit)? = null,
 )
 
 /** Decodifica un'immagine animata (GIF, WebP animato) in un `Drawable` che si anima da solo (E-M11). */

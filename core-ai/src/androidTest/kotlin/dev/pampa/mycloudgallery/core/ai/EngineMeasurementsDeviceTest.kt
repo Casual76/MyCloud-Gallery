@@ -8,10 +8,7 @@ import dev.pampa.mycloudgallery.core.ai.contract.AiBackend
 import dev.pampa.mycloudgallery.core.ai.contract.AiRecipe
 import dev.pampa.mycloudgallery.core.ai.contract.TextReadingState
 import dev.pampa.mycloudgallery.core.ai.contract.WarmUpResult
-import dev.pampa.mycloudgallery.core.ai.ocr.DataTransportCleanup
-import dev.pampa.mycloudgallery.core.ai.ocr.MlKitBootstrap
-import dev.pampa.mycloudgallery.core.ai.ocr.MlKitTextReader
-import dev.pampa.mycloudgallery.core.ai.ocr.TextReadingShutdown
+import dev.pampa.mycloudgallery.core.ai.ocr.TesseractTextReader
 import dev.pampa.mycloudgallery.core.ai.runtime.LiteRtLmImageEmbedder
 import dev.pampa.mycloudgallery.core.ai.runtime.LiteRtLmSessions
 import dev.pampa.mycloudgallery.core.ai.runtime.LiteRtLmTextEmbedder
@@ -212,10 +209,8 @@ class EngineMeasurementsDeviceTest {
   // --- OCR ---------------------------------------------------------------------------------------------------------------------------
 
   @Test
-  fun ocrDiMlKit() = runBlocking<Unit> {
-    val active = TextReadingState.OnForAccount(thisDevice = true)
-    val bootstrap = MlKitBootstrap(context) { active }
-    val reader = MlKitTextReader(bootstrap)
+  fun ocrDiTesseract() = runBlocking<Unit> {
+    val reader = TesseractTextReader(context)
     try {
       val pssBefore = Probes.pssMb()
       val results = mutableMapOf<String, List<Double>>()
@@ -238,8 +233,8 @@ class EngineMeasurementsDeviceTest {
         results["${resolution}px"] = times.sorted()
       }
       val pssAfter = Probes.pssMb()
-      record("ocr_mlkit") {
-        put("prima_lettura_ms_include_avvio_di_mlkit", coldMs)
+      record("ocr_tesseract") {
+        put("prima_lettura_ms_include_avvio_tesseract", coldMs)
         for ((name, times) in results) {
           put("ms_p50_$name", percentile(times, 0.5))
           put("ms_p95_$name", percentile(times, 0.95))
@@ -248,10 +243,7 @@ class EngineMeasurementsDeviceTest {
         put("pss_mb_dopo", pssAfter)
       }
     } finally {
-      TextReadingShutdown(DataTransportCleanup(context), { reader.release() }, { bootstrap.isInitialized }).also {
-        it.onTurnedOff()
-        it.atStartup(TextReadingState.Off)
-      }
+      reader.release()
     }
   }
 

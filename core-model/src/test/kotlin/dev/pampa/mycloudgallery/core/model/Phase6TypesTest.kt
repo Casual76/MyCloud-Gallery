@@ -12,7 +12,7 @@ class Phase6TypesTest {
     assertThat(SpaceCode.entries.associate { it.wire to it.code }).containsExactly(1, "embeddinggemma2_float_v1")
     assertThat(VecSource.entries.associate { it.wire to it.code }).containsExactly(1, "analysis", 2, "frames", 3, "phone_original")
     assertThat(OcrSource.entries.associate { it.wire to it.code }).containsExactly(1, "analysis", 2, "hq", 3, "frames", 4, "phone_original")
-    assertThat(OcrEngineCode.entries.associate { it.wire to it.code }).containsExactly(1, "mlkit_v2_latin")
+    assertThat(OcrEngineCode.entries.associate { it.wire to it.code }).containsExactly(1, "mlkit_v2_latin", 2, "tesseract_v5_local")
   }
 
   /** D4: lo spazio corrente e' EmbeddingGemma 2 float, 768 dimensioni, salvato in float16 (1536 byte a vettore). */
@@ -34,7 +34,8 @@ class Phase6TypesTest {
     assertThat(SpaceCode.fromWire(2)).isNull()
     assertThat(VecSource.fromWire(0)).isNull()
     assertThat(OcrSource.fromWire(5)).isNull()
-    assertThat(OcrEngineCode.fromWire(2)).isNull()
+    assertThat(OcrEngineCode.fromWire(3)).isNull()
+    assertThat(OcrEngineCode.CURRENT).isEqualTo(OcrEngineCode.TESSERACT_V5_LOCAL)
     assertThat(VecSource.ANALYSIS.singleVector).isTrue()
     assertThat(VecSource.FRAMES.singleVector).isFalse()
   }

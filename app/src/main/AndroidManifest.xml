@@ -67,6 +67,10 @@
 
         I5 (12/11/2026): l'activity NON ha piu' il filtro MAIN/LAUNCHER suo. L'icona nel launcher la danno i tre activity-alias qui sotto, uno per icona; resta
         esportata come prima (la aprono per nome notifiche, widget, finestre, benchmark e strumenti con `am start -n`).
+
+        Fase 5B (R35): l'UNICO intent-filter della MainActivity e' l'indirizzo di un media, `mycloudgallery://media/<uuid>` (VIEW, DEFAULT, BROWSABLE): lo aprono i
+        risultati di «Cerca in Pampa» e le risposte di Aria. MainActivity.entryOf ne legge il solo id con un parser rigoroso (MediaLinkUri) e butta l'intent come
+        sempre; il media si apre dopo il blocco app, solo dalla finestra principale, e solo se e' visibile adesso e non nascosto (MediaLinkEffect).
     -->
     <activity
         android:name=".MainActivity"
@@ -78,6 +82,14 @@
       <layout
           android:minHeight="400dp"
           android:minWidth="320dp" />
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data
+            android:host="media"
+            android:scheme="mycloudgallery" />
+      </intent-filter>
     </activity>
 
     <!--
@@ -152,6 +164,26 @@
         android:name=".work.BackupJobService"
         android:exported="false"
         android:permission="android.permission.BIND_JOB_SERVICE" />
+
+    <!--
+        Fase 5B (R35, ecosistema Aria/PampAI): il ponte dei tool dell'engine (AiToolHostProvider di engine-ai-bridge) per PampAI e «Cerca in Pampa». ESPORTATO e SENZA
+        android:permission per costruzione dell'engine (dalla 3.0.0 il permesso AI_TOOLS non esiste piu'): chi chiama lo decide AiToolHostProvider.call a ogni
+        chiamata, leggendo la FIRMA del chiamante (solo le app firmate come MyCloud Gallery; altrimenti SecurityException). Solo `call`: query, insert, update e
+        delete non fanno niente. Quattro tool in sola lettura (cerca_in_pampa, vettori_del_testo, dettagli_media, guarda_foto), ognuno dietro il cancello
+        d'ingresso (blocco app) e il filtro dei Nascosti. Il meta-data lo fa trovare a PampAI; l'intent-filter SEARCH a «Cerca in Pampa» (Android 11+, i
+        <queries> di engine-search). Le foto di guarda_foto passano dal FileProvider delle integrazioni (cacheDir/ai-bridge/, permesso di lettura temporaneo).
+    -->
+    <provider
+        android:name="dev.pampa.mycloudgallery.ai.bridge.GalleryAiToolHostProvider"
+        android:authorities="${applicationId}.ai.tools"
+        android:exported="true">
+      <meta-data
+          android:name="dev.antigravity.fluidengine.ai.TOOL_HOST"
+          android:value="true" />
+      <intent-filter>
+        <action android:name="dev.antigravity.fluidengine.search.SEARCH" />
+      </intent-filter>
+    </provider>
 
     <!--
         androidx.profileinstaller (portato da Compose) dichiara questo receiver ESPORTATO, protetto dal

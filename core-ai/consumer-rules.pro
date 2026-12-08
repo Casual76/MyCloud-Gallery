@@ -34,8 +34,11 @@
 
 # `com.google.android.play:ai-delivery` (alpha) e' TOLTO dalle dipendenze di litert (core-ai/build.gradle): lo usa solo
 # `com.google.ai.edge.litert.deployment.AiPackModelProvider` (modelli consegnati dal Play Store), che l'app non usa: il modello del
-# ritaglio sta nell'APK (Q11). Solo il pacchetto delle AI pack di Play.
+# ritaglio sta nell'APK (Q11). Con la rimozione di ML Kit e Play Services in Fase 5 (D-R35-1), anche `com.google.android.gms.tasks`
+# (riferito solo dal metodo morto `AiPackModelProvider.download`) non e' piu' nel classpath.
 -dontwarn com.google.android.play.core.aipacks.**
+-dontwarn com.google.android.gms.tasks.OnFailureListener
+-dontwarn com.google.android.gms.tasks.Task
 
-# --- ML Kit (text-recognition 16.0.1) -----------------------------------------------------------------------------------------------
-# Le librerie di ML Kit portano le loro regole (consumer-rules degli AAR). Qui niente: il cancello D41 e' codice nostro.
+# --- OCR locale (`:engine-viewer-ocr`, Tesseract 5 + Leptonica + JavaCPP, Fase 5 D-R35-1) ---------------------------------------------
+# Le regole di conservazione JNI viaggiano nel consumer-rules.pro di `:engine-viewer-ocr`. Qui niente: il cancello D41 e' codice nostro.

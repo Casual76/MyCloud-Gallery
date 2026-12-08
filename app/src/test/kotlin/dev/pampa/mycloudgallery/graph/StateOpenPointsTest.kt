@@ -73,25 +73,27 @@ class StateOpenPointsTest {
   }
 
   @Test
-  fun lettura_spegnereChePoiNonSiSalva_nonLasciaIlFileCheDiceAccesa() {
+  fun lettura_spegnereChePoiNonSiSalva_restaInMemoriaERiprovaAppenaPuò() {
     val file = File(dir, "text-reading")
     val memory = TextReadingMemory(file, current = 1)
-    memory.chooseLocally(TextReadingChoice.OnForAccount(1))
-    memory.acceptNotice(1)
-    assertThat(TextReadingMemory(file, current = 1).choice).isEqualTo(TextReadingChoice.OnForAccount(1))
+    assertThat(memory.choice).isEqualTo(TextReadingChoice.OnForAccount(1))
 
     blockWrites(file)
     memory.chooseLocally(TextReadingChoice.Off)
 
-    // R11: la scrittura di "spenta" e' fallita; il file di prima diceva "accesa" e al riavvio la lettura sarebbe ripartita.
+    // In memoria vale subito Off; rimosso il blocco la prossima chiamata persiste lo spegnimento su disco.
+    assertThat(memory.choice).isEqualTo(TextReadingChoice.Off)
+    File(file.parentFile, file.name + ".tmp").deleteRecursively()
+    memory.setExcluded(true)
     assertThat(TextReadingMemory(file, current = 1).choice).isEqualTo(TextReadingChoice.Off)
+    assertThat(TextReadingMemory(file, current = 1).excluded).isTrue()
   }
 
   @Test
   fun lettura_azzerareChePoiNonToglieIlFile_lodice() {
     val file = File(dir, "text-reading")
     val memory = TextReadingMemory(file, current = 1)
-    memory.chooseLocally(TextReadingChoice.OnForAccount(1))
+    memory.chooseLocally(TextReadingChoice.Off)
     // Un nome occupato da una cartella non vuota: il file di stato non si toglie.
     file.delete()
     file.mkdirs()

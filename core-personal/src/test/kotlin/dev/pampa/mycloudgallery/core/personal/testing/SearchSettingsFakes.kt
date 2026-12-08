@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 // gli stessi flussi fanno da "due dispositivi dello stesso account" (la sincronizzazione vera e' quella di 4.7).
 
 class FakeSearchPersonalSettings(
-  textReading: TextReadingChoice = TextReadingChoice.Off,
+  textReading: TextReadingChoice = TextReadingChoice.DEFAULT,
   order: SearchOrderSetting = SearchOrderSetting.RECENT,
 ) : SearchPersonalSettings {
   override val textReading: MutableStateFlow<TextReadingChoice> = MutableStateFlow(textReading)

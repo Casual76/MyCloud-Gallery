@@ -124,6 +124,13 @@ class SearchGraph(
         return local.search(request)
       }
 
+      // Fase 5B (R35): la ricerca con il vettore della domanda calcolato da chi chiama (PampAI, «Cerca in Pampa»: stesso spazio). Le stesse regole di
+      // [search] (Nascosti mai, D29); senza vettore e' [search].
+      override suspend fun searchWithVector(request: SearchRequest, queryVector: FloatArray?): SearchResults {
+        ready()
+        return local.searchWithVector(request, queryVector)
+      }
+
       override suspend fun similar(media: MediaId, order: ResultOrder): SearchResults {
         ready()
         return local.similar(media, order)
@@ -283,6 +290,9 @@ class SearchGraph(
  */
 class OffMainSearchEngine(private val inner: SearchEngine, private val dispatcher: CoroutineDispatcher) : SearchEngine by inner {
   override suspend fun search(request: SearchRequest): SearchResults = withContext(dispatcher) { inner.search(request) }
+
+  override suspend fun searchWithVector(request: SearchRequest, queryVector: FloatArray?): SearchResults =
+    withContext(dispatcher) { inner.searchWithVector(request, queryVector) }
 
   override suspend fun similar(media: MediaId, order: ResultOrder): SearchResults = withContext(dispatcher) { inner.similar(media, order) }
 

@@ -59,7 +59,7 @@
   <string name="models_reading_off">Spenta. Le parole dentro le foto non si cercano.</string>
   <string name="models_reading_off_action">Scopri e attiva</string>
   <string name="models_reading_off_excluded">Spenta. Questo dispositivo non la userà nemmeno se la accendi altrove.</string>
-  <string name="models_reading_awaiting_notice">Attiva per il tuo account, ma qui aspetta la tua conferma: finché non la dai, ML Kit non parte su questo dispositivo.</string>
+  <string name="models_reading_awaiting_notice">Attiva per il tuo account, ma qui aspetta la tua conferma prima di avviare la lettura del testo su questo dispositivo.</string>
   <string name="models_reading_notice_action">Leggi e conferma</string>
   <string name="models_reading_sync_pending">La scelta vale già qui. Arriva agli altri dispositivi quando questo si collega al NAS.</string>
   <string name="models_reading_other_devices">Se la accendi o la spegni da un altro dispositivo, su questo vale quando i dati personali si sincronizzano (a casa o con la VPN accesa).</string>
@@ -72,7 +72,7 @@
   <string name="models_reading_include">Usa anche su questo dispositivo</string>
   <string name="models_reading_disable">Spegni</string>
   <string name="models_reading_disable_title">Spegnere la lettura del testo?</string>
-  <string name="models_reading_disable_message">Da quel momento ML Kit non parte più, su nessun dispositivo del tuo account. Il testo già letto resta e si può cercare.</string>
+  <string name="models_reading_disable_message">Da quel momento la lettura del testo non parte più, su nessun dispositivo del tuo account. Il testo già letto resta e si può cercare.</string>
   <string name="models_reading_coverage_note">Il testo letto copre solo le foto su cui la lettura è stata attiva su qualche dispositivo della famiglia.</string>
 
   <!-- Modelli (D20) -->

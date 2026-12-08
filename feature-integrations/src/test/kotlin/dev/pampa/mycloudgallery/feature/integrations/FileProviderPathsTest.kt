@@ -18,8 +18,10 @@ import org.robolectric.Shadows.shadowOf
 import org.xmlpull.v1.XmlPullParser
 
 /**
- * Fase 5B (P0-B, D29, C17): il `FileProvider` delle integrazioni serve **solo** `cacheDir/share/` e `cacheDir/edit/`. Se qualcuno allarga
- * `res/xml/integration_file_paths.xml` (o lo sostituisce con una radice come `files-path`) questi test falliscono: un file fuori da queste due
+ * Fase 5B (P0-B, D29, C17): il `FileProvider` delle integrazioni serve **solo** `cacheDir/share/` e `cacheDir/edit/` e, dalla Fase 5 della
+ * migrazione R35 (D-R35-3), `cacheDir/ai-bridge/`: le parti di `guarda_foto` (un JPEG ricodificato senza EXIF) che `AiToolHostProvider`
+ * consegna con `partsAuthority()` alla sola PampAI con la stessa firma, con un permesso di sola lettura dato al solo chiamante. Se qualcuno allarga
+ * `res/xml/integration_file_paths.xml` (o lo sostituisce con una radice come `files-path`) questi test falliscono: un file fuori da queste tre
  * cartelle (`filesDir`, il database, `cacheDir/rewrite/` con le copie di sicurezza di `PhoneMediaRewriter`, `noBackupFilesDir/incoming/`) non
  * deve poter avere un URI.
  *
@@ -50,7 +52,7 @@ class FileProviderPathsTest {
   }
 
   @Test
-  fun lePathDichiaranoSoloShareEEditInCache() {
+  fun lePathDichiaranoSoloShareEditEAiBridgeInCache() {
     val parser = context.resources.getXml(R.xml.integration_file_paths)
     val entries = ArrayList<Triple<String, String, String>>()
     var event = parser.eventType
@@ -60,11 +62,15 @@ class FileProviderPathsTest {
       }
       event = parser.next()
     }
-    assertThat(entries).containsExactly(Triple("cache-path", "share", "share/"), Triple("cache-path", "edit", "edit/"))
+    assertThat(entries).containsExactly(
+      Triple("cache-path", "share", "share/"),
+      Triple("cache-path", "edit", "edit/"),
+      Triple("cache-path", "ai-bridge", "ai-bridge/"),
+    )
   }
 
   @Test
-  fun leRadiciConfigurateDelProviderSonoSoloLeDueCartelleDellaCache() {
+  fun leRadiciConfigurateDelProviderSonoSoloLeTreCartelleDellaCache() {
     // Una prima richiesta fa leggere al FileProvider le path (e mette la strategia nella sua cache); poi si guardano le radici.
     val probe = File(context.cacheDir, "share/probe.jpg").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
     try {
@@ -87,9 +93,10 @@ class FileProviderPathsTest {
     assumeNotNull(roots)
     val cache = context.cacheDir.canonicalFile
     val configured = roots!!.entries.associate { (it.key as String) to (it.value as File).canonicalFile }
-    assertThat(configured.keys).containsExactly("share", "edit")
+    assertThat(configured.keys).containsExactly("share", "edit", "ai-bridge")
     assertThat(configured.getValue("share")).isEqualTo(File(cache, "share"))
     assertThat(configured.getValue("edit")).isEqualTo(File(cache, "edit"))
+    assertThat(configured.getValue("ai-bridge")).isEqualTo(File(cache, "ai-bridge"))
     // Niente che arrivi alle copie di sicurezza delle riscritture, ai file in arrivo o ai dati dell'app.
     for (root in configured.values) {
       assertThat(root.path).doesNotContain("rewrite")

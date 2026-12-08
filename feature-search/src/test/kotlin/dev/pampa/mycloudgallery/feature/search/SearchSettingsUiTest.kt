@@ -175,7 +175,7 @@ class SearchSettingsUiTest {
     rule.onNodeWithText("Spegnere la lettura del testo?").assertIsDisplayed()
     assertThat(handlers.calls).containsExactly("exclude")
     // "Spegni" nel foglio: la conseguenza e' scritta, il tocco la conferma.
-    rule.onNodeWithText("Da quel momento ML Kit non parte più, su nessun dispositivo del tuo account. Il testo già letto resta e si può cercare.").assertIsDisplayed()
+    rule.onNodeWithText("Da quel momento la lettura del testo non parte più, su nessun dispositivo del tuo account. Il testo già letto resta e si può cercare.").assertIsDisplayed()
     rule.onAllNodesWithText("Spegni").onLast().performClick()
     assertThat(handlers.calls).containsExactly("exclude", "disable").inOrder()
   }
@@ -348,7 +348,7 @@ class SearchSettingsUiTest {
     )
     show(state)
     rule.onNodeWithText("Aspetta la tua conferma").performScrollTo().assertIsDisplayed()
-    said("Attiva per il tuo account, ma qui aspetta la tua conferma: finché non la dai, ML Kit non parte su questo dispositivo.").assertExists()
+    said("Attiva per il tuo account, ma qui aspetta la tua conferma prima di avviare la lettura del testo su questo dispositivo.").assertExists()
     scrollClick("Leggi e conferma")
     openReading()
     rule.onNodeWithText("Non su questo dispositivo").performClick()

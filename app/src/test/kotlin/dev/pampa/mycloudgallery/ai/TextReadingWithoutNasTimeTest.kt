@@ -10,7 +10,6 @@ import dev.pampa.mycloudgallery.core.ai.contract.TextReadingConsent
 import dev.pampa.mycloudgallery.core.ai.contract.TextReadingState
 import dev.pampa.mycloudgallery.core.ai.ocr.GatedTextReader
 import dev.pampa.mycloudgallery.core.ai.ocr.ReleasableTextReader
-import dev.pampa.mycloudgallery.core.ai.ocr.TextReadingShutdown
 import dev.pampa.mycloudgallery.core.ai.testing.AiTestInputs
 import dev.pampa.mycloudgallery.core.personal.contract.PersonalEntry
 import dev.pampa.mycloudgallery.core.personal.contract.PersonalFields
@@ -83,7 +82,6 @@ class TextReadingWithoutNasTimeTest {
     val witness = Witness()
     lateinit var switch: AppTextReadingSwitch
     val gated = GatedTextReader({ switch.currentState() }) { witness }
-    private val shutdown = TextReadingShutdown.create(app, gated)
 
     init {
       switch = AppTextReadingSwitch(
@@ -94,7 +92,7 @@ class TextReadingWithoutNasTimeTest {
           if (settings == null) false else { settings.setTextReading(choice); true }
         },
         memory = memory,
-        shutdown = { shutdown },
+        onRelease = gated::release,
       )
     }
 
@@ -205,9 +203,13 @@ class TextReadingWithoutNasTimeTest {
   }
 
   @Test
-  fun attivaSenzaOraDelNasVaSubito() = runBlocking {
+  fun attivaDiDefaultESiRiattivaSenzaOraDelNasSubito() = runBlocking {
     val rig = Rig()
     rig.attachStoreWithoutNasTime()
+    // D-R35-1: con Tesseract 5 offline la lettura parte attiva di default.
+    assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.OnForAccount(thisDevice = true))
+    assertThat(rig.read().isSuccess).isTrue()
+    rig.switch.disable()
     assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.Off)
     rig.switch.enableForAccount(consent)
     assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.OnForAccount(thisDevice = true))
@@ -234,12 +236,12 @@ class TextReadingWithoutNasTimeTest {
   // --- LT-2 / R8 --------------------------------------------------------------------------------------------------------------------------
 
   @Test
-  fun conLAccountAccesoDaUnAltroDispositivoQuiMlKitNonParteFinoAllAvviso() = runBlocking {
+  fun conLAccountAccesoDaUnAltroDispositivoConVersioneNuovaAspettaLaConferma() = runBlocking {
     val rig = Rig()
     val store = rig.attachStoreWithoutNasTime()
-    store.applyRemote(listOf(remoteOn(1)))
+    store.applyRemote(listOf(remoteOn(2)))
 
-    assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.AwaitingNotice(1))
+    assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.AwaitingNotice(2))
     assertThat(rig.switch.currentState().activeHere).isFalse()
     val thrown = rig.read().exceptionOrNull() as AiEngineException
     assertThat(thrown.error).isEqualTo(AiEngineError.TEXT_READING_OFF)
@@ -249,23 +251,26 @@ class TextReadingWithoutNasTimeTest {
     assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.OnForAccount(thisDevice = false))
     assertThat(rig.read().exceptionOrNull()).isInstanceOf(AiEngineException::class.java)
     // O si conferma: l'avviso e' visto qui, la lettura parte, e la voce sincronizzata non cambia.
-    rig.switch.enableForAccount(consent)
+    rig.switch.enableForAccount(TextReadingConsent(2, 0L))
     assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.OnForAccount(thisDevice = true))
     assertThat(rig.read().isSuccess).isTrue()
     assertThat(store.undated()).isEmpty()
-    assertThat(TextReadingMemory(rig.file).noticeVersion).isEqualTo(1)
+    assertThat(TextReadingMemory(rig.file).noticeVersion).isEqualTo(2)
   }
 
   @Test
   fun lEsclusioneSiDaAncheDaSpenta_ESePoiLAccountLaAccendeQuiNonParte() = runBlocking {
     val rig = Rig()
     val store = rig.attachStoreWithoutNasTime()
+    rig.switch.disable()
     rig.switch.excludeThisDevice()
     assertThat(rig.switch.excludedHere.value).isTrue()
     assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.Off)
 
-    store.applyRemote(listOf(remoteOn(1)))
-    assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.OnForAccount(thisDevice = false))
+    store.applyRemote(listOf(remoteOn(1).copy(atNas = 9_000L)))
+    rig.switch.includeThisDevice()
+    rig.switch.excludeThisDevice()
+    assertThat(rig.switch.currentState().activeHere).isFalse()
     assertThat(rig.read().exceptionOrNull()).isInstanceOf(AiEngineException::class.java)
     assertThat(rig.witness.reads).isEqualTo(0)
     // Un nuovo processo la ricorda.
@@ -304,17 +309,17 @@ class TextReadingWithoutNasTimeTest {
 
     assertThat(rig.file.exists()).isFalse()
     assertThat(rig.localFile.exists()).isFalse()
-    assertThat(rig.memory.state()).isEqualTo(TextReadingState.Off)
+    assertThat(rig.memory.state()).isEqualTo(TextReadingState.OnForAccount(thisDevice = true))
     assertThat(rig.memory.excluded).isFalse()
-    assertThat(rig.memory.noticeVersion).isEqualTo(0)
+    assertThat(rig.memory.noticeVersion).isEqualTo(1)
     assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.Off)
     assertThat(rig.switch.excludedHere.value).isFalse()
     // Un'emissione tardiva del registro non fa rinascere il file (I13).
     store.applyRemote(listOf(remoteOn(1)))
     assertThat(rig.file.exists()).isFalse()
     assertThat(rig.switch.currentState()).isEqualTo(TextReadingState.Off)
-    // Un nuovo processo, con lo stesso file assente: spenta, nessun avviso, nessuna esclusione.
-    assertThat(TextReadingMemory(rig.file).state()).isEqualTo(TextReadingState.Off)
+    // Un nuovo processo, con lo stesso file assente: torna ai default locali (OCR locale attivo, nessuna esclusione).
+    assertThat(TextReadingMemory(rig.file).state()).isEqualTo(TextReadingState.OnForAccount(thisDevice = true))
   }
 
   // --- CE-3 / VM-2: la stessa radice --------------------------------------------------------------------------------------------------------

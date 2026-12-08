@@ -4,6 +4,7 @@ import dev.pampa.mycloudgallery.core.ai.contract.AiEngineException
 import dev.pampa.mycloudgallery.core.ai.contract.TextEmbedder
 import dev.pampa.mycloudgallery.core.model.SpaceCode
 import dev.pampa.mycloudgallery.core.search.contract.SearchReadiness
+import kotlin.math.sqrt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -52,5 +53,30 @@ class EmbedderQueryEmbedding(
       readiness.value = SearchReadiness.FiltersAndTextOnly(modelMissing = false)
       null
     }
+  }
+}
+
+/**
+ * D-R35-3: il vettore di una query calcolato da chi chiama (`SearchEngine.searchWithVector`), reso usabile dal motore. Si lavora su una
+ * **copia** (l'array di chi chiama non si tocca mai, nemmeno se cambia mentre lo si legge): [dimension] valori tutti finiti, norma L2 oltre
+ * [MIN_NORM], portata a 1 (come i vettori dell'indice: il coseno e' un prodotto scalare). Null se non si puo' usare (dimensione diversa,
+ * NaN o infiniti, vettore nullo): chi chiama ripiega sulla ricerca di sempre. Il vettore non va mai nei log ne' nei messaggi.
+ */
+internal object QueryVectors {
+  /** Sotto questa norma il vettore e' "nullo": la direzione non dice niente. */
+  const val MIN_NORM: Float = 1e-6f
+
+  fun unit(vector: FloatArray, dimension: Int): FloatArray? {
+    val copy = vector.copyOf()
+    if (dimension <= 0 || copy.size != dimension) return null
+    var sum = 0.0
+    for (v in copy) {
+      if (!v.isFinite()) return null
+      sum += v.toDouble() * v.toDouble()
+    }
+    // In doppia precisione: componenti enormi (ma finite) non traboccano e quelle minuscole non si perdono.
+    val norm = sqrt(sum)
+    if (!(norm > MIN_NORM)) return null
+    return FloatArray(copy.size) { (copy[it] / norm).toFloat() }
   }
 }

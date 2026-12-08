@@ -76,13 +76,14 @@ class ViewerTextOnTheFlyTest {
   }
 
   @Test
-  fun conLaLetturaSpentaIlViewerNonChiamaMaiIlLettoreNeMLKit() = runBlocking<Unit> {
+  fun conLaLetturaSpentaIlViewerNonChiamaMaiIlLettore() = runBlocking<Unit> {
     val phone = rig.founder(phonePhoto())
+    phone.stack.textSwitch.disable()
     val hooks = phone.stack.viewerHooks(phone.test.graph, phone.gallery)
     val reader = checkNotNull(hooks.textReader)
     val (id, ref) = shown(phone)
 
-    assertThat(phone.stack.textSwitch.state.value.activeHere).isFalse()
+    assertThat(phone.stack.textSwitch.currentState().activeHere).isFalse()
     assertThat(reader.available).isFalse()
     assertThat(reader.readNow(id, ref)).isNull()
     // Il lettore finto avrebbe lanciato un errore se fosse stato chiamato; e non ha letto niente.

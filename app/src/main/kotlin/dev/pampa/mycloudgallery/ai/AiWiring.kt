@@ -16,7 +16,6 @@ import dev.pampa.mycloudgallery.core.ai.contract.TextEmbedder
 import dev.pampa.mycloudgallery.core.ai.contract.TextReadingState
 import dev.pampa.mycloudgallery.core.ai.cutout.MagicTouchCutter
 import dev.pampa.mycloudgallery.core.ai.ocr.GatedTextReader
-import dev.pampa.mycloudgallery.core.ai.ocr.TextReadingShutdown
 import dev.pampa.mycloudgallery.core.ai.runtime.LiteRtLmImageEmbedder
 import dev.pampa.mycloudgallery.core.ai.runtime.LiteRtLmTextEmbedder
 import dev.pampa.mycloudgallery.core.backup.contract.BackupFence
@@ -306,10 +305,9 @@ object AiWiring {
     val personal = PersonalSettingsHub(stores, scope, PersonalLocalSettings(File(noBackup, PersonalLocalSettings.FILE)))
     val memory = TextReadingMemory(File(noBackup, TextReadingMemory.FILE))
     lateinit var switch: AppTextReadingSwitch
-    // Il lettore si costruisce SOLO cosi' (P4): da spenti la lambda del motore non viene mai chiamata e ML Kit non si carica. Il cancello
-    // legge lo stato di adesso (`currentState`), non il flusso: lo spegnimento vale prima di qualunque altra lettura (R7).
+    // Il lettore OCR 100% locale (`TesseractTextReader` via `:engine-viewer-ocr`) dietro il cancello:
+    // se la lettura e' spenta o il dispositivo e' escluso, il motore non viene costruito.
     val gated = reader?.invoke { switch.currentState() } ?: GatedTextReader.create(context, { switch.currentState() }, diag)
-    val shutdown by lazy { TextReadingShutdown.create(context, gated, diag) }
     switch = AppTextReadingSwitch(
       scope = scope,
       choice = personal.textReading,
@@ -319,7 +317,7 @@ object AiWiring {
         if (settings == null) false else { settings.setTextReading(choice); true }
       },
       memory = memory,
-      shutdown = { shutdown },
+      onRelease = gated::release,
     )
     readingRef = switch
 
@@ -350,7 +348,7 @@ object AiWiring {
         models = aiModels,
         textSwitch = switch,
         reader = gated,
-        shutdown = { shutdown },
+        releaseTextReader = gated::release,
         roles = roles,
         shares = {
           val snapshot = graph.onboardingStore.snapshotOrNull()

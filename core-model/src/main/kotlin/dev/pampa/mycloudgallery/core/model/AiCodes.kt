@@ -69,11 +69,17 @@ enum class OcrSource(val wire: Int, override val code: String) : StableCode {
 
 /** Il motore che ha letto il testo (corpo `ocr`, byte 1). */
 enum class OcrEngineCode(val wire: Int, override val code: String) : StableCode {
-  /** ML Kit Text Recognition v2, script latino, versione integrata (D12). */
+  /** Storico (compatibilità con segmenti `ocr` già sul NAS): ML Kit Text Recognition v2, rimosso in Fase 5 R35. */
   MLKIT_V2_LATIN(1, "mlkit_v2_latin"),
+
+  /** Fluid Engine 4.0 R35 (D-R35-1): Tesseract 5 locale offline (`:engine-viewer-ocr`, `ita+eng`, zero rete/telemetria). */
+  TESSERACT_V5_LOCAL(2, "tesseract_v5_local"),
   ;
 
   companion object {
+    /** Il motore OCR corrente usato per tutte le nuove letture. */
+    val CURRENT: OcrEngineCode = TESSERACT_V5_LOCAL
+
     fun fromWire(wire: Int): OcrEngineCode? = entries.firstOrNull { it.wire == wire }
   }
 }

@@ -207,11 +207,37 @@ class InMemoryAiPublishStore : AiPublishStore {
 // =====================================================================================================================
 
 /**
- * Un segmento `ai` di un dispositivo in una share: [SegmentState.APPLIED], `PENDING` (budget del giro), `MISSING`, `REJECTED`.
- * [entries] e' quante voci ha dato (applicato): il tetto delle voci per dispositivo e share.
+ * Un segmento `ai` di un dispositivo in una share: [SegmentState.APPLIED], `PENDING` (budget del giro), `MISSING`, `REJECTED`,
+ * `UNSUPPORTED` (scritto da un'app piu' nuova, Fase 5B R35).
+ * [entries] e' quante voci ha dato (applicato): il tetto delle voci per dispositivo e share. Per un segmento `UNSUPPORTED` (che voci qui non
+ * ne ha) la stessa colonna tiene il **livello di lettura** positivo dell'app che l'ha messo da parte ([readLevel], `AiFormatSupport.level`).
+ * Per un segmento davvero `REJECTED` scritto da R35+ la colonna tiene il livello **negativo** (`-level`): cosi' le righe legacy pre-R35
+ * (`REJECTED`, classe `OCR`, `entries == 0`, che prima della Fase 5B non distinguevano un motore OCR sconosciuto da un errore di formato)
+ * vengono riprovate **una sola volta** dopo l'aggiornamento; se sono davvero corrotte vengono risalvate con `entries < 0` e non tornano in coda.
  */
 data class AiSegmentRow(val deviceId: String, val hash: String, val cls: AiClass, val size: Long, val state: SegmentState, val entries: Int = 0) {
+  /** Il livello di lettura con cui un segmento [SegmentState.UNSUPPORTED] e' stato messo da parte; 0 negli altri stati. */
+  val readLevel: Int get() = if (state == SegmentState.UNSUPPORTED) entries else 0
+
+  /**
+   * Vero se il segmento va riprovato al livello di lettura [currentLevel]:
+   * - un segmento `UNSUPPORTED` messo da parte con un livello diverso (l'app si e' aggiornata);
+   * - un segmento `OCR` rimasto `REJECTED` con `entries == 0` da una versione pre-R35 (migrazione una tantum: se e' davvero corrotto
+   *   torna `REJECTED` con `entries = -currentLevel` e non viene piu' riprovato finche' l'autore non ripubblica).
+   */
+  fun retryableAt(currentLevel: Int): Boolean =
+    (state == SegmentState.UNSUPPORTED && readLevel != currentLevel) ||
+      (state == SegmentState.REJECTED && cls == AiClass.OCR && entries == 0)
+
   override fun toString(): String = "AiSegmentRow(${cls.wire}, $state)"
+
+  companion object {
+    /** Un segmento integro ma scritto da un'app piu' nuova, messo da parte al livello di lettura [level]. */
+    fun unsupported(row: AiSegmentRow, level: Int): AiSegmentRow = row.copy(state = SegmentState.UNSUPPORTED, entries = level)
+
+    /** Un segmento davvero rifiutato al livello di lettura [level] (`entries < 0`, distinto dai `REJECTED` legacy pre-R35 a 0). */
+    fun rejected(row: AiSegmentRow, level: Int): AiSegmentRow = row.copy(state = SegmentState.REJECTED, entries = -level.coerceAtLeast(1))
+  }
 }
 
 /** Una voce di un segmento `ai` nella replica: autore, segmento, (chiave, classe), ricetta, impronta e corpo come pubblicato. */

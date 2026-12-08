@@ -12,11 +12,8 @@ import dev.pampa.mycloudgallery.core.ai.contract.AiEngineError
 import dev.pampa.mycloudgallery.core.ai.contract.AiEngineException
 import dev.pampa.mycloudgallery.core.ai.contract.OcrResult
 import dev.pampa.mycloudgallery.core.ai.contract.TextReadingState
-import dev.pampa.mycloudgallery.core.ai.ocr.DataTransportCleanup
 import dev.pampa.mycloudgallery.core.ai.ocr.GatedTextReader
-import dev.pampa.mycloudgallery.core.ai.ocr.MlKitBootstrap
-import dev.pampa.mycloudgallery.core.ai.ocr.MlKitTextReader
-import dev.pampa.mycloudgallery.core.ai.ocr.TextReadingShutdown
+import dev.pampa.mycloudgallery.core.ai.ocr.TesseractTextReader
 import dev.pampa.mycloudgallery.core.ai.runtime.ModelInputs
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagCode
 import dev.pampa.mycloudgallery.core.model.OcrEngineCode
@@ -55,14 +52,11 @@ class OcrDeviceTest {
   private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
   private val active = TextReadingState.OnForAccount(thisDevice = true)
   private val diags = mutableListOf<DiagCode>()
-  private val bootstrap = MlKitBootstrap(context) { active }
-  private val reader = MlKitTextReader(bootstrap) { diags += it }
+  private val reader = TesseractTextReader(context) { diags += it }
 
   @After
   fun spegnimento() {
-    val shutdown = TextReadingShutdown(DataTransportCleanup(context), { reader.release() }, { bootstrap.isInitialized })
-    shutdown.onTurnedOff()
-    shutdown.atStartup(TextReadingState.Off)
+    reader.release()
   }
 
   // --- Errore per carattere, soglia del testo fitto -----------------------------------------------------------------------------------
@@ -164,7 +158,7 @@ class OcrDeviceTest {
       assertTrue("accenti nel testo letto: $all", all.contains("è") || all.contains("È"))
       assertTrue("euro nel testo letto: $all", all.contains("€"))
       // Il corpo `ocr` che ne esce e' accettato dal codec di chi legge, e si rilegge uguale.
-      val body = OcrBody(OcrEngineCode.MLKIT_V2_LATIN, 1, OcrSource.ANALYSIS, result.lines)
+      val body = OcrBody(OcrEngineCode.CURRENT, 1, OcrSource.ANALYSIS, result.lines)
       assertTrue(AiSegments.admits(body))
       val again = AiSegments.decodeBody(AiClass.OCR, AiSegments.encodeBody(body)).acceptedOrNull()
       assertNotNull("il corpo che esce deve rileggersi", again)
@@ -286,20 +280,17 @@ class OcrDeviceTest {
   // --- Il cancello e gli errori -------------------------------------------------------------------------------------------------------
 
   @Test
-  fun daSpentoIlLettoreNonToccaMlKit() = runBlocking<Unit> {
+  fun daSpentoIlLettoreNonCreaIlMotore() = runBlocking<Unit> {
     var state: TextReadingState = TextReadingState.Off
-    val gate = MlKitBootstrap(context) { state }
-    val startedBefore = gate.isInitialized // e' per processo: i test di prima possono averla gia' avviata
-    val gated = GatedTextReader({ state }) { MlKitTextReader(gate) }
+    val gated = GatedTextReader({ state }) { TesseractTextReader(context) }
     val image = ModelInputs.forOcr(OcrFixtures.jpeg90(OcrFixtures.page(1024, 768, 28f, maxLines = 4).bitmap), OcrSource.ANALYSIS)!!
     val thrown = runCatching { gated.read(image) }.exceptionOrNull()
     assertEquals(AiEngineError.TEXT_READING_OFF, (thrown as AiEngineException).error)
     assertFalse(gated.isEngineCreated)
-    assertEquals("da spento la libreria non si avvia", startedBefore, gate.isInitialized)
     // Acceso: legge. Spento di nuovo: non legge piu', anche con il motore gia' creato.
     state = active
     assertTrue(gated.read(image).lines.isNotEmpty())
-    assertTrue(gated.isEngineCreated && gate.isInitialized)
+    assertTrue(gated.isEngineCreated)
     state = TextReadingState.Disabling
     val again = runCatching { gated.read(image) }.exceptionOrNull()
     assertEquals(AiEngineError.TEXT_READING_OFF, (again as AiEngineException).error)
@@ -321,7 +312,7 @@ class OcrDeviceTest {
       val result: OcrResult = reader.read(ModelInputs.forOcr(OcrFixtures.jpeg90(bitmap), OcrSource.ANALYSIS)!!)
       // Qualunque cosa legga, ogni riga e' valida per il formato.
       result.lines.forEach { line: OcrLine -> assertTrue(OcrText.isAllowed(line.text)); assertTrue(line.words.isNotEmpty()) }
-      assertTrue(AiSegments.admits(OcrBody(OcrEngineCode.MLKIT_V2_LATIN, 1, OcrSource.ANALYSIS, result.lines)))
+      assertTrue(AiSegments.admits(OcrBody(OcrEngineCode.CURRENT, 1, OcrSource.ANALYSIS, result.lines)))
     } finally {
       bitmap.recycle()
     }

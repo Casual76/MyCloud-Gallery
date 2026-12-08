@@ -33,6 +33,8 @@ import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSelectHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
+import dev.pampa.mycloudgallery.ai.bridge.GalleryAiBridgePorts
+import dev.pampa.mycloudgallery.ai.bridge.GalleryAskAriaLayer
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.GalleryPaneRules
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.GalleryPanes
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.PaneWindows
@@ -48,6 +50,7 @@ import dev.pampa.mycloudgallery.feature.viewer.ViewerDock
 import dev.pampa.mycloudgallery.feature.viewer.ViewerJump
 import dev.pampa.mycloudgallery.feature.viewer.ViewerOverlay
 import dev.pampa.mycloudgallery.feature.viewer.ViewerServices
+import dev.pampa.mycloudgallery.window.ServesEntryRequests
 
 /**
  * L'host del viewer (D12): il viewer e' una **sovrapposizione**, non una rotta. Uno solo per la galleria, sopra la pillola
@@ -212,10 +215,14 @@ fun GalleryRoot(content: @Composable () -> Unit) {
           // TODO(R36): esporre `isOnScreen` su `FluidNotificationHostState` per estendere `rootSource` anche alle notifiche
           // senza modale aperto mantenendo zero layer a riposo; finche' `modal.isOnScreen` e' falso, `backdrop = null` usa
           // la superficie dipinta senza campionare un fondale non registrato.
-          val rootSource = if (modal.isOnScreen) Modifier.glassBackdropSource(backdrop) else Modifier
+          // Fase 5B (R35): «Chiedi ad Aria» (sopra la galleria e il viewer) usa lo stesso fondale mentre la sua superficie e' aperta.
+          val aria = GalleryAiBridgePorts.askAria
+          val rootSource = if (modal.isOnScreen || aria?.surface?.isOpen == true) Modifier.glassBackdropSource(backdrop) else Modifier
           Box(modifier = Modifier.fillMaxSize().then(rootSource).fluidGlassModalObscured()) {
             GalleryPanesLayout(panes = panes, split = split, library = content, viewer = { ViewerLayer(viewer) })
           }
+          // La superficie di Aria: sotto il blocco dell'app (questa radice esiste solo ad app sbloccata) e solo nella finestra principale (una sola Perla).
+          if (aria != null) ServesEntryRequests { GalleryAskAriaLayer(aria, backdrop) }
           FluidGlassModalHost(state = modal, backdrop = backdrop)
           FluidNotificationHost(
             state = notifications,

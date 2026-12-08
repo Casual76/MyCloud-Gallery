@@ -437,6 +437,13 @@ class GalleryGraph(
   @Volatile
   var searchViewer: SearchViewerHooks? = null
 
+  /**
+   * Fase 5B (R35): «Chiedi ad Aria» dal viewer, sulla foto aperta (mai dai Nascosti: il viewer non offre la voce con `request.secure`). Lo lega
+   * l'applicazione prima di qualunque schermata (`GalleryAiBridgeWiring`), come [searchViewer]; null = nessuna voce (le prove, PampAI non legata).
+   */
+  @Volatile
+  var askAria: ((MediaId) -> Unit)? = null
+
   /** Pacchetto X: lo stato ridotto dell'analisi per la riga nel pannello della nuvola. Lo lega l'applicazione con [searchViewer]. */
   @Volatile
   var analysisStatus: kotlinx.coroutines.flow.StateFlow<dev.pampa.mycloudgallery.core.library.contract.LibraryAnalysisStatus>? = null
@@ -828,6 +835,8 @@ class GalleryGraph(
         account = { parts.nas?.account?.invoke()?.let(dev.pampa.mycloudgallery.core.model.AccountId::of) },
         dispatchers = dispatchers,
       ),
+      // Fase 5B (R35): «Chiedi ad Aria» sulla foto aperta, se l'applicazione l'ha legato.
+      askAria = askAria,
     )
   }
 

@@ -20,12 +20,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
+import dev.pampa.mycloudgallery.ai.bridge.MediaLinkUri
+import dev.pampa.mycloudgallery.ai.bridge.OpenMediaLinkRequests
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.LocalNewWindow
 import dev.pampa.mycloudgallery.core.designsystem.state.LocalPhoneTrash
 import dev.pampa.mycloudgallery.core.designsystem.state.PhoneTrash
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import dev.pampa.mycloudgallery.core.memories.contract.NotifyRules
+import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.security.lock.AppLockController
 import dev.pampa.mycloudgallery.core.security.lock.BiometricPromptAuthenticator
 import dev.pampa.mycloudgallery.core.widget.contract.WidgetTapRequest
@@ -64,6 +67,11 @@ import javax.inject.Inject
  * Ricordi, dietro il blocco; chi manda quella del widget al piu' una foto che il widget mostra gia' sulla Home (D9: i numeri si controllano sul registro locale), oppure la Libreria.
  * **Con due finestre la serve solo la principale** ([WindowRole.servesEntryRequests]): se Android ha consegnato l'intent alla seconda, questa porta davanti la principale
  * ([onNewIntent]) e non ne fa altro (D16: notifiche e widget riaprono la finestra principale).
+ *
+ * **L'indirizzo di un media** (Fase 5B R35): `ACTION_VIEW` con `mycloudgallery://media/<uuid>` (l'unico `intent-filter` della `MainActivity`: i risultati di «Cerca
+ * in Pampa», le risposte di Aria). Lo stesso schema del widget: si riconosce l'azione **esatta**, dall'URI si legge il **solo** id con [MediaLinkUri.parse] (rigoroso:
+ * schema, host, un UUID canonico e nient'altro), e l'intent si butta come sempre. L'evento interno ([OpenMediaLinkRequests]) si serve dopo il blocco app, solo dalla
+ * finestra principale, e solo se il media e' visibile adesso e non nascosto (`MediaLinkEffect`).
  */
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
@@ -79,6 +87,10 @@ class MainActivity : FragmentActivity() {
   /** Fase 10 (P3, D9): il tocco sul widget (i due numeri), che arriva dall'azione fissa del widget e si serve dopo il blocco app. */
   @Inject
   lateinit var openWidget: OpenWidgetRequests
+
+  /** Fase 5B (R35): l'indirizzo di un media (`mycloudgallery://media/<uuid>`), il solo id, servito dopo il blocco app. */
+  @Inject
+  lateinit var openMediaLink: OpenMediaLinkRequests
 
   /** Fase 10 (P4, D16): le finestre vive del processo (al piu' due). */
   @Inject
@@ -138,6 +150,8 @@ class MainActivity : FragmentActivity() {
     if (entry.opensMemories && savedInstanceState == null) openMemories.request()
     // Il tocco sul widget (D9): lo stesso, solo a un avvio vero. Porta i due numeri, mai un id di media.
     if (savedInstanceState == null) entry.widgetTap?.let(openWidget::request)
+    // L'indirizzo di un media (Fase 5B R35): lo stesso, solo a un avvio vero. Porta il solo id, gia' validato.
+    if (savedInstanceState == null) entry.mediaLink?.let(openMediaLink::post)
     // La pagina da cui parte una finestra nuova (D16): solo alla nascita vera, mai a una ricreazione (la pagina si ritrova dallo stato salvato).
     val start = WindowStartRequest(if (savedInstanceState == null) windowStarts.claim(SystemClock.elapsedRealtime()) else null)
     enableEdgeToEdge()
@@ -175,6 +189,7 @@ class MainActivity : FragmentActivity() {
     setIntent(entry.clean)
     if (entry.opensMemories) openMemories.request()
     entry.widgetTap?.let(openWidget::request)
+    entry.mediaLink?.let(openMediaLink::post)
     // D16: notifiche e widget riaprono la finestra principale. `singleInstancePerTask` consegna l'intent al task piu' recente, che puo' essere la seconda finestra: la richiesta e'
     // un evento del processo e la serve la principale (`LocalWindowRole`), quindi la si porta davanti. Un ingresso senza azione (l'icona) resta dove e' arrivato.
     if (entry.needsPrimaryWindow && windows.roleOf(taskId) == WindowRole.SECONDARY) {
@@ -223,16 +238,31 @@ class MainActivity : FragmentActivity() {
      * (solo a un avvio vero in `onCreate`). Controllare i numeri sul registro e aprire il media e' di `WidgetTaps.resolve` (P13: serve il grafo).
      */
     fun entryOf(context: Context, incoming: Intent?): Entry =
-      Entry(launcherIntent(context), opensMemories = incoming?.action == NotifyRules.OPEN_ACTION, widgetTap = widgetTapOf(incoming))
+      Entry(
+        launcherIntent(context),
+        opensMemories = incoming?.action == NotifyRules.OPEN_ACTION,
+        widgetTap = widgetTapOf(incoming),
+        mediaLink = mediaLinkOf(incoming),
+      )
+
+    /**
+     * Fase 5B (R35): il media dell'indirizzo, se l'intent e' esattamente `ACTION_VIEW` con `mycloudgallery://media/<uuid>`; altrimenti null. Legge il **solo** testo
+     * dell'URI (`dataString`) con [MediaLinkUri.parse]: extra, categorie, tipo, flag e componente non contano e non passano.
+     */
+    private fun mediaLinkOf(incoming: Intent?): MediaId? =
+      if (incoming?.action == Intent.ACTION_VIEW) MediaLinkUri.parse(incoming.dataString) else null
 
     /** I due numeri del tocco sul widget, se l'intent e' esattamente quello del widget; altrimenti null. Non legge nient'altro dell'intent. */
     private fun widgetTapOf(incoming: Intent?): WidgetTapRequest? =
       if (incoming?.action == WidgetTapUri.ACTION) WidgetTap.parse(incoming.dataString) else null
   }
 
-  /** L'intent pulito, se l'azione era quella dei Ricordi e il tocco sul widget (i soli due numeri) se era quella del widget con un URI valido. */
-  internal class Entry(val clean: Intent, val opensMemories: Boolean, val widgetTap: WidgetTapRequest? = null) {
-    /** L'ingresso porta una richiesta (un evento interno da servire dopo il blocco), e la serve la finestra principale: i Ricordi, o il tocco sul widget. */
-    val needsPrimaryWindow: Boolean get() = opensMemories || widgetTap != null
+  /**
+   * L'intent pulito, se l'azione era quella dei Ricordi, il tocco sul widget (i soli due numeri) se era quella del widget con un URI valido, e il media (il solo id) se era
+   * l'indirizzo `mycloudgallery://media/<uuid>` (Fase 5B R35).
+   */
+  internal class Entry(val clean: Intent, val opensMemories: Boolean, val widgetTap: WidgetTapRequest? = null, val mediaLink: MediaId? = null) {
+    /** L'ingresso porta una richiesta (un evento interno da servire dopo il blocco), e la serve la finestra principale: i Ricordi, il tocco sul widget, un media. */
+    val needsPrimaryWindow: Boolean get() = opensMemories || widgetTap != null || mediaLink != null
   }
 }

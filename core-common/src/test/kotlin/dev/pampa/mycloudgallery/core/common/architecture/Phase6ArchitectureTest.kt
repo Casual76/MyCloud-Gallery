@@ -12,18 +12,24 @@ import org.junit.Test
  * dichiarati in `core-common/build.gradle`). Le regole delle fasi precedenti restano in vigore per i moduli nuovi.
  *
  * Cosa vietano:
- * 1. `litertlm`, `litert` (anche l'API `org.tensorflow.lite`) o ML Kit fuori da `core-ai`, nel `build.gradle` o nei sorgenti;
- * 2. `com.google.mlkit` nei sorgenti di produzione fuori da `core-ai/.../ocr/` (D41: con la lettura spenta ML Kit non si tocca);
- *    LiteRT fuori da `core-ai/.../cutout/` (e, dalla Fase 8, da `core-ai/.../faces/FaceLiteRtSessions.kt`: Phase8ArchitectureTest);
- * 3. `MlKit.initialize` fuori dal cancello `core-ai/.../ocr/MlKitBootstrap.kt`;
+ * 1. `litertlm`, `litert` (anche l'API `org.tensorflow.lite`) o `:engine-viewer-ocr` (Migrazione R35, Fase 5, D-R35-1: l'OCR offline con
+ *    Tesseract 5) fuori da `core-ai`, nel `build.gradle` o nei sorgenti;
+ * 2. dalla Fase 5 della migrazione R35 (D-R35-1) **ML Kit, DataTransport e `MlKit.initialize` in qualunque modulo**, `core-ai` e `:app`
+ *    compresi (`build.gradle` di ogni configurazione, sorgenti di produzione della galleria e dell'engine): l'OCR e' Tesseract, ML Kit non deve
+ *    poter rientrare; il pacchetto `viewer.ocr` dell'engine nei sorgenti di produzione fuori da `core-ai/.../ocr/` (e nei test fuori da
+ *    `core-ai`); LiteRT fuori da `core-ai/.../cutout/` (e, dalla Fase 8, da `core-ai/.../faces/FaceLiteRtSessions.kt`: Phase8ArchitectureTest);
+ * 3. (Fase 5 R35) un modulo della galleria (`:app`, `core-*`, `feature-*`, ogni insieme di sorgenti) che nomina il trasporto o i fornitori di
+ *    `engine-ai` (`ai.net`, `ai.orchestrator`, `ai.keys`, `ai.speech`, `ai.provider` salvo `ContentPart` per `guarda_foto`): del ponte con
+ *    PampAI si usano solo `tools.*`, il ponte e `ContentPart`, cosi' R8 toglie `AiHttp` dal DEX di release (`tools/check.ps1` passo 7e);
  * 4. un `TextReadingConsent` costruito fuori dalla pagina di attivazione di `feature-search` (`TextReadingActivation*.kt`);
  * 5. codice HTTP/TLS (`javax.net.ssl`, `java.net.URL`, `URLConnection`, `SSLSocket`, `android.net.http`, librerie; I3 della revisione:
  *    anche `Network.openConnection`, `DownloadManager`, `WebView`, `HttpEngine`, `java.net.http`) fuori da
  *    `core-models/.../download/https/`, (Fase 9, D23: la seconda eccezione dichiarata) da `feature-map/.../net/` e (pacchetto U, 12/11/2026, decisione
  *    dell'utente: la terza) da `feature-update/.../net/` con il client dell'engine che avvolge (`engine-net/.../net/`), **nei moduli dell'engine
- *    compresi** (`engine-foundation`, `engine-ui`: l'APK li contiene ma `settings.gradle` li include con un ciclo); un altro modulo che nomina
- *    il pacchetto dei modelli; una classe non `internal` in uno dei due pacchetti; un'eccezione a `NoNetworkSources` usata da altri moduli o
- *    diversa da quelle due (le regole della mappa in piu': Phase9ArchitectureTest);
+ *    compresi** (`engine-foundation`, `engine-ui`: l'APK li contiene ma `settings.gradle` li include con un ciclo); dalla Fase 5 R35 esenti per
+ *    nome **solo** i due file di `engine-ai/.../ai/net/` (`AiHttp.kt`, `AiErrorMapper.kt`), che nessun modulo della galleria raggiunge (regola 3) e
+ *    che R8 toglie; un altro modulo che nomina il pacchetto dei modelli; una classe non `internal` in uno dei due pacchetti; un'eccezione a
+ *    `NoNetworkSources` usata da altri moduli o diversa da quelle due (le regole della mappa in piu': Phase9ArchitectureTest);
  * 6. `core-search` che vede `core-models`, `core-index`, `core-nas` (o `core-prepare`, `core-nasops`, `core-backup`), anche solo
  *    nominandone i pacchetti; di `core-ai` solo i contratti; `feature-search` che vede `core-nas`, `core-index`, `core-nasops` o
  *    `core-backup`, o nomina il codice dei motori e dello scaricamento;
@@ -31,7 +37,7 @@ import org.junit.Test
  * 8. chi legge il NAS o mostra la Libreria che raggiunge `core-ai`, `core-models` o `core-search`;
  * 9. dipendenze dei moduli nuovi oltre il §1.1; chi dipende dai moduli nuovi oltre un elenco chiuso; moduli nuovi senza
  *    `contract`/`noop`/`testing` o senza i test di guardia; `core-*` nuovi con Hilt; manifest con componenti o permessi (core-ai: solo
- *    la rimozione di `MlKitInitProvider` e le due `uses-native-library`);
+ *    le due `uses-native-library` e le rimozioni di cio' che porta LiteRT; dalla Fase 5 R35 nessun riferimento a ML Kit);
  * 10. `-Xskip-metadata-version-check` fuori da `core-ai`; l'API degli strumenti di LiteRT-LM (che usa kotlin-reflect, tolto) e
  *    `AiPackModelProvider` di LiteRT (che usa Play AI Delivery, tolto) nei sorgenti; le due esclusioni tolte da core-ai/build.gradle;
  * 11. `VerifiedModel` costruito fuori da `core-models` (il verificatore, D16).
@@ -127,34 +133,78 @@ class Phase6ArchitectureTest {
     assertThat(File(root, "$AI/src/main/AndroidManifest.xml").isFile).isTrue()
   }
 
-  /** 1. D2, D12, D44: le tre librerie nuove solo in core-ai, nel build.gradle e nei sorgenti. */
+  /**
+   * 1. D2, D44 e Migrazione R35 Fase 5 (D-R35-1): le due librerie dei motori (LiteRT-LM, LiteRT) e l'OCR offline dell'engine
+   * (`:engine-viewer-ocr`, Tesseract 5) solo in core-ai, nel build.gradle e nei sorgenti.
+   */
   @Test
   fun leLibrerieDeiMotoriStannoSoloInCoreAi() {
     val libs = modules.filter { it != AI && ENGINE_LIBS_IN_BUILD.containsMatchIn(buildText(it)) }
-    assertWithMessage("build.gradle che nominano litertlm, litert o ML Kit fuori da core-ai").that(libs).isEmpty()
-    assertWithMessage("core-ai non dichiara le tre librerie").that(ENGINE_LIBS_IN_BUILD.findAll(buildText(AI)).count()).isAtLeast(3)
+    assertWithMessage("build.gradle che nominano litertlm o litert fuori da core-ai").that(libs).isEmpty()
+    assertWithMessage("core-ai non dichiara le due librerie dei motori").that(ENGINE_LIBS_IN_BUILD.findAll(buildText(AI)).count()).isAtLeast(2)
+    val ocr = modules.filter { VIEWER_OCR_IN_BUILD.containsMatchIn(buildText(it)) }
+    assertWithMessage("build.gradle che dichiarano :engine-viewer-ocr (solo core-ai)").that(ocr).containsExactly(AI)
+    assertWithMessage("core-ai non dipende da :engine-viewer-ocr").that(direct(AI)).contains(VIEWER_OCR)
     val outside = modules.filter { it != AI }.flatMap { module ->
-      sources(module, ALL_SETS).filter { ENGINE_PACKAGES.containsMatchIn(code(it)) }.map { rel(it) }.toList()
+      sources(module, ALL_SETS).filter { ENGINE_PACKAGES.containsMatchIn(code(it)) || VIEWER_OCR_PACKAGE.containsMatchIn(code(it)) }.map { rel(it) }.toList()
     }
-    assertWithMessage("sorgenti fuori da core-ai che nominano litertlm, litert o ML Kit").that(outside).isEmpty()
+    assertWithMessage("sorgenti fuori da core-ai che nominano litertlm, litert o l'OCR dell'engine").that(outside).isEmpty()
   }
 
-  /** 2. D41: ML Kit solo in core-ai/.../ocr/ (produzione); LiteRT solo in core-ai/.../cutout/ (§6.4) e nelle sessioni dei volti (Fase 8, D2). */
+  /**
+   * 2. Migrazione R35 Fase 5 (D-R35-1): ML Kit e DataTransport non ci sono piu' e non possono rientrare, in nessun modulo (core-ai e :app
+   * compresi): ne' nei `build.gradle` (ogni configurazione, anche dei test), ne' nei sorgenti di produzione della galleria e dell'engine.
+   */
   @Test
-  fun mlKitSoloNelPacchettoOcrELiteRtSoloNelPacchettoCutout() {
-    val mlkit = productionMentions(MLKIT_PACKAGE).filter { !it.startsWith("$AI/src/main/kotlin/$AI_PATH/ocr/") }
-    assertWithMessage("ML Kit fuori da core-ai/.../ocr/").that(mlkit).isEmpty()
+  fun mlKitEDataTransportNonCiSonoPiuInNessunModulo() {
+    val builds = modules.filter { GOOGLE_OCR_IN_BUILD.containsMatchIn(buildText(it)) }
+    assertWithMessage("build.gradle che nominano ML Kit, DataTransport o i Play services di ML Kit").that(builds).isEmpty()
+    val named = productionMentions(GOOGLE_OCR_PACKAGES)
+    assertWithMessage("sorgenti di produzione che nominano ML Kit o DataTransport").that(named).isEmpty()
+    // Il manifest di core-ai non toglie piu' `MlKitInitProvider` (non c'e'): nessun riferimento resta nemmeno li'.
+    val manifest = File(root, "$AI/src/main/AndroidManifest.xml").readText().replace(Regex("""<!--[\s\S]*?-->"""), "")
+    assertWithMessage("il manifest di core-ai nomina ancora ML Kit").that(GOOGLE_OCR_PACKAGES.containsMatchIn(manifest)).isFalse()
+  }
+
+  /**
+   * 2. D-R35-1: l'OCR dell'engine (il pacchetto `viewer.ocr`) solo in core-ai/.../ocr/ (produzione); LiteRT solo in
+   * core-ai/.../cutout/ (§6.4) e nelle sessioni dei volti (Fase 8, D2).
+   */
+  @Test
+  fun ocrOfflineSoloNelPacchettoOcrELiteRtSoloNelPacchettoCutout() {
+    val ocr = modules.flatMap { module -> sources(module, PRODUCTION_SETS).filter { VIEWER_OCR_PACKAGE.containsMatchIn(code(it)) }.map { rel(it) }.toList() }
+      .filter { !it.startsWith("$AI/src/main/kotlin/$AI_PATH/ocr/") }
+    assertWithMessage("l'OCR dell'engine fuori da core-ai/.../ocr/").that(ocr).isEmpty()
     val litert = productionMentions(LITERT_PACKAGE).filter {
       !it.startsWith("$AI/src/main/kotlin/$AI_PATH/cutout/") && it != "$AI/src/main/kotlin/$AI_PATH/faces/FaceLiteRtSessions.kt"
     }
     assertWithMessage("LiteRT fuori da core-ai/.../cutout/ e da core-ai/.../faces/FaceLiteRtSessions.kt").that(litert).isEmpty()
   }
 
-  /** 3. D41: `MlKit.initialize` solo nel cancello. */
+  /** 2. D-R35-1: nessuno avvia ML Kit (il cancello `MlKitBootstrap` non c'e' piu'), nemmeno per nome. */
   @Test
-  fun mlKitInitializeSoloNelCancello() {
-    val calls = productionMentions(MLKIT_INITIALIZE).filter { it != "$AI/src/main/kotlin/$AI_PATH/ocr/MlKitBootstrap.kt" }
-    assertWithMessage("MlKit.initialize fuori da core-ai/.../ocr/MlKitBootstrap.kt").that(calls).isEmpty()
+  fun mlKitInitializeNonCompareDaNessunaParte() {
+    val calls = productionMentions(MLKIT_INITIALIZE)
+    assertWithMessage("MlKit.initialize nei sorgenti di produzione").that(calls).isEmpty()
+  }
+
+  /** 2. Le regole di ML Kit e dell'OCR riconoscono i nomi che devono, e non toccano quelli innocui (il codice del formato `mlkit_v2_latin`). */
+  @Test
+  fun iNomiDiMlKitEDellOcrVietatiCopronoLeFormeNote() {
+    val banned = listOf(
+      "implementation 'com.google.ml" + "kit:text-recognition:16.0.1'",
+      "implementation appDeps.ml" + "kitTextRecognition",
+      "implementation 'com.google.android.gms:play-services-ml" + "kit-text-recognition:19.0.1'",
+      "implementation 'com.google.android.data" + "transport:transport-runtime:4.0.0'",
+    )
+    for (line in banned) assertWithMessage(line).that(GOOGLE_OCR_IN_BUILD.containsMatchIn(line)).isTrue()
+    assertThat(GOOGLE_OCR_PACKAGES.containsMatchIn("import com.google.ml" + "kit.vision.text.TextRecognition")).isTrue()
+    assertThat(GOOGLE_OCR_PACKAGES.containsMatchIn("import com.google.android.data" + "transport.runtime.TransportRuntime")).isTrue()
+    assertThat(GOOGLE_OCR_PACKAGES.containsMatchIn("MLKIT_V2_LATIN(1, \"mlkit_v2_latin\")")).isFalse()
+    assertThat(VIEWER_OCR_IN_BUILD.containsMatchIn("implementation project(':engine-viewer-" + "ocr')")).isTrue()
+    assertThat(VIEWER_OCR_IN_BUILD.containsMatchIn("implementation project(':engine-viewer-" + "graphics')")).isFalse()
+    assertThat(VIEWER_OCR_PACKAGE.containsMatchIn("import dev.antigravity.fluidengine.viewer.o" + "cr.FluidLiveText")).isTrue()
+    assertThat(VIEWER_OCR_PACKAGE.containsMatchIn("import dev.antigravity.fluidengine.viewer.graphics.FluidRawDecoder")).isFalse()
   }
 
   /** 4. D41: il consenso alla lettura del testo lo costruisce solo la pagina di attivazione (e i fake dei test). */
@@ -177,6 +227,9 @@ class Phase6ArchitectureTest {
     // Pacchetto U (12/11/2026): entrano `engine-net` (il client HTTP dell'engine, ammesso solo nel suo pacchetto: regola 5) ed `engine-update`.
     // Migrazione R35 (Fase 3): entrano `engine-share-in` (SEC-33) ed `engine-media` (F8.147 / F12), entrambi senza rete.
     // Migrazione R35 (Fase 4): entrano `engine-editor`, `engine-ink`, `engine-viewer`, `engine-viewer-graphics`, tutti senza rete.
+    // Migrazione R35 (Fase 5, D-R35-1 e D-R35-3): entrano l'OCR offline (`engine-scan-core`, `engine-viewer-ocr`), la cassaforte
+    // (`engine-vault`) e il ponte con PampAI (`engine-ai`, `engine-ai-bridge`, `engine-ai-ui`, `engine-search`). Senza rete, salvo i due file
+    // di `engine-ai/.../ai/net/` esenti per nome (regola 5), che nessun modulo della galleria raggiunge (regola 3) e che R8 toglie.
     assertThat(engineModules).containsExactly(
       "engine/engine-foundation",
       "engine/engine-ui",
@@ -189,6 +242,13 @@ class Phase6ArchitectureTest {
       "engine/engine-ink",
       "engine/engine-viewer",
       "engine/engine-viewer-graphics",
+      "engine/engine-scan-core",
+      "engine/engine-viewer-ocr",
+      "engine/engine-vault",
+      "engine/engine-ai",
+      "engine/engine-ai-bridge",
+      "engine/engine-ai-ui",
+      "engine/engine-search",
     )
     for (module in engineModules) {
       assertWithMessage("$module senza sorgenti").that(sources(module, PRODUCTION_SETS).count()).isGreaterThan(0)
@@ -236,9 +296,16 @@ class Phase6ArchitectureTest {
     val http = productionMentions(HTTP_CLIENT).filter { path ->
       HTTP_DIRS.none { path.startsWith(it) } &&
         path !in HTTP_RULE_DEFINITIONS &&
-        path !in ENGINE_UI_CLOSED_WEB_FILES
+        path !in ENGINE_UI_CLOSED_WEB_FILES &&
+        path !in ENGINE_AI_NET_FILES
     }
     assertWithMessage("codice HTTP/TLS fuori da core-models/.../download/https/ e feature-map/.../net/").that(http).isEmpty()
+    // Migrazione R35 (Fase 5, D-R35-3): l'esenzione di engine-ai e' per NOME, due file verificati. Se spariscono o cambiano nome l'elenco va
+    // rivisto (un'esenzione senza file non prova niente); un terzo file HTTP di engine-ai cade nel controllo qui sopra.
+    for (file in ENGINE_AI_NET_FILES) {
+      assertWithMessage("file esente di engine-ai che non esiste piu': $file").that(File(root, file).isFile).isTrue()
+      assertWithMessage("file esente di engine-ai senza codice HTTP: $file").that(HTTP_CLIENT.containsMatchIn(code(File(root, file)))).isTrue()
+    }
     // Verifica che la scansione di produzione dei moduli engine copra davvero anche i source set di variante compilati in R35
     // (`devSignals` in debug e `productionSignals` in release di `engine-ui`), allineati agli input di `core-common/build.gradle`.
     val engineUiScanned = sources("engine/engine-ui", PRODUCTION_SETS).map { rel(it) }.toList()
@@ -286,6 +353,53 @@ class Phase6ArchitectureTest {
     assertWithMessage("moduli che nominano il pacchetto net/ di feature-update").that(updateNetUsers).isEmpty()
   }
 
+  /**
+   * 3. Migrazione R35 (Fase 5, D-R35-3): il ponte con PampAI non trascina il trasporto ne' i fornitori di engine-ai. Nessun modulo della
+   * galleria (`:app`, `core-*`, `feature-*`, ogni insieme di sorgenti, test compresi) nomina `ai.net` (`AiHttp`, `AiErrorMapper`),
+   * `ai.orchestrator`, `ai.keys`, `ai.speech` o `ai.provider` (salvo `ContentPart`, la parte immagine di `guarda_foto`): bastano
+   * `ai.tools`, il ponte (`ai.bridge`) e `ContentPart`. Cosi' nessuna classe HTTP di engine-ai e' raggiungibile e R8 la toglie
+   * (`tools/check.ps1` passo 7e: `AiHttp` assente dal DEX di release).
+   */
+  @Test
+  fun laGalleriaNonNominaIlTrasportoNeIFornitoriDiEngineAi() {
+    val users = modules.flatMap { module ->
+      sources(module, ALL_SETS).filter { ENGINE_AI_TRANSPORT.containsMatchIn(code(it)) }.map { rel(it) }.toList()
+    }
+    assertWithMessage("moduli della galleria che nominano ai.net, ai.orchestrator, ai.keys, ai.speech o ai.provider (salvo ContentPart) di engine-ai")
+      .that(users).isEmpty()
+    // Nemmeno nei build.gradle: i moduli dell'engine fuori dal perimetro della Fase 5 non entrano nell'APK (`engine-ai-mcp` parla HTTP con i
+    // server MCP; `engine-search-semantic` porterebbe un secondo LiteRT-LM, mentre `vettori_del_testo` riusa EmbeddingGemma 2 di core-ai).
+    val builds = modules.filter { ENGINE_OUT_OF_SCOPE_IN_BUILD.containsMatchIn(buildText(it)) }
+    assertWithMessage("build.gradle che dichiarano engine-ai-mcp o engine-search-semantic").that(builds).isEmpty()
+  }
+
+  /** 3. La regola sul trasporto di engine-ai riconosce le forme vietate e lascia passare `ContentPart`, `tools.*` e il ponte. */
+  @Test
+  fun iNomiDelTrasportoDiEngineAiVietatiCopronoLeFormeNote() {
+    val banned = listOf(
+      "import dev.antigravity.fluidengine.ai.n" + "et.AiHttp",
+      "import dev.antigravity.fluidengine.ai.n" + "et.AiErrorMapper",
+      "import dev.antigravity.fluidengine.ai.n" + "et.*",
+      "import dev.antigravity.fluidengine.ai.orches" + "trator.AiOrchestrator",
+      "import dev.antigravity.fluidengine.ai.ke" + "ys.ApiKeyStore",
+      "import dev.antigravity.fluidengine.ai.spe" + "ech.AndroidPcmSource",
+      "import dev.antigravity.fluidengine.ai.pro" + "vider.GeminiProvider",
+      "import dev.antigravity.fluidengine.ai.pro" + "vider.ContentPartFactory",
+      "import dev.antigravity.fluidengine.ai.pro" + "vider.*",
+      "val p = dev.antigravity.fluidengine.ai.pro" + "vider.ProviderFactory.create(x)",
+    )
+    for (line in banned) assertWithMessage(line).that(ENGINE_AI_TRANSPORT.containsMatchIn(line)).isTrue()
+    val allowed = listOf(
+      "import dev.antigravity.fluidengine.ai.provider.ContentPart",
+      "import dev.antigravity.fluidengine.ai.tools.AiTool",
+      "import dev.antigravity.fluidengine.ai.tools.*",
+      "import dev.antigravity.fluidengine.ai.bridge.AiToolHostProvider",
+      "import dev.antigravity.fluidengine.ai.bridge.assist.AiAssistClient",
+      "val network = 1",
+    )
+    for (line in allowed) assertWithMessage(line).that(ENGINE_AI_TRANSPORT.containsMatchIn(line)).isFalse()
+  }
+
   /** 6. D33: core-search non vede ne' rete ne' NAS ne' i modelli; di core-ai solo i contratti. */
   @Test
   fun coreSearchNonVedeReteNasNeModelli() {
@@ -299,6 +413,10 @@ class Phase6ArchitectureTest {
       AI_IMPORT.findAll(code(file)).any { m -> m.groupValues[1] != "contract" && !(testing && m.groupValues[1] == "testing") }
     }.map { rel(it) }.toList()
     assertWithMessage("core-search usa di core-ai qualcosa che non e' un contratto").that(aiOutsideContracts).isEmpty()
+    // Migrazione R35 (Fase 5, D-R35-3): core-search resta puro. Il ponte con PampAI (`cerca_in_pampa`) sta in :app, che lo lega a
+    // `LocalSearchEngine`: core-search non nomina ne' l'IA ne' la ricerca ne' la cassaforte dell'engine.
+    val engine = sources(SEARCH, ALL_SETS).filter { SEARCH_FORBIDDEN_ENGINE_PACKAGES.containsMatchIn(code(it)) }.map { rel(it) }.toList()
+    assertWithMessage("core-search nomina engine-ai, engine-search o engine-vault").that(engine).isEmpty()
   }
 
   /** 6. §1.1: feature-search e' cieca a core-nas, core-index, core-nasops e core-backup (miniature solo locali, D28). */
@@ -369,15 +487,17 @@ class Phase6ArchitectureTest {
       val elements = Regex("""<(uses-permission|permission|activity|activity-alias|service|receiver|provider|uses-native-library|uses-feature)\b[^>]*>""")
         .findAll(manifest).map { it.value.replace(Regex("""\s+"""), " ") }.toList()
       if (module == AI) {
-        // Solo rimozioni (`tools:node="remove"`) e le due librerie native facoltative della GPU (D3, D38, D41).
+        // Solo rimozioni (`tools:node="remove"`) e le due librerie native facoltative della GPU (D3, D38).
         val declared = elements.filter { "tools:node=\"remove\"" !in it }
         assertWithMessage("core-ai dichiara qualcosa oltre le due uses-native-library").that(
           declared.map { NAME.find(it)?.groupValues?.get(1) },
         ).containsExactly("libOpenCL.so", "libvndksupport.so")
         assertWithMessage("le uses-native-library di core-ai devono essere facoltative").that(declared.all { "android:required=\"false\"" in it }).isTrue()
-        assertWithMessage("core-ai non toglie MlKitInitProvider").that(
-          elements.any { it.startsWith("<provider") && ("com.google.ml" + "kit.common.internal.MlKitInitProvider") in it && "tools:node=\"remove\"" in it },
-        ).isTrue()
+        // Migrazione R35 (Fase 5, D-R35-1): ML Kit non c'e' piu', quindi nemmeno la rimozione di `MlKitInitProvider` (resta vietato per nome in
+        // `releaseManifestPolicy.forbiddenComponents`, difesa in profondita'). Le rimozioni rimaste sono solo cio' che porta LiteRT.
+        val removed = elements.filter { "tools:node=\"remove\"" in it }.map { NAME.find(it)?.groupValues?.get(1) }
+        assertWithMessage("core-ai toglie componenti di ML Kit: la libreria non c'e' piu'").that(removed.filter { it != null && GOOGLE_OCR_PACKAGES.containsMatchIn(it) }).isEmpty()
+        assertWithMessage("core-ai non toglie piu' cio' che porta LiteRT").that(removed).contains("android.permission.FOREGROUND_SERVICE_DATA_SYNC")
       } else {
         assertWithMessage("$module dichiara permessi o componenti").that(elements).isEmpty()
       }
@@ -439,13 +559,43 @@ class Phase6ArchitectureTest {
 
     // I nomi vietati sono scritti in due pezzi: questo file non contiene mai il nome intero, cosi' non si segnala da solo.
 
-    /** Le tre librerie (coordinate o chiavi di appDeps) in un build.gradle. */
-    val ENGINE_LIBS_IN_BUILD = Regex("""\bcom\.google\.ai\.edge\.lite""" + """rt|\bcom\.google\.ml""" + """kit\b|\bappDeps\.(lite""" + """rtlmAndroid|mlkit""" + """TextRecognition|lite""" + """rt)\b""")
+    /** Le due librerie dei motori (coordinate o chiavi di appDeps) in un build.gradle: LiteRT-LM e LiteRT. */
+    val ENGINE_LIBS_IN_BUILD = Regex("""\bcom\.google\.ai\.edge\.lite""" + """rt|\bappDeps\.(lite""" + """rtlmAndroid|lite""" + """rt)\b""")
 
-    /** I pacchetti delle tre librerie nei sorgenti. */
-    val ENGINE_PACKAGES = Regex("""\bcom\.google\.ai\.edge\.lite""" + """rt|\bcom\.google\.ml""" + """kit\b|\borg\.tensorflow\.li""" + """te\b""")
+    /** I pacchetti delle due librerie dei motori nei sorgenti. */
+    val ENGINE_PACKAGES = Regex("""\bcom\.google\.ai\.edge\.lite""" + """rt|\borg\.tensorflow\.li""" + """te\b""")
 
-    val MLKIT_PACKAGE = Regex("""\bcom\.google\.ml""" + """kit\b""")
+    /** Migrazione R35 (Fase 5, D-R35-1): l'OCR offline dell'engine (Tesseract 5), modulo e pacchetto. */
+    const val VIEWER_OCR = "engine-viewer-" + "ocr"
+    val VIEWER_OCR_IN_BUILD = Regex("""project\(\s*['"]:engine-viewer-""" + """ocr['"]\s*\)""")
+    val VIEWER_OCR_PACKAGE = Regex("""\bdev\.antigravity\.fluidengine\.viewer\.o""" + """cr\b""")
+
+    /**
+     * Migrazione R35 (Fase 5, D-R35-1): ML Kit, le sue statistiche (DataTransport), la chiave di appDeps di prima e i Play services di ML Kit,
+     * vietati in ogni build.gradle; i due pacchetti, vietati nei sorgenti di produzione e nei manifest.
+     */
+    val GOOGLE_OCR_IN_BUILD = Regex(
+      """\bcom\.google\.ml""" + """kit\b|\bcom\.google\.android\.data""" + """transport\b|\bappDeps\.ml""" + """kit\w*|\bplay-services-ml""" + """kit""",
+    )
+    val GOOGLE_OCR_PACKAGES = Regex("""\bcom\.google\.ml""" + """kit\b|\bcom\.google\.android\.data""" + """transport\b""")
+
+    /**
+     * Migrazione R35 (Fase 5, D-R35-3): il trasporto e i fornitori di engine-ai che la galleria non nomina mai (regola 3). Di `ai.provider` e'
+     * ammesso solo `ContentPart` (la parte immagine di `guarda_foto`); `ai.tools`, `ai.bridge` e il resto restano liberi.
+     */
+    val ENGINE_AI_TRANSPORT = Regex(
+      """\bdev\.antigravity\.fluidengine\.ai\.(?:n""" + """et|orches""" + """trator|ke""" + """ys|spe""" + """ech)\b|""" +
+        """\bdev\.antigravity\.fluidengine\.ai\.pro""" + """vider\.(?!ContentPart\b)[\w*]""",
+    )
+
+    /** Migrazione R35 (Fase 5): moduli dell'engine fuori dal perimetro (HTTP verso i server MCP; un secondo LiteRT-LM). */
+    val ENGINE_OUT_OF_SCOPE_IN_BUILD = Regex("""['"]:engine-(?:ai-m""" + """cp|search-sem""" + """antic)['"]""")
+
+    /** I due soli file di engine-ai con codice HTTP, esenti per nome dalla regola 5 (mai raggiunti dalla galleria, tolti da R8). */
+    val ENGINE_AI_NET_FILES = setOf(
+      "engine/engine-ai/src/main/kotlin/dev/antigravity/fluidengine/ai/net/AiHttp.kt",
+      "engine/engine-ai/src/main/kotlin/dev/antigravity/fluidengine/ai/net/AiErrorMapper.kt",
+    )
 
     val LITERT_PACKAGE = Regex("""\bcom\.google\.ai\.edge\.lite""" + """rt\.|\borg\.tensorflow\.li""" + """te\b""")
 
@@ -499,6 +649,9 @@ class Phase6ArchitectureTest {
     )
     val AI_IMPORT = Regex("""\bdev\.pampa\.mycloudgallery\.core\.ai\.(\w+)""")
 
+    /** Migrazione R35 (Fase 5, D-R35-3): core-search resta puro, cieco all'IA, alla ricerca e alla cassaforte dell'engine. */
+    val SEARCH_FORBIDDEN_ENGINE_PACKAGES = Regex("""\bdev\.antigravity\.fluidengine\.(ai|sea""" + """rch|va""" + """ult)\b""")
+
     /** feature-search: niente NAS, niente indice, e dei motori e dei modelli solo contratti (e i fake nei test). */
     val FEATURE_SEARCH_FORBIDDEN_PACKAGES = Regex(
       """\bdev\.pampa\.mycloudgallery\.core\.(na""" + """s|in""" + """dex|naso""" + """ps|back""" + """up)\.|\bdev\.pampa\.mycloudgallery\.core\.(ai|models)\.(runtime|ocr|cutout|compute|down""" + """load|verify|source|shelf)\b""",
@@ -511,10 +664,10 @@ class Phase6ArchitectureTest {
       "core-family", "feature-library", "feature-nas", "feature-viewer", "feature-backup", "feature-integrations",
     )
 
-    /** §1.1. */
+    /** §1.1 (+ Migrazione R35 Fase 5, D-R35-1: core-ai legge il testo con `:engine-viewer-ocr`). */
     val ALLOWED_DEPS: Map<String, Set<String>> = mapOf(
       MODELS to setOf("core-common", "core-model", "core-trust", "core-nas", "core-rules"),
-      AI to setOf("core-common", "core-model", "core-trust", "core-index", "core-prepare", MODELS, "core-rules"),
+      AI to setOf("core-common", "core-model", "core-trust", "core-index", "core-prepare", MODELS, "core-rules", VIEWER_OCR),
       SEARCH to setOf("core-common", "core-model", "core-database", "core-library", "core-places", AI),
       FEATURE_SEARCH to setOf(SEARCH, "core-library", "core-imaging", "core-designsystem", AI, MODELS, "core-common", "core-model", "core-describe"),
     )

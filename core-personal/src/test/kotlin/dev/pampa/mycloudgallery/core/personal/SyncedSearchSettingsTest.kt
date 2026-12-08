@@ -43,7 +43,7 @@ class SyncedSearchSettingsTest {
   private val order = PersonalKey(PersonalKind.SETTING, PersonalFields.SETTINGS_SUBJECT, PersonalFields.SETTING_SEARCH_ORDER)
 
   private suspend fun contract(settings: SearchPersonalSettings) {
-    assertThat(settings.textReading.value).isEqualTo(TextReadingChoice.Off)
+    assertThat(settings.textReading.value).isEqualTo(TextReadingChoice.DEFAULT)
     assertThat(settings.searchOrder.value).isEqualTo(SearchOrderSetting.RECENT)
     settings.setTextReading(TextReadingChoice.OnForAccount(2))
     assertThat(settings.textReading.value).isEqualTo(TextReadingChoice.OnForAccount(2))
@@ -61,15 +61,15 @@ class SyncedSearchSettingsTest {
   fun laStessaSuiteDiContrattoPassaSuFakeEImplementazioneVera() = runTest {
     contract(FakeSearchPersonalSettings())
     contract(searchOf(world.device()))
-    assertThat(NoSearchPersonalSettings.textReading.value).isEqualTo(TextReadingChoice.Off)
+    assertThat(NoSearchPersonalSettings.textReading.value).isEqualTo(TextReadingChoice.DEFAULT)
     scope.cancel()
   }
 
   @Test
-  fun leVociAssentiSonoSpentaERecenti_ELaSolaLetturaNonScriveNiente() = runTest {
+  fun leVociAssentiSonoAttivaLocaleERecenti_ELaSolaLetturaNonScriveNiente() = runTest {
     val phone = world.device()
     val settings = searchOf(phone)
-    assertThat(settings.textReading.value).isEqualTo(TextReadingChoice.Off)
+    assertThat(settings.textReading.value).isEqualTo(TextReadingChoice.DEFAULT)
     assertThat(settings.searchOrder.value).isEqualTo(SearchOrderSetting.RECENT)
     assertThat(phone.store.entries.value).doesNotContainKey(reading)
     assertThat(phone.store.entries.value).doesNotContainKey(order)
@@ -92,14 +92,16 @@ class SyncedSearchSettingsTest {
     val tablet = world.device()
     val onPhone = searchOf(phone)
     val onTablet = searchOf(tablet)
-    onPhone.setTextReading(TextReadingChoice.OnForAccount(1))
-    assertThat(onTablet.textReading.value).isEqualTo(TextReadingChoice.Off)
-    syncAll(phone, tablet)
-    assertThat(onTablet.textReading.value).isEqualTo(TextReadingChoice.OnForAccount(1))
-    // Lo spegnimento vale ovunque (ultima modifica vince).
+    // Di default (D-R35-1) la lettura locale e' gia' attiva (v1); spegnerla su un dispositivo la spegne ovunque.
+    assertThat(onTablet.textReading.value).isEqualTo(TextReadingChoice.DEFAULT)
     onTablet.setTextReading(TextReadingChoice.Off)
     syncAll(tablet, phone)
     assertThat(onPhone.textReading.value).isEqualTo(TextReadingChoice.Off)
+    // Riattivarla su un dispositivo la riattiva su tutti gli altri dello stesso account (ultima modifica vince).
+    onPhone.setTextReading(TextReadingChoice.OnForAccount(2))
+    assertThat(onTablet.textReading.value).isEqualTo(TextReadingChoice.Off)
+    syncAll(phone, tablet)
+    assertThat(onTablet.textReading.value).isEqualTo(TextReadingChoice.OnForAccount(2))
     scope.cancel()
   }
 

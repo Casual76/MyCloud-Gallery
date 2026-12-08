@@ -48,4 +48,5 @@ fun ViewerServices.withAlbums(albums: ViewerAlbumActions): ViewerServices = View
   albums = albums,
   mediaAlbums = mediaAlbums,
   editor = editor,
+  askAria = askAria,
 )

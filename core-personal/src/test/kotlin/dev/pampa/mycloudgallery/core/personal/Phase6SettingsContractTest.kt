@@ -19,10 +19,10 @@ class Phase6SettingsContractTest {
     assertThat(PersonalFields.SETTING_MOTION_ANIMATION).isEqualTo("motion_animation")
   }
 
-  /** D41: spenta di default; un valore strano non accende mai la lettura del testo. */
+  /** D-R35-1: attiva di default in locale (Tesseract 5 offline); `0` e valori corrotti spengono la lettura. */
   @Test
-  fun laLetturaDelTestoESpentaSeLaVoceNonDiceAltro() {
-    assertThat(TextReadingChoice.fromValue(null)).isEqualTo(TextReadingChoice.Off)
+  fun laLetturaDelTestoEAttivaDiDefaultESiSpegneConZeroOValoriCorrotti() {
+    assertThat(TextReadingChoice.fromValue(null)).isEqualTo(TextReadingChoice.DEFAULT)
     assertThat(TextReadingChoice.fromValue(PersonalValue.Number(0))).isEqualTo(TextReadingChoice.Off)
     assertThat(TextReadingChoice.fromValue(PersonalValue.Number(-3))).isEqualTo(TextReadingChoice.Off)
     assertThat(TextReadingChoice.fromValue(PersonalValue.Flag(true))).isEqualTo(TextReadingChoice.Off)
@@ -32,7 +32,7 @@ class Phase6SettingsContractTest {
     for (choice in listOf(TextReadingChoice.Off, TextReadingChoice.OnForAccount(1), TextReadingChoice.OnForAccount(7))) {
       assertThat(TextReadingChoice.fromValue(TextReadingChoice.toValue(choice))).isEqualTo(choice)
     }
-    assertThat(NoSearchPersonalSettings.textReading.value).isEqualTo(TextReadingChoice.Off)
+    assertThat(NoSearchPersonalSettings.textReading.value).isEqualTo(TextReadingChoice.DEFAULT)
   }
 
   /** D48: "Recenti" di default, anche per un codice sconosciuto. Q16 (b): l'animazione e' accesa di default. */

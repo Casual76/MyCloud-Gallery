@@ -25,7 +25,6 @@ import dev.pampa.mycloudgallery.core.ai.contract.ModelImage
 import dev.pampa.mycloudgallery.core.ai.contract.OcrImage
 import dev.pampa.mycloudgallery.core.ai.contract.TextReader
 import dev.pampa.mycloudgallery.core.ai.contract.TextReadingSwitch
-import dev.pampa.mycloudgallery.core.ai.ocr.TextReadingShutdown
 import dev.pampa.mycloudgallery.core.ai.runtime.ModelInputs
 import dev.pampa.mycloudgallery.core.backup.contract.BackupFence
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneBytes
@@ -99,7 +98,7 @@ class AiGraphParts(
   val models: AiModels,
   val textSwitch: TextReadingSwitch,
   val reader: TextReader,
-  val shutdown: () -> TextReadingShutdown,
+  val releaseTextReader: () -> Unit = {},
   val roles: RolesSettings,
   val shares: suspend () -> List<String>,
   val nas: () -> NasAiRuntime?,
@@ -747,7 +746,7 @@ class AiGraph(
     statusMemory.clear()
     urgent.clear()
     runCatching { parts.releaseCutout() }
-    runCatching { parts.shutdown().onTurnedOff() }
+    runCatching { parts.releaseTextReader() }
     runCatching { buffer.clear() }
   }
 

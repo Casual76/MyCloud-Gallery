@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Le sole cartelle che il FileProvider delle integrazioni serve (Fase 5B, D29, C17): `cacheDir/share/` (copie da condividere, anche senza
-    posizione) e `cacheDir/edit/` (copie per "Modifica con…"). Niente `files-path`, niente `external-*`, niente radici: un file fuori da queste due
+    posizione), `cacheDir/edit/` (copie per "Modifica con…") e, dalla Fase 5B R35, `cacheDir/ai-bridge/` (le foto di `guarda_foto` per PampAI). Niente `files-path`, niente `external-*`, niente radici: un file fuori da queste tre
     cartelle non ha un URI. `cacheDir/rewrite/` (le copie di sicurezza di PhoneMediaRewriter) e `noBackupFilesDir/incoming/` non si servono mai.
     Il test `FileProviderPathsTest` e `Phase5BArchitectureTest` fanno fallire un cambiamento.
 -->
 <paths>
   <cache-path name="share" path="share/" />
   <cache-path name="edit" path="edit/" />
+  <!-- Fase 5B (R35): le foto di `guarda_foto` per PampAI (JPEG senza EXIF), consegnate da `GalleryAiToolHostProvider` con un permesso di lettura temporaneo. -->
+  <cache-path name="ai-bridge" path="ai-bridge/" />
 </paths>

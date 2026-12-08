@@ -27,8 +27,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
@@ -69,13 +72,33 @@ internal fun LiveTextOverlay(
   BoxWithConstraints(modifier.fillMaxSize()) {
     val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     val mapping = zoom.contentMapping(size, aspect)
-    val veil = MaterialTheme.colorScheme.primary.copy(alpha = VEIL_ALPHA)
-    val selected = MaterialTheme.colorScheme.primary.copy(alpha = SELECTED_ALPHA)
+    val scheme = MaterialTheme.colorScheme
+    val scrim = scheme.scrim.copy(alpha = VEIL_SCRIM_ALPHA)
+    val lineWash = scheme.primary.copy(alpha = LINE_WASH_ALPHA)
+    val lineBorder = scheme.primary.copy(alpha = LINE_BORDER_ALPHA)
+    val selected = scheme.primary.copy(alpha = SELECTED_ALPHA)
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val pad = mapping.pxToImageHeights(PAD_DP * density)
+    val holes = remember { Path() }
     if (state is LiveTextState.Highlighted) {
       Canvas(Modifier.fillMaxSize()) {
-        for (line in state.layout.lines.indices) fillQuad(geometry.lineQuad(line, pad), mapping, veil)
+        // Migrazione R35 Fase 5A-2 (D-R35-1, modello FluidLiveTextOverlay): il velo scuro oscura le aree senza testo
+        // ritagliando le righe in senso orario così le righe contigue si sommano; il testo resta nitido con un bordo fine.
+        holes.rewind()
+        val lineQuads = ArrayList<List<Offset>>(state.layout.lines.size)
+        for (line in state.layout.lines.indices) {
+          val q = geometry.lineQuad(line, pad)
+          if (q.size >= 3) {
+            lineQuads += q
+            addClockwiseQuad(holes, q, mapping)
+          }
+        }
+        clipPath(holes, ClipOp.Difference) { drawRect(scrim) }
+        val border = Stroke(LINE_BORDER_WIDTH.toPx())
+        for (q in lineQuads) {
+          fillQuad(q, mapping, lineWash)
+          strokeQuad(q, mapping, lineBorder, border)
+        }
       }
     }
     // Un solo punto di chiamata per "maniglie in movimento" e "barra": se cambiasse il punto di chiamata, la maniglia che si sta
@@ -120,6 +143,34 @@ private fun DrawScope.fillQuad(quad: List<Offset>, mapping: ContentMapping, colo
   quad.map(mapping::imageToScreen).forEachIndexed { index, p -> if (index == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
   path.close()
   drawPath(path, color)
+}
+
+private fun DrawScope.strokeQuad(
+  quad: List<Offset>,
+  mapping: ContentMapping,
+  color: androidx.compose.ui.graphics.Color,
+  stroke: Stroke,
+) {
+  if (quad.size < 3) return
+  val path = Path()
+  quad.map(mapping::imageToScreen).forEachIndexed { index, p -> if (index == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
+  path.close()
+  drawPath(path, color, style = stroke)
+}
+
+/** Aggiunge il quadrilatero in senso orario sullo schermo così le righe adiacenti si uniscono senza annullarsi nel ritaglio. */
+private fun addClockwiseQuad(target: Path, quad: List<Offset>, mapping: ContentMapping) {
+  val pts = quad.map(mapping::imageToScreen)
+  if (pts.size < 3) return
+  var signedArea = 0f
+  for (i in pts.indices) {
+    val a = pts[i]
+    val b = pts[(i + 1) % pts.size]
+    signedArea += a.x * b.y - b.x * a.y
+  }
+  val ordered = if (signedArea >= 0f) pts else pts.asReversed()
+  ordered.forEachIndexed { index, p -> if (index == 0) target.moveTo(p.x, p.y) else target.lineTo(p.x, p.y) }
+  target.close()
 }
 
 /**
@@ -242,5 +293,8 @@ private val BAR_SPACING: Dp = 4.dp
 private val BAR_GLYPH: Dp = 24.dp
 private val BAR_MARGIN: Dp = 8.dp
 private const val PAD_DP = 2f
-private const val VEIL_ALPHA = 0.16f
+private val LINE_BORDER_WIDTH: Dp = 1.dp
+private const val VEIL_SCRIM_ALPHA = 0.45f
+private const val LINE_WASH_ALPHA = 0.10f
+private const val LINE_BORDER_ALPHA = 0.75f
 private const val SELECTED_ALPHA = 0.34f

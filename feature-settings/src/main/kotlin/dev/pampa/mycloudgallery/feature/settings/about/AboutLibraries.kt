@@ -250,6 +250,31 @@ internal val ABOUT_LIBRARIES: List<AboutLibrary> = listOf(
     detail = "decodifica di immagini vettoriali SVG e SVGZ, versione 1.4",
     license = LibraryLicense.APACHE_2,
   ),
+  // --- OCR locale (Fase 5 R35, D-R35-1: :engine-viewer-ocr al posto di ML Kit) ------------------------------------------
+  AboutLibrary(
+    name = "Tesseract OCR",
+    author = "Google e i collaboratori di Tesseract",
+    detail = "riconoscimento del testo nelle foto sul telefono, versione 5.5.3",
+    license = LibraryLicense.APACHE_2,
+  ),
+  AboutLibrary(
+    name = "tessdata_fast (ita+eng)",
+    author = "Google e i collaboratori di Tesseract",
+    detail = "modelli LSTM locali italiano e inglese per la lettura del testo",
+    license = LibraryLicense.APACHE_2,
+  ),
+  AboutLibrary(
+    name = "Leptonica",
+    author = "Dan Bloomberg",
+    detail = "elaborazione immagini per Tesseract, versione 1.87.0 (con libpng, libjpeg-turbo, libtiff, libwebp, OpenJPEG, giflib, zlib)",
+    license = LibraryLicense.BSD_2,
+  ),
+  AboutLibrary(
+    name = "JavaCPP e JavaCPP Presets",
+    author = "Samuel Audet (bytedeco)",
+    detail = "collegamento nativo fra Kotlin e Tesseract/Leptonica, versione 1.5.14",
+    license = LibraryLicense.APACHE_2,
+  ),
   AboutLibrary(
     name = "Poko",
     author = "Drew Hamilton",

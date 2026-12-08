@@ -193,7 +193,9 @@ class SearchChainIntegrationTest {
     assertThat(tabletNas.start()).isTrue()
     assertThat(tablet.stack.roles.setRoles(indexer = false, preparer = false)).isInstanceOf(RolesChange.Saved::class.java)
     assertThat(tablet.stack.ai.indexer.value).isFalse()
-    assertThat(tablet.stack.textSwitch.state.value.activeHere).isFalse()
+    // D-R35-1: escludiamo il tablet dalla lettura locale per verificare che trovi comunque il testo dalla replica.
+    tablet.stack.textSwitch.excludeThisDevice()
+    assertThat(tablet.stack.textSwitch.currentState().activeHere).isFalse()
     checkNotNull(tabletNas.syncIndex(5.minutes))
     checkNotNull(tabletNas.scan(ScanMode.Full, 5.minutes))
     assertThat(tablet.stack.search.index.sizes).isEqualTo(photos.size to photos.size)
@@ -244,7 +246,8 @@ class SearchChainIntegrationTest {
     checkNotNull(phone.stack.ai.runStage(5.minutes, AiRunControl.ALWAYS))
 
     assertWithMessage("vettori salvati in locale").that(phone.stack.search.index.sizes.first).isEqualTo(photos.size)
-    assertWithMessage("voci in attesa della share pubblicabile").that(phone.stack.ai.publishStore.pending().waitingForShare).isEqualTo(photos.size)
+    // Con OCR locale attivo di default (D-R35-1), ogni foto genera 2 voci in attesa della share (vettore + OCR).
+    assertWithMessage("voci in attesa della share pubblicabile").that(phone.stack.ai.publishStore.pending().waitingForShare).isEqualTo(photos.size * 2)
     val devicesDir = ".mycloudgallery/devices"
     val written = if (realBackend.exists(REAL_COMMON, devicesDir)) realBackend.children(REAL_COMMON, devicesDir) else emptyList()
     for (device in written) assertThat(realBackend.exists(REAL_COMMON, "$devicesDir/$device/ai")).isFalse()

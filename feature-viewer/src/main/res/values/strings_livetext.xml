@@ -22,4 +22,13 @@
   <string name="livetext_msg_none_title">Nessun testo in questa foto</string>
   <string name="livetext_msg_none_detail">Non c\'è testo da selezionare qui.</string>
   <string name="livetext_reading">Leggo il testo…</string>
+
+  <!-- Fase 5A-2 (D-R35-1): ricerca nel testo della foto e azioni rapide (telefono, email, link, IBAN). -->
+  <string name="livetext_find_placeholder">Cerca nel testo</string>
+  <string name="livetext_action_call">Chiama %1$s</string>
+  <string name="livetext_action_email">Scrivi a %1$s</string>
+  <string name="livetext_action_open_link">Apri %1$s</string>
+  <string name="livetext_action_copy_iban">Copia IBAN %1$s</string>
+  <string name="livetext_iban_chip">IBAN · %1$s</string>
+  <string name="livetext_iban_clip_label">IBAN dalla foto</string>
 </resources>

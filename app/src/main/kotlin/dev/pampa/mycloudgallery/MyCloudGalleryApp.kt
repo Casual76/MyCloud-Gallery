@@ -10,7 +10,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dev.antigravity.fluidengine.net.EngineConditions
 import dev.pampa.mycloudgallery.ai.AiStack
 import dev.pampa.mycloudgallery.ai.CutoutShareEnv
-import dev.pampa.mycloudgallery.ai.TextReadingStartup
+import dev.pampa.mycloudgallery.core.ai.ocr.TesseractTextReader
 import dev.pampa.mycloudgallery.backup.FiveBUi
 import dev.pampa.mycloudgallery.core.common.perf.AfterFirstDraw
 import dev.pampa.mycloudgallery.core.common.perf.AvvioTrace
@@ -93,6 +93,10 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
   @Inject
   lateinit var facesLazy: dagger.Lazy<dev.pampa.mycloudgallery.faces.FacesGraph>
 
+  /** Fase 5B (R35): il ponte delle persone (i nomi in `dettagli_media` di PampAI, con le regole del descrittore). */
+  @Inject
+  lateinit var peopleBridgeLazy: dagger.Lazy<dev.pampa.mycloudgallery.faces.PeopleBridge>
+
   /**
    * Fase 9 (P13): i ricordi (`MemoriesModule`) e la mappa (`MapModule`). Nascono con il processo **senza I/O**: i ricordi si montano da soli dopo il primo
    * disegno utile con la famiglia pronta (lo scaffale si legge allora, fuori dal thread principale); la mappa non fa niente finche' qualcuno non la guarda.
@@ -154,9 +158,9 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     // OA-2 / OB-7 (C472): il registro locale dei crash, PRIMA di tutto (anche di Hilt e della lettura del testo): un'eccezione non gestita lascia nel telefono dove si e' rotta
     // (classi e cornici nostre, mai un messaggio), e la Diagnostica la mostra e la esporta. Incatenato al gestore di sistema, non fa I/O finche' non cade qualcosa.
     CrashLogHandler.install(this, BuildConfig.VERSION_CODE.toLong())
-    // Fase 6 (D41): PRIMA di ogni altra cosa, anche dell'iniezione di Hilt: con la lettura del testo non attiva qui si annullano i lavori
-    // di DataTransport e se ne tolgono coda e identificativo. Nessuna classe di ML Kit si carica (MlKitOffAtStartupDeviceTest).
-    AvvioTrace.section("MCG:app:letturaTesto") { TextReadingStartup.run(this) }
+    // Fluid Engine 4.0 R35 (Fase 5, D-R35-1): configura OCR 100% locale (`ita+eng`, Tesseract 5, `FluidLiveText.enabled = false`
+    // cosi' ogni lettura resta dietro `GatedTextReader` e `HiddenMask`). ML Kit e DataTransport sono stati rimossi.
+    AvvioTrace.section("MCG:app:letturaTesto") { TesseractTextReader.configureLiveText(this) }
     AvvioTrace.section("MCG:app:hilt") { super.onCreate() }
     // Fluid Engine 4.0 R35 (Fase 0, F8.24): tiene aggiornato FluidDeviceConditions (rete, batteria, calore) fuori dal thread principale.
     AvvioTrace.section("MCG:app:condizioni") { EngineConditions.install(this) }
@@ -210,6 +214,12 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     gallery.analysisStatus = ai.ai.analysis
     gallery.searchViewer = AvvioTrace.section("MCG:app:viewerAi") {
       ai.viewerHooks(graph, gallery, CutoutShareEnv(integrations.shareCache, integrations.uris, integrations.shareHolder, integrations.revoker))
+    }
+    // Fase 5B (R35): il ponte AI con PampAI e «Cerca in Pampa» (`GalleryAiToolHostProvider`, cerca_in_pampa, vettori_del_testo, dettagli_media, guarda_foto) e
+    // «Chiedi ad Aria» nel viewer e nella ricerca. Prima di qualunque richiesta di un'altra app e di qualunque schermata; la revoca e' con le altre porte
+    // d'ingresso (`IntegrationsGraph.revokeAll`: azzeramento, famiglia che cambia).
+    AvvioTrace.section("MCG:app:ponteAi") {
+      dev.pampa.mycloudgallery.ai.bridge.GalleryAiBridgeWiring.install(this, gallery, ai, integrations, faces, peopleBridgeLazy.get(), lockController, graph.scope)
     }
     // Fase 6 (P9): lo strumento di valutazione della ricerca, solo in debug (in release la funzione e' vuota).
     dev.pampa.mycloudgallery.debugtools.DeveloperTools.installSearch(ai, gallery, this)

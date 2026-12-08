@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -82,7 +83,7 @@ class ReleaseStoppedUpdateTest {
     }
     assertThat(composeRule.onAllNodesWithText(string(dev.pampa.mycloudgallery.R.string.release_stopped_title)).fetchSemanticsNodes()).isNotEmpty()
     composeRule.onNodeWithText("navigazione dell'app").assertDoesNotExist()
-    composeRule.onNodeWithText(string(dev.pampa.mycloudgallery.feature.update.R.string.update_action)).performClick()
+    composeRule.onNodeWithContentDescription(string(dev.pampa.mycloudgallery.feature.update.R.string.update_action)).performClick()
     assertThat(installs).containsExactly("aggiorna")
     // La Diagnostica resta raggiungibile.
     composeRule.onNodeWithText(string(dev.pampa.mycloudgallery.R.string.release_open_diagnostics)).assertExists()
@@ -98,7 +99,7 @@ class ReleaseStoppedUpdateTest {
         }
       }
     }
-    composeRule.onNodeWithText(string(dev.pampa.mycloudgallery.feature.update.R.string.update_check_now)).performClick()
+    composeRule.onNodeWithContentDescription(string(dev.pampa.mycloudgallery.feature.update.R.string.update_check_now)).performClick()
     assertThat(checks).containsExactly("controlla")
   }
 

@@ -20,7 +20,10 @@
 //     non e' facoltativa; c'e' `MlKitInitProvider` (ML Kit partirebbe da solo all'avvio del processo); un componente di ML Kit, di
 //     DataTransport, dei Play services, di Firebase, di Play o di LiteRT (`thirdPartyComponentPrefixes`) non e' nell'elenco chiuso
 //     `allowedThirdPartyComponents` o e' esportato: una versione nuova di una libreria che aggiunge un componente (che potrebbe
-//     avviarsi da solo e mandare statistiche con la lettura del testo spenta, L49) fa fallire il build.
+//     avviarsi da solo e mandare statistiche) fa fallire il build. Dalla Fase 5 della migrazione R35 (D-R35-1) ML Kit, DataTransport e
+//     Play services non ci sono piu' (l'OCR e' Tesseract 5 offline, `:engine-viewer-ocr`): l'elenco chiuso non ammette piu' nessun loro
+//     componente, e i prefissi e `MlKitInitProvider` restano vietati come difesa in profondita' (non possono rientrare in silenzio);
+//   - (Migrazione R35, Fase 0/5) una voce `<queries>` (pacchetto, provider o intent) che non e' nei tre elenchi chiusi `allowedQuery*`.
 //
 //   - (Fase 10, P4, D14-D17) la `MainActivity` non ha le impostazioni delle finestre (`mainActivityPolicy`): `launchMode`
 //     (`singleInstancePerTask`, o il piano B `singleTask` dichiarato in docs/decisioni.md), i `configChanges` di D14 (rotazione, ridimensionamento,
@@ -65,6 +68,13 @@ ext.releaseManifestPolicy = [
     // espone la Libreria (vista corrente, ricerca, album, solo-NAS, URI opachi TTL di MediaDocumentsProvider) alle sole app firmate
     // con la stessa chiave Pampa (`FluidMediaSourceProvider.isCallerAllowed` -> `SecurityException` su call e openTypedAssetFile).
     'dev.pampa.mycloudgallery.feature.integrations.provider.GalleryMediaSourceProvider',
+    // Migrazione Fluid Engine 4.0 R35 (Fase 5, D-R35-3 approvata dall'utente; stessa deroga mirata D32 same-signature del provider qui sopra):
+    // l'ospite del ponte con PampAI (`AiToolHostProvider` di `engine-ai-bridge`, in `:app`), autorita' `${applicationId}.ai.tools`, esportato
+    // SENZA `android:permission` per ricetta dell'engine (dalla 3.0.0 il permesso `AI_TOOLS` non esiste piu': con un permesso nessun cliente
+    // potrebbe chiamarlo). Il cancello e' a ogni `call`: `AiToolHostProvider.isCallerTrusted` vuole la STESSA firma (`checkSignatures` ==
+    // SIGNATURE_MATCH), altrimenti `SecurityException`; poi `EntryGate` (blocco app) e `HiddenMask` fail-closed. Quattro tool `readOnly`
+    // (`cerca_in_pampa`, `vettori_del_testo`, `dettagli_media`, `guarda_foto`). Riga in docs/sicurezza.md §4-bis.
+    'dev.pampa.mycloudgallery.ai.bridge.GalleryAiToolHostProvider',
   ],
   // Per i componenti esportati qui sopra che devono essere protetti: il permesso che il componente DEVE
   // dichiarare (android:permission). Senza, o con un altro, il manifest non passa.
@@ -163,9 +173,10 @@ ext.releaseManifestPolicy = [
     // solo al Macrobenchmark (variante benchmarkRelease, `app/src/benchmarkRelease/`, P9): non e' un punto d'ingresso
     // che la release deve avere. AndroidManifest.xml lo toglie con tools:node="remove".
     'androidx.profileinstaller.ProfileInstallReceiver',
-    // Fase 6 (P0, D41, risposta Q4): il provider con cui ML Kit si inizializza da solo all'avvio del processo. Lo toglie il manifest di
-    // core-ai con tools:node="remove" (la via documentata da Google per l'avvio manuale): con la lettura del testo spenta ML Kit non
-    // deve partire. `MlKit.initialize` lo chiama solo il cancello di core-ai/.../ocr/ (Phase6ArchitectureTest, tools/check.ps1).
+    // Fase 6 (P0, D41, risposta Q4): il provider con cui ML Kit si inizializza da solo all'avvio del processo. Migrazione R35 (Fase 5,
+    // D-R35-1): ML Kit e' stato tolto del tutto (OCR con Tesseract 5 offline, `:engine-viewer-ocr`) e il manifest di core-ai non ha piu'
+    // bisogno di toglierlo. Resta vietato per nome come difesa in profondita': se una dipendenza riportasse ML Kit, il build fallisce qui
+    // (oltre che in Phase6ArchitectureTest, che vieta ML Kit e DataTransport in ogni build.gradle e sorgente, e in tools/check.ps1 sul DEX).
     'com.google.mlkit.common.internal.MlKitInitProvider',
   ],
   // Fase 6 (P0, D3, D38): le sole librerie native del sistema che l'app puo' chiedere, tutte FACOLTATIVE (android:required="false"):
@@ -175,11 +186,13 @@ ext.releaseManifestPolicy = [
     'libOpenCL.so',
     'libvndksupport.so',
   ],
-  // Fase 6 (P0, D38, D41, L49): i componenti che ML Kit (text-recognition 16.0.1 e le sue dipendenze: Play services, DataTransport,
-  // Firebase Components) porta nel manifest fuso. Elenco CHIUSO, per nome: tutti NON esportati e inerti finche' ML Kit non parte (con
-  // la lettura del testo spenta non parte mai: `MlKitInitProvider` e' tolto). Un componente con uno di questi prefissi che non e' qui
-  // fa fallire la verifica: una versione nuova della libreria potrebbe portarne uno che si avvia da solo. Lo stesso elenco lo controlla
-  // tools/check.ps1 sull'APK vero (anche nell'altra direzione: un componente sparito va tolto da qui). docs/sicurezza.md 4-bis.
+  // Fase 6 (P0, D38, D41, L49): i prefissi dei componenti delle librerie di Google (ML Kit, Play services, DataTransport, Firebase
+  // Components, Play, LiteRT), di Glance e del Fluid Engine. Ogni componente con uno di questi prefissi deve essere nell'elenco CHIUSO
+  // `allowedThirdPartyComponents` (per nome, NON esportato), altrimenti la verifica fallisce: una versione nuova di una libreria potrebbe
+  // portarne uno che si avvia da solo. Lo stesso elenco lo controlla tools/check.ps1 sull'APK vero (anche nell'altra direzione: un
+  // componente sparito va tolto da qui). Migrazione R35 (Fase 5, D-R35-1): ML Kit, DataTransport e Play services sono stati tolti; i loro
+  // prefissi restano qui come difesa in profondita' (con nessun loro nome nell'elenco chiuso, un loro componente fa fallire il build).
+  // docs/sicurezza.md 4-bis.
   thirdPartyComponentPrefixes: [
     'com.google.mlkit.',
     'com.google.android.datatransport.',
@@ -194,15 +207,9 @@ ext.releaseManifestPolicy = [
     'dev.antigravity.fluidengine.',
   ],
   allowedThirdPartyComponents: [
-    // ML Kit: il registro dei suoi componenti interni (Firebase Components). Lo legge MlKitContext quando ML Kit si inizializza.
-    'com.google.mlkit.common.internal.MlKitComponentDiscoveryService',
-    // Play services (play-services-base): l'activity che mostra i dialoghi di risoluzione dei Play services. Mai avviata dall'app.
-    'com.google.android.gms.common.api.GoogleApiActivity',
-    // DataTransport (le statistiche di ML Kit): registro dei backend (voce `cct`), JobService e receiver che inviano la coda.
-    // Partono solo dopo che ML Kit ha messo qualcosa in coda, cioe' solo con la lettura del testo attiva (D41).
-    'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery',
-    'com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService',
-    'com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver',
+    // Migrazione R35 (Fase 5, D-R35-1): tolti i cinque componenti che ML Kit portava (`MlKitComponentDiscoveryService`, `GoogleApiActivity`
+    // dei Play services, `TransportBackendDiscovery`, `JobInfoSchedulerService` e `AlarmManagerSchedulerBroadcastReceiver` di DataTransport):
+    // con Tesseract 5 offline (`:engine-viewer-ocr`) nessuna libreria di Google porta piu' componenti nel manifest fuso.
     // Fase 10 (P3, D10, D40; Glance 1.1.1, `glance-appwidget`): i componenti interni di Glance, tutti **non esportati** (lo dichiara il suo manifest). Nessuno parte da solo:
     // le due activity trampolino servono alle azioni con una lambda (il widget usa solo azioni di avvio di un'activity, nessuna lambda), i ricevitori alle sessioni di Glance
     // (il widget non ne apre: `GalleryWidgetReceiver` e' un `AppWidgetProvider` e usa Glance solo per comporre i `RemoteViews`). `GlanceRemoteViewsService` non c'e': vedi
@@ -232,9 +239,31 @@ ext.releaseManifestPolicy = [
   // Gli <intent> generici con mimeType="*/*" ereditati da engine-ui (SEND/SEND_MULTIPLE/VIEW non usati) sono rimossi da FilterNativeLibraries.
   allowedQueryPackages: [
     'com.wireguard.android',
+    // Migrazione R35 (Fase 5, D-R35-3): `engine-ai-bridge` (F9.1, F9.1b) dichiara per nome PampAI e Pampa Store (e le loro versioni di
+    // sviluppo): «Chiedi ad Aria» (`AiAssistClient`) deve vedere PampAI su Android 11+ e «Installa PampAI» apre Pampa Store. Solo visibilita'
+    // di pacchetti con il loro nome (mai QUERY_ALL_PACKAGES), nessun permesso: chi risponde lo decide PampAI, dalla firma.
+    'dev.pampa.pampai',
+    'dev.pampa.pampai.debug',
+    'com.pampa.store',
+    'com.pampa.store.debug',
+    // Migrazione R35 (Fase 5, D-R35-3): `engine-ai-ui` (R4) dichiara per nome le app Pampa di cui PampAI usa gli strumenti, per l'icona nella
+    // riga di stato dell'assistente (`FluidAssistantStatusRow`: «Leggo il meteo» con l'icona dell'app); un'app che non si vede ha il glifo
+    // dell'ambito. Solo visibilita' per nome, nessun permesso, nessun dato scambiato. `dev.pampa.pampai` e' gia' sopra.
+    'dev.antigravity.classevivaexpressive',
+    'dev.antigravity.fluidtransit',
+    'dev.pampa.fluidweather',
+    'dev.pampa.pampanotes',
+    'dev.pampa.mail',
+    'dev.pampa.mycloudgallery',
+    'com.p2r3.convert',
+    'dev.pampa.fluidify',
   ],
   allowedQueryProviders: [],
-  allowedQueryIntents: [],
+  allowedQueryIntents: [
+    // Migrazione R35 (Fase 5, D-R35-3): `engine-search` (F8.22, «Cerca in Pampa») vede i provider del ponte delle altre app Pampa che
+    // rispondono alla ricerca (azione senza tipo). Solo visibilita' (Android 11+), nessun permesso; le risposte passano dal ponte firmato.
+    'dev.antigravity.fluidengine.search.SEARCH',
+  ],
   // Fase 10 (P3, D6, D8, D10, Q4 (a)): il widget. Il ricevitore e' **uno solo** nel manifest fuso, non esportato; i file `appwidget-provider` (percorsi dalla radice, separati da `|`)
   // dichiarano solo la Home e nessuna sveglia. `widgetCategory` non e' nel manifest ma nel file `xml/` a cui rimanda, quindi si legge il sorgente.
   widgetPolicy: [

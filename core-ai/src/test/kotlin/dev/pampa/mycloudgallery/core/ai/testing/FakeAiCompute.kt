@@ -121,7 +121,7 @@ class FakeAiCompute(
       if (ok && AiClass.OCR in todo) {
         val source = if (candidate.kind == MediaKind.VIDEO) OcrSource.FRAMES else OcrSource.ANALYSIS
         val read = reader.read(OcrImage(input, 1024, 768, source))
-        val body = OcrBody(OcrEngineCode.MLKIT_V2_LATIN, recipe.ocrVersion, source, read.lines.take(AiLimits.MAX_OCR_LINES))
+        val body = OcrBody(OcrEngineCode.CURRENT, recipe.ocrVersion, source, read.lines.take(AiLimits.MAX_OCR_LINES))
         results.saveText(key, body)
         if (share != null) publisher.stage(share, listOf(AiEntry.Text(key, body)))
       }

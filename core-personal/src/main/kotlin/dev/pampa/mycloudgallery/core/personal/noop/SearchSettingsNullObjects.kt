@@ -8,11 +8,11 @@ import dev.pampa.mycloudgallery.core.personal.contract.TextReadingChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-// Fase 6 (P0): i null-object delle impostazioni personali nuove. Falliscono CHIUSI: la lettura del testo resta spenta (ML Kit non
-// parte, D41) e nessuna scelta si salva; l'ordine e' il default.
+// Fase 6 / R35 Fase 5 (`D-R35-1`): i null-object delle impostazioni personali della ricerca.
+// Con OCR 100% locale (Tesseract 5, zero telemetria) il default e' `TextReadingChoice.DEFAULT`; nessuna scelta si salva.
 
 object NoSearchPersonalSettings : SearchPersonalSettings {
-  override val textReading: StateFlow<TextReadingChoice> = MutableStateFlow(TextReadingChoice.Off)
+  override val textReading: StateFlow<TextReadingChoice> = MutableStateFlow(TextReadingChoice.DEFAULT)
 
   override suspend fun setTextReading(choice: TextReadingChoice) = Unit
 

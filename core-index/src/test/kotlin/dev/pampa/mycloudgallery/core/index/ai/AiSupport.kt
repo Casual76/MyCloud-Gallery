@@ -34,6 +34,7 @@ import dev.pampa.mycloudgallery.core.model.OcrSource
 import dev.pampa.mycloudgallery.core.model.SpaceCode
 import dev.pampa.mycloudgallery.core.model.VecSource
 import dev.pampa.mycloudgallery.core.trust.data.AiClass
+import dev.pampa.mycloudgallery.core.trust.data.AiFormatSupport
 import dev.pampa.mycloudgallery.core.trust.data.AiSegments
 import dev.pampa.mycloudgallery.core.trust.data.HeadKind
 import dev.pampa.mycloudgallery.core.trust.data.OcrBody
@@ -202,10 +203,18 @@ class AiDevice(val ai: AiWorld, val base: TestDevice) {
   fun remote(fs: ((String) -> NasFileSystem)? = null): NasRemoteIndex =
     NasRemoteIndex(fs ?: { ai.world.nas.share(it) }, { ai.world.trust.state }, base.account, Dispatchers.Unconfined)
 
-  fun aiRemote(fs: ((String) -> NasFileSystem)? = null): NasAiRemoteIndex =
-    NasAiRemoteIndex(fs ?: { ai.world.nas.share(it) }, { ai.world.trust.state }, base.account, Dispatchers.Unconfined)
+  fun aiRemote(fs: ((String) -> NasFileSystem)? = null): NasAiRemoteIndex = aiRemoteReading(AiFormatSupport.CURRENT, fs)
 
-  fun shareSync(remote: NasRemoteIndex = remote(), aiRemote: NasAiRemoteIndex = aiRemote(), maxBytesPerShare: Long = AiShareSync.DEFAULT_MAX_BYTES_PER_SHARE): AiShareSync =
+  /** Come [aiRemote], per un'app che sa leggere [support] (Fase 5B R35: un'app piu' vecchia ne legge di meno). */
+  fun aiRemoteReading(support: AiFormatSupport, fs: ((String) -> NasFileSystem)? = null): NasAiRemoteIndex =
+    NasAiRemoteIndex(fs ?: { ai.world.nas.share(it) }, { ai.world.trust.state }, base.account, Dispatchers.Unconfined, support = support)
+
+  fun shareSync(
+    remote: NasRemoteIndex = remote(),
+    aiRemote: NasAiRemoteIndex = aiRemote(),
+    maxBytesPerShare: Long = AiShareSync.DEFAULT_MAX_BYTES_PER_SHARE,
+    support: AiFormatSupport = AiFormatSupport.CURRENT,
+  ): AiShareSync =
     AiShareSync(
       remote = aiRemote,
       store = aiStore,
@@ -216,6 +225,7 @@ class AiDevice(val ai: AiWorld, val base: TestDevice) {
       listDevices = { remote.devices(it) },
       startRound = { aiRemote.startRound() },
       maxBytesPerShare = maxBytesPerShare,
+      support = support,
     )
 
   /** Il motore della Fase 4, con (o senza) l'aggancio delle teste `ai`. */

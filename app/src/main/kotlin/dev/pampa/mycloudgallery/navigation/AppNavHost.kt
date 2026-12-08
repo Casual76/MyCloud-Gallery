@@ -102,6 +102,8 @@ import dev.pampa.mycloudgallery.feature.search.FindSimilarEffect
 import dev.pampa.mycloudgallery.feature.search.SearchViewModel
 import dev.pampa.mycloudgallery.feature.search.rememberSearchSource
 import dev.pampa.mycloudgallery.main.ViewerHostState
+import dev.pampa.mycloudgallery.ai.bridge.MediaLinkEffect
+import dev.pampa.mycloudgallery.ai.bridge.MediaLinkHostViewModel
 import dev.pampa.mycloudgallery.root.BlockedScreen
 import dev.pampa.mycloudgallery.root.KeystoreUi
 import dev.pampa.mycloudgallery.root.KeystoreUnavailableScreen
@@ -275,6 +277,10 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
   // Fase 10 (P13, §2.2, D9): il tocco sul widget, servito qui (sotto il blocco app, solo dalla finestra principale): viewer, pagina del ricordo o Libreria.
   val widgetHost: WidgetHostViewModel? = if (destination == RootDestination.Main) hiltViewModel() else null
   if (widgetHost != null) WidgetTapEffect(nav, viewer, widgetHost, openViewer)
+  // Fase 5B (R35): l'indirizzo di un media (`mycloudgallery://media/<uuid>`, «Cerca in Pampa», Aria), servito qui come il widget: sotto il blocco app, solo dalla
+  // finestra principale, e solo se il media e' visibile adesso e non nascosto (il filtro fallisce chiuso).
+  val mediaLinkHost: MediaLinkHostViewModel? = if (destination == RootDestination.Main) hiltViewModel() else null
+  if (mediaLinkHost != null) MediaLinkEffect(viewer, mediaLinkHost, toMain = { nav.popBackStack<MainRoute>(inclusive = false) }, openViewer = openViewer)
   val mapHost: MapHostViewModel? = if (destination == RootDestination.Main) hiltViewModel() else null
   val mapActions = remember(nav, viewer, mapHost, gallery) { mapHost?.let { host -> AppMapActions(nav, viewer, host) { gallery?.viewerServices } } }
   if (mapHost != null) MapHostEffect(nav, viewer, mapHost)

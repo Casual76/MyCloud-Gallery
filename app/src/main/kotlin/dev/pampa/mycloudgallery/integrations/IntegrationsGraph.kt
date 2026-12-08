@@ -469,6 +469,8 @@ class IntegrationsGraph(
     PickerPorts.reset()
     ReceivePorts.reset()
     MediaSourcePorts.reset()
+    // Fase 5B (R35): il ponte AI (PampAI, «Cerca in Pampa») non risponde piu', «Chiedi ad Aria» si chiude e le foto consegnate si cancellano.
+    dev.pampa.mycloudgallery.ai.bridge.GalleryAiBridgePorts.revoke()
     IntegrationCounters.reset()
     FlowCounters.reset()
   }

@@ -17,10 +17,15 @@ import dev.pampa.mycloudgallery.core.trust.data.OcrText
 object OcrBodies {
 
   /** Il corpo di [raw] letto da [source], o null se nemmeno senza righe entra nei tetti. Senza righe valide il corpo e' vuoto ("letto, nessun testo"). */
-  fun of(source: OcrSource, raw: List<OcrLine>, recipe: AiRecipe = AiRecipe.CURRENT): OcrBody? {
+  fun of(
+    source: OcrSource,
+    raw: List<OcrLine>,
+    recipe: AiRecipe = AiRecipe.CURRENT,
+    engine: OcrEngineCode = OcrEngineCode.CURRENT,
+  ): OcrBody? {
     val lines = raw.mapNotNull(::clean).take(AiLimits.MAX_OCR_LINES).toMutableList()
     while (true) {
-      val body = OcrBody(OcrEngineCode.MLKIT_V2_LATIN, recipe.ocrVersion, source, lines)
+      val body = OcrBody(engine, recipe.ocrVersion, source, lines)
       if (AiSegments.admits(body)) return body
       // Oltre il tetto dei byte del corpo: si tolgono le ultime righe (le prime sono quelle in alto).
       if (lines.isEmpty()) return null

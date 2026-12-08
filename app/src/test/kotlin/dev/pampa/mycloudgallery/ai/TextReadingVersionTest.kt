@@ -49,14 +49,15 @@ class TextReadingVersionTest {
   @Test
   fun i7_ancheAllAvvioDelProcessoLaMemoriaConUnaVersioneVecchiaDiceSpentaQui() {
     val file = File(tmp.root, TextReadingMemory.FILE)
-    // L'utente ha acceso la lettura con il testo 1 su questo dispositivo (scelta vista e avviso del testo 1 visto qui).
+    // L'utente aveva salvato una scelta con la versione 1 (es. dopo averla riattivata da spenta).
     TextReadingMemory(file, current = 1).apply {
-      saveSeen(TextReadingChoice.OnForAccount(1))
-      acceptNotice(1)
+      chooseLocally(TextReadingChoice.Off)
+      chooseLocally(TextReadingChoice.OnForAccount(1))
+      markSynced()
     }
     assertThat(TextReadingMemory(file, current = 1).state().activeHere).isTrue()
-    // Un aggiornamento dell'app porta il testo 2: chi ha accettato l'1 non legge piu' (TextReadingStartup usa questo stato).
-    assertThat(TextReadingMemory(file, current = 2).state().activeHere).isFalse()
+    // Un aggiornamento dell'app porta il testo 2 con una scelta di versione 1: non e' attiva qui finche' non conferma.
+    assertThat(TextReadingMemory.stateOf(TextReadingChoice.OnForAccount(1), excluded = false, noticeVersion = 1, current = 2).activeHere).isFalse()
   }
 
   @Test
@@ -68,7 +69,7 @@ class TextReadingVersionTest {
       choice = choice,
       setChoice = { choice.value = it; true },
       memory = memory,
-      shutdown = { error("nessuno spegnimento atteso: la lettura non era attiva qui") },
+      onRelease = { error("nessuno spegnimento atteso: la lettura non era attiva qui") },
     )
     assertThat(switch.state.value.activeHere).isFalse()
     switch.includeThisDevice()
@@ -77,5 +78,53 @@ class TextReadingVersionTest {
     switch.enableForAccount(TextReadingConsent(textVersion = 2, shownAtMonotonicNanos = 0L))
     withTimeout(Attese.TETTO_MS) { switch.state.first { it.activeHere } }
     assertThat(choice.value).isEqualTo(TextReadingChoice.OnForAccount(2))
+  }
+
+  @Test
+  fun r35_migrazioneDaFileLegacyV1eV2SpentiConservaOffAncheSenzaRegistro() {
+    // File legacy v1 ("1\n0\n0\n"): l'utente aveva la lettura spenta.
+    val fileV1 = File(tmp.root, "text-reading-v1").apply { writeText("1\n0\n0\n") }
+    val switchV1 = AppTextReadingSwitch(
+      scope = scope,
+      choice = MutableStateFlow(null),
+      setChoice = { false },
+      memory = TextReadingMemory(fileV1, current = 2),
+    )
+    assertThat(switchV1.state.value).isEqualTo(TextReadingState.Off)
+    assertThat(switchV1.state.value.activeHere).isFalse()
+
+    // File legacy v2 gia' sincronizzato con Off ("2\n0\n0\n1\n0\n"): non deve riaccendersi al riavvio offline.
+    val fileV2 = File(tmp.root, "text-reading-v2").apply { writeText("2\n0\n0\n1\n0\n") }
+    val switchV2 = AppTextReadingSwitch(
+      scope = scope,
+      choice = MutableStateFlow(null),
+      setChoice = { false },
+      memory = TextReadingMemory(fileV2, current = 2),
+    )
+    assertThat(switchV2.state.value).isEqualTo(TextReadingState.Off)
+    assertThat(switchV2.state.value.activeHere).isFalse()
+
+    // File assente (nuova installazione o nessuna scelta precedente salvata): default locale attivo.
+    val fresh = AppTextReadingSwitch(
+      scope = scope,
+      choice = MutableStateFlow(null),
+      setChoice = { false },
+      memory = TextReadingMemory(File(tmp.root, "text-reading-fresh"), current = 2),
+    )
+    assertThat(fresh.state.value).isEqualTo(TextReadingState.OnForAccount(thisDevice = true))
+
+    // File esistente ma corrotto, tronco, con formato sconosciuto o non leggibile: fallisce chiuso su Off.
+    val malformed = listOf(
+      "tronco" to "2\n0\n",
+      "formato-sconosciuto" to "99\n1\n0\n1\n0\n",
+      "versione-non-numerica" to "3\nabc\n0\n1\n0\n",
+      "vuoto" to "",
+    )
+    for ((name, content) in malformed) {
+      val f = File(tmp.root, "text-reading-$name").apply { writeText(content) }
+      assertThat(TextReadingMemory(f, current = 2).state()).isEqualTo(TextReadingState.Off)
+    }
+    val unreadableDir = File(tmp.root, "text-reading-dir").apply { mkdirs() }
+    assertThat(TextReadingMemory(unreadableDir, current = 2).state()).isEqualTo(TextReadingState.Off)
   }
 }

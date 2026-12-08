@@ -1,21 +1,26 @@
 package dev.pampa.mycloudgallery.core.ai.ocr
 
+import androidx.compose.ui.geometry.Offset
 import com.google.common.truth.Truth.assertThat
-import dev.pampa.mycloudgallery.core.ai.contract.AiDiag
+import dev.antigravity.fluidengine.viewer.ocr.FluidRecognizedBlock
+import dev.antigravity.fluidengine.viewer.ocr.FluidRecognizedLine
+import dev.antigravity.fluidengine.viewer.ocr.FluidRecognizedText
+import dev.antigravity.fluidengine.viewer.ocr.FluidRecognizedWord
+import dev.antigravity.fluidengine.viewer.ocr.FluidTextQuad
 import dev.pampa.mycloudgallery.core.ai.contract.AiEngineError
 import dev.pampa.mycloudgallery.core.ai.contract.AiEngineException
 import dev.pampa.mycloudgallery.core.ai.contract.OcrImage
 import dev.pampa.mycloudgallery.core.ai.contract.OcrResult
 import dev.pampa.mycloudgallery.core.ai.contract.TextReadingState
 import dev.pampa.mycloudgallery.core.ai.testing.AiTestInputs
-import dev.pampa.mycloudgallery.core.common.diagnostics.DiagCode
+import kotlin.math.abs
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /**
- * Fase 6 (P4, D41, E-A18, E-A19; "Fatto quando": con la lettura spenta nessuna classe di ML Kit si carica e nulla si pianifica, allo
- * spegnimento lavori di DataTransport annullati e coda tolta al riavvio). Qui il cancello e la pulizia con un sistema finto, sulla JVM;
- * il processo vero (classi caricate, JobScheduler) lo prova `TextReadingOffDeviceTest` / `TextReadingShutdownDeviceTest`.
+ * Fase 6 + Migrazione R35 Fase 5 (`D-R35-1`): il cancello [GatedTextReader] davanti al motore OCR locale
+ * (`TesseractTextReader` / `:engine-viewer-ocr`) e la conversione dei quadrilateri (anche inclinati dopo la
+ * riproiezione di `SheetReading`) verso `OcrLayout`.
  */
 class TextReadingGateTest {
 
@@ -70,8 +75,6 @@ class TextReadingGateTest {
 
   @Test
   fun unaLetturaCheHaPassatoIlPrimoControlloMaTrovaLoSpegnimentoAlLucchettoNonCostruisceIlMotore() = runTest {
-    // R7: il cancello si guarda due volte, la seconda sotto il lucchetto del rilascio. Qui lo stato e' "attivo" alla prima lettura e
-    // "spento" alla seconda (lo spegnimento e' arrivato nel mezzo): il motore non si costruisce.
     var calls = 0
     var constructed = 0
     val gated = GatedTextReader({ if (++calls == 1) on else TextReadingState.Disabling }) {
@@ -101,7 +104,7 @@ class TextReadingGateTest {
   }
 
   @Test
-  fun lostatoDiSpegnimentoInCorsoEComeSpento() = runTest {
+  fun loStatoDiSpegnimentoInCorsoEComeSpento() = runTest {
     val gate = Gate(TextReadingState.Disabling)
     assertThat(runCatching { gate.gated.read(AiTestInputs.ocr("x")) }.exceptionOrNull()).isInstanceOf(AiEngineException::class.java)
     assertThat(gate.constructed).isEqualTo(0)
@@ -117,7 +120,7 @@ class TextReadingGateTest {
   }
 
   @Test
-  fun lospegnimentoVaSubitoEIlMotoreSiRilascia() = runTest {
+  fun loSpegnimentoVaSubitoEIlMotoreSiRilascia() = runTest {
     val gate = Gate(on)
     gate.gated.read(AiTestInputs.ocr("a"))
     gate.state = TextReadingState.Disabling
@@ -133,207 +136,52 @@ class TextReadingGateTest {
     assertThat(gate.constructed).isEqualTo(2)
   }
 
-  // --- La pulizia ---------------------------------------------------------------------------------------------------------------
-
-  private class FakeSystem : TraceSystem {
-    val jobs = mutableListOf<Pair<Int, String>>()
-    var queue = false
-    var prefs = false
-    var failCancel = false
-    var failList = false
-    val cancelled = mutableListOf<Int>()
-    val events = mutableListOf<String>()
-
-    override fun pendingJobs(): List<Pair<Int, String>> {
-      if (failList) throw SecurityException("no")
-      return jobs.toList()
-    }
-
-    override fun cancelJob(id: Int) {
-      if (failCancel) throw IllegalStateException("no")
-      jobs.removeAll { it.first == id }
-      cancelled += id
-      events += "cancel:$id"
-    }
-
-    override fun databaseExists(name: String): Boolean = name == MlKitTraces.DATATRANSPORT_QUEUE_DATABASE && queue
-
-    override fun deleteDatabase(name: String): Boolean {
-      val existed = databaseExists(name)
-      if (name == MlKitTraces.DATATRANSPORT_QUEUE_DATABASE) queue = false
-      events += "db:$name"
-      return existed
-    }
-
-    override fun preferencesExist(name: String): Boolean = name == MlKitTraces.MLKIT_PREFERENCES && prefs
-
-    override fun deletePreferences(name: String): Boolean {
-      val existed = preferencesExist(name)
-      if (name == MlKitTraces.MLKIT_PREFERENCES) prefs = false
-      events += "prefs:$name"
-      return existed
-    }
-
-    /** Il JobService di DataTransport: acceso di serie (come nel manifest). */
-    var serviceOn = true
-    var failService = false
-
-    override fun serviceEnabled(className: String): Boolean = serviceOn
-
-    override fun setServiceEnabled(className: String, enabled: Boolean) {
-      if (failService) throw SecurityException("no")
-      serviceOn = enabled
-      events += "service:$className:$enabled"
-    }
-  }
-
-  private val dtJob = MlKitTraces.DATATRANSPORT_JOB_SERVICE
+  // --- Conversione quadrilateri riproiettati da SheetReading -> OcrLayout -------------------------------------------------------
 
   @Test
-  fun iNomiSonoQuelliDelManifestFusoEDellaLibreria() {
-    // Il manifest fuso della release elenca esattamente questi tre componenti di DataTransport (gradle/verify-release-manifest.gradle).
-    assertThat(MlKitTraces.DATATRANSPORT_JOB_SERVICE).isEqualTo("com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService")
-    assertThat(MlKitTraces.DATATRANSPORT_ALARM_RECEIVER)
-      .isEqualTo("com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver")
-    assertThat(MlKitTraces.DATATRANSPORT_BACKEND_DISCOVERY).isEqualTo("com.google.android.datatransport.runtime.backends.TransportBackendDiscovery")
-    assertThat(MlKitTraces.DATATRANSPORT_QUEUE_DATABASE).isEqualTo("com.google.android.datatransport.events")
-    assertThat(MlKitTraces.MLKIT_PREFERENCES).isEqualTo("com.google.mlkit.internal")
-  }
+  fun iQuadrilateriInclinatiDiSheetReadingConservanoAngoloEParole() {
+    // Una riga inclinata verso il basso a destra (~14 gradi) su un'immagine 1000 x 1000.
+    val w1Quad = FluidTextQuad(
+      topLeft = Offset(0.10f, 0.20f),
+      topRight = Offset(0.30f, 0.25f),
+      bottomRight = Offset(0.29f, 0.29f),
+      bottomLeft = Offset(0.09f, 0.24f),
+    )
+    val w2Quad = FluidTextQuad(
+      topLeft = Offset(0.34f, 0.26f),
+      topRight = Offset(0.54f, 0.31f),
+      bottomRight = Offset(0.53f, 0.35f),
+      bottomLeft = Offset(0.33f, 0.30f),
+    )
+    val lineQuad = FluidTextQuad.span(w1Quad, w2Quad)
+    val recognized = FluidRecognizedText(
+      blocks = listOf(
+        FluidRecognizedBlock(
+          lines = listOf(
+            FluidRecognizedLine(
+              words = listOf(
+                FluidRecognizedWord("Fattura", w1Quad, 0.95f),
+                FluidRecognizedWord("Invoice", w2Quad, 0.92f),
+              ),
+              quad = lineQuad,
+            ),
+          ),
+          quad = lineQuad,
+        ),
+      ),
+      width = 1000,
+      height = 1000,
+      language = "ita+eng",
+    )
 
-  @Test
-  fun siAnnullanoSoloIlavoriDiDataTransport() {
-    val system = FakeSystem()
-    system.jobs += 101 to dtJob
-    system.jobs += 102 to "androidx.work.impl.background.systemjob.SystemJobService"
-    system.jobs += 103 to dtJob
-    system.jobs += 104 to "dev.pampa.mycloudgallery.app.work.SomethingJobService"
-    val cleanup = DataTransportCleanup(system)
-    assertThat(cleanup.scheduledJobs()).isEqualTo(2)
-    assertThat(cleanup.cancelScheduledJobs()).isEqualTo(2)
-    assertThat(system.cancelled).containsExactly(101, 103)
-    assertThat(system.jobs.map { it.first }).containsExactly(102, 104) // WorkManager e gli altri lavori restano
-    assertThat(cleanup.cancelScheduledJobs()).isEqualTo(0) // idempotente
-  }
-
-  @Test
-  fun unGuastoDelSistemaNonFermaLaPulizia() {
-    val system = FakeSystem()
-    system.jobs += 1 to dtJob
-    system.failCancel = true
-    val cleanup = DataTransportCleanup(system)
-    assertThat(cleanup.cancelScheduledJobs()).isEqualTo(0)
-    system.failCancel = false
-    system.failList = true
-    assertThat(cleanup.cancelScheduledJobs()).isEqualTo(0)
-    assertThat(cleanup.scheduledJobs()).isEqualTo(0)
-  }
-
-  @Test
-  fun alloSpegnimentoSiRilasciaSiAnnullanoILavoriELaCodaSiTogliSeMlKitNonEPartito() {
-    val system = FakeSystem()
-    system.jobs += 7 to dtJob
-    system.queue = true
-    system.prefs = true
-    val diags = mutableListOf<DiagCode>()
-    var released = 0
-    val shutdown = TextReadingShutdown(DataTransportCleanup(system), { released++; system.events += "release" }, { false }, { diags += it })
-    val report = shutdown.onTurnedOff()
-    assertThat(released).isEqualTo(1)
-    assertThat(report).isEqualTo(CleanupReport(jobsCancelled = 1, queueRemoved = true, installIdRemoved = true))
-    assertThat(system.jobs).isEmpty()
-    assertThat(system.queue).isFalse()
-    assertThat(diags).containsExactly(AiDiag.TEXT_READING_OFF_CLEANUP)
-    // Il motore si rilascia PRIMA di toccare i lavori.
-    assertThat(system.events.first()).isEqualTo("release")
-  }
-
-  @Test
-  fun alloSpegnimentoIlServizioDiDataTransportSiSpegnePrimaDiAnnullareILavori() {
-    // R7: un evento scritto da una lettura gia' partita non puo' ripianificare un lavoro, perche' il servizio che lo eseguirebbe e' spento.
-    val system = FakeSystem()
-    system.jobs += 7 to dtJob
-    TextReadingShutdown(DataTransportCleanup(system), {}, { true }).onTurnedOff()
-    assertThat(system.serviceOn).isFalse()
-    val order = system.events.filter { it.startsWith("service:") || it.startsWith("cancel:") }
-    assertThat(order).containsExactly("service:$dtJob:false", "cancel:7").inOrder()
-    // Idempotente: spegnerlo di nuovo non lo tocca.
-    TextReadingShutdown(DataTransportCleanup(system), {}, { true }).onTurnedOff()
-    assertThat(system.events.count { it.startsWith("service:") }).isEqualTo(1)
-  }
-
-  @Test
-  fun alloStartConLaLetturaAttivaIlServizioSpentoDaUnProcessoPrimaSiRiaccende_ConLetturaSpentaRestaSpento() {
-    val system = FakeSystem()
-    system.serviceOn = false
-    TextReadingShutdown(DataTransportCleanup(system), {}, { false }).atStartup(TextReadingState.Off)
-    assertThat(system.serviceOn).isFalse()
-    TextReadingShutdown(DataTransportCleanup(system), {}, { false }).atStartup(TextReadingState.AwaitingNotice(1))
-    assertThat(system.serviceOn).isFalse() // in attesa dell'avviso non e' attiva: ML Kit non parte
-    TextReadingShutdown(DataTransportCleanup(system), {}, { false }).atStartup(on)
-    assertThat(system.serviceOn).isTrue()
-  }
-
-  @Test
-  fun unGuastoDelServizioNonFermaLaPulizia() {
-    val system = FakeSystem()
-    system.failService = true
-    system.jobs += 7 to dtJob
-    system.queue = true
-    val report = TextReadingShutdown(DataTransportCleanup(system), {}, { false }).onTurnedOff()
-    assertThat(report.jobsCancelled).isEqualTo(1)
-    assertThat(report.queueRemoved).isTrue()
-  }
-
-  @Test
-  fun seMlKitGiraNelProcessoLaCodaSiLasciaAlProssimoAvvio() {
-    val system = FakeSystem()
-    system.jobs += 7 to dtJob
-    system.queue = true
-    system.prefs = true
-    val shutdown = TextReadingShutdown(DataTransportCleanup(system), {}, { true })
-    val report = shutdown.onTurnedOff()
-    assertThat(report).isEqualTo(CleanupReport(jobsCancelled = 1, queueRemoved = false, installIdRemoved = false))
-    assertThat(system.queue).isTrue() // DataTransport la tiene aperta: la toglie l'avvio dopo
-    assertThat(system.events).doesNotContain("db:${MlKitTraces.DATATRANSPORT_QUEUE_DATABASE}")
-    // Al primo avvio dopo, con la lettura spenta, prima di tutto:
-    val restart = TextReadingShutdown(DataTransportCleanup(system), {}, { false })
-    val atStart = restart.atStartup(TextReadingState.Off)
-    assertThat(atStart.queueRemoved).isTrue()
-    assertThat(atStart.installIdRemoved).isTrue()
-    assertThat(system.queue).isFalse()
-  }
-
-  @Test
-  fun alloStartConLaLetturaAttivaNonSiToccaNiente() {
-    val system = FakeSystem()
-    system.jobs += 7 to dtJob
-    system.queue = true
-    val diags = mutableListOf<DiagCode>()
-    val report = TextReadingShutdown(DataTransportCleanup(system), {}, { false }, { diags += it }).atStartup(on)
-    assertThat(report).isEqualTo(CleanupReport.NOTHING)
-    assertThat(system.jobs).hasSize(1)
-    assertThat(system.queue).isTrue()
-    assertThat(system.events).isEmpty()
-    assertThat(diags).isEmpty()
-  }
-
-  @Test
-  fun alloStartConDispositivoEsclusoOSpegnimentoInCorsoSiPulisce() {
-    for (state in listOf(TextReadingState.OnForAccount(thisDevice = false), TextReadingState.Disabling, TextReadingState.Off)) {
-      val system = FakeSystem()
-      system.jobs += 7 to dtJob
-      system.queue = true
-      val report = TextReadingShutdown(DataTransportCleanup(system), {}, { false }).atStartup(state)
-      assertThat(report.jobsCancelled).isEqualTo(1)
-      assertThat(report.queueRemoved).isTrue()
-    }
-  }
-
-  @Test
-  fun unAvvioPulitoNonLasciaTracciaNellaDiagnostica() {
-    val system = FakeSystem()
-    val diags = mutableListOf<DiagCode>()
-    repeat(3) { TextReadingShutdown(DataTransportCleanup(system), {}, { false }, { diags += it }).atStartup(TextReadingState.Off) }
-    assertThat(diags).isEmpty() // niente da togliere: nessuna voce (altrimenti ogni avvio ne lascerebbe una)
+    val raw = TesseractTextReader.toRawLines(recognized, 1000, 1000)
+    val layout = OcrLayout.convert(raw, 1000, 1000)
+    assertThat(layout.lines).hasSize(1)
+    val line = layout.lines.single()
+    assertThat(line.text).isEqualTo("Fattura Invoice")
+    assertThat(line.words).hasSize(2)
+    assertThat(line.words[0].start).isLessThan(line.words[1].start)
+    // atan2(0.11, 0.44) ~= 14.04 gradi
+    assertThat(abs(line.angle - 14)).isAtMost(2)
   }
 }

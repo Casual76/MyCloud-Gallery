@@ -10,11 +10,11 @@ import dev.pampa.mycloudgallery.core.ai.contract.TextReadingState
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagCode
 
 /**
- * Il **lettore dietro il cancello** (docs/fase6-progetto.md D41, §4.3 "Lettura del testo"): il `TextReader` che il resto dell'app
- * riceve. Da spenti (lettura spenta per l'account, o questo dispositivo escluso) [read] lancia `TEXT_READING_OFF` e **non crea il
- * motore**: [engine] (di solito `{ MlKitTextReader(MlKitBootstrap(context, state)) }`) si chiama solo la prima volta che la lettura e'
- * attiva, cosi' nessuna classe di ML Kit si carica prima. Dopo lo spegnimento ([release]) il motore e' chiuso e la prossima lettura
- * attiva ne costruisce uno **nuovo**: un motore rilasciato non si riapre mai (una lettura che lo teneva in mano lancia `TEXT_READING_OFF`).
+ * Il **lettore dietro il cancello** (docs/fase6-progetto.md D41, §4.3 "Lettura del testo"; Migrazione R35 Fase 5 `D-R35-1`):
+ * il `TextReader` che il resto dell'app riceve. Da spenti (lettura spenta per l'account, o questo dispositivo escluso per
+ * risparmiare CPU/batteria) [read] lancia `TEXT_READING_OFF` e **non crea il motore**: [engine] (di serie `{ TesseractTextReader(context, diag) }`)
+ * si chiama solo la prima volta che la lettura e' attiva. Dopo lo spegnimento ([release]) il motore e' chiuso e la prossima
+ * lettura attiva ne costruisce uno **nuovo**: un motore rilasciato non si riapre mai (una lettura che lo teneva in mano lancia `TEXT_READING_OFF`).
  *
  * @param state lo stato della lettura visto da questo dispositivo, letto a ogni [read].
  * @param engine il costruttore del motore vero; chiamato al piu' una volta per "accensione", mai da spenti.
@@ -53,14 +53,13 @@ class GatedTextReader(
 
   companion object {
     /**
-     * Il lettore dell'app: ML Kit dietro il cancello. **Il modo di costruirlo che P11 usa**: il motore vero e il suo avviatore
-     * ([MlKitTextReader], [MlKitBootstrap]) si costruiscono solo dentro la lambda, che da spenti non viene mai chiamata. La prova
-     * strumentata (`TextReadingOffDeviceTest`) dimostra che cosi' nessuna classe di ML Kit si carica da spenti, mentre costruire
-     * `MlKitTextReader` a freddo ne carica 13 (le API della libreria, con la verifica del bytecode): non farlo mai fuori da qui.
+     * Il lettore dell'app: Tesseract 5 100% locale (`:engine-viewer-ocr`, `ita+eng`, `SheetReading`) dietro il cancello.
+     * Il motore si costruisce solo dentro la lambda alla prima lettura attiva: se l'utente esclude questo dispositivo o spegne
+     * la lettura, nessuna risorsa OCR viene allocata.
      *
-     * @param state lo stato della lettura visto da questo dispositivo (`TextReadingSwitch.state.value`), letto a ogni lettura.
+     * @param state lo stato della lettura visto da questo dispositivo (`TextReadingSwitch.currentState()`), letto a ogni lettura.
      */
     fun create(context: Context, state: () -> TextReadingState, diag: (DiagCode) -> Unit = {}): GatedTextReader =
-      GatedTextReader(state) { MlKitTextReader(MlKitBootstrap(context, state), diag) }
+      GatedTextReader(state) { TesseractTextReader(context, diag) }
   }
 }

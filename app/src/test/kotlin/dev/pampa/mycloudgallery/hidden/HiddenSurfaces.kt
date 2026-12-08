@@ -448,6 +448,22 @@ internal object HiddenSurfaces {
       probe = RealFluidMediaSourceProbes.source, live = true,
       alsoProvedBy = listOf("AppFluidMediaSourceTest"),
     ),
+    // Fase 5B (D-R35-3): ponte AI verso PampAI / Aria (4 tool: cerca_in_pampa, vettori_del_testo, dettagli_media, guarda_foto) e deep link mycloudgallery://media/<id>.
+    // Posti PRIMA di `memories-notify` perche' sono sonde `live`.
+    SurfaceEntry(
+      id = "ai-bridge-host", title = "Ponte AI Aria/PampAI (GalleryAiToolHostProvider): ricerca, dettagli OCR e guarda_foto senza nascosti",
+      row = SpecRow.OTHER_APPS, owner = "Fase 5B (R35)", backing = Backing.PRODUCTION,
+      sources = listOf("app/src/main/kotlin/dev/pampa/mycloudgallery/ai/bridge/AppGalleryAiHost.kt"),
+      probe = RealAiBridgeProbes.host, live = true,
+      alsoProvedBy = listOf("GalleryAiToolHostProviderTest", "GalleryAskAriaTest"),
+    ),
+    SurfaceEntry(
+      id = "media-deep-link", title = "Deep link protetto mycloudgallery://media/<id>: apre solo celle visibili live, mai nascosti",
+      row = SpecRow.OTHER_APPS, owner = "Fase 5B (R35)", backing = Backing.PRODUCTION,
+      sources = listOf("app/src/main/kotlin/dev/pampa/mycloudgallery/ai/bridge/AppMediaLinkNavigation.kt"),
+      probe = RealAiBridgeProbes.deepLink, live = true,
+      alsoProvedBy = listOf("MediaLinkDeepLinkTest"),
+    ),
     // --- Il codice vero di P10 (notifiche dei ricordi): la scelta passa dallo scaffale e da `MemoryVisibility` (il filtro finale dei nascosti, D19) subito prima di pubblicare; la revoca a ogni cambio ---
     SurfaceEntry(
       id = "memories-notify", title = "Notifiche dei ricordi: scelta, contenuto, miniatura della copertina e revoca (D19, F116): mai un nascosto, mai una copertina nascosta in tendina",

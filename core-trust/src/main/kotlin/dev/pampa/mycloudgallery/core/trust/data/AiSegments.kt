@@ -105,13 +105,17 @@ object AiSegments {
   /** I byte del corpo di [body]; [IllegalArgumentException] se chi legge lo rifiuterebbe (errore di chi chiama). */
   fun encodeBody(body: AiBody): ByteArray = requireNotNull(bodyOrNull(body)) { "Corpo non ammesso dal formato." }
 
-  /** Legge un corpo isolato (per esempio rilegge cio' che sta nell'outbox o nella replica locale), con tutti i controlli. */
-  fun decodeBody(cls: AiClass, bytes: ByteArray): Verdict<AiBody> = verdictOf { parseBody(cls, bytes, 0, bytes.size) }
+  /**
+   * Legge un corpo isolato (per esempio rilegge cio' che sta nell'outbox o nella replica locale), con tutti i controlli. [support]: cio'
+   * che quest'app sa leggere (un motore OCR sconosciuto e' [RejectReason.NEWER_FORMAT], non un dato rovinato).
+   */
+  fun decodeBody(cls: AiClass, bytes: ByteArray, support: AiFormatSupport = AiFormatSupport.CURRENT): Verdict<AiBody> =
+    verdictOf { parseBody(cls, bytes, 0, bytes.size, support) }
 
-  internal fun parseBody(cls: AiClass, b: ByteArray, off: Int, len: Int): AiBody {
+  internal fun parseBody(cls: AiClass, b: ByteArray, off: Int, len: Int, support: AiFormatSupport = AiFormatSupport.CURRENT): AiBody {
     ensure(len >= 1 && off >= 0 && off.toLong() + len <= b.size, RejectReason.MALFORMED, "corpo ai: fuori dal segmento")
     ensure(len <= maxBodyBytes(cls), RejectReason.TOO_LARGE, "corpo ai: oltre il tetto")
-    return if (cls == AiClass.VEC) parseVec(b, off, len) else parseOcr(b, off, len)
+    return if (cls == AiClass.VEC) parseVec(b, off, len) else parseOcr(b, off, len, support)
   }
 
   private fun write(body: AiBody): ByteArray = when (body) {
@@ -214,10 +218,11 @@ object AiSegments {
     return out.toByteArray()
   }
 
-  private fun parseOcr(b: ByteArray, off: Int, len: Int): OcrBody {
+  private fun parseOcr(b: ByteArray, off: Int, len: Int, support: AiFormatSupport): OcrBody {
     ensure(len >= OCR_HEADER_BYTES, RejectReason.MALFORMED, "ocr: intestazione troncata")
     ensure(u8(b, off) == BODY_VERSION, RejectReason.INVALID_FIELD, "ocr: versione del corpo sconosciuta")
-    val engine = OcrEngineCode.fromWire(u8(b, off + 1)) ?: violation(RejectReason.INVALID_FIELD, "ocr: motore sconosciuto")
+    // Fase 5B R35: un motore che quest'app non conosce e' di un'app piu' nuova (NEWER_FORMAT, si riprova dopo un aggiornamento); 0 non e' valido.
+    val engine: OcrEngineCode = support.ocrEngine(u8(b, off + 1))
     val recipe = u8(b, off + 2)
     ensure(recipe in 1..AiLimits.MAX_RECIPE, RejectReason.INVALID_FIELD, "ocr: ricetta")
     val source = OcrSource.fromWire(u8(b, off + 3)) ?: violation(RejectReason.INVALID_FIELD, "ocr: sorgente sconosciuta")
@@ -312,8 +317,11 @@ object AiSegments {
    * e versione (2; piu' nuova = `NEWER_FORMAT`, E-I3; la 1 qui e' un segmento dell'indice falso) → classe (`WRONG_TYPE`) → `N`
    * entro il tetto → tabella coerente (chiavi strettamente crescenti, somma delle lunghezze = resto del file) → ogni corpo con i
    * suoi tetti e i suoi valori. Si lavora su una copia privata.
+   *
+   * Fase 5B R35: un corpo scritto da un'app piu' nuova (un motore OCR che [support] non conosce) rifiuta il segmento con
+   * [RejectReason.NEWER_FORMAT], come un contenitore piu' nuovo: non e' rovinato, chi replica lo riprova quando sa leggerlo.
    */
-  fun decode(bytes: ByteArray, ref: SegmentRef, expected: AiClass): Verdict<AiSegmentContent> = verdictOf {
+  fun decode(bytes: ByteArray, ref: SegmentRef, expected: AiClass, support: AiFormatSupport = AiFormatSupport.CURRENT): Verdict<AiSegmentContent> = verdictOf {
     ensure(bytes.size.toLong() == ref.size, RejectReason.HASH_MISMATCH, "segmento ai: dimensione diversa")
     val own = bytes.copyOf()
     ensure(Hashes.sha256Name(own) == ref.hash, RejectReason.HASH_MISMATCH, "segmento ai: impronta diversa")
@@ -352,7 +360,7 @@ object AiSegments {
     for (i in 0 until count) {
       val row = tableStart + IndexSegments.TABLE_ENTRY_BYTES * i
       val length = lengthAt(own, row).toInt()
-      val body = parseBody(expected, own, offset, length)
+      val body = parseBody(expected, own, offset, length, support)
       entries += AiSegmentEntry(ContentKey(Hex.of(own, row, SegmentEntry.KEY_BYTES)), body, own.copyOfRange(offset, offset + length))
       offset += length
     }

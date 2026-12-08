@@ -307,7 +307,8 @@ class AiSegmentsTest {
   fun ocr_motoreRicettaSorgenteVersioneERigheOltreIlTettoRifiutati() {
     val bytes = ocrBytes()
     assertThat(rejectOcr(bytes.with(0, 2))).isEqualTo(RejectReason.INVALID_FIELD) // versione del corpo
-    assertThat(rejectOcr(bytes.with(1, 2))).isEqualTo(RejectReason.INVALID_FIELD) // motore
+    // Motore 0 (mai assegnato): campo non valido. Un motore oltre quelli noti e' di un'app piu' nuova (vedi ocr_motoreSconosciuto...).
+    assertThat(rejectOcr(bytes.with(1, 0))).isEqualTo(RejectReason.INVALID_FIELD) // motore
     assertThat(rejectOcr(bytes.with(2, 0))).isEqualTo(RejectReason.INVALID_FIELD) // ricetta 0
     assertThat(rejectOcr(bytes.with(3, 0))).isEqualTo(RejectReason.INVALID_FIELD) // sorgente 0
     assertThat(rejectOcr(bytes.with(3, 5))).isEqualTo(RejectReason.INVALID_FIELD) // sorgente 5
@@ -320,6 +321,35 @@ class AiSegmentsTest {
     val huge = rawOcr(List(70) { RawLine(text = "x".repeat(1_000).toByteArray()) })
     assertThat(huge.size).isGreaterThan(TrustLimits.MAX_OCR_BODY_BYTES)
     assertThat(rejectOcr(huge)).isEqualTo(RejectReason.TOO_LARGE)
+  }
+
+  /**
+   * Fase 5B R35 (resilienza fra versioni): un corpo `ocr` con un motore che quest'app non conosce e' di un'app piu' nuova, non rovinato:
+   * NEWER_FORMAT (si riprova dopo un aggiornamento), mai INVALID_FIELD. Un'app che conosce solo ML Kit vede cosi' Tesseract; quella di oggi
+   * lo legge. Il livello di lettura cambia fra le due.
+   */
+  @Test
+  fun ocr_motoreSconosciutoEUnFormatoPiuNuovo_eDopoLAggiornamentoSiLegge() {
+    val mlkitOnly = AiFormatSupport(setOf(OcrEngineCode.MLKIT_V2_LATIN))
+    val tesseract = OcrBody(OcrEngineCode.TESSERACT_V5_LOCAL, 1, OcrSource.ANALYSIS, listOf(AiFx.line("Totale 12,50")))
+    val bytes = AiSegments.encodeBody(tesseract)
+    assertThat(AiSegments.decodeBody(AiClass.OCR, bytes).acceptedOrNull()).isEqualTo(tesseract)
+    assertThat(AiSegments.decodeBody(AiClass.OCR, bytes, mlkitOnly).rejectionOrNull()).isEqualTo(RejectReason.NEWER_FORMAT)
+    // Un motore oltre tutti quelli noti, anche per l'app di oggi; il motore 0 resta un campo non valido per tutte.
+    for (wire in listOf(OcrEngineCode.entries.maxOf { it.wire } + 1, 255)) {
+      assertWithMessage("motore $wire").that(rejectOcr(ocrBytes().with(1, wire))).isEqualTo(RejectReason.NEWER_FORMAT)
+    }
+    assertThat(AiSegments.decodeBody(AiClass.OCR, ocrBytes().with(1, 0), mlkitOnly).rejectionOrNull()).isEqualTo(RejectReason.INVALID_FIELD)
+    // ML Kit (storico) si legge con entrambe.
+    assertThat(AiSegments.decodeBody(AiClass.OCR, ocrBytes(), mlkitOnly).acceptedOrNull()).isNotNull()
+    // Il segmento intero: NEWER_FORMAT per l'app vecchia, accettato per quella di oggi.
+    val (segment, ref) = AiFx.rawSegment(listOf(AiFx.key(1).bytes() to bytes), cls = AiClass.OCR.code)
+    assertThat(AiSegments.decode(segment, ref, AiClass.OCR, mlkitOnly).rejectionOrNull()).isEqualTo(RejectReason.NEWER_FORMAT)
+    assertThat(AiSegments.decode(segment, ref, AiClass.OCR).acceptedOrNull()?.entries?.single()?.body).isEqualTo(tesseract)
+    // Il livello di lettura: positivo, diverso fra le due app, stabile per la stessa.
+    assertThat(mlkitOnly.level).isGreaterThan(0)
+    assertThat(AiFormatSupport.CURRENT.level).isNotEqualTo(mlkitOnly.level)
+    assertThat(AiFormatSupport(OcrEngineCode.entries.toSet()).level).isEqualTo(AiFormatSupport.CURRENT.level)
   }
 
   // --- Segmenti ----------------------------------------------------------------------------------------------------------

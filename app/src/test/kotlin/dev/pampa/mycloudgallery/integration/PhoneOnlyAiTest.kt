@@ -127,8 +127,9 @@ class PhoneOnlyAiTest {
   @Test
   fun conLaLetturaDelTestoSpentaSiCalcolaSoloIlVettoreEIlLettoreNonSiChiamaMai() = runBlocking<Unit> {
     val phone = rig.founder(twoPhotos())
-    // La lettura non e' stata attivata (consenso Q4): il lettore finto fallisce se qualcuno lo chiama (D41).
-    assertThat(phone.stack.textSwitch.state.value.activeHere).isFalse()
+    // D-R35-1: la lettura OCR locale e' attiva di default; la spegniamo esplicitamente per verificare il cancello.
+    phone.stack.textSwitch.disable()
+    assertThat(phone.stack.textSwitch.currentState().activeHere).isFalse()
 
     val results = checkNotNull(phone.stack.ai.runStage(5.minutes, AiRunControl.ALWAYS))
 

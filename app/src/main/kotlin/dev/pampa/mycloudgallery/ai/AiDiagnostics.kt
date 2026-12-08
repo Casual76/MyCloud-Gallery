@@ -70,7 +70,6 @@ class AiDiagnostics(private val stack: AiStack) : DiagnosticsContributor {
     }
     val rebuilt = stack.search.index.counters.rebuilt.get()
     if (rebuilt > 0) items += count(DiagCodes.SEARCH_INDEX_REBUILT, rebuilt, DiagSeverity.INFO)
-    if (TextReadingStartup.cleanedAtStartup) items += item(DiagCodes.TEXT_READING_OFF_CLEANUP, DiagSeverity.INFO, emptyMap())
     return items
   }
 

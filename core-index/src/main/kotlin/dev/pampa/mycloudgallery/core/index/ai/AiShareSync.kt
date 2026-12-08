@@ -13,6 +13,7 @@ import dev.pampa.mycloudgallery.core.trust.TrustLimits
 import dev.pampa.mycloudgallery.core.trust.acceptedOrNull
 import dev.pampa.mycloudgallery.core.trust.data.AiBody
 import dev.pampa.mycloudgallery.core.trust.data.AiClass
+import dev.pampa.mycloudgallery.core.trust.data.AiFormatSupport
 import dev.pampa.mycloudgallery.core.trust.data.AiSegments
 import dev.pampa.mycloudgallery.core.trust.data.ClassedSegment
 import dev.pampa.mycloudgallery.core.trust.data.OcrBody
@@ -59,6 +60,11 @@ import kotlinx.coroutines.sync.withLock
  * - I10: una testa rifiutata perche' di un altro account (area privata) toglie cio' che quel dispositivo aveva qui;
  * - R5: un dispositivo revocato, perso o sconosciuto si dimentica anche nell'indice locale ([AiReplicaSink.forgetDevice]): via anche cio'
  *   che questo dispositivo ha calcolato sulle sue anteprime.
+ *
+ * **Fase 5B R35 (resilienza fra versioni, E-I3):** un segmento integro ma scritto da un'app piu' nuova (`RejectReason.NEWER_FORMAT`: per
+ * esempio un corpo `ocr` con un motore che quest'app non conosce) non e' "rifiutato": diventa [SegmentState.UNSUPPORTED] con il livello di
+ * lettura di [support]. Quando l'app si aggiorna e il livello cambia, il giro lo riprende da solo anche senza una testa nuova del
+ * dispositivo; i segmenti davvero rovinati (`REJECTED`) e quelli assenti (`MISSING`) aspettano invece una testa nuova come prima (E-I17).
  */
 class AiShareSync(
   private val remote: AiRemoteIndex,
@@ -76,6 +82,8 @@ class AiShareSync(
   private val maxEntriesPerDevice: Int = MAX_ENTRIES_PER_DEVICE_SHARE,
   /** R16: la ricetta piu' alta che quest'app conosce per ogni classe; di serie nessun tetto. */
   private val knownRecipe: (AiClass) -> Int = { AiFusion.ANY_RECIPE },
+  /** Fase 5B R35: cio' che quest'app sa leggere (lo stesso di [remote]); il suo livello marca i segmenti messi da parte perche' piu' nuovi. */
+  private val support: AiFormatSupport = AiFormatSupport.CURRENT,
 ) : AiSyncHook {
 
   private val mutex = Mutex()
@@ -236,10 +244,12 @@ class AiShareSync(
 
   /**
    * Nessuna testa nuova: si riprendono i segmenti rimasti in attesa (budget finito al giro prima). Quelli assenti o rifiutati no: si
-   * riprovano solo con una testa nuova del dispositivo (E-I17, come le teste `index`).
+   * riprovano solo con una testa nuova del dispositivo (E-I17, come le teste `index`). Fase 5B R35: quelli messi da parte perche' scritti
+   * da un'app piu' nuova ([SegmentState.UNSUPPORTED]) si riprendono anche senza testa nuova quando il livello di lettura di quest'app non e'
+   * piu' quello con cui erano stati messi da parte (l'app si e' aggiornata e forse ora li sa leggere).
    */
   private suspend fun resume(round: Round, head: HeadRow) {
-    val rows = store.segments(round.key, head.deviceId)
+    val rows = store.segments(round.key, head.deviceId).map { if (it.retryableAt(support.level)) it.copy(state = SegmentState.PENDING, entries = 0) else it }
     if (rows.none { it.state == SegmentState.PENDING }) return
     val view = IndexHeadView(
       share = round.share,
@@ -297,7 +307,7 @@ class AiShareSync(
             val content = fetch.content
             if (content.cls != segment.cls || count + content.entries.size > maxEntriesPerDevice) {
               counters.reject(if (content.cls != segment.cls) RejectReason.WRONG_TYPE else RejectReason.TOO_LARGE)
-              states[segment.hash] = segment.copy(state = SegmentState.REJECTED)
+              states[segment.hash] = AiSegmentRow.rejected(segment, support.level)
             } else {
               count += content.entries.size
               val entries = content.entries.map {
@@ -313,7 +323,13 @@ class AiShareSync(
           }
           is AiSegmentFetch.Rejected -> {
             counters.reject(fetch.reason)
-            states[segment.hash] = segment.copy(state = SegmentState.REJECTED)
+            states[segment.hash] = if (fetch.reason == RejectReason.NEWER_FORMAT) {
+              // Fase 5B R35: integro ma di un'app piu' nuova (un motore OCR che qui non si conosce): da parte, con il livello di lettura di
+              // adesso; si riprende quando l'app si aggiorna (resume), senza aspettare che l'autore ripubblichi.
+              AiSegmentRow.unsupported(segment, support.level)
+            } else {
+              AiSegmentRow.rejected(segment, support.level)
+            }
           }
         }
       }
@@ -369,7 +385,7 @@ class AiShareSync(
           continue
         }
         val bytes = store.body(key, winner)
-        val body = bytes?.let { AiSegments.decodeBody(winner.key.cls, it).acceptedOrNull() }
+        val body = bytes?.let { AiSegments.decodeBody(winner.key.cls, it, support).acceptedOrNull() }
         if (body == null) {
           // Mai, salvo un database rovinato: niente vincitore e la voce esce.
           if (old != null) toWithdraw += k
@@ -395,7 +411,7 @@ class AiShareSync(
   }
 
   private suspend fun bodyOf(key: String, candidate: AiCandidate): AiBody? =
-    store.body(key, candidate)?.let { AiSegments.decodeBody(candidate.key.cls, it).acceptedOrNull() }
+    store.body(key, candidate)?.let { AiSegments.decodeBody(candidate.key.cls, it, support).acceptedOrNull() }
 
   private suspend fun countDisagreements(key: String, winner: AiCandidate, body: VecBody, candidates: List<AiCandidate>, known: Int) {
     for (rival in AiFusion.rivals(winner, candidates, known)) {

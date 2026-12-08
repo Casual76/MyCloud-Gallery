@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material.icons.Icons
@@ -49,7 +50,12 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.pampa.mycloudgallery.ai.bridge.GalleryAiBridgePorts
+import dev.pampa.mycloudgallery.ai.bridge.GallerySearchAskAria
+import dev.pampa.mycloudgallery.core.designsystem.chrome.GallerySearchBarDefaults
+import dev.pampa.mycloudgallery.feature.search.contract.SearchScreenState
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarInlineBehavior
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidFloatingTabBarScrollConnection
@@ -370,6 +376,22 @@ fun MainScaffold(
       }
     }
 
+    // Fase 5B (R35): con dei risultati di ricerca, la goccia di «Chiedi ad Aria» a destra sopra la barra (e sopra la riga), che sale con la tastiera come la barra.
+    // Offre ad Aria i primi risultati (passeranno dai Nascosti prima di uscire); spenta, non nascosta, quando PampAI manca o va aggiornata.
+    val aria = GalleryAiBridgePorts.askAria
+    if (searchOpen && aria != null && search != null && !selecting) {
+      GallerySearchAskAria(
+        aria = aria,
+        query = search.source.query,
+        results = (search.source.state as? SearchScreenState.Results)?.confident,
+        backdrop = backdrop,
+        modifier = Modifier
+          .align(Alignment.BottomEnd)
+          .offset { IntOffset(0, -searchLift.px()) }
+          .padding(end = AskAriaSideMargin, bottom = navigationBottom + GallerySearchBarDefaults.ContentInset + GallerySearchBarDefaults.LineInset + AskAriaGap),
+      )
+    }
+
     // Pacchetto U (UU-5): l'avviso dell'aggiornamento appoggiato sopra la pillola, solo quando la pillola c'e'. Il visore della radice gli sta sopra.
     // La sua altezza (0 quando non c'e' niente da dire) alza il fondo della Libreria (UU2-4).
     if (notice != null && noticeShown) {
@@ -490,3 +512,7 @@ private class PillOrigin {
 
 /** La pillola si raccoglie verso il centro della sua altezza (dove sta il centro del cerchio). */
 private const val PillPivotY = 0.5f
+
+/** Fase 5B (R35): la goccia di Aria nella ricerca sta a 16 dp dal bordo e 8 dp sopra la riga della barra. */
+private val AskAriaSideMargin = 16.dp
+private val AskAriaGap = 8.dp

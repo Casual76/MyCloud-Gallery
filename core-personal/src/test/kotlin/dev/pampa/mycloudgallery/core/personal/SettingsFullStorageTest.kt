@@ -74,10 +74,10 @@ class SettingsFullStorageTest {
     assertNotSaved { fullHash.setFullHashNightly(true) }
     assertNotSaved { personal.setPrivateAreaExclusions(setOf(SharePath.of("Foto", "Vecchie"))) }
     assertNotSaved { memories.setPeopleMemories(false) }
-    assertNotSaved { search.setTextReading(TextReadingChoice.OnForAccount(1)) }
+    assertNotSaved { search.setTextReading(TextReadingChoice.Off) }
 
     assertThat(memories.current().peopleMemories).isTrue()
-    assertThat(search.textReading.value).isEqualTo(TextReadingChoice.Off)
+    assertThat(search.textReading.value).isEqualTo(TextReadingChoice.DEFAULT)
     assertThat(fullHash.fullHashNightly.value).isFalse()
     assertThat(search.searchOrder.value).isEqualTo(SearchOrderSetting.RECENT)
     assertThat(personal.showAlbumCovers.value).isFalse()

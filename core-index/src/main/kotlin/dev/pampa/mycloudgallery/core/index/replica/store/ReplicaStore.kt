@@ -36,13 +36,20 @@ enum class SegmentState(override val code: String) : StableCode {
 
   /** Rifiutato dal codec o dall'impronta (E-I5, E-I14): si riprova solo con una testa nuova del dispositivo. */
   REJECTED("rejected"),
+
+  /**
+   * Fase 5B R35 (resilienza fra versioni, E-I3): integro ma scritto da un'app **piu' nuova** (per esempio un corpo `ocr` con un motore che
+   * questa versione non conosce, `RejectReason.NEWER_FORMAT`). Non e' rovinato: si riprova da solo quando l'app impara a leggerlo (il suo
+   * livello di lettura cambia, dopo un aggiornamento) o con una testa nuova; mai a ogni giro. Solo i segmenti `ai` lo usano.
+   */
+  UNSUPPORTED("unsupported"),
   ;
 
   /** Il segmento ha dati nella replica. */
   val hasData: Boolean get() = this == APPLIED
 
-  /** Il dispositivo lo elenca ma qui non c'e' e non ci sara' finche' non ripubblica (E-I17). */
-  val unavailable: Boolean get() = this == MISSING || this == REJECTED
+  /** Il dispositivo lo elenca ma qui non c'e' e non ci sara' finche' non ripubblica (E-I17) o, se piu' nuovo, finche' l'app non si aggiorna. */
+  val unavailable: Boolean get() = this == MISSING || this == REJECTED || this == UNSUPPORTED
 
   companion object {
     fun fromCode(code: String): SegmentState? = entries.firstOrNull { it.code == code }

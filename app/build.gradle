@@ -156,6 +156,8 @@ android {
       // Fase 2 (docs/fase2-progetto.md §3.1, riga R8): bcprov (dipendenza di smbj) porta un manifest OSGi
       // per Java 9 che collide con quello di un'altra libreria e non serve a niente su Android.
       excludes += ['/META-INF/versions/9/OSGI-INF/MANIFEST.MF']
+      // Fluid Engine 4.0 R35 (Fase 5, D-R35-1, engine-viewer-ocr): intestazioni C, eseguibile CLI di bytedeco e metadati GraalVM non servono su Android.
+      excludes += ['lib/*/include/**', 'lib/*/tesseract', 'META-INF/native-image/**']
     }
   }
 
@@ -357,6 +359,13 @@ dependencies {
   // Gia' nell'APK tramite :engine-viewer-graphics (verificato in verification-metadata.xml e AboutLibraries):
   // permette la rasterizzazione vettoriale SVG/SVGZ a piena risoluzione fino a 4096 px nell'editor (chiude B1).
   implementation 'com.caverock:androidsvg-aar:1.4'
+  // Fluid Engine 4.0 R35 (Fase 5, D-R35-3): ponte PampAI / Aria (`GalleryAiToolHostProvider`: `cerca_in_pampa` e `vettori_del_testo`,
+  // client «Chiedi ad Aria» opt-in) mantenendo `:core-search` 100% puro e senza `:engine-search-semantic` (riusa EmbeddingGemma 2 270M).
+  // `engine-ai/.../net/` (AiHttp/AiErrorMapper) non e' mai referenziato da MyCloud Gallery e viene eliminato da R8 (verificato nel DEX).
+  implementation project(':engine-ai')
+  implementation project(':engine-ai-bridge')
+  implementation project(':engine-ai-ui')
+  implementation project(':engine-search')
 
   // --- Hilt ---------------------------------------------------------------------------------------------
   implementation appDeps.hiltAndroid

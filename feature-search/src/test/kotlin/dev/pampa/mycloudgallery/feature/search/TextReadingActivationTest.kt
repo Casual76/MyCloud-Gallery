@@ -40,23 +40,22 @@ class TextReadingActivationTest {
   private val text: String get() = TextReadingActivationText.paragraphs(resources).joinToString("\n") { it.text }
 
   @Test
-  fun ilTestoDiceCosaFaMlKitECosaManda_Q4() {
+  fun ilTestoDescriveOcrLocaleSenzaTelemetriaGoogle_DR35_1() {
     assertThat(TextReadingActivationText.paragraphs(resources)).hasSize(4)
-    assertThat(text).contains("l’app usa ML Kit di Google, che lavora sul telefono: le foto e il testo non escono mai dal telefono.")
-    assertThat(text).contains("ML Kit manda a Google statistiche tecniche: marca e modello del telefono, versione di Android, nome e versione dell’app")
-    assertThat(text).contains("un codice di questa installazione, tempi ed eventuali errori")
-    assertThat(text).contains("Lo decide Google e non si può spegnere: per questo la funzione è spenta finché non la attivi.")
-    assertThat(text).contains("Vale per i dispositivi del tuo account; su ognuno puoi dire «Non su questo dispositivo»")
-    // La promessa vale subito su questo dispositivo; sugli altri quando arriva la scelta (I8: detto, non lasciato intendere).
-    assertThat(text).contains("La spegni quando vuoi: da quel momento ML Kit non parte più su questo dispositivo")
+    assertThat(text).contains("l’app usa un motore OCR locale sul telefono: le foto e il testo non escono mai dal telefono.")
+    assertThat(text).contains("Tutto avviene interamente sul dispositivo, senza connessione né statistiche")
+    assertThat(text).contains("nessun dato viene trasmesso a servizi esterni")
+    assertThat(text).contains("Vale per i dispositivi del tuo account; su ognuno puoi scegliere «Non su questo dispositivo»")
+    assertThat(text).contains("Puoi spegnerla quando vuoi: da quel momento l’OCR non parte più su questo dispositivo")
     assertThat(text).contains("sugli altri si ferma appena ricevono la tua scelta")
     assertThat(text).contains("Anche spenta, puoi cercare e copiare il testo che un altro dispositivo della famiglia ha già letto.")
   }
 
   @Test
-  fun ilTestoNonPromettePiuDiQuelloCheE_NienteFotoNeTestoVersoGoogle() {
-    // Mai «le foto o il testo vengono inviati»: dice il contrario, e solo statistiche tecniche partono.
-    assertThat(text).doesNotContain("inviat")
+  fun ilTestoNonNominaMlKitNeTelemetriaGoogle() {
+    assertThat(text).doesNotContain("ML Kit")
+    assertThat(text).doesNotContain("Google")
+    assertThat(text.lowercase()).doesNotContain("statistiche tecniche")
     assertThat(text.lowercase()).doesNotContain("gratis")
     assertThat(text).contains("non escono mai dal telefono")
   }
@@ -64,7 +63,7 @@ class TextReadingActivationTest {
   @Test
   fun ilGrassettoCoprePropriol_ECheConta() {
     val bold = TextReadingActivationText.paragraphs(resources).flatMap { p -> p.spanStyles.map { p.text.substring(it.start, it.end) } }
-    assertThat(bold).containsExactly("le foto e il testo non escono mai dal telefono", "statistiche tecniche", "«Non su questo dispositivo»").inOrder()
+    assertThat(bold).containsExactly("le foto e il testo non escono mai dal telefono", "senza connessione né statistiche", "«Non su questo dispositivo»").inOrder()
   }
 
   @Test

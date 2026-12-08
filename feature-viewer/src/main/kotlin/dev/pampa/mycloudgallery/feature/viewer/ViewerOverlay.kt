@@ -1050,6 +1050,8 @@ private fun ViewerOverlays(
       if (!state.infoOpen) controller.toggleInfo()
     },
     dock = LocalViewerDock.current.entry(secure = request.secure),
+    // Fase 5B (R35): «Chiedi ad Aria» solo fuori dai Nascosti (la voce non esiste con `request.secure`).
+    onAskAria = if (request.secure) null else services.askAria?.let { ask -> { ask(currentId) } },
     albumActions = albumMenuEntries(
       resources,
       services.albums.menu(currentId),
@@ -1414,6 +1416,7 @@ private fun ViewerOverlays(
     text = sheetText.value,
     onCopyAll = { liveText.copyAll(clipLabel) },
     onClose = liveText::closeSheet,
+    onAnnounce = { state.message = it },
   )
   DeleteSheet(
     visible = controller.sheet == ViewerSheet.Delete,

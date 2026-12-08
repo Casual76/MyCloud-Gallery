@@ -73,22 +73,24 @@
                                 toString letti col dexdump), e le prove su copie temporanee sotto build\ (mai un commit che spegne una
                                 recinzione: FeatureFlags non si cambia) e sulle cartelle finte di share-snapshot.ps1; la "Simulazione del
                                 passo" (solo build debug) non deve avere resti nel dex di release (passo 7b)
-    7e. motori on-device       (Fase 6, P0; docs/fase6-progetto.md D3, D33, D38, D41) sull'APK di release vero: librerie
-                                native solo arm64-v8a (P11: x86_64 solo nella debug, per gli emulatori), non compresse,
-                                allineate a 16 KB nel file e nei segmenti LOAD;
-                                nel manifest niente `MlKitInitProvider`, i componenti di ML Kit e DataTransport esattamente
-                                l'elenco chiuso di `releaseManifestPolicy` (non esportati), le `uses-native-library` solo le due
-                                ammesse e facoltative; nel bytecode (dexdump) `MlKit.initialize` chiamato da codice nostro solo
-                                dal cancello `core-ai/.../ocr/MlKitBootstrap` e i client HTTPS (`HttpsURLConnection`,
-                                `URL.openConnection`/`openStream`/`getContent`, ogni `URLConnection`, `Network.openConnection`,
-                                `HttpEngine`, `DownloadManager`, `WebView`, i socket TLS; I3 della revisione di Fase 6: anche dal
-                                codice dell'engine, `Ldev/antigravity/fluidengine/`) solo da `core-models/.../download/https/` e
-                                (P11) almeno una da li' (`ModelFetchers` montato da `:app`); dal pacchetto U (12/11/2026) anche da
-                                `feature/update/net/` (l'aggiornamento dentro l'app, almeno una chiamata) e dal client dell'engine che
-                                avvolge (`fluidengine/net/`); I2: la variante "Play services" di ML Kit non
-                                entra nella release (nessun meta-data `com.google.mlkit.*DEPENDENCIES`, i tre registri di ML Kit noti, i due
-                                descrittori `dynamite` del testo, il modello OCR integrato nell'APK, soli artefatti noti nei metadati di
-                                verifica). FALLISCE se non legge l'APK
+    7e. motori on-device       (Fase 6, P0; docs/fase6-progetto.md D3, D33, D38, D41; Migrazione R35 Fase 5, D-R35-1 e D-R35-3) sull'APK
+                                di release vero: librerie native solo arm64-v8a (P11: x86_64 solo nella debug, per gli emulatori), non
+                                compresse, allineate a 16 KB nel file e nei segmenti LOAD (LiteRT-LM, LiteRT e, dalla Fase 5 R35,
+                                Tesseract, Leptonica e JavaCPP dell'OCR offline; nessuna libreria di ML Kit);
+                                nel manifest niente `MlKitInitProvider`, nessun componente ne' meta-data di ML Kit, DataTransport o Play
+                                services (l'elenco chiuso di `releaseManifestPolicy` e' esatto e non esportato), le `uses-native-library`
+                                solo le due ammesse e facoltative, l'ospite del ponte con PampAI `GalleryAiToolHostProvider` esportato
+                                con l'autorita' `.ai.tools` e SENZA `android:permission`; negli asset i modelli di Tesseract
+                                `assets/fluid-ocr/tessdata/ita.traineddata` e `eng.traineddata`; nei metadati di verifica nessun artefatto
+                                di ML Kit o DataTransport; nel DEX ZERO classi `com.google.mlkit` e `com.google.android.datatransport`,
+                                ZERO `dev.antigravity.fluidengine.ai.net.AiHttp` (R8 lo toglie: AIHTTP=0), nessun descrittore `dynamite`
+                                di Play services; nel bytecode (dexdump) nessuna chiamata a `MlKit.initialize` e i client HTTPS
+                                (`HttpsURLConnection`, `URL.openConnection`/`openStream`/`getContent`, ogni `URLConnection`,
+                                `Network.openConnection`, `HttpEngine`, `DownloadManager`, `WebView`, i socket TLS; I3 della revisione di
+                                Fase 6: anche dal codice dell'engine, `Ldev/antigravity/fluidengine/`, `ai/net/` compreso) solo da
+                                `core-models/.../download/https/` e (P11) almeno una da li' (`ModelFetchers` montato da `:app`); dal
+                                pacchetto U (12/11/2026) anche da `feature/update/net/` (l'aggiornamento dentro l'app, almeno una
+                                chiamata) e dal client dell'engine che avvolge (`fluidengine/net/`). FALLISCE se non legge l'APK
     7f. LiteRT solo in core-ai  (Fase 8, P0; docs/fase8-progetto.md D2, §6.4) nel bytecode della release (dexdump) le chiamate di
                                 codice nostro a LiteRT (`org.tensorflow.lite`, `com.google.ai.edge.litert`) partono solo da
                                 `core/ai/` e, fra le classi dei volti, solo da `core/ai/faces/FaceLiteRtSessions`; controllo
@@ -1410,6 +1412,9 @@ Step "recinzioni e fotografia delle share (P10): prove su copie temporanee e su 
 # Android 15+ su pagine da 16 KB); (2) il manifest (aapt2): niente MlKitInitProvider, i componenti delle librerie di Google
 # esattamente l'elenco chiuso di releaseManifestPolicy e non esportati, solo le uses-native-library ammesse e facoltative; (3) il
 # bytecode (dexdump): chi chiama MlKit.initialize e chi usa i client HTTPS, fra le classi nostre. Ogni lettura che non riesce FALLISCE.
+# Migrazione R35 (Fase 5, D-R35-1 e D-R35-3): ML Kit, DataTransport e Play services sono stati tolti (OCR con Tesseract 5 offline): il passo
+# pretende le librerie e i modelli di Tesseract, zero classi di ML Kit e DataTransport nel DEX, l'ospite del ponte con PampAI esportato senza
+# permesso e `AiHttp` di engine-ai assente dal DEX (R8 lo toglie perche' la galleria non ne nomina il pacchetto).
 
 # Un elenco di stringhe fra apici di `name : [ ... ]` in gradle\verify-release-manifest.gradle (stessa fonte di verifyReleaseManifest).
 function Get-PolicyList([string]$name) {
@@ -1600,7 +1605,8 @@ function Get-ApkPhase6ManifestFacts([string]$aapt2, [string]$apk) {
         $current = @{ Kind = $element; Name = ""; Required = $true }
         $facts.NativeLibs += , $current
       } elseif (@("activity", "activity-alias", "service", "receiver", "provider") -contains $element) {
-        $current = @{ Kind = $element; Name = ""; Exported = $false }
+        # Fase 5 R35 (D-R35-3): anche i permessi e l'autorita', per l'ospite del ponte con PampAI (esportato senza permesso, `.ai.tools`).
+        $current = @{ Kind = $element; Name = ""; Exported = $false; Permission = ""; ReadPermission = ""; WritePermission = ""; Authorities = "" }
         $facts.Components += , $current
       } elseif ($element -eq "meta-data") {
         # I2: il nome dei meta-data (i registri di ML Kit, l'eventuale `com.google.mlkit.vision.DEPENDENCIES` dei Play services).
@@ -1617,12 +1623,16 @@ function Get-ApkPhase6ManifestFacts([string]$aapt2, [string]$apk) {
       if ($attr -eq "name" -and $value -match '^"([^"]*)"') { $current.Name = $Matches[1] }
       if ($attr -eq "required") { $current.Required = ($value -match '^true' -or $value -match '0xffffffff') }
       if ($attr -eq "exported") { $current.Exported = ($value -match '^true' -or $value -match '0xffffffff') }
+      if ($attr -eq "permission" -and $value -match '^"([^"]*)"') { $current.Permission = $Matches[1] }
+      if ($attr -eq "readPermission" -and $value -match '^"([^"]*)"') { $current.ReadPermission = $Matches[1] }
+      if ($attr -eq "writePermission" -and $value -match '^"([^"]*)"') { $current.WritePermission = $Matches[1] }
+      if ($attr -eq "authorities" -and $value -match '^"([^"]*)"') { $current.Authorities = $Matches[1] }
     }
   }
   return $facts
 }
 
-Step "motori on-device nella release: librerie native (ABI, 16 KB), manifest (ML Kit, elenco chiuso, uses-native-library), bytecode (MlKit.initialize, HTTPS)" -Skip:(-not $gradleOk) -SkipReason "gradle non completato" {
+Step "motori on-device nella release: librerie native (ABI, 16 KB, Tesseract), manifest (senza ML Kit, elenco chiuso, uses-native-library, ponte PampAI), tessdata, DEX (zero ML Kit e DataTransport, AIHTTP=0), bytecode (HTTPS)" -Skip:(-not $gradleOk) -SkipReason "gradle non completato" {
   $apk = Get-ChildItem (Join-Path $root "app\build\outputs\apk\release") -Filter "*.apk" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if (-not $apk) { return "nessun APK di release in app\build\outputs\apk\release" }
@@ -1633,14 +1643,17 @@ Step "motori on-device nella release: librerie native (ABI, 16 KB), manifest (ML
 
   # (1) Le librerie native.
   $libs = @([ApkInspect]::NativeLibs($apk.FullName))
-  if ($libs.Count -eq 0) { return "nessuna libreria nativa nell'APK di release: la lettura non e' affidabile (LiteRT-LM, LiteRT e ML Kit ne portano)" }
-  $expectedLibs = @("liblitertlm_jni.so", "libLiteRt.so", "liblitert_jni.so", "libmlkit_google_ocr_pipeline.so")
+  if ($libs.Count -eq 0) { return "nessuna libreria nativa nell'APK di release: la lettura non e' affidabile (LiteRT-LM, LiteRT e Tesseract ne portano)" }
+  # Migrazione R35 (Fase 5, D-R35-1): l'OCR e' Tesseract 5 offline (`:engine-viewer-ocr`, bytedeco: Tesseract, Leptonica, JavaCPP) al posto di
+  # ML Kit, la cui libreria (`libmlkit_google_ocr_pipeline.so`) non deve piu' esserci (controllato qui sotto).
+  $expectedLibs = @("liblitertlm_jni.so", "libLiteRt.so", "liblitert_jni.so", "libtesseract.so", "libjnitesseract.so", "libleptonica.so", "libjnileptonica.so", "libjnijavacpp.so")
   # Fase 9 (P1, D21): con `:feature-map` nell'app (P13) c'e' anche MapLibre, e i 16 KB qui sotto valgono anche per lui.
   if (Test-AppUsesFeatureMap) { $expectedLibs += "libmaplibre.so" }
   foreach ($expected in $expectedLibs) {
     # P11 (modifica a D3): la release porta solo arm64-v8a; x86_64 resta nella debug per gli emulatori.
     if (-not ($libs | Where-Object { $_.Name -eq "lib/arm64-v8a/$expected" })) { $problems += "manca lib/arm64-v8a/$expected" }
   }
+  foreach ($lib in @($libs | Where-Object { $_.Name -match '/libmlkit' })) { $problems += "$($lib.Name): libreria nativa di ML Kit nell'APK (ML Kit e' stato tolto, D-R35-1)" }
   foreach ($lib in $libs) {
     $abi = ($lib.Name -split '/')[1]
     if ($abi -ne "arm64-v8a") { $problems += "$($lib.Name): ABI non ammessa nella release (solo arm64-v8a, D3 modificata da P11)" ; continue }
@@ -1678,55 +1691,70 @@ Step "motori on-device nella release: librerie native (ABI, 16 KB), manifest (ML
   }
   Write-Host ("        manifest: uses-native-library {0}; componenti delle librerie di Google {1} (elenco chiuso)" -f ($nativeNames -join ", "), $thirdParty.Count) -ForegroundColor DarkGray
 
-  # (2b) I2 (revisione di Fase 6): la variante "Play services" di ML Kit non entra nella release. `com.google.android.gms:play-services-mlkit-text-
-  # recognition` (e `-common`) sono dipendenze obbligatorie della versione integrata (`com.google.mlkit:text-recognition`), quindi i loro file
-  # sono nell'APK (due descrittori `dynamite` e poco altro); quello che farebbe lavorare ML Kit tramite Google Play services non ci deve essere:
-  #  - nessun meta-data `com.google.mlkit.*.DEPENDENCIES` (chiede a Play services di scaricare il modello OCR all'installazione);
-  #  - i registri dei componenti di ML Kit sono i tre noti (testo, visione comune, comune): un quarto e' un altro modulo ML Kit;
-  #  - i descrittori `dynamite` (i moduli che Play services consegna) sono solo i due del testo;
-  #  - il modello OCR integrato e' nell'APK (`assets/mlkit-google-ocr-models/`, `libmlkit_google_ocr_pipeline.so` sopra): e' lui che legge;
-  #  - `gradle/verification-metadata.xml` elenca per ML Kit e Play services di ML Kit solo gli artefatti noti.
-  $allowedMlKitRegistrars = @(
-    "com.google.mlkit.vision.text.internal.TextRegistrar",
-    "com.google.mlkit.vision.common.internal.VisionCommonRegistrar",
-    "com.google.mlkit.common.internal.CommonComponentRegistrar"
-  )
-  if (@($manifest.MetaData).Count -lt 1) { $problems += "nessun meta-data letto dal manifest dell'APK: la lettura non e' affidabile (I2)" }
+  # (2b) Migrazione R35 (Fase 5, D-R35-1 e D-R35-3). Prima (I2 della revisione di Fase 6) qui si controllava che nella release entrasse solo la
+  # variante integrata di ML Kit; ora ML Kit, DataTransport e Play services non ci sono piu' (l'OCR e' Tesseract 5 offline, `:engine-viewer-ocr`):
+  #  - nessun meta-data di ML Kit o DataTransport (`com.google.mlkit.*`, i registri `com.google.firebase.components:com.google.mlkit.*`);
+  #  - nessun artefatto `com.google.mlkit`, `com.google.android.datatransport` o `play-services-mlkit*` in `gradle/verification-metadata.xml`;
+  #  - i due modelli di Tesseract (`ita` da `:engine-viewer-ocr`, `eng` da `core-ai`) sono negli asset dell'APK e interi (un file di pochi byte e'
+  #    un puntatore o un troncato): senza, la lettura del testo non parte; nessun modello di ML Kit (`assets/mlkit*`) e' rimasto;
+  #  - l'ospite del ponte con PampAI (`GalleryAiToolHostProvider`, D-R35-3) c'e', e' un `<provider>` esportato con l'autorita'
+  #    `<applicationId>.ai.tools` e SENZA `android:permission` (ne' di lettura ne' di scrittura): chi puo' chiamare lo decide
+  #    `AiToolHostProvider.isCallerTrusted` a ogni `call`, con la stessa firma (docs/sicurezza.md 4-bis).
+  if (@($manifest.MetaData).Count -lt 1) { $problems += "nessun meta-data letto dal manifest dell'APK: la lettura non e' affidabile" }
   foreach ($meta in $manifest.MetaData) {
-    if ($meta.Name -like "com.google.mlkit.*DEPENDENCIES") {
-      $problems += "meta-data $($meta.Name) nel manifest dell'APK: Play services scaricherebbe i modelli di ML Kit al posto del modello integrato (I2)"
-    }
-    $registryPrefix = "com.google.firebase.components:com.google.mlkit."
-    if ($meta.Name.StartsWith($registryPrefix)) {
-      $registrar = $meta.Name.Substring("com.google.firebase.components:".Length)
-      if ($allowedMlKitRegistrars -notcontains $registrar) { $problems += "registro di un componente di ML Kit fuori dall'elenco: $registrar (I2: un altro modulo di ML Kit)" }
+    if ($meta.Name -like "com.google.mlkit.*" -or $meta.Name -like "com.google.firebase.components:com.google.mlkit.*" -or $meta.Name -like "com.google.android.datatransport.*") {
+      $problems += "meta-data di ML Kit o DataTransport nel manifest dell'APK: $($meta.Name) (ML Kit e' stato tolto, D-R35-1)"
     }
   }
-  $mlKitRegistrarsSeen = @($manifest.MetaData | Where-Object { $_.Name.StartsWith("com.google.firebase.components:com.google.mlkit.") })
-  if ($mlKitRegistrarsSeen.Count -ne $allowedMlKitRegistrars.Count) {
-    $problems += "registri di ML Kit nel manifest: $($mlKitRegistrarsSeen.Count), attesi $($allowedMlKitRegistrars.Count) (I2; aggiornare l'elenco e docs/sicurezza.md 4-bis)"
-  }
+  $verificationFile = Join-Path $root "gradle\verification-metadata.xml"
+  [xml]$verification = Get-Content -LiteralPath $verificationFile -Raw
+  $googleOcrArtifacts = @($verification.SelectNodes("//*[local-name()='component']") | Where-Object {
+      $group = $_.GetAttribute("group")
+      $group -eq "com.google.mlkit" -or $group -eq "com.google.android.datatransport" -or ($group -eq "com.google.android.gms" -and $_.GetAttribute("name").StartsWith("play-services-mlkit"))
+    } | ForEach-Object { "$($_.GetAttribute("group")):$($_.GetAttribute("name"))" } | Sort-Object -Unique)
+  foreach ($artifact in $googleOcrArtifacts) { $problems += "verification-metadata: artefatto di ML Kit o DataTransport ancora elencato: $artifact (D-R35-1)" }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $tessdata = @{}
   $apkZip = [System.IO.Compression.ZipFile]::OpenRead($apk.FullName)
   try {
-    $ocrModels = @($apkZip.Entries | Where-Object { $_.FullName -like "assets/mlkit-google-ocr-models/*" -and -not $_.FullName.EndsWith("/") })
+    foreach ($entry in @($apkZip.Entries | Where-Object { $_.FullName -like "assets/fluid-ocr/tessdata/*" -and -not $_.FullName.EndsWith("/") })) { $tessdata[$entry.FullName] = $entry.Length }
+    $mlKitAssets = @($apkZip.Entries | Where-Object { $_.FullName -like "assets/mlkit*" } | ForEach-Object { $_.FullName })
   } finally {
     $apkZip.Dispose()
   }
-  if ($ocrModels.Count -lt 1) { $problems += "il modello OCR integrato di ML Kit (assets/mlkit-google-ocr-models/) non e' nell'APK: ML Kit lo chiederebbe a Play services (I2)" }
-  $verificationFile = Join-Path $root "gradle\verification-metadata.xml"
-  [xml]$verification = Get-Content -LiteralPath $verificationFile -Raw
-  function Get-VerifiedNames([xml]$doc, [string]$group, [string]$prefix) {
-    return @($doc.SelectNodes("//*[local-name()='component']") | Where-Object { $_.GetAttribute("group") -eq $group -and $_.GetAttribute("name").StartsWith($prefix) } |
-      ForEach-Object { $_.GetAttribute("name") } | Sort-Object -Unique)
+  foreach ($language in @("ita", "eng")) {
+    $model = "assets/fluid-ocr/tessdata/$language.traineddata"
+    if (-not $tessdata.ContainsKey($model)) { $problems += "manca $model nell'APK di release: Tesseract non legge ($language, D-R35-1)" }
+    elseif ($tessdata[$model] -lt 1000000) { $problems += "$model e' di $($tessdata[$model]) byte: troncato o un puntatore, non un modello (D-R35-1)" }
   }
-  $knownPlay = @("play-services-mlkit-text-recognition", "play-services-mlkit-text-recognition-common")
-  $knownMlKit = @("common", "text-recognition", "text-recognition-bundled-common", "vision-common", "vision-interfaces")
-  $playNames = @(Get-VerifiedNames $verification "com.google.android.gms" "play-services-mlkit")
-  $mlKitNames = @(Get-VerifiedNames $verification "com.google.mlkit" "")
-  foreach ($name in $playNames) { if ($knownPlay -notcontains $name) { $problems += "verification-metadata: artefatto Play services di ML Kit nuovo: $name (I2: la variante Play services non entra nella release)" } }
-  foreach ($name in $mlKitNames) { if ($knownMlKit -notcontains $name) { $problems += "verification-metadata: artefatto ML Kit nuovo: com.google.mlkit:$name (I2)" } }
-  Write-Host ("        ML Kit (I2): {0} registri noti, {1} file del modello OCR integrato, nessun meta-data DEPENDENCIES; metadati: {2} artefatti Play services, {3} ML Kit" -f $mlKitRegistrarsSeen.Count, $ocrModels.Count, $playNames.Count, $mlKitNames.Count) -ForegroundColor DarkGray
+  if ($mlKitAssets.Count -gt 0) { $problems += "modelli di ML Kit ancora negli asset dell'APK: $(@($mlKitAssets | Select-Object -First 3) -join ', ') (D-R35-1)" }
+  $toolHosts = @($manifest.Components | Where-Object { $_.Name -eq "dev.pampa.mycloudgallery.ai.bridge.GalleryAiToolHostProvider" })
+  if ($toolHosts.Count -ne 1) {
+    $problems += "l'ospite del ponte con PampAI (GalleryAiToolHostProvider) nel manifest dell'APK: trovati $($toolHosts.Count), atteso 1 (D-R35-3)"
+  } else {
+    $toolHost = $toolHosts[0]
+    if ($toolHost.Kind -ne "provider") { $problems += "GalleryAiToolHostProvider non e' un <provider> ($($toolHost.Kind))" }
+    if (-not $toolHost.Exported) { $problems += "GalleryAiToolHostProvider non e' esportato: PampAI non potrebbe chiamarlo (D-R35-3)" }
+    foreach ($permission in @($toolHost.Permission, $toolHost.ReadPermission, $toolHost.WritePermission)) {
+      if ($permission) { $problems += "GalleryAiToolHostProvider dichiara il permesso $($permission): nessun cliente potrebbe chiamarlo, il cancello e' la firma (isCallerTrusted)" }
+    }
+    if (-not $toolHost.Authorities.EndsWith(".ai.tools")) { $problems += "GalleryAiToolHostProvider ha l'autorita' '$($toolHost.Authorities)', attesa <applicationId>.ai.tools (D-R35-3)" }
+  }
+  Write-Host ("        OCR (D-R35-1): tessdata {0}, nessun artefatto di ML Kit o DataTransport nei metadati; ponte (D-R35-3): ospite {1}, esportato senza permesso" -f (($tessdata.Keys | Sort-Object | ForEach-Object { $_.Substring($_.LastIndexOf('/') + 1) }) -join ", "), $toolHosts.Count) -ForegroundColor DarkGray
+
+  # (2c) Migrazione R35 (Fase 5): il DEX di release. ZERO classi di ML Kit e di DataTransport (nemmeno un riferimento a un loro tipo) e ZERO
+  # `dev.antigravity.fluidengine.ai.net.AiHttp`: il client HTTP di engine-ai non lo raggiunge nessuno (Phase6ArchitectureTest, regola 3: la galleria
+  # non nomina `ai.net`, `ai.provider` salvo `ContentPart`, `ai.orchestrator`, `ai.keys`, `ai.speech`) e R8 lo toglie (AIHTTP=0). Lettura diretta
+  # dei classes*.dex: se non vede la MainActivity il passo FALLISCE.
+  $dexHits = @(Get-DexClassesMatching $apk.FullName 'Lcom/google/mlkit/[\w/$\-]*;|Lcom/google/android/datatransport/[\w/$\-]*;|Ldev/antigravity/fluidengine/ai/net/AiHttp[\w$]*;')
+  $dexGoogleOcr = @($dexHits | Where-Object { $_.StartsWith("Lcom/google/") })
+  $dexAiHttp = @($dexHits | Where-Object { $_.StartsWith("Ldev/antigravity/fluidengine/ai/net/AiHttp") })
+  if ($dexGoogleOcr.Count -gt 0) {
+    Show-Lines $dexGoogleOcr 10
+    $problems += "$($dexGoogleOcr.Count) classi di ML Kit o DataTransport nel DEX di release (ML Kit e' stato tolto, D-R35-1)"
+  }
+  if ($dexAiHttp.Count -gt 0) { $problems += "AiHttp di engine-ai nel DEX di release ($($dexAiHttp -join ', ')): qualcuno della galleria raggiunge il trasporto di engine-ai (D-R35-3)" }
+  Write-Host ("        DEX: classi di ML Kit o DataTransport {0}, AIHTTP={1}" -f $dexGoogleOcr.Count, $dexAiHttp.Count) -ForegroundColor DarkGray
 
   # (3) Il bytecode: MlKit.initialize e i client HTTPS chiamati da classi nostre.
   $dexdump = Get-DexDump
@@ -1768,15 +1796,17 @@ Step "motori on-device nella release: librerie native (ABI, 16 KB), manifest (ML
     foreach ($caller in ($parts[1] -split "`n")) {
       if (@($ownPrefixes | Where-Object { $caller.StartsWith($_) }).Count -eq 0) { continue }
       if ($parts[0] -eq $initialize) {
-        if (-not ($caller.StartsWith("Ldev/pampa/mycloudgallery/core/ai/ocr/MlKitBootstrap;") -or $caller.StartsWith("Ldev/pampa/mycloudgallery/core/ai/ocr/MlKitBootstrap$"))) {
-          $problems += "MlKit.initialize chiamato fuori dal cancello: $caller"
-        }
+        # Migrazione R35 (Fase 5, D-R35-1): ML Kit non c'e' piu', e con lui il cancello `MlKitBootstrap`: nessuna chiamata e' ammessa.
+        $problems += "MlKit.initialize chiamato da $caller (ML Kit e' stato tolto, D-R35-1)"
       } elseif (-not ($caller.StartsWith("Ldev/pampa/mycloudgallery/core/models/download/https/") -or $caller.StartsWith("Ldev/pampa/mycloudgallery/feature/map/net/") -or
           $caller.StartsWith("Ldev/pampa/mycloudgallery/feature/update/net/") -or $caller.StartsWith("Ldev/antigravity/fluidengine/net/"))) {
         # Fase 9 (D23): la seconda eccezione dichiarata, il client delle tessere della mappa (`MapTileHttp`); le regole sue sono nel passo 7h.
         # Pacchetto U (12/11/2026, decisione dell'utente): la terza, l'aggiornamento dentro l'app (`feature/update/net/`, il client avvolto) e il client
         # dell'engine che quel pacchetto avvolge (`fluidengine/net/EngineHttp`, i cui metodi di rete sono riscritti; feature-update/consumer-rules.pro).
-        $problems += "client HTTPS fuori da core-models/.../download/https/, feature/map/net/ e feature/update/net/: $caller ($($parts[0]))"
+        # Migrazione R35 (Fase 5, D-R35-3): una chiamata da `fluidengine/ai/net/` (AiHttp, AiErrorMapper) vuol dire che R8 non ha tolto il trasporto
+        # di engine-ai, cioe' che qualcuno lo raggiunge: e' un problema come gli altri, con il suo nome.
+        $why = if ($caller.StartsWith("Ldev/antigravity/fluidengine/ai/net/")) { " (il trasporto di engine-ai doveva essere tolto da R8, D-R35-3)" } else { "" }
+        $problems += "client HTTPS fuori da core-models/.../download/https/, feature/map/net/ e feature/update/net/: $caller ($($parts[0]))$why"
       }
     }
   }
@@ -1787,16 +1817,13 @@ Step "motori on-device nella release: librerie native (ABI, 16 KB), manifest (ML
   # Pacchetto U: :app monta l'aggiornamento (AppUpdates), quindi il client avvolto e' raggiunto e R8 lo tiene: il controllo deve vederlo.
   $updateOk = @($facts.Calls | Where-Object { (Test-R8EveryOrigin ($_ -split '\|', 2)[1] { param($o) $o.StartsWith("Ldev/pampa/mycloudgallery/feature/update/net/") }) })
   if ($updateOk.Count -eq 0) { $problems += "nessuna chiamata HTTPS da feature/update/net/ nel dex: l'aggiornamento non e' montato da :app (o la lettura non e' affidabile)" }
-  # I2: i moduli che Play services consegnerebbe (descrittori `dynamite`): solo i due del testo (insieme alle loro librerie obbligatorie).
-  $knownDescriptors = @(
-    "Lcom/google/android/gms/dynamite/descriptors/com/google/mlkit/dynamite/text/common/ModuleDescriptor;",
-    "Lcom/google/android/gms/dynamite/descriptors/com/google/mlkit/dynamite/text/latin/ModuleDescriptor;"
-  )
+  # I2, poi Migrazione R35 (Fase 5, D-R35-1): i moduli che Play services consegnerebbe (descrittori `dynamite`). Prima erano ammessi i due del
+  # testo di ML Kit; con ML Kit e Play services tolti non ne e' ammesso nessuno.
   foreach ($descriptor in @($facts.ClassHits | Sort-Object -Unique)) {
-    if ($knownDescriptors -notcontains $descriptor) { $problems += "modulo di Play services fuori dall'elenco nel dex: $descriptor (I2)" }
+    $problems += "modulo di Play services nel dex: $descriptor (ML Kit e Play services sono stati tolti, D-R35-1)"
   }
   $ourCalls = @($facts.Calls | Where-Object { $caller = ($_ -split '\|', 2)[1]; @($ownPrefixes | Where-Object { $caller.StartsWith($_) }).Count -gt 0 })
-  Write-Host ("        bytecode: {0} chiamate nostre a MlKit.initialize o ai client HTTPS, tutte al loro posto ({1} righe di dexdump)" -f $ourCalls.Count, $facts.Lines) -ForegroundColor DarkGray
+  Write-Host ("        bytecode: {0} chiamate nostre ai client HTTPS, tutte al loro posto, nessuna a MlKit.initialize ({1} righe di dexdump)" -f $ourCalls.Count, $facts.Lines) -ForegroundColor DarkGray
   if ($problems.Count -gt 0) { return ($problems -join "; ") }
 }
 

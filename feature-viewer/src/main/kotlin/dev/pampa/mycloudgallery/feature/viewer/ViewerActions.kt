@@ -8,6 +8,7 @@ import android.content.res.Resources
 import android.net.Uri
 import android.os.PersistableBundle
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -99,6 +100,7 @@ internal class ViewerActionHandlers(
  * @param similarActions la voce "Trova simili" (Fase 6, P8, D30): vuota se il media e' nascosto o il viewer non ha la ricerca; vedi `similarMenuEntries`.
  * @param albumActions le voci degli album (Fase 7, P10, D35, D39): "Aggiungi ad album", "Imposta come copertina", "Rimuovi dall'album"; vuota senza album o se la tabella
  *   dei permessi non le da' per questo media; vedi `albumMenuEntries`.
+ * @param onAskAria la voce "Chiedi ad Aria" (Fase 5B R35): null = niente voce. **Mai** dai Nascosti: con [secure] la voce non c'e', qualunque cosa arrivi.
  */
 internal fun viewerMenuEntries(
   resources: Resources,
@@ -119,6 +121,7 @@ internal fun viewerMenuEntries(
   albumActions: List<GalleryMenuEntry> = emptyList(),
   /** Fase 10 (P5, D13 (5)): "Affianca alla Libreria" / "Schermo intero", solo da finestra ampia con il viewer aperto dalla Libreria. */
   dock: ViewerDockEntry? = null,
+  onAskAria: (() -> Unit)? = null,
 ): List<GalleryMenuEntry> {
   val groups = mutableListOf<List<GalleryMenuEntry>>()
   groups.add(buildList<GalleryMenuEntry> {
@@ -153,6 +156,10 @@ internal fun viewerMenuEntries(
     }
     if (capabilities.edit) {
       add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_markup), handlers.onMarkup, Icons.Rounded.Draw))
+    }
+    // Fase 5B (R35): «Chiedi ad Aria» sulla foto aperta. Mai dai Nascosti (D22): la foto di un'area protetta non esce verso PampAI.
+    if (onAskAria != null && !secure) {
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_ask_aria), onAskAria, Icons.Rounded.AutoAwesome))
     }
     if (capabilities.share) {
       val shareLabel = if (shareWithoutLocation) R.string.viewer_backup_action_share_no_location else R.string.viewer_action_share

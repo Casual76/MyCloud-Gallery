@@ -10,6 +10,7 @@ import dev.pampa.mycloudgallery.core.index.publish.nasCall
 import dev.pampa.mycloudgallery.core.trust.RejectReason
 import dev.pampa.mycloudgallery.core.trust.Verdict
 import dev.pampa.mycloudgallery.core.trust.data.AiClass
+import dev.pampa.mycloudgallery.core.trust.data.AiFormatSupport
 import dev.pampa.mycloudgallery.core.trust.data.AiSegmentContent
 import dev.pampa.mycloudgallery.core.trust.data.AiSegments
 import dev.pampa.mycloudgallery.core.trust.data.ClassedSegment
@@ -64,6 +65,8 @@ class NasAiRemoteIndex(
   private val readerAccount: String,
   private val io: CoroutineDispatcher = Dispatchers.IO,
   private val listingHint: (share: String, deviceId: String, previous: HeadMark?) -> Boolean = { _, _, previous -> previous == null },
+  /** Fase 5B R35: cio' che quest'app sa leggere; un segmento di un'app piu' nuova e' `NEWER_FORMAT` (si riprova dopo un aggiornamento). */
+  private val support: AiFormatSupport = AiFormatSupport.CURRENT,
 ) : AiRemoteIndex {
 
   private val budgets = HashMap<String, HeadReadBudget>()
@@ -131,7 +134,7 @@ class NasAiRemoteIndex(
     val fetch = when (read) {
       NasRead.NotFound -> AiSegmentFetch.Missing
       NasRead.TooLarge -> AiSegmentFetch.Rejected(RejectReason.HASH_MISMATCH)
-      is NasRead.Data -> when (val verdict = AiSegments.decode(read.bytes, segment.ref, cls)) {
+      is NasRead.Data -> when (val verdict = AiSegments.decode(read.bytes, segment.ref, cls, support)) {
         is Verdict.Accepted -> AiSegmentFetch.Ok(verdict.value)
         is Verdict.Rejected -> AiSegmentFetch.Rejected(verdict.reason)
       }

@@ -81,7 +81,22 @@ class LocalSearchEngine(
 
   override fun warmUp() = embedding.preload()
 
-  override suspend fun search(request: SearchRequest): SearchResults {
+  override suspend fun search(request: SearchRequest): SearchResults = execute(request, precomputed = null)
+
+  /**
+   * D-R35-3: la ricerca con il vettore della query gia' calcolato (il ponte `cerca_in_pampa`). Un vettore valido (la dimensione
+   * dell'indice, valori finiti, norma non nulla) si normalizza su una copia e prende il posto del motore delle query per la parte di
+   * contenuto ([QueryEmbedding] non si chiama): una query senza parte di contenuto (solo filtri o frasi esatte) resta quella di [search]
+   * (un vettore non trasforma "video di ieri" in una ricerca per contenuto). Null o non valido: esattamente [search], senza errori ne' log.
+   */
+  override suspend fun searchWithVector(request: SearchRequest, queryVector: FloatArray?): SearchResults {
+    if (queryVector == null) return search(request)
+    val query = QueryVectors.unit(queryVector, core.index.dimension) ?: return search(request)
+    return execute(request, precomputed = query)
+  }
+
+  /** La ricerca (§2.4); [precomputed]: il vettore di contenuto gia' pronto e normalizzato (D-R35-3), o null per chiederlo a [embedding]. */
+  private suspend fun execute(request: SearchRequest, precomputed: FloatArray?): SearchResults {
     val snapshot = core.data.snapshot.value ?: return core.empty(emptyList(), request.order)
     core.prepare()
     val parsed = parser.parse(request.text.take(QueryParser.MAX_QUERY_CHARS), today.date(), places.dictionary(snapshot), peopleDictionary(snapshot))
@@ -108,7 +123,8 @@ class LocalSearchEngine(
     var content: ContentScores? = null
     if (parsed.semantic != null) {
       // CE-9: il motore delle query non si aspetta: se si sta ancora caricando, filtri e testo rispondono subito e il contenuto arriva dopo.
-      val query = embedding.vectorIfLoaded(parsed.semantic)
+      // D-R35-3: con il vettore gia' calcolato da chi chiama il motore delle query non serve.
+      val query = precomputed ?: embedding.vectorIfLoaded(parsed.semantic)
       if (query == null) {
         notices += if (embedding.readiness.value is SearchReadiness.PreparingContent) SearchNotice.PreparingContentSearch else SearchNotice.OnlyFiltersAndText
       } else {
@@ -142,6 +158,7 @@ class LocalSearchEngine(
     val results = core.finish(
       snapshot, map, chips, scored, onlyFilters, Thresholds(SearchThresholds.ZC, SearchThresholds.ZL, SearchThresholds.S_MIN),
       request.order, notices.distinct(), freeText, softCells(snapshot, candidates, gate),
+      usedMeaning = content != null,
     )
     if (corrections.isEmpty()) return results
     val shown = HashSet<Int>()

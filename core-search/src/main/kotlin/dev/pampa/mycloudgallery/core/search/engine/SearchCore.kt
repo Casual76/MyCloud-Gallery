@@ -9,6 +9,7 @@ import dev.pampa.mycloudgallery.core.search.contract.ResultOrder
 import dev.pampa.mycloudgallery.core.search.contract.ResultRanking
 import dev.pampa.mycloudgallery.core.search.contract.SearchChip
 import dev.pampa.mycloudgallery.core.search.contract.SearchData
+import dev.pampa.mycloudgallery.core.search.contract.SearchHitSource
 import dev.pampa.mycloudgallery.core.search.contract.SearchNotice
 import dev.pampa.mycloudgallery.core.search.contract.SearchResults
 import dev.pampa.mycloudgallery.core.search.contract.Today
@@ -101,6 +102,7 @@ internal class SearchCore(
     notices: List<SearchNotice>,
     freeText: Boolean = false,
     softCells: BooleanArray? = null,
+    usedMeaning: Boolean = false,
   ): SearchResults {
     val day = today.date()
     fun classify(c: Scored): Int {
@@ -130,12 +132,18 @@ internal class SearchCore(
     if (hiddenContent.isNotEmpty()) keys.invalidate(hidden.filter { it in memberIds })
     val confident = ArrayList<ResultRanking.Ranked>()
     val likely = ArrayList<ResultRanking.Ranked>()
+    val hitSources = HashMap<MediaId, SearchHitSource>()
     for (c0 in inResults) {
       if (c0.position in hiddenCells) continue
       val c = if (c0.position in hiddenContent) Scored(c0.position, null, null, c0.t, -1) else c0
       val ranked = Ranking.ranked(snapshot, c.position, if (onlyFilters) 1f else ResultRanking.relevance(c.z, c.t))
       when (classify(c)) {
-        SURE -> confident += ranked
+        SURE -> {
+          confident += ranked
+          val byMeaning = !onlyFilters && c.z != null && c.s != null && c.z >= thresholds.sure && c.s >= thresholds.minScore
+          val byWords = onlyFilters || c.t >= 1f
+          hitSources[snapshot.idAt(c.position)] = SearchHitSource(byWords = byWords, byMeaning = byMeaning)
+        }
         LIKELY -> likely += ranked
         else -> Unit
       }
@@ -148,6 +156,8 @@ internal class SearchCore(
       notices = notices,
       order = order,
       freeText = freeText,
+      usedMeaning = usedMeaning,
+      hitSources = hitSources,
     )
   }
 

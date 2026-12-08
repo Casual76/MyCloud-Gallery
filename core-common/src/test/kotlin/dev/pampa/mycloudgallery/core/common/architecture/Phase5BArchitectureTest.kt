@@ -27,8 +27,9 @@ import org.w3c.dom.Node
  * 6. un modulo diverso da `:app` e `feature-integrations` che dichiara componenti nel manifest; `feature-integrations` con un componente in piu'
  *    o diverso dai quattro approvati (Q5), con un permesso, o con un'esposizione diversa; i quattro componenti anche nel manifest di `:app`;
  * 7. `releaseManifestPolicy` e `docs/sicurezza.md` §4-bis che non dicono la stessa cosa del manifest (elenco chiuso degli esportati, il provider
- *    dei documenti con `MANAGE_DOCUMENTS`, nessun permesso nuovo);
- * 8. un `FileProvider` che serve piu' di `cacheDir/share/` e `cacheDir/edit/`;
+ *    dei documenti con `MANAGE_DOCUMENTS`, nessun permesso nuovo; dalla Fase 5 della migrazione R35, D-R35-3, l'ospite del ponte con PampAI
+ *    `GalleryAiToolHostProvider` di `:app`, esportato senza `android:permission`: la firma la controlla `AiToolHostProvider.isCallerTrusted`);
+ * 8. un `FileProvider` che serve piu' di `cacheDir/share/`, `cacheDir/edit/` e (Fase 5 R35) `cacheDir/ai-bridge/`, le parti di `guarda_foto`;
  * 9. gli strumenti delle prove sul campo (`FieldProbe...`) fuori da `app/src/debug` e `app/src/testDebug`, o non elencati fra i resti di debug
  *    che `tools/check.ps1` cerca nel dex di release.
  *
@@ -301,6 +302,7 @@ class Phase5BArchitectureTest {
       "$INTEGRATIONS_PACKAGE.receive.ShareReceiverActivity",
       "$INTEGRATIONS_PACKAGE.provider.MediaDocumentsProvider",
       "$INTEGRATIONS_PACKAGE.provider.GalleryMediaSourceProvider",
+      AI_TOOL_HOST,
     )
     // Il FileProvider non e' esportato: non puo' comparire fra gli esportati ammessi.
     assertThat(exportedNames.any { it.endsWith("IntegrationFileProvider") }).isFalse()
@@ -308,6 +310,9 @@ class Phase5BArchitectureTest {
     val pairs = Regex("""'([^']+)'\s*:\s*'([^']+)'""").findAll(protectedBy).associate { it.groupValues[1] to it.groupValues[2] }
     assertThat(pairs).containsEntry("$INTEGRATIONS_PACKAGE.provider.MediaDocumentsProvider", "android.permission.MANAGE_DOCUMENTS")
     assertThat(pairs).containsEntry("androidx.work.impl.background.systemjob.SystemJobService", "android.permission.BIND_JOB_SERVICE")
+    // Migrazione R35 (Fase 5, D-R35-3): l'ospite del ponte NON ha un permesso Android (nessuna app lo dichiara piu' dalla 3.0.0 dell'engine:
+    // con un permesso nessun cliente potrebbe chiamarlo). Il cancello e' la firma del chiamante, a ogni `call`.
+    assertWithMessage("l'ospite del ponte con PampAI non deve avere un permesso in exportedRequiresPermission").that(pairs).doesNotContainKey(AI_TOOL_HOST)
     // I due permessi che l'app ha deciso di non chiedere mai hanno un rifiuto con nome e ragione (`forbiddenPermissions`).
     val forbiddenBlock = Regex("""forbiddenPermissions\s*:\s*\[([\s\S]*?)\n\s*\]""").find(policy)!!.groupValues[1]
     for (name in listOf("MANAGE_MEDIA", "MANAGE_EXTERNAL_STORAGE")) {
@@ -321,17 +326,57 @@ class Phase5BArchitectureTest {
 
     val security = File(root, "docs/sicurezza.md").readText()
     val section = security.substring(security.indexOf("### 4-bis"), security.indexOf("## 5. Stato attuale"))
-    for (name in listOf("PickerActivity", "ShareReceiverActivity", "MediaDocumentsProvider", "GalleryMediaSourceProvider", "FileProvider", "MANAGE_DOCUMENTS", "BackupJobService")) {
+    for (name in listOf(
+      "PickerActivity", "ShareReceiverActivity", "MediaDocumentsProvider", "GalleryMediaSourceProvider", "FileProvider", "MANAGE_DOCUMENTS", "BackupJobService",
+      // Migrazione R35 (Fase 5, D-R35-3): l'ospite del ponte con PampAI e la cartella delle parti di `guarda_foto` servita dal FileProvider.
+      "GalleryAiToolHostProvider", "isCallerTrusted", "cacheDir/ai-bridge/",
+    )) {
       assertWithMessage("docs/sicurezza.md §4-bis non nomina $name").that(section).contains(name)
     }
   }
 
-  /** C17: il FileProvider serve solo `cacheDir/share/` e `cacheDir/edit/`. */
+  /**
+   * Migrazione R35 (Fase 5, D-R35-3): l'ospite del ponte con PampAI (`GalleryAiToolHostProvider`) sta **solo** nel manifest di `:app`, come
+   * `<provider>` esportato **senza** `android:permission` (ne' di lettura ne' di scrittura: dalla 3.0.0 dell'engine il permesso `AI_TOOLS` non
+   * esiste piu' e con un permesso nessun cliente potrebbe chiamarlo), con l'autorita' `<applicationId>.ai.tools` e il meta-data con cui
+   * PampAI lo trova. Chi puo' chiamare lo decide `AiToolHostProvider.isCallerTrusted` a ogni `call` (stessa firma, altrimenti `SecurityException`).
+   */
   @Test
-  fun ilFileProviderServeSoloShareEEdit() {
+  fun ilPonteConPampAiEUnSoloProviderEsportatoSenzaPermessoNelManifestDellApp() {
+    val hosts = components("app").filter { it.second.getAttributeNS(ANDROID, "name") == AI_TOOL_HOST }
+    assertWithMessage("$AI_TOOL_HOST nel manifest di :app (uno solo)").that(hosts).hasSize(1)
+    val (tag, host) = hosts.single()
+    assertThat(tag).isEqualTo("provider")
+    assertThat(host.getAttributeNS(ANDROID, "exported")).isEqualTo("true")
+    assertThat(host.getAttributeNS(ANDROID, "authorities")).isEqualTo("\${applicationId}.ai.tools")
+    for (attribute in listOf("permission", "readPermission", "writePermission")) {
+      assertWithMessage("$AI_TOOL_HOST dichiara android:$attribute").that(host.getAttributeNS(ANDROID, attribute)).isEmpty()
+    }
+    assertWithMessage("$AI_TOOL_HOST senza il meta-data dell'ospite").that(children(host, "meta-data").map { it.getAttributeNS(ANDROID, "name") })
+      .contains("dev.antigravity.fluidengine.ai.TOOL_HOST")
+    // Nessun altro modulo della galleria lo dichiara (un solo posto, come i componenti di feature-integrations).
+    for (module in modules) {
+      if (module == "app" || module == "benchmark") continue
+      val manifestFile = File(root, "$module/src/main/AndroidManifest.xml")
+      if (!manifestFile.isFile) continue
+      assertWithMessage("$module dichiara l'ospite del ponte").that(components(module).map { it.second.getAttributeNS(ANDROID, "name") }).doesNotContain(AI_TOOL_HOST)
+    }
+  }
+
+  /**
+   * C17: il FileProvider serve solo `cacheDir/share/`, `cacheDir/edit/` e, dalla Fase 5 della migrazione R35 (D-R35-3), `cacheDir/ai-bridge/`:
+   * le parti di `guarda_foto` (un JPEG ricodificato senza EXIF) che `AiToolHostProvider` consegna con `partsAuthority()` alla sola PampAI con la
+   * stessa firma, con un permesso di sola lettura dato al solo chiamante (l'app toglie le copie: `GalleryAiBridgePorts.sweepParts`).
+   */
+  @Test
+  fun ilFileProviderServeSoloShareEditEAiBridge() {
     val xml = File(root, "$FEATURE_INTEGRATIONS/src/main/res/xml/integration_file_paths.xml").readText().replace(Regex("""<!--[\s\S]*?-->"""), "")
     val tags = Regex("""<([a-z-]+)\s+name="([^"]*)"\s+path="([^"]*)"\s*/>""").findAll(xml).map { Triple(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }.toList()
-    assertThat(tags).containsExactly(Triple("cache-path", "share", "share/"), Triple("cache-path", "edit", "edit/"))
+    assertThat(tags).containsExactly(
+      Triple("cache-path", "share", "share/"),
+      Triple("cache-path", "edit", "edit/"),
+      Triple("cache-path", "ai-bridge", "ai-bridge/"),
+    )
     assertThat(Regex("""<(files-path|external-[a-z-]*|root-path)\b""").containsMatchIn(xml)).isFalse()
   }
 
@@ -382,6 +427,9 @@ class Phase5BArchitectureTest {
     const val FEATURE_INTEGRATIONS = "feature-integrations"
     const val NASOPS = "core-nasops"
     const val INTEGRATIONS_PACKAGE = "dev.pampa.mycloudgallery.feature.integrations"
+
+    /** Migrazione R35 (Fase 5, D-R35-3): l'ospite del ponte con PampAI, in `:app`. */
+    const val AI_TOOL_HOST = "dev.pampa.mycloudgallery.ai.bridge.GalleryAiToolHostProvider"
 
     val COMPONENT_TAGS = listOf("activity", "activity-alias", "service", "receiver", "provider")
     val ALL_SETS = listOf("main", "test", "androidTest")

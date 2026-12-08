@@ -114,6 +114,12 @@ sealed interface SearchNotice {
 }
 
 /**
+ * Come una cella e' entrata nei risultati della ricerca (D-R35-3, ponte `cerca_in_pampa`): [byWords] per filtri o testo letto
+ * (OCR), [byMeaning] per vicinanza semantica.
+ */
+data class SearchHitSource(val byWords: Boolean, val byMeaning: Boolean)
+
+/**
  * I risultati (D28): una cella per gruppo, **sicuri** e **meno probabili** in due viste ordinate (stesso ordine scelto, D48). Le viste
  * sono vive rispetto all'istantanea da cui nascono: un media nascosto o eliminato esce (E-Q13) alla ricerca successiva.
  */
@@ -129,6 +135,10 @@ data class SearchResults(
    * (CE-2). Falso per una query di soli filtri ("video di ieri"): senza chip non resta niente, e Cerca torna a riposo.
    */
   val freeText: Boolean = false,
+  /** D-R35-3: vero se per questa query e' stato effettivamente usato un vettore semantico (del chiamante o del motore locale). */
+  val usedMeaning: Boolean = false,
+  /** D-R35-3: per ogni media sicuro, se ha contribuito il match per parole/filtri e/o per significato; vuota se non distinto. */
+  val hitSources: Map<MediaId, SearchHitSource> = emptyMap(),
 )
 
 /** I limiti di "Trova simili" dalla selezione (correzioni F, TS-4). */
@@ -143,6 +153,15 @@ object SimilarSelection {
 /** Il motore (D23-D31). Mai un'eccezione per un indice incompleto: risponde con cio' che ha e lo dice ([SearchResults.coverage]). */
 interface SearchEngine {
   suspend fun search(request: SearchRequest): SearchResults
+
+  /**
+   * D-R35-3 (Fase 5B R35): come [search], con il vettore della query **gia' calcolato** da chi chiama (per esempio il ponte firmato
+   * `cerca_in_pampa`, che ha il vettore dal modello di un'altra app): la parte di contenuto della query usa [queryVector] invece di
+   * chiedere al motore delle query. Il vettore resta di chi chiama (mai modificato) e non entra in [SearchRequest] (ne' in `equals`/`hashCode`).
+   * Null, o un vettore che il motore non puo' usare (dimensione diversa, valori non finiti, nullo), e' [search]: mai un errore. Di serie
+   * [search] (i motori che non sanno usarlo).
+   */
+  suspend fun searchWithVector(request: SearchRequest, queryVector: FloatArray?): SearchResults = search(request)
 
   /** "Trova simili" (D30): il vettore del media come query; esclusi la cella e il gruppo del media; mai dai Nascosti. */
   suspend fun similar(media: MediaId, order: ResultOrder = ResultOrder.RECENT): SearchResults

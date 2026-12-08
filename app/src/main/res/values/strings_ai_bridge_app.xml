@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fase 5B R35: il ponte con PampAI e l'indirizzo dei media (mycloudgallery://media/<id>), «Chiedi ad Aria» nella galleria. -->
+<resources>
+  <!-- Un indirizzo mycloudgallery://media/<id> di un media che non si puo' mostrare (non c'e', e' nascosto): non si dice perche'. -->
+  <string name="media_link_unavailable">Questa foto non è disponibile.</string>
+  <!-- L'etichetta degli appunti (sensibili) quando si copia una risposta di Aria. -->
+  <string name="ask_aria_copy_label">Risposta di Aria</string>
+  <string name="ask_aria_suggest_photo_what">Che cosa si vede nella foto?</string>
+  <string name="ask_aria_suggest_photo_when">Quando e dove è stata scattata?</string>
+  <string name="ask_aria_suggest_search_summary">Riassumi questi risultati</string>
+  <string name="ask_aria_suggest_search_best">Quale foto mostra meglio la ricerca?</string>
+</resources>

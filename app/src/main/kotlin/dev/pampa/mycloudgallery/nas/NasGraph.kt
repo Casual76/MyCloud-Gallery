@@ -12,6 +12,8 @@ import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.database.MediaCatalog
 import dev.pampa.mycloudgallery.core.family.contract.PreflightResult
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
+import dev.pampa.mycloudgallery.core.imaging.decode.GraphicFormatDecoder
+import dev.pampa.mycloudgallery.core.imaging.decode.NoGraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.imaging.nas.NasBlobScopes
 import dev.pampa.mycloudgallery.core.imaging.nas.NasFileLocation
 import dev.pampa.mycloudgallery.core.imaging.nas.NasLocationLookup
@@ -182,6 +184,8 @@ class NasGraph(
    * nasce dopo la galleria (dipende da lei) e si lega prima che il NAS parta.
    */
   private val aiHooks: () -> NasAiHooks? = { null },
+  /** Fase 4 (Migrazione R35): ripiego su `:engine-viewer-graphics` per TIFF/PSD/SVG sugli originali del NAS. */
+  private val graphicDecoder: GraphicFormatDecoder = NoGraphicFormatDecoder,
 ) {
   private val ai: NasAiHooks? get() = aiHooks()
 
@@ -325,6 +329,7 @@ class NasGraph(
       reader = reader,
       locations = locations,
       allowed = { foreground() && !link.isMetered() && runtimeFlow.value != null },
+      graphicFallback = graphicDecoder,
     ),
     // R1 (revisione 4A): le miniature solo dalle share del media (la sua per prima) e con la chiave intera del catalogo.
     scopes = locations,

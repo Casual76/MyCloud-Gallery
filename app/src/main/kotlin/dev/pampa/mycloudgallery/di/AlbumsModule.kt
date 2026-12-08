@@ -107,7 +107,8 @@ object AlbumsModule {
 
   @Provides
   @Singleton
-  fun appAlbums(albums: AlbumsGraph, graph: AppGraph): AppAlbums = AppAlbums(albums, graph.scope)
+  fun appAlbums(albums: AlbumsGraph, graph: AppGraph, gallery: GalleryGraph): AppAlbums =
+    AppAlbums(albums, graph.scope, gallery.albumCoverCrops)
 
   @Provides fun albums(albums: AppAlbums): Albums = albums
 
@@ -115,7 +116,8 @@ object AlbumsModule {
 
   @Provides
   @Singleton
-  fun sharedAlbums(albums: AlbumsGraph, graph: AppGraph): SharedAlbums = AppSharedAlbums(albums, graph.scope)
+  fun sharedAlbums(albums: AlbumsGraph, graph: AppGraph, gallery: GalleryGraph): SharedAlbums =
+    AppSharedAlbums(albums, graph.scope, gallery.albumCoverCrops)
 
   @Provides
   @Singleton

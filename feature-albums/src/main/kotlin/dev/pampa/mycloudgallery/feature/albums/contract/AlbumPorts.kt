@@ -1,5 +1,8 @@
 package dev.pampa.mycloudgallery.feature.albums.contract
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.pampa.mycloudgallery.core.imaging.contract.PlaceholderCache
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbRequest
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailLoader
@@ -16,6 +19,19 @@ import java.time.LocalDate
 // chiuse (nessun album, nessuna miniatura, nessuna proposta), e il grafo di `:app` compila.
 
 /**
+ * Fase 4 (Migrazione R35): ritagli locali delle copertine degli album prodotti da `:engine-editor` (`cropOnly = true`).
+ * Resta una porta astratta in `feature-albums` (nessuna dipendenza da `:engine-editor`, Phase7ArchitectureTest).
+ */
+interface AlbumCoverCrops {
+  fun imageOf(album: AlbumId, media: MediaId): State<ImageBitmap?>
+}
+
+object NoAlbumCoverCrops : AlbumCoverCrops {
+  private val empty: State<ImageBitmap?> = mutableStateOf(null)
+  override fun imageOf(album: AlbumId, media: MediaId): State<ImageBitmap?> = empty
+}
+
+/**
  * Da dove le schermate degli album prendono le miniature: **solo cio' che e' gia' sul dispositivo**, come in Cerca (D28, D33). Il [loader]
  * e' quello della Libreria (o un caricatore finto nei test); un media senza sorgente locale mostra il segnaposto sfocato ([placeholders]).
  */
@@ -23,6 +39,7 @@ class AlbumThumbnails(
   val loader: ThumbnailLoader,
   val placeholders: PlaceholderCache,
   val refs: AlbumRefs,
+  val coverCrops: AlbumCoverCrops = NoAlbumCoverCrops,
 )
 
 /** La sorgente di una miniatura: per una cella di una vista (come la Libreria) e per un media dato solo per id (copertina, esempio, anteprima). */

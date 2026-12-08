@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.VerticalSplit
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarAction
@@ -48,6 +50,7 @@ internal data class ViewerCapabilities(
   val copy: Boolean,
   val trash: Boolean,
   val download: Boolean = false,
+  val edit: Boolean = false,
 ) {
   companion object {
     fun of(services: ViewerServices, ref: MediaRef): ViewerCapabilities {
@@ -61,6 +64,7 @@ internal data class ViewerCapabilities(
         copy = phone && intents != null,
         trash = phone && intents?.canTrash == true,
         download = ref is MediaRef.Nas && services.download?.canDownload(ref) == true,
+        edit = services.editor != null,
       )
     }
   }
@@ -75,6 +79,8 @@ internal class ViewerActionHandlers(
   val onDelete: () -> Unit,
   val onInfo: () -> Unit,
   val onDownload: () -> Unit = {},
+  val onEdit: () -> Unit = {},
+  val onMarkup: () -> Unit = {},
 )
 
 /**
@@ -145,6 +151,9 @@ internal fun viewerMenuEntries(
     if (onCutout != null) {
       add(GalleryMenuEntry.Item(resources.getString(R.string.cutout_action), onCutout, Icons.Rounded.ContentCut))
     }
+    if (capabilities.edit) {
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_markup), handlers.onMarkup, Icons.Rounded.Draw))
+    }
     if (capabilities.share) {
       val shareLabel = if (shareWithoutLocation) R.string.viewer_backup_action_share_no_location else R.string.viewer_action_share
       add(GalleryMenuEntry.Item(resources.getString(shareLabel), handlers.onShare, Icons.Rounded.IosShare))
@@ -205,6 +214,9 @@ internal fun viewerBarActions(
   }
   if (capabilities.share) {
     add(GalleryBarAction(Icons.Rounded.IosShare, resources.getString(R.string.viewer_action_share), handlers.onShare))
+  }
+  if (capabilities.edit) {
+    add(GalleryBarAction(Icons.Rounded.Tune, resources.getString(R.string.viewer_action_edit), handlers.onEdit))
   }
   if (capabilities.favorite) {
     add(

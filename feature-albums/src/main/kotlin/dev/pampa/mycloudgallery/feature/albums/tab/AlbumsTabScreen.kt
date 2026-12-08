@@ -313,6 +313,7 @@ private fun AlbumsTabTile(entry: AlbumsTabEntry, thumbnails: AlbumThumbnails, na
       AlbumCoverThumb(
         media = entry.cover,
         thumbnails = thumbnails,
+        albumId = (entry as? AlbumsTabEntry.Item)?.album?.id,
         modifier = Modifier.matchParentSize(),
         shape = ContinuousCornerShape(FluidRadius.Card),
         glyph = glyphOf(entry),

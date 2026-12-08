@@ -5,6 +5,8 @@ import dev.pampa.mycloudgallery.core.common.coroutines.DefaultDispatcherProvider
 import dev.pampa.mycloudgallery.core.common.coroutines.DispatcherProvider
 import dev.pampa.mycloudgallery.core.imaging.budget.ImagingBudget
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
+import dev.pampa.mycloudgallery.core.imaging.decode.GraphicFormatDecoder
+import dev.pampa.mycloudgallery.core.imaging.decode.NoGraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.imaging.loader.PipelineThumbnailLoader
 import dev.pampa.mycloudgallery.core.imaging.noop.NoThumbnailSource
 import dev.pampa.mycloudgallery.core.imaging.placeholder.ThumbHashDecoder
@@ -41,8 +43,13 @@ object ImagingPipeline {
     context: Context,
     synthetic: ThumbnailSource = NoThumbnailSource,
     nas: ThumbnailSource = NoThumbnailSource,
+    graphicDecoder: GraphicFormatDecoder = NoGraphicFormatDecoder,
   ): ThumbnailSource =
-    RoutingThumbnailSource(phone = PhoneThumbnailSource(context.applicationContext.contentResolver), synthetic = synthetic, nas = nas)
+    RoutingThumbnailSource(
+      phone = PhoneThumbnailSource(context.applicationContext.contentResolver, graphicFallback = graphicDecoder),
+      synthetic = synthetic,
+      nas = nas,
+    )
 
   fun thumbnailLoader(
     source: ThumbnailSource,
@@ -56,11 +63,13 @@ object ImagingPipeline {
     thumbnails: ThumbnailSource,
     budget: ImagingBudget,
     dispatchers: DispatcherProvider = DefaultDispatcherProvider,
+    graphicDecoder: GraphicFormatDecoder = NoGraphicFormatDecoder,
   ): PipelineViewerImageSource = PipelineViewerImageSource(
     origin = ContentImageOrigin(context.applicationContext.contentResolver),
     previews = thumbnails,
     budget = budget,
     dispatchers = dispatchers,
+    graphicDecoder = graphicDecoder,
   )
 
   /** I segnaposto: [decoder] e' `ThumbHashCodec::decode` di `core-metadata` (questo modulo non lo vede). */

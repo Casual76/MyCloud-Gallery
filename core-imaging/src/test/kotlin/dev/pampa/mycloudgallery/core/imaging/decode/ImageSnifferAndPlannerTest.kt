@@ -47,8 +47,43 @@ class ImageSnifferAndPlannerTest {
     assertThat(ImageSniffer.sniff(ftyp("avif", listOf("mif1", "avif")))).isEqualTo(ImageFormat.AVIF)
     assertThat(ImageSniffer.sniff(ftyp("heic", listOf("mif1", "heic")))).isEqualTo(ImageFormat.HEIF)
     assertThat(ImageSniffer.sniff(ftyp("mif1", listOf("heic")))).isEqualTo(ImageFormat.HEIF)
+    // Canon CR3 usa contenitore ISO BMFF con marchio "crx ".
+    assertThat(ImageSniffer.sniff(ftyp("crx ", listOf("isom")))).isEqualTo(ImageFormat.CR3)
     // Un video MP4 non e' un'immagine.
     assertThat(ImageSniffer.sniff(ftyp("isom", listOf("iso2", "mp41")))).isEqualTo(ImageFormat.UNKNOWN)
+  }
+
+  @Test
+  fun riconoscePsdSvgEFormatiGraficiEstesi() {
+    assertThat(ImageSniffer.sniff("8BPS\u0000\u0001\u0000\u0000".toByteArray(Charsets.ISO_8859_1))).isEqualTo(ImageFormat.PSD)
+    assertThat(ImageSniffer.sniff("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>".toByteArray())).isEqualTo(ImageFormat.SVG)
+    assertThat(ImageSniffer.sniff("  <?xml version=\"1.0\"?>\n<svg viewBox=\"0 0 24 24\"></svg>".toByteArray())).isEqualTo(ImageFormat.SVG)
+    // Un file HTML o XML generico senza tag <svg resta sconosciuto.
+    assertThat(ImageSniffer.sniff("<?xml version=\"1.0\"?><note>ciao</note>".toByteArray())).isEqualTo(ImageFormat.UNKNOWN)
+    assertThat(ImageFormat.CR3.isExtendedGraphic).isTrue()
+    assertThat(ImageFormat.PSD.isExtendedGraphic).isTrue()
+    assertThat(ImageFormat.SVG.isExtendedGraphic).isTrue()
+    assertThat(ImageFormat.TIFF_RAW.isExtendedGraphic).isTrue()
+    assertThat(ImageFormat.JPEG.isExtendedGraphic).isFalse()
+    assertThat(ImageSniffer.isExtendedGraphicMime("image/x-canon-cr3")).isTrue()
+    assertThat(ImageSniffer.isExtendedGraphicMime("image/vnd.adobe.photoshop")).isTrue()
+    assertThat(ImageSniffer.isExtendedGraphicMime("image/svg+xml")).isTrue()
+    assertThat(ImageSniffer.isExtendedGraphicMime("image/jpeg")).isFalse()
+    // I RAW restano esclusi dai formati leggeri scaricabili dal NAS per le miniature di griglia (D17).
+    assertThat(ImageSniffer.isLightweightGraphicMime("image/svg+xml")).isTrue()
+    assertThat(ImageSniffer.isLightweightGraphicMime("image/tiff")).isTrue()
+    assertThat(ImageSniffer.isLightweightGraphicMime("image/x-adobe-dng")).isFalse()
+    assertThat(ImageSniffer.isLightweightGraphicMime("image/x-canon-cr3")).isFalse()
+    // Un HEIF con `crx ` solo fra i marchi compatibili resta HEIF (non si classifica come CR3).
+    val heifWithCrxCompat = byteArrayOf(
+      0, 0, 0, 24,
+      'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(),
+      'h'.code.toByte(), 'e'.code.toByte(), 'i'.code.toByte(), 'c'.code.toByte(),
+      0, 0, 0, 0,
+      'm'.code.toByte(), 'i'.code.toByte(), 'f'.code.toByte(), '1'.code.toByte(),
+      'c'.code.toByte(), 'r'.code.toByte(), 'x'.code.toByte(), ' '.code.toByte(),
+    )
+    assertThat(ImageSniffer.sniff(heifWithCrxCompat)).isEqualTo(ImageFormat.HEIF)
   }
 
   @Test

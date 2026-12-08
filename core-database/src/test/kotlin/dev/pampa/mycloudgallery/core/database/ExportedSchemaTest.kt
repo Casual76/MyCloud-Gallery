@@ -130,9 +130,9 @@ class ExportedSchemaTest {
    * ... li provano i test della v6, e `search_history.persons` della v7), e le tabelle nuove nascono vuote (le tabelle FTS4 comprese).
    */
   @Test
-  fun leMigrazioniDalla4Dalla5EDalla6NonCambianoNessunaRigaEsistente() {
-    for (from in listOf(4, 5, 6)) {
-      val name = "migrazione-$from-7-righe.db"
+  fun leMigrazioniDalla4Dalla5Dalla6EDalla7NonCambianoNessunaRigaEsistente() {
+    for (from in listOf(4, 5, 6, 7)) {
+      val name = "migrazione-$from-8-righe.db"
       val file = createFromSchema(from, name) { SchemaSeeds.seed(from, it) }
       val (columns, before) = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
         val tables = userTables(db)
@@ -364,7 +364,17 @@ object SchemaSeeds {
     5 -> seedV5(db)
     6 -> seedV6(db)
     7 -> seedV7(db)
+    8 -> seedV8(db)
     else -> error("Manca il seed della versione $version dello schema (vedi SchemaSeeds).")
+  }
+
+  // --- v8 (Fluid Engine 4.0 R35, Fase 4, D-R35-2) ---
+  const val SAMPLE_EDIT_RECIPE = "fluid-edit/1\nrotation=90\n"
+
+  /** La v8: le righe della v7 piu' la ricetta di modifica non distruttiva su `media_version.edit_recipe`. */
+  private fun seedV8(db: SQLiteDatabase) {
+    seedV7(db)
+    db.execSQL("UPDATE media_version SET edit_recipe = '$SAMPLE_EDIT_RECIPE' WHERE version_id = '$VERSION_ID'")
   }
 
   // --- v7 (Fase 8, correzioni D) ---
@@ -978,6 +988,15 @@ object SchemaSeeds {
       } else {
         assertThat(history.persons).containsExactly(PersonId.parse(HISTORY_PERSON))
       }
+    }
+
+    // --- v8 (Fluid Engine 4.0 R35, Fase 4, D-R35-2) ---
+    // Le versioni esistenti migrate da v1..v7 conservano `edit_recipe = NULL`; una v8 la conserva intatta.
+    val recipe = database.versionDao().editRecipe(VERSION_ID)
+    if (fromVersion < 8) {
+      assertThat(recipe).isNull()
+    } else {
+      assertThat(recipe).isEqualTo(SAMPLE_EDIT_RECIPE)
     }
 
     // I derivati scritti dalla migrazione (o dal seed) sono quelli che il catalogo calcola: ricalcolarli

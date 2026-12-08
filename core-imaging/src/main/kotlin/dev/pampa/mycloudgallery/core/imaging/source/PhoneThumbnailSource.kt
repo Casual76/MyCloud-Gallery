@@ -11,6 +11,8 @@ import android.util.Size
 import androidx.core.graphics.scale
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
+import dev.pampa.mycloudgallery.core.imaging.decode.GraphicFormatDecoder
+import dev.pampa.mycloudgallery.core.imaging.decode.NoGraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -59,23 +61,51 @@ class PhoneThumbnailSource(
   private val content: ContentThumbnails,
   private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
   private val tolerance: Float = 1.25f,
+  private val graphicFallback: GraphicFormatDecoder = NoGraphicFormatDecoder,
 ) : ThumbnailSource {
 
   constructor(
     resolver: ContentResolver,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
-  ) : this(ContentThumbnails.platform(resolver), dispatcher)
+    graphicFallback: GraphicFormatDecoder = NoGraphicFormatDecoder,
+  ) : this(ContentThumbnails.platform(resolver), dispatcher, graphicFallback = graphicFallback)
 
   override suspend fun load(ref: MediaRef, px: Int, cancel: CancellationSignal): Bitmap? {
     val phone = ref as? MediaRef.Phone ?: return null
     val side = max(px, 1)
     return withContext(dispatcher) {
       try {
-        loadBlocking(phone, side, cancel)
+        loadBlocking(phone, side, cancel) ?: loadGraphicFallback(phone, side, cancel)
       } catch (e: OperationCanceledException) {
         throw CancellationException("Miniatura annullata.").also { it.initCause(e) }
       }
     }
+  }
+
+  /** Ripiego per formati grafici estesi (RAW, TIFF, PSD, SVG) quando MediaProvider non produce una miniatura. */
+  private suspend fun loadGraphicFallback(phone: MediaRef.Phone, px: Int, cancel: CancellationSignal): Bitmap? {
+    if (graphicFallback === NoGraphicFormatDecoder) return null
+    if (phone.mime?.startsWith("video/") == true) return null
+    if (!graphicFallback.supports(phone.mime, null)) return null
+    val uri = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(phone.volume), phone.mediaStoreId)
+    cancel.throwIfCanceled()
+    val decoded = try {
+      graphicFallback.decodeUri(uri, phone.mime, px, cancel)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: OperationCanceledException) {
+      throw e
+    } catch (_: IOException) {
+      note("graphic-io")
+      null
+    } catch (_: SecurityException) {
+      note("graphic-permission")
+      null
+    } catch (_: RuntimeException) {
+      note("graphic-runtime")
+      null
+    } ?: return null
+    return fit(decoded, px)
   }
 
   private fun loadBlocking(phone: MediaRef.Phone, px: Int, cancel: CancellationSignal): Bitmap? {

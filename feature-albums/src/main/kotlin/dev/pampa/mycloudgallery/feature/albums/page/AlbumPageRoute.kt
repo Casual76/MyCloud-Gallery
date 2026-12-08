@@ -159,7 +159,7 @@ fun AlbumPageRoute(
 
       override fun onItemMenu(media: MediaId) = controller.openItemMenu(media)
 
-      override fun onPickCover(media: MediaId) = controller.setCover(media)
+      override fun onPickCover(media: MediaId) = actions.cropCover(id, media) { controller.setCover(media) }
 
       override fun onCancelPickCover() = controller.stopPickingCover()
 
@@ -199,7 +199,9 @@ fun AlbumPageRoute(
     ItemMenuSheet(
       menu = ui.itemMenu,
       creatorName = viewModel.people::nameOf,
-      onSetCover = controller::setCover,
+      onSetCover = { media ->
+        if (media != null) actions.cropCover(id, media) { controller.setCover(media) } else controller.setCover(null)
+      },
       onMoveToStart = controller::moveToStart,
       onMoveToEnd = controller::moveToEnd,
       onRemove = controller::remove,

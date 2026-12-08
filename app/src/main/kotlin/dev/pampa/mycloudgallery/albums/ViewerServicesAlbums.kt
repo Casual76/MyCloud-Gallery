@@ -47,4 +47,5 @@ fun ViewerServices.withAlbums(albums: ViewerAlbumActions): ViewerServices = View
   placeMap = placeMap,
   albums = albums,
   mediaAlbums = mediaAlbums,
+  editor = editor,
 )

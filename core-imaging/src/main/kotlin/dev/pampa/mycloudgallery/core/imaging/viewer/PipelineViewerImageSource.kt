@@ -19,10 +19,14 @@ import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
 import dev.pampa.mycloudgallery.core.imaging.contract.ViewerImageSource
 import dev.pampa.mycloudgallery.core.imaging.contract.ViewerImageState
 import dev.pampa.mycloudgallery.core.imaging.contract.ZoomSpec
+import dev.pampa.mycloudgallery.core.imaging.decode.ExifOrientation
+import dev.pampa.mycloudgallery.core.imaging.decode.GraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.imaging.decode.ImageBytes
 import dev.pampa.mycloudgallery.core.imaging.decode.ImageFacts
 import dev.pampa.mycloudgallery.core.imaging.decode.ImageFailureException
+import dev.pampa.mycloudgallery.core.imaging.decode.ImageFormat
 import dev.pampa.mycloudgallery.core.imaging.decode.ImageProbe
+import dev.pampa.mycloudgallery.core.imaging.decode.NoGraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.imaging.decode.ScreenImageDecoder
 import dev.pampa.mycloudgallery.core.imaging.decode.TilePolicy
 import dev.pampa.mycloudgallery.core.imaging.loader.BitmapPreparer
@@ -38,6 +42,7 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,6 +100,7 @@ class PipelineViewerImageSource(
   private val preparer: BitmapPreparer = BitmapPreparer.Platform,
   private val tiles: TilePolicy = TilePolicy(),
   private val previewPx: Int = ThumbBucket.L.px,
+  private val graphicDecoder: GraphicFormatDecoder = NoGraphicFormatDecoder,
 ) : ViewerImageSource, AnimatedDrawableSource {
 
   private val slots = Semaphore(budget.viewerConcurrency)
@@ -249,13 +255,23 @@ class PipelineViewerImageSource(
     try {
       withCancellationSignal { signal ->
         withContext(dispatchers.default) {
-          val known = ImageProbe.probe(bytes)
-          if (cacheFacts) facts[ref] = known
-          val decoded = ScreenImageDecoder.decode(bytes, known, screen, budget, signal)
-          // Se la pagina e' uscita mentre si decodificava, la bitmap non si prepara ne' si consegna.
-          ensureActive()
-          preparer.prepare(decoded.bitmap)
-          ViewerImageState.Sharp(decoded.bitmap.asImageBitmap(), decoded.hdr, decoded.colorSpace)
+          try {
+            val known = ImageProbe.probe(bytes)
+            if (cacheFacts) facts[ref] = known
+            val decoded = ScreenImageDecoder.decode(bytes, known, screen, budget, signal)
+            // Se la pagina e' uscita mentre si decodificava, la bitmap non si prepara ne' si consegna.
+            ensureActive()
+            preparer.prepare(decoded.bitmap)
+            ViewerImageState.Sharp(decoded.bitmap.asImageBitmap(), decoded.hdr, decoded.colorSpace)
+          } catch (e: ImageFailureException) {
+            if (e.code == ImageFailure.UNSUPPORTED_FORMAT || e.code == ImageFailure.DECODE_FAILED) {
+              decodeGraphicFallback(ref, bytes, screen, cacheFacts, signal) ?: throw e
+            } else {
+              throw e
+            }
+          } catch (e: java.io.IOException) {
+            decodeGraphicFallback(ref, bytes, screen, cacheFacts, signal) ?: throw e
+          }
         }
       }
     } catch (e: CancellationException) {
@@ -271,6 +287,41 @@ class PipelineViewerImageSource(
       GalleryLog.d(TAG) { "decodifica non riuscita: ${e.javaClass.simpleName}" }
       fail(ImageFailure.DECODE_FAILED)
     }
+
+  /** Ripiego tramite `engine-viewer-graphics` per RAW (CR2/CR3/NEF/ARW/DNG), TIFF, PSD/PSB e SVG/SVGZ. */
+  private suspend fun decodeGraphicFallback(
+    ref: MediaRef,
+    bytes: ImageBytes,
+    screen: IntSize,
+    cacheFacts: Boolean,
+    signal: android.os.CancellationSignal,
+  ): ViewerImageState.Sharp? {
+    if (graphicDecoder === NoGraphicFormatDecoder) return null
+    val mime = mimeOf(ref)
+    val sniffed = ImageProbe.sniffFormat(bytes)
+    if (!graphicDecoder.supports(mime, sniffed)) return null
+    val maxSide = min(max(max(screen.width, screen.height), 1), budget.rawMaxSide)
+    val bitmap = graphicDecoder.decodeBytes(bytes, mime, sniffed, maxSide, budget.viewerMaxPixels, signal) ?: return null
+    currentCoroutineContext().ensureActive()
+    if (cacheFacts) {
+      facts[ref] = ImageFacts(
+        format = sniffed.takeIf { it != ImageFormat.UNKNOWN } ?: ImageFormat.TIFF_RAW,
+        decoderWidth = bitmap.width,
+        decoderHeight = bitmap.height,
+        manual = ExifOrientation.NORMAL,
+        animated = null,
+        sizeBytes = bytes.sizeBytes,
+      )
+    }
+    preparer.prepare(bitmap)
+    return ViewerImageState.Sharp(bitmap.asImageBitmap(), hdr = false, colorSpace = bitmap.colorSpace)
+  }
+
+  private fun mimeOf(ref: MediaRef): String? = when (ref) {
+    is MediaRef.Phone -> ref.mime
+    is MediaRef.Nas -> ref.mime
+    is MediaRef.Synthetic -> null
+  }
 
   private fun fail(code: ImageFailure): ViewerImageState.Failed {
     statsFlow.update { it.copy(failed = it.failed + 1) }

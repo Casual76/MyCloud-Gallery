@@ -274,6 +274,7 @@ private fun AlbumCard(
     AlbumCoverThumb(
       media = album.cover.media,
       thumbnails = thumbnails,
+      albumId = album.id,
       modifier = Modifier.fillMaxWidth().aspectRatio(1f),
       shape = ContinuousCornerShape(FluidRadius.Card),
       glyph = if (album is Album.Smart) Icons.Rounded.AutoAwesome else Icons.Rounded.PhotoAlbum,

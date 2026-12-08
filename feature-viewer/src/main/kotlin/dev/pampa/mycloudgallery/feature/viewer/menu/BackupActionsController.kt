@@ -52,9 +52,17 @@ class BackupActionsController(
       targetFlow.value = null
       return
     }
-    // Finche' il custode non risponde il menu ha le voci che non dipendono dalle versioni; non c'e' una voce che sparisce e ricompare per nulla.
-    targetFlow.value = BackupMenuTarget(plan = null, isVideo = isVideo)
-    job = scope.launch { targetFlow.value = BackupMenuTarget(actions.versionPlan(id), isVideo, rotatable = actions.canRotate(id)) }
+    // Finche' il custode non risponde il menu ha le voci che non dipendono dalle versioni; `rotatable = false`
+    // finche' `canRotate`/`prefersEditorForRotate` non rispondono (M1: impedisce a HEIC/RAW di finire su EXIF).
+    targetFlow.value = BackupMenuTarget(plan = null, isVideo = isVideo, rotatable = false)
+    job = scope.launch {
+      targetFlow.value = BackupMenuTarget(
+        plan = actions.versionPlan(id),
+        isVideo = isVideo,
+        rotatable = actions.canRotate(id),
+        preferEditorRotate = actions.prefersEditorForRotate(id),
+      )
+    }
   }
 
   /** Una voce del menu toccata dall'utente. */

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Fase 4 (Migrazione R35): visore formati grafici estesi, editor foto e annotazioni (Markup). -->
+  <string name="viewer_page_counter">Pagina %1$s di %2$s</string>
+  <string name="viewer_page_previous">Pagina precedente</string>
+  <string name="viewer_page_next">Pagina successiva</string>
+
+  <string name="viewer_action_edit">Modifica</string>
+  <string name="viewer_action_markup">Annota</string>
+  <string name="viewer_edit_preparing">Preparo la foto…</string>
+  <string name="viewer_edit_saving">Salvo la modifica…</string>
+  <string name="viewer_edit_saved">Modifica salvata come nuova versione</string>
+  <string name="viewer_edit_saved_markup">Annotazione salvata come nuova versione</string>
+  <string name="viewer_edit_failed">Impossibile salvare la modifica</string>
+  <string name="viewer_edit_open_failed">Impossibile aprire la foto nell\'editor</string>
+  <string name="viewer_edit_hdr_title">Salvare in gamma standard (SDR)?</string>
+  <string name="viewer_edit_hdr_body">Questa foto è in Ultra HDR: la versione modificata verrà salvata in gamma standard (SDR), senza mappa di luminosità estesa. L\'originale Ultra HDR resta intatto in Versioni/.</string>
+  <string name="viewer_edit_hdr_confirm">Salva in SDR</string>
+  <string name="viewer_edit_hdr_cancel">Annulla</string>
+  <string name="viewer_markup_title">Annota foto</string>
+</resources>

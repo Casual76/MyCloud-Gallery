@@ -17,10 +17,24 @@ enum class ImageFormat {
   HEIF,
   AVIF,
 
-  /** TIFF e i RAW che ne derivano: DNG, CR2, NEF, ARW... Android li decodifica solo come DNG. */
+  /** TIFF e i RAW che ne derivano: DNG, CR2, NEF, ARW... Android li decodifica solo come DNG; il resto da `engine-viewer-graphics`. */
   TIFF_RAW,
+
+  /** Canon CR3 (ISO BMFF con marchio `crx `), decodificato via `engine-viewer-graphics`. */
+  CR3,
+
+  /** Adobe Photoshop PSD/PSB (`8BPS`), decodificato via `engine-viewer-graphics`. */
+  PSD,
+
+  /** Immagine vettoriale SVG (`<svg`), decodificata via `engine-viewer-graphics`. */
+  SVG,
   BMP,
   UNKNOWN,
+  ;
+
+  /** Vero per i formati grafici estesi gestiti in ripiego da `engine-viewer-graphics` (RAW, TIFF, PSD, SVG). */
+  val isExtendedGraphic: Boolean
+    get() = this == TIFF_RAW || this == CR3 || this == PSD || this == SVG
 }
 
 /** Riconoscimento del formato e della struttura dai primi byte: funzioni pure, provate su JVM. */
@@ -28,6 +42,39 @@ object ImageSniffer {
 
   /** I byte da leggere dalla testa del file per riconoscere il formato e cercare `irot`/`imir` in un HEIC. */
   const val HEAD_BYTES: Int = 256 * 1024
+
+  private val EXTENDED_GRAPHIC_MIMES = setOf(
+    "image/x-adobe-dng",
+    "image/dng",
+    "image/x-canon-cr2",
+    "image/x-canon-cr3",
+    "image/x-nikon-nef",
+    "image/x-sony-arw",
+    "image/tiff",
+    "image/x-tiff",
+    "image/vnd.adobe.photoshop",
+    "image/x-photoshop",
+    "image/psd",
+    "image/svg+xml",
+    "image/svg+xml-compressed",
+  )
+
+  /** Formati grafici estesi non-RAW (TIFF, PSD, SVG/SVGZ) decodificabili anche sugli originali del NAS entro il tetto di 20 MiB. */
+  private val LIGHTWEIGHT_GRAPHIC_MIMES = setOf(
+    "image/tiff",
+    "image/x-tiff",
+    "image/vnd.adobe.photoshop",
+    "image/x-photoshop",
+    "image/psd",
+    "image/svg+xml",
+    "image/svg+xml-compressed",
+  )
+
+  fun isExtendedGraphicMime(mime: String?): Boolean =
+    mime?.substringBefore(';')?.trim()?.lowercase() in EXTENDED_GRAPHIC_MIMES
+
+  fun isLightweightGraphicMime(mime: String?): Boolean =
+    mime?.substringBefore(';')?.trim()?.lowercase() in LIGHTWEIGHT_GRAPHIC_MIMES
 
   fun sniff(head: ByteArray, length: Int = head.size): ImageFormat {
     val n = minOf(length, head.size)
@@ -41,13 +88,16 @@ object ImageSniffer {
       ascii(4, "ftyp") -> brand(head, n)
       (at(0) == 'I'.code && at(1) == 'I'.code && at(2) == 0x2A && at(3) == 0x00) ||
         (at(0) == 'M'.code && at(1) == 'M'.code && at(2) == 0x00 && at(3) == 0x2A) -> ImageFormat.TIFF_RAW
+      ascii(0, "8BPS") -> ImageFormat.PSD
       at(0) == 'B'.code && at(1) == 'M'.code -> ImageFormat.BMP
+      looksLikeSvg(head, n) -> ImageFormat.SVG
       else -> ImageFormat.UNKNOWN
     }
   }
 
   private val HEIF_BRANDS = setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1")
   private val AVIF_BRANDS = setOf("avif", "avis")
+  private val CR3_BRANDS = setOf("crx ")
 
   /** Il marchio principale e quelli compatibili dopo `ftyp`: basta uno dei marchi noti. */
   private fun brand(head: ByteArray, n: Int): ImageFormat {
@@ -62,11 +112,41 @@ object ImageSniffer {
       if (i != 12) brands += String(head, i, 4, Charsets.ISO_8859_1)
       i += 4
     }
+    val majorBrand = brands.firstOrNull()
     return when {
+      // CR3 usa `crx ` come marchio principale (`ftypcrx `): un HEIF che lo elencasse fra i compatibili resta HEIF.
+      majorBrand in CR3_BRANDS -> ImageFormat.CR3
       brands.any { it in AVIF_BRANDS } -> ImageFormat.AVIF
       brands.any { it in HEIF_BRANDS } -> ImageFormat.HEIF
       else -> ImageFormat.UNKNOWN
     }
+  }
+
+  /** Vero se la testa inizia con un documento XML/SVG (saltando eventuale BOM UTF-8 e spazi) e contiene `<svg`. */
+  private fun looksLikeSvg(head: ByteArray, n: Int): Boolean {
+    if (n < 4) return false
+    var i = 0
+    if (n >= 3 && (head[0].toInt() and 0xFF) == 0xEF && (head[1].toInt() and 0xFF) == 0xBB && (head[2].toInt() and 0xFF) == 0xBF) {
+      i = 3
+    }
+    while (i < n) {
+      val c = head[i].toInt() and 0xFF
+      if (c == ' '.code || c == '\t'.code || c == '\r'.code || c == '\n'.code) i++ else break
+    }
+    if (i >= n || head[i].toInt() != '<'.code) return false
+    val text = String(head, i, minOf(n - i, 512), Charsets.ISO_8859_1)
+    if (text.startsWith("<svg", ignoreCase = true)) {
+      val next = text.getOrNull(4)
+      return next == null || next.isWhitespace() || next == '>' || next == '/'
+    }
+    if (text.startsWith("<?xml", ignoreCase = true) || text.startsWith("<!--")) {
+      val idx = text.indexOf("<svg", ignoreCase = true)
+      if (idx >= 0) {
+        val next = text.getOrNull(idx + 4)
+        return next == null || next.isWhitespace() || next == '>' || next == '/'
+      }
+    }
+    return false
   }
 
   /**

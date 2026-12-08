@@ -87,7 +87,11 @@ private fun <T> AlbumsGraph.follow(scope: CoroutineScope, initial: T, pick: (Alb
 
 /** [Albums] e [SmartChoices] veri (`CatalogAlbums`, P3), con "Nuove: N" degli smart dal motore (P6, E-AL7). */
 @OptIn(ExperimentalCoroutinesApi::class)
-class AppAlbums(private val graph: AlbumsGraph, scope: CoroutineScope) : Albums, SmartChoices {
+class AppAlbums(
+  private val graph: AlbumsGraph,
+  scope: CoroutineScope,
+  private val coverCrops: AlbumCoverCropStore? = null,
+) : Albums, SmartChoices {
   private fun albums(): Albums = graph.live.value?.albums ?: NoAlbums
 
   private fun choices(): SmartChoices = graph.live.value?.albums ?: NoSmartChoices
@@ -149,13 +153,20 @@ class AppAlbums(private val graph: AlbumsGraph, scope: CoroutineScope) : Albums,
 
   override suspend fun rename(id: AlbumId, title: String): EditOutcome = albums().rename(id, title)
 
-  override suspend fun delete(id: AlbumId): EditOutcome = albums().delete(id)
+  override suspend fun delete(id: AlbumId): EditOutcome = albums().delete(id).also { outcome ->
+    if (outcome == EditOutcome.Done) coverCrops?.clearAlbum(id)
+  }
 
   override suspend fun add(id: AlbumId, media: List<MediaId>): AddOutcome = albums().add(id, media)
 
-  override suspend fun remove(id: AlbumId, media: List<MediaId>): EditOutcome = albums().remove(id, media)
+  override suspend fun remove(id: AlbumId, media: List<MediaId>): EditOutcome = albums().remove(id, media).also { outcome ->
+    if (outcome == EditOutcome.Done) media.forEach { coverCrops?.clearAlbumMedia(id, it) }
+  }
 
-  override suspend fun setCover(id: AlbumId, media: MediaId?): EditOutcome = albums().setCover(id, media)
+  override suspend fun setCover(id: AlbumId, media: MediaId?): EditOutcome = albums().setCover(id, media).also { outcome ->
+    // M4: ripristino copertina automatica (`media == null`) o cambio copertina rimuovono i ritagli obsoleti.
+    if (outcome == EditOutcome.Done) coverCrops?.clearAlbumExcept(id, keep = media)
+  }
 
   override suspend fun setSort(id: AlbumId, sort: AlbumSort): EditOutcome = albums().setSort(id, sort)
 
@@ -177,7 +188,11 @@ class AppAlbums(private val graph: AlbumsGraph, scope: CoroutineScope) : Albums,
 }
 
 /** [SharedAlbums] veri (`ReplicaSharedAlbums`, P2), con il foglio di chiusura ristretto ai miei media con la cartella d'origine (P4, D31, L72). */
-class AppSharedAlbums(private val graph: AlbumsGraph, scope: CoroutineScope) : SharedAlbums {
+class AppSharedAlbums(
+  private val graph: AlbumsGraph,
+  scope: CoroutineScope,
+  private val coverCrops: AlbumCoverCropStore? = null,
+) : SharedAlbums {
   private fun shared(): SharedAlbums = graph.live.value?.shared?.albums ?: NoSharedAlbums
 
   override val visible: StateFlow<List<Album.Shared>> = graph.follow(scope, emptyList(), { it.shared.albums.visible }, NoSharedAlbums.visible)
@@ -211,9 +226,13 @@ class AppSharedAlbums(private val graph: AlbumsGraph, scope: CoroutineScope) : S
 
   override suspend fun rename(id: AlbumId, title: String): EditOutcome = shared().rename(id, title)
 
-  override suspend fun remove(id: AlbumId, media: List<MediaId>): EditOutcome = shared().remove(id, media)
+  override suspend fun remove(id: AlbumId, media: List<MediaId>): EditOutcome = shared().remove(id, media).also { outcome ->
+    if (outcome == EditOutcome.Done) media.forEach { coverCrops?.clearAlbumMedia(id, it) }
+  }
 
-  override suspend fun setCover(id: AlbumId, media: MediaId?): EditOutcome = shared().setCover(id, media)
+  override suspend fun setCover(id: AlbumId, media: MediaId?): EditOutcome = shared().setCover(id, media).also { outcome ->
+    if (outcome == EditOutcome.Done) coverCrops?.clearAlbumExcept(id, keep = media)
+  }
 
   override suspend fun setSort(id: AlbumId, sort: AlbumSort): EditOutcome = shared().setSort(id, sort)
 
@@ -247,7 +266,10 @@ class AppSharedAlbums(private val graph: AlbumsGraph, scope: CoroutineScope) : S
     }
     // Correzioni F (L231): gli elementi non ancora partiti non partono piu'. Dopo la copia personale (che conta gli elementi arrivati fin qui), il giro che li
     // ferma parte subito; se il processo muore adesso lo fa la ripresa del lavoro in coda (l'orchestratore guarda lo stato dell'album a ogni ripresa).
-    if (out == CloseOutcome.Closed) graph.albumClosed()
+    if (out == CloseOutcome.Closed) {
+      coverCrops?.clearAlbum(id)
+      graph.albumClosed()
+    }
     return out
   }
 
@@ -260,7 +282,9 @@ class AppSharedAlbums(private val graph: AlbumsGraph, scope: CoroutineScope) : S
     return copy.takeIf { live.keptStore.copyState(it) == dev.pampa.mycloudgallery.core.albums.share.KeptCopyState.LIVE }
   }
 
-  override suspend fun leave(id: AlbumId): EditOutcome = shared().leave(id)
+  override suspend fun leave(id: AlbumId): EditOutcome = shared().leave(id).also { outcome ->
+    if (outcome == EditOutcome.Done) coverCrops?.clearAlbum(id)
+  }
 
   override suspend fun rejoin(id: AlbumId): EditOutcome = shared().rejoin(id)
 

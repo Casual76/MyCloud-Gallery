@@ -268,7 +268,15 @@ class AppLocalDataEraser(private val context: Context, private val graph: AppGra
      * preparati delle versioni (correzioni, risultati degli editor) e le copie dei file ricevuti: stavano fuori dall'elenco, e un
      * azzeramento li lasciava sul telefono.
      */
-    val MEDIA_DIRS = listOf("thumbnails", "previews", "replica", VERSIONS_DIR, INCOMING_DIR)
+    val MEDIA_DIRS = listOf(
+      "thumbnails",
+      "previews",
+      "replica",
+      VERSIONS_DIR,
+      INCOMING_DIR,
+      // Fase 4 (M4): ritagli locali delle copertine album (`noBackupFilesDir/album-covers/`).
+      dev.pampa.mycloudgallery.albums.AlbumCoverCropStore.DIR_NAME,
+    )
 
     /** Le due cartelle della 5B in `noBackupFilesDir`: i nomi sono quelli di `FiveBGraph` (privati), e `CorrezioniConfigurazione5BAppTest` li incrocia con i file veri. */
     const val VERSIONS_DIR = "versions"

@@ -116,6 +116,8 @@ import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.security.screen.SecureScreen
 import dev.pampa.mycloudgallery.feature.viewer.details.ViewerFormat
 import dev.pampa.mycloudgallery.feature.viewer.download.DownloadFailure
+import dev.pampa.mycloudgallery.feature.viewer.editor.ViewerEditLaunchMode
+import dev.pampa.mycloudgallery.feature.viewer.editor.ViewerNativeEditorOverlay
 import dev.pampa.mycloudgallery.feature.viewer.gesture.ViewerKeyCallbacks
 import dev.pampa.mycloudgallery.feature.viewer.gesture.viewerKeyboard
 import dev.pampa.mycloudgallery.feature.viewer.menu.AlbumMenuResult
@@ -279,6 +281,9 @@ private fun ViewerHost(
   val menuState = rememberGalleryViewerMenuState()
   // Fase 2 (Blocco 2E): confronto originale / attuale (`FluidBeforeAfter`) aperto da «Vedi originale».
   var comparingOriginal by remember { mutableStateOf(false) }
+  // Fase 4 (Blocco 4C): editor foto nativo (`:engine-editor`) e annotazioni (`:engine-ink`).
+  var editingMode by remember { mutableStateOf<ViewerEditLaunchMode?>(null) }
+  val fullScreenModal = comparingOriginal || editingMode != null
   val startPage = remember {
     view.viewIndexOf(state.currentId).takeIf { it >= 0 } ?: view.viewIndexOf(request.start).coerceAtLeast(0)
   }
@@ -420,6 +425,7 @@ private fun ViewerHost(
   }
   LaunchedEffect(currentId) {
     comparingOriginal = false
+    editingMode = null
     controller.motion.state.notice = null
     // Cambio pagina: il video di prima si ferma e libera il decoder.
     if (playback.videoFor != null && playback.videoFor != currentId) playback.clear()
@@ -473,7 +479,7 @@ private fun ViewerHost(
   // Il foglio informazioni si chiude prima del viewer (dichiarato dopo: ha la precedenza quando e' attivo).
   // H1: l'Indietro predittivo guida lo stesso stato della chiusura col dito (il contenuto si rimpicciolisce, lo sfondo sfuma a meta') e al rilascio
   // prende la stessa uscita: il volo alla cella.
-  PredictiveBackHandler(enabled = !controller.closing && controller.sheet == null && !comparingOriginal) { events ->
+  PredictiveBackHandler(enabled = !controller.closing && controller.sheet == null && !fullScreenModal) { events ->
     try {
       events.collect { event ->
         controller.onBackProgress(event.progress, fromLeft = event.swipeEdge == androidx.activity.BackEventCompat.EDGE_LEFT)
@@ -493,7 +499,7 @@ private fun ViewerHost(
   // farebbe agire "Aggiungi ad album" o "Trova simili" sulla foto di prima. Il pop-up prende comunque il fuoco (i tasti vanno a lui); questa e' la seconda
   // difesa, e vale anche per la goccia, che il fuoco non lo prende. Chiuso il menu, il viewer si riprende il fuoco.
   fun stepPage(delta: Int): Boolean {
-    if (!atRest || controller.closing || controller.sheet != null || controller.liveText.active || controller.cutout.active || menuState.isOpen || comparingOriginal) return false
+    if (!atRest || controller.closing || controller.sheet != null || controller.liveText.active || controller.cutout.active || menuState.isOpen || fullScreenModal) return false
     val target = pager.currentPage + delta
     if (target !in 0 until pager.pageCount) return false
     scope.launch { pager.animateScrollToPage(target) }
@@ -560,8 +566,8 @@ private fun ViewerHost(
             Modifier
               .fillMaxSize()
               .then(if (chromeBackdrop) Modifier.glassBackdropSource(backdrop) else Modifier)
-              // Mentre il confronto originale è aperto, esclude dall'accessibilità il pager sottostante (azioni e pagine).
-              .then(if (comparingOriginal) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier),
+              // Mentre il confronto originale o l'editor nativo e' aperto, esclude dall'accessibilita' il pager sottostante.
+              .then(if (fullScreenModal) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier),
           ) {
             PagerLayer(
               controller = controller,
@@ -573,7 +579,7 @@ private fun ViewerHost(
               opened = { opened },
               format = format,
               reverseLayout = reversePager,
-              comparingOriginal = comparingOriginal,
+              modalOpen = fullScreenModal,
             )
             if (!opened) {
               TransitionPhoto(controller = controller, services = services, origin = originRect)
@@ -601,6 +607,8 @@ private fun ViewerHost(
         menuState = menuState,
         comparingOriginal = comparingOriginal,
         onCompareOriginal = { comparingOriginal = it },
+        editingMode = editingMode,
+        onEditingMode = { editingMode = it },
       )
     }
   }
@@ -618,7 +626,7 @@ private fun PagerLayer(
   opened: () -> Boolean,
   format: ViewerFormat,
   reverseLayout: Boolean,
-  comparingOriginal: Boolean,
+  modalOpen: Boolean,
 ) {
   val state = controller.state
   val pager = controller.pager
@@ -671,7 +679,7 @@ private fun PagerLayer(
       // (H2) sposta ogni pagina con le sue proporzioni (`infoPageLayer`, qui sotto). Letti nel disegno: un fotogramma di gesto non ricompone niente.
       .viewerContentLayer(visible = opened) { controller.dismiss.layer() }
       .semantics {
-        if (comparingOriginal) {
+        if (modalOpen) {
           hideFromAccessibility()
           return@semantics
         }
@@ -700,8 +708,8 @@ private fun PagerLayer(
       pageSpacing = PageSpacing,
       reverseLayout = reverseLayout,
       beyondViewportPageCount = if (neighbors) 1 else 0,
-      // ... e con una selezione, un soggetto staccato o il confronto originale aperti il pager non scorre: si chiude prima (E-V13).
-      userScrollEnabled = atRest() && !controller.closing && !controller.liveText.active && !controller.cutout.active && !comparingOriginal,
+      // ... e con una selezione, un soggetto staccato, il confronto originale o l'editor nativo aperti il pager non scorre (E-V13).
+      userScrollEnabled = atRest() && !controller.closing && !controller.liveText.active && !controller.cutout.active && !modalOpen,
       flingBehavior = PagerDefaults.flingBehavior(state = pager, snapAnimationSpec = FluidMotion.smooth()),
       key = { index -> if (index < view.size) view.snapshot.idAt(view.snapshotIndex(index)).value else "gone-$index" },
     ) { page ->
@@ -846,6 +854,8 @@ private fun ViewerOverlays(
   menuState: GalleryViewerMenuState,
   comparingOriginal: Boolean,
   onCompareOriginal: (Boolean) -> Unit,
+  editingMode: ViewerEditLaunchMode?,
+  onEditingMode: (ViewerEditLaunchMode?) -> Unit,
 ) {
   val state = controller.state
   val info = controller.info
@@ -921,10 +931,25 @@ private fun ViewerOverlays(
   val backupShare = backupController?.shareState?.collectAsState()?.value ?: BackupShareUi.Idle
   val backupNotice = backupController?.notice?.collectAsState()?.value
   val baseCapabilities = currentRef?.let { ViewerCapabilities.of(services, it) } ?: ViewerCapabilities(false, false, false, false, false)
+  // Fase 4 (R35): verifica asincrona che la foto corrente sia modificabile (non video, non nascosta, di questo account).
+  val canEditCurrent by produceState(initialValue = false, services.editor, currentId, currentKind, request.secure) {
+    val editor = services.editor
+    value = if (editor == null || request.secure || currentKind == null || currentKind == MediaKind.VIDEO) {
+      false
+    } else {
+      editor.canEdit(currentId)
+    }
+  }
+  val editAllowed = canEditCurrent && (backupTarget?.owned != false)
   // E-D1 (piano §2): un media sul telefono e sul NAS ha un solo "Elimina…", con "Solo dal telefono" / "Ovunque" (il foglio del NAS).
   val phoneAndNas = nasTarget?.viaPhoneCopy == true
   // Correzioni 5B (MC-2): con "Rimuovi la posizione" acceso "Copia" non c'e': metterebbe negli appunti l'indirizzo dell'originale, posizione compresa.
-  val capabilities = baseCapabilities.copy(trash = baseCapabilities.trash && !phoneAndNas, copy = baseCapabilities.copy && !shareWithoutLocation)
+  val capabilities = baseCapabilities.copy(
+    trash = baseCapabilities.trash && !phoneAndNas,
+    copy = baseCapabilities.copy && !shareWithoutLocation,
+    edit = editAllowed,
+  )
+  val barCapabilities = baseCapabilities.copy(edit = editAllowed)
   val isFavorite = controller.isFavorite(currentId)
   val copyLabel = stringResource(R.string.viewer_copy_label)
   // Il testo dal vivo (Fase 6, P12, D42, D43): il testo letto dell'indice, da qualunque dispositivo, anche con la lettura spenta qui.
@@ -964,6 +989,8 @@ private fun ViewerOverlays(
     onDelete = { if (phoneAndNas) nasController?.requestDelete() else controller.askDelete() },
     onInfo = controller::toggleInfo,
     onDownload = controller::download,
+    onEdit = { onEditingMode(ViewerEditLaunchMode.FULL) },
+    onMarkup = { onEditingMode(ViewerEditLaunchMode.MARKUP) },
   )
   val nasEntries = if (nasController != null) {
     nasMenuEntries(
@@ -974,18 +1001,24 @@ private fun ViewerOverlays(
   } else {
     null
   }
+  // M1 (VE-4): per HEIC/RAW la rotazione passa SOLO dall'editor nativo (`cropOnly`); finche' `editAllowed`
+  // non e' pronto (o e' falso), non esporre «Ruota» e non ricadere mai sulla correzione EXIF silenziosa.
   val backupEntries = if (backupController != null) {
     backupMenuEntries(
       resources,
       backupController.capabilities,
       backupTarget,
       BackupMenuHandlers { action ->
-        if (action == BackupMenuAction.VIEW_ORIGINAL) {
-          onCompareOriginal(true)
-        } else {
-          backupController.perform(action)
+        when {
+          action == BackupMenuAction.VIEW_ORIGINAL -> onCompareOriginal(true)
+          // Fase 4 (VE-4 / M1): per HEIC/RAW `ROTATE` non deve MAI cadere su `backupController.perform(ROTATE)` (EXIF).
+          action == BackupMenuAction.ROTATE && backupTarget?.preferEditorRotate == true -> {
+            if (editAllowed) onEditingMode(ViewerEditLaunchMode.CROP_ONLY)
+          }
+          else -> backupController.perform(action)
         }
       },
+      editorRotateAllowed = editAllowed,
     )
   } else {
     emptyList()
@@ -1025,7 +1058,7 @@ private fun ViewerOverlays(
       onRemove = { scope.launch { state.message = albumMessage(services.albums.removeFromAlbum(currentId), ViewerMessage.AlbumRemoved) } },
     ),
   )
-  val barActions = viewerBarActions(resources, baseCapabilities, isFavorite, handlers, onText = if (hasLiveText) ({ liveText.toggleHighlight(currentId) }) else null)
+  val barActions = viewerBarActions(resources, barCapabilities, isFavorite, handlers, onText = if (hasLiveText) ({ liveText.toggleHighlight(currentId) }) else null)
   val nasNotice = nasController?.notice?.collectAsState()?.value
   if (nasController != null && nasNotice != null) {
     LaunchedEffect(nasNotice) {
@@ -1082,8 +1115,8 @@ private fun ViewerOverlays(
     null
   }
 
-  // Con il soggetto staccato o il confronto originale i controlli sono i loro: niente chrome sotto, niente controlli uno sopra l'altro.
-  val chromeShown = atRest && chromeBackdropReady && !controller.closing && !controller.cutout.active && !comparingOriginal && (state.chromeVisible || touchExploration)
+  // Con il soggetto staccato, il confronto originale o l'editor nativo i controlli sono i loro: niente chrome sotto.
+  val chromeShown = atRest && chromeBackdropReady && !controller.closing && !controller.cutout.active && !comparingOriginal && editingMode == null && (state.chromeVisible || touchExploration)
   val infoClosed by remember { derivedStateOf { info.progress.value < INFO_CLOSED } }
   // CU-5: la barra in alto riassume l'elemento a pannello chiuso; da meta' corsa in su il pannello dice data, ora e luogo per esteso, e la
   // barra tiene solo i suoi tasti (una cosa si legge una volta sola). Cambia una volta per apertura, non a ogni fotogramma.
@@ -1436,6 +1469,27 @@ private fun ViewerOverlays(
       lookedUp = originalLookup.first,
       services = services,
       onClose = { onCompareOriginal(false) },
+    )
+  }
+  // Editor foto nativo (`:engine-editor`) e annotazioni (`:engine-ink`, Fase 4 Blocco 4C): sopra il viewer.
+  val activeEditMode = editingMode
+  val activeEditor = services.editor
+  if (activeEditMode != null && activeEditor != null && !request.secure) {
+    ViewerNativeEditorOverlay(
+      mediaId = currentId,
+      initialMode = activeEditMode,
+      hintUltraHdr = state.images[currentId]?.hdr == true,
+      port = activeEditor,
+      onSaved = { markup ->
+        onEditingMode(null)
+        state.retries[currentId] = (state.retries[currentId] ?: 0) + 1
+        state.message = if (markup) ViewerMessage.MarkupSaved else ViewerMessage.Edited
+      },
+      onFailed = { opening ->
+        onEditingMode(null)
+        state.message = if (opening) ViewerMessage.EditOpenFailed else ViewerMessage.EditFailed
+      },
+      onCancel = { onEditingMode(null) },
     )
   }
 }

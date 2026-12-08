@@ -187,6 +187,14 @@ interface VersionDao {
   /** Scrive il luogo calcolato con [dataset] (null = nessun luogo abbastanza vicino: il dataset resta scritto, cosi' la versione non torna in coda). */
   @Query("UPDATE version_metadata SET place_id = :placeId, place_dataset = :dataset WHERE version_id = :versionId")
   suspend fun setPlace(versionId: String, placeId: Int?, dataset: Int): Int
+
+  /** Fase 4 (D-R35-2): legge la ricetta di modifica non distruttiva (`FluidImageEdit.encode()`) di una versione `EDITED`. */
+  @Query("SELECT edit_recipe FROM media_version WHERE version_id = :versionId")
+  suspend fun editRecipe(versionId: String): String?
+
+  /** Fase 4 (D-R35-2): aggiorna la ricetta di modifica non distruttiva associata alla versione [versionId]. */
+  @Query("UPDATE media_version SET edit_recipe = :recipe WHERE version_id = :versionId")
+  suspend fun setEditRecipe(versionId: String, recipe: String?): Int
 }
 
 @Dao

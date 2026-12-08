@@ -109,8 +109,10 @@ class BackupNotice(val text: String, val ok: Boolean) {
 class BackupMenuTarget(
   val plan: NasVersionPlan?,
   val isVideo: Boolean,
-  /** VE-4: il file si ruota davvero (JPEG, PNG, WebP). Un HEIC o un RAW non si scrivono: "Ruota" non si offre (diceva "fatto" e restava storta). */
+  /** VE-4: il file si ruota davvero (via EXIF su JPEG/PNG/WebP o via `:engine-editor` `cropOnly` su HEIC/RAW). */
   val rotatable: Boolean = true,
+  /** Fase 4 (VE-4): vero se la rotazione deve aprire l'editor nativo `cropOnly` (HEIC/RAW) invece del foglio EXIF. */
+  val preferEditorRotate: Boolean = false,
 ) {
   /** Il media sta sul telefono (la versione di adesso ha una riga del telefono); null finche' il piano non c'e'. */
   val onPhone: Boolean? get() = plan?.current?.let { VersionPlace.PHONE in it.places }
@@ -148,8 +150,11 @@ interface BackupMediaActions {
   /** Il piano delle versioni di [id] (solo catalogo e diario locale: nessuna lettura del NAS), o null se non c'e' un custode. */
   suspend fun versionPlan(id: MediaId): NasVersionPlan? = null
 
-  /** VE-4: [id] si puo' ruotare davvero (il formato si scrive nel file). Di default si'. */
+  /** VE-4: [id] si puo' ruotare davvero (via EXIF su JPEG/PNG/WebP o via `:engine-editor` su HEIC/RAW). Di default si'. */
   suspend fun canRotate(id: MediaId): Boolean = true
+
+  /** Fase 4 (VE-4): vero se [id] non supporta riscrittura EXIF diretta (HEIC/RAW) e deve ruotare via `:engine-editor` `cropOnly`. */
+  suspend fun prefersEditorForRotate(id: MediaId): Boolean = false
 
   /** Fase 2 (Blocco 2E): indirizzo dei byte della versione originale di [id] per il confronto a tendina (`FluidBeforeAfter`), o null. */
   suspend fun originalRef(id: MediaId): MediaRef? = null
@@ -230,6 +235,7 @@ internal fun backupMenuEntries(
   capabilities: BackupMenuCapabilities,
   target: BackupMenuTarget?,
   handlers: BackupMenuHandlers,
+  editorRotateAllowed: Boolean = true,
 ): List<GalleryMenuEntry> = buildList {
   val onAction = handlers.onAction
   val versions = target?.versions ?: 0
@@ -245,8 +251,11 @@ internal fun backupMenuEntries(
   val owned = target?.owned != false
   if (capabilities.correct && owned) {
     add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_correct), { onAction(BackupMenuAction.CORRECT) }, Icons.Rounded.EditCalendar))
-    // VE-4: niente "Ruota" per un video ne' per un formato che non si scrive (la rotazione non si vedrebbe da nessuna parte).
-    if (target?.isVideo != true && target?.rotatable != false) {
+    // VE-4 / M1: niente "Ruota" per un video ne' per un formato non scrivibile in EXIF se l'editor nativo non e' pronto/permesso.
+    val canRotateEntry = target?.isVideo != true &&
+      target?.rotatable != false &&
+      (target?.preferEditorRotate != true || editorRotateAllowed)
+    if (canRotateEntry) {
       add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_rotate), { onAction(BackupMenuAction.ROTATE) }, Icons.Rounded.RotateRight))
     }
   }

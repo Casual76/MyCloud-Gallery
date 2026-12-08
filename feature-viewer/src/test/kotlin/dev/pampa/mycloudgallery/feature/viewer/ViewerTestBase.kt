@@ -120,6 +120,7 @@ abstract class ViewerTestBase {
     similarCopies: dev.pampa.mycloudgallery.core.library.similar.SimilarCopies? = null,
     detailsSource: dev.pampa.mycloudgallery.feature.viewer.details.MediaDetailsSource? = null,
     mediaAlbums: dev.pampa.mycloudgallery.feature.viewer.info.ViewerMediaAlbums? = null,
+    editor: dev.pampa.mycloudgallery.feature.viewer.editor.ViewerEditorPort? = null,
   ): ViewerServices = ViewerServices(
     animated = animatedLoader,
     images = imageSource,
@@ -164,6 +165,7 @@ abstract class ViewerTestBase {
     placeMap = placeMap,
     similarCopies = similarCopies,
     mediaAlbums = mediaAlbums,
+    editor = editor,
   )
 
   internal fun show(

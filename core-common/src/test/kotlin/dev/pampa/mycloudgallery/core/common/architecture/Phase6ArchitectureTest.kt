@@ -176,6 +176,7 @@ class Phase6ArchitectureTest {
     // Fase 10 (P3): con il widget entra anche `engine-widget` (engine.properties e settings.gradle); come gli altri, e' codice dell'engine letto dal controllo, non rete.
     // Pacchetto U (12/11/2026): entrano `engine-net` (il client HTTP dell'engine, ammesso solo nel suo pacchetto: regola 5) ed `engine-update`.
     // Migrazione R35 (Fase 3): entrano `engine-share-in` (SEC-33) ed `engine-media` (F8.147 / F12), entrambi senza rete.
+    // Migrazione R35 (Fase 4): entrano `engine-editor`, `engine-ink`, `engine-viewer`, `engine-viewer-graphics`, tutti senza rete.
     assertThat(engineModules).containsExactly(
       "engine/engine-foundation",
       "engine/engine-ui",
@@ -184,6 +185,10 @@ class Phase6ArchitectureTest {
       "engine/engine-widget",
       "engine/engine-share-in",
       "engine/engine-media",
+      "engine/engine-editor",
+      "engine/engine-ink",
+      "engine/engine-viewer",
+      "engine/engine-viewer-graphics",
     )
     for (module in engineModules) {
       assertWithMessage("$module senza sorgenti").that(sources(module, PRODUCTION_SETS).count()).isGreaterThan(0)

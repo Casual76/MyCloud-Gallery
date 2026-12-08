@@ -253,4 +253,10 @@ interface AlbumActions {
   fun pickMedia(forAlbum: AlbumId?, max: Int, onPicked: (List<MediaId>) -> Unit)
 
   fun openDiagnostics()
+
+  /**
+   * Fase 4 (Migrazione R35): apre il ritaglio (`cropOnly = true`) per la copertina [media] dell'album [albumId],
+   * poi chiama [onConfirm] quando l'utente conferma. Di serie conferma subito senza ritaglio (test e fake).
+   */
+  fun cropCover(albumId: AlbumId, media: MediaId, onConfirm: () -> Unit) = onConfirm()
 }

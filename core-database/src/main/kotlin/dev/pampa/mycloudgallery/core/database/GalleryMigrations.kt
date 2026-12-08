@@ -30,7 +30,7 @@ import java.time.ZoneId
  */
 object GalleryMigrations {
 
-  val ALL: Array<Migration> get() = arrayOf(migration1To2(), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+  val ALL: Array<Migration> get() = arrayOf(migration1To2(), MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
   /** [zone]: il fuso del telefono adesso, per il giorno provvisorio dei media senza data letta. */
   fun migration1To2(zone: () -> ZoneId = ZoneId::systemDefault): Migration = Migration1To2(zone)
@@ -49,6 +49,9 @@ object GalleryMigrations {
 
   /** v6 -> v7 (Fase 8, correzioni D): vedi [Migration6To7]. */
   val MIGRATION_6_7: Migration = Migration6To7
+
+  /** v7 -> v8 (Fluid Engine 4.0 R35, Fase 4, D-R35-2): colonna `media_version.edit_recipe`, vedi [Migration7To8]. */
+  val MIGRATION_7_8: Migration = Migration7To8
 }
 
 /**

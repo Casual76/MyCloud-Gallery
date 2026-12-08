@@ -350,6 +350,13 @@ dependencies {
   implementation project(':engine-net')
   // Fluid Engine 4.0 R35 (Fase 3, F12 / D-R35-3): AppFluidMediaSource espone la Libreria dietro FluidMediaSourceProvider.
   implementation project(':engine-media')
+  // Fluid Engine 4.0 R35 (Fase 4, D-R35-2): ponte decoder grafici RAW/TIFF/PSD/SVG verso core-imaging ed editor/cropOnly.
+  implementation project(':engine-editor')
+  implementation project(':engine-viewer')
+  implementation project(':engine-viewer-graphics')
+  // Gia' nell'APK tramite :engine-viewer-graphics (verificato in verification-metadata.xml e AboutLibraries):
+  // permette la rasterizzazione vettoriale SVG/SVGZ a piena risoluzione fino a 4096 px nell'editor (chiude B1).
+  implementation 'com.caverock:androidsvg-aar:1.4'
 
   // --- Hilt ---------------------------------------------------------------------------------------------
   implementation appDeps.hiltAndroid

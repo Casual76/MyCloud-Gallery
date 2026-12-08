@@ -495,13 +495,28 @@ class FiveBUi(
 
     override suspend fun versionPlan(id: MediaId): NasVersionPlan? = runCatching { fiveB.versionKeeper.plan(id) }.getOrNull()
 
-    /** VE-4: si ruota solo un formato che si scrive nel file (JPEG, PNG, WebP): la rotazione di un HEIC o di un RAW non la mostrerebbe nessuno. */
+    /**
+     * Fase 4 (chiude VE-4): si ruotano sia i formati scrivibili in EXIF (JPEG, PNG, WebP) sia HEIC/HEIF/RAW/TIFF
+     * tramite l'editor nativo (`:engine-editor` `cropOnly`), che salva una versione `EDITED` dritta preservando l'originale.
+     * I PSD/PSB a livelli non vengono appiattiti ne' ruotati.
+     */
     override suspend fun canRotate(id: MediaId): Boolean {
       val cat = catalog() ?: return false
       val media = cat.media(id) ?: return false
       if (media.kind == MediaKind.VIDEO) return false
       val mime = cat.versionMetadata(media.currentVersionId)?.mimeType ?: return false
-      return ExifMetadataWriter().canWrite(mime)
+      if (ExifMetadataWriter().canWrite(mime)) return true
+      if (!isEditorRotatableMime(mime)) return false
+      if (cat.hiddenAmong(listOf(id)).isNotEmpty()) return false
+      return true
+    }
+
+    override suspend fun prefersEditorForRotate(id: MediaId): Boolean {
+      val cat = catalog() ?: return false
+      val media = cat.media(id) ?: return false
+      if (media.kind == MediaKind.VIDEO) return false
+      val mime = cat.versionMetadata(media.currentVersionId)?.mimeType ?: return false
+      return !ExifMetadataWriter().canWrite(mime) && isEditorRotatableMime(mime)
     }
 
     /** Fase 2 (Blocco 2E): risolve i byte della versione originale per il confronto `FluidBeforeAfter` nel viewer. */
@@ -660,5 +675,24 @@ class FiveBUi(
 
     /** LS-6: quante richieste di "Libera spazio" si ricordano per le rotte ricreate. */
     const val KEPT_REQUESTS = 8
+
+    /** Fase 4 (chiude VE-4): formati fotografici non riscrivibili in EXIF che ruotano tramite `:engine-editor` (`cropOnly`). */
+    val EDITOR_ROTATABLE_MIMES = setOf(
+      "image/heic",
+      "image/heif",
+      "image/avif",
+      "image/x-adobe-dng",
+      "image/dng",
+      "image/x-canon-cr2",
+      "image/x-canon-cr3",
+      "image/x-nikon-nef",
+      "image/x-sony-arw",
+      "image/tiff",
+      "image/x-tiff",
+      "image/bmp",
+    )
+
+    fun isEditorRotatableMime(mime: String): Boolean =
+      mime.substringBefore(';').trim().lowercase() in EDITOR_ROTATABLE_MIMES
   }
 }

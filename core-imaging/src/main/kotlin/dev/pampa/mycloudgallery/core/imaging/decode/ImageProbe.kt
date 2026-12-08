@@ -58,8 +58,20 @@ object OrientationPolicy {
 /** La lettura della testa di un'immagine (funzioni bloccanti: girano su un thread di lavoro). */
 object ImageProbe {
 
-  private const val SNIFF_BYTES = 64
+  private const val SNIFF_BYTES = 512
   private val NEEDS_LONG_HEAD = setOf(ImageFormat.HEIF, ImageFormat.AVIF, ImageFormat.GIF, ImageFormat.WEBP)
+
+  /** Riconosce il formato dai primi byte senza aprire `ImageDecoder` (utile per il ripiego di `GraphicFormatDecoder`). */
+  fun sniffFormat(bytes: ImageBytes): ImageFormat = try {
+    bytes.openStream().use { stream ->
+      val head = readHead(stream, SNIFF_BYTES)
+      if (head.isEmpty()) ImageFormat.UNKNOWN else ImageSniffer.sniff(head)
+    }
+  } catch (_: IOException) {
+    ImageFormat.UNKNOWN
+  } catch (_: RuntimeException) {
+    ImageFormat.UNKNOWN
+  }
 
   /**
    * Legge la testa di [bytes]: formato, dimensioni del decodificatore, orientamento manuale, animazione.

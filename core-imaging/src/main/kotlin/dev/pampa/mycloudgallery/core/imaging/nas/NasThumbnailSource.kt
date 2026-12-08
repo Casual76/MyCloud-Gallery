@@ -76,7 +76,7 @@ class NasThumbnailSource(
       if (local != null) return local
       // Gli originali: solo cio' che si vede. `isVisible` si legge ora, non a inizio richiesta: la coda puo' averla fatta
       // diventare visibile, o averla persa.
-      if (!NasMediaOriginalThumbnails.isDecodable(nas.mime)) return null
+      if (!interactive.supports(nas.mime)) return null
       if (!context.isVisible()) return ThumbResult.Deferred
       interactive.thumbnail(nas, side, cancel)
     } catch (e: OperationCanceledException) {

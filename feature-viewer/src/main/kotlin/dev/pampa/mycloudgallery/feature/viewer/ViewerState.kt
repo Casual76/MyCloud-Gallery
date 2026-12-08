@@ -148,6 +148,12 @@ internal enum class ViewerMessage(@StringRes val title: Int, @StringRes val deta
   DownloadPhoneFull(R.string.viewer_msg_download_full_title, R.string.viewer_msg_download_full_detail),
   DownloadIntegrity(R.string.viewer_msg_download_integrity_title, R.string.viewer_msg_download_integrity_detail),
   DownloadCancelled(R.string.viewer_msg_download_cancelled_title, R.string.viewer_msg_download_cancelled_detail),
+
+  /** Fase 4 (Migrazione R35): modifica o annotazione salvata come nuova versione `EDITED`. */
+  Edited(R.string.viewer_edit_saved, null),
+  MarkupSaved(R.string.viewer_edit_saved_markup, null),
+  EditFailed(R.string.viewer_edit_failed, null),
+  EditOpenFailed(R.string.viewer_edit_open_failed, null),
 }
 
 /**

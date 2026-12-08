@@ -34,6 +34,7 @@ import dev.pampa.mycloudgallery.feature.viewer.details.NoMediaDetails
 import dev.pampa.mycloudgallery.feature.viewer.details.NoViewerBytes
 import dev.pampa.mycloudgallery.feature.viewer.details.ViewerBytes
 import dev.pampa.mycloudgallery.feature.viewer.download.PhoneDownload
+import dev.pampa.mycloudgallery.feature.viewer.editor.ViewerEditorPort
 import dev.pampa.mycloudgallery.feature.viewer.gesture.ViewerSubjectPress
 import dev.pampa.mycloudgallery.feature.viewer.info.MediaBackupStates
 import dev.pampa.mycloudgallery.feature.viewer.info.ViewerMediaAlbums
@@ -175,6 +176,11 @@ class ViewerServices(
    * a pannello aperto; null = niente sezione; mai per un media aperto dai Nascosti (un nascosto non sta negli album).
    */
   val mediaAlbums: ViewerMediaAlbums? = null,
+  /**
+   * Fase 4 (Migrazione R35): editor foto nativo (`:engine-editor`) e annotazioni (`:engine-ink`). Null = nessuna voce
+   * «Modifica» o «Annota» nel viewer (D13); mai offerto nei Nascosti (`ViewerRequest.secure`).
+   */
+  val editor: ViewerEditorPort? = null,
 )
 
 /** Decodifica un'immagine animata (GIF, WebP animato) in un `Drawable` che si anima da solo (E-M11). */

@@ -63,6 +63,12 @@ dependencies {
   implementation project(':core-backup')
   // Fase 3 (Fluid Engine 4.0 R35, F8.147): effetto `FluidDeliveryThumbnailEffect` sui media solo-NAS in scaricamento.
   implementation project(':engine-media')
+  // Fase 4 (Fluid Engine 4.0 R35, D-R35-2): editor non distruttivo (`engine-editor`), Markup (`engine-ink`)
+  // e decoder grafici RAW/TIFF multipagina/PSD/SVG (`engine-viewer` + `engine-viewer-graphics`).
+  implementation project(':engine-editor')
+  implementation project(':engine-ink')
+  implementation project(':engine-viewer')
+  implementation project(':engine-viewer-graphics')
 
   implementation appDeps.media3Exoplayer
   implementation appDeps.telephotoZoomableImage

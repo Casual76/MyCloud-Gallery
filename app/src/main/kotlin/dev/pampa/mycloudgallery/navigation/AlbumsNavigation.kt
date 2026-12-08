@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.navigation
 
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -16,14 +17,20 @@ import dev.antigravity.fluidengine.ui.page.FluidBackSwipe
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.pampa.mycloudgallery.R
+import dev.pampa.mycloudgallery.albums.AlbumCoverCropOverlay
+import dev.pampa.mycloudgallery.albums.AlbumCoverCropStore
 import dev.pampa.mycloudgallery.albums.AlbumRequests
 import dev.pampa.mycloudgallery.albums.AlbumViewerAnchor
 import dev.pampa.mycloudgallery.albums.AlbumViewerItems
 import dev.pampa.mycloudgallery.albums.AppViewerAlbumActions
+import dev.pampa.mycloudgallery.albums.CoverCropRequest
 import dev.pampa.mycloudgallery.albums.PickOutcome
 import dev.pampa.mycloudgallery.albums.PickRelay
 import dev.pampa.mycloudgallery.albums.LibraryAlbumRefs
 import dev.pampa.mycloudgallery.albums.withAlbums
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.contract.OrderedTimelineView
 import dev.pampa.mycloudgallery.core.library.contract.ViewerRequest
@@ -60,8 +67,29 @@ class AlbumsHostViewModel @Inject constructor(private val gallery: GalleryGraph)
 
   val requests: AlbumRequests get() = gallery.albumRequests
 
+  val coverCrops: AlbumCoverCropStore get() = gallery.albumCoverCrops
+
+  val editorPort: dev.pampa.mycloudgallery.feature.viewer.editor.ViewerEditorPort?
+    get() = gallery.viewerServices.editor
+
+  private val coverCropFlow = MutableStateFlow<CoverCropRequest?>(null)
+  val coverCropRequest: StateFlow<CoverCropRequest?> = coverCropFlow.asStateFlow()
+
+  fun requestCoverCrop(albumId: AlbumId, media: MediaId, onConfirm: () -> Unit) {
+    coverCropFlow.value = CoverCropRequest(albumId, media, onConfirm)
+  }
+
+  fun dismissCoverCrop() {
+    coverCropFlow.value = null
+  }
+
   /** Solo cio' che e' gia' sul dispositivo (P10-8): le miniature della Libreria, senza nascosti. */
-  val thumbnails: AlbumThumbnails = AlbumThumbnails(gallery.thumbnails, gallery.placeholders, LibraryAlbumRefs { gallery.visibleTimeline.snapshot.value })
+  val thumbnails: AlbumThumbnails = AlbumThumbnails(
+    gallery.thumbnails,
+    gallery.placeholders,
+    LibraryAlbumRefs { gallery.visibleTimeline.snapshot.value },
+    coverCrops = gallery.albumCoverCrops,
+  )
 
   private val relay = PickRelay(gallery.albumRequests)
 
@@ -117,6 +145,14 @@ class AppAlbumActions(
 
   override fun openDiagnostics() = nav.navigate(DiagnosticsGraphRoute)
 
+  override fun cropCover(albumId: AlbumId, media: MediaId, onConfirm: () -> Unit) {
+    if (host.editorPort != null) {
+      host.requestCoverCrop(albumId, media, onConfirm)
+    } else {
+      onConfirm()
+    }
+  }
+
   /** L'album la cui pagina e' in cima (le voci ⋮ "Rimuovi" e "Copertina" valgono solo li'); null da "Suggerite", dai viaggi o dall'editor. */
   private fun currentAlbum(): AlbumId? = nav.albumOnTop()
 }
@@ -151,17 +187,40 @@ fun NavGraphBuilder.mediaPickerGraph(nav: NavController, host: AlbumsHostViewMod
   }
 }
 
-/** "Aggiungi ad album" da fuori (selezione, viewer, Nascosti): la scelta dell'album sopra la schermata di adesso, una richiesta per volta. */
+/** "Aggiungi ad album" e ritaglio copertina album (`cropOnly = true`) sopra la schermata di adesso. */
 @Composable
 internal fun AlbumRequestsHost(host: AlbumsHostViewModel, nav: NavController, viewer: ViewerHostState?) {
   val request by host.requests.addToAlbum.collectAsStateWithLifecycle()
-  val current = request ?: return
-  AddToAlbumHost(
-    request = current,
-    onDismiss = { host.requests.done(current) },
-    onOpenAlbum = { id ->
-      viewer?.close()
-      nav.openAlbum(id)
-    },
-  )
+  if (request != null) {
+    val current = request!!
+    AddToAlbumHost(
+      request = current,
+      onDismiss = { host.requests.done(current) },
+      onOpenAlbum = { id ->
+        viewer?.close()
+        nav.openAlbum(id)
+      },
+    )
+  }
+  val crop by host.coverCropRequest.collectAsStateWithLifecycle()
+  val editorPort = host.editorPort
+  // Se la destinazione di navigazione cambia mentre e' aperta una richiesta di ritaglio, annulliamo la richiesta
+  // cosi' `onConfirm` non viene mai eseguito su un controller gia' smontato.
+  LaunchedEffect(nav) {
+    var lastEntryId: String? = nav.currentBackStackEntry?.id
+    nav.currentBackStackEntryFlow.collect { entry ->
+      if (lastEntryId != null && entry.id != lastEntryId) {
+        host.dismissCoverCrop()
+      }
+      lastEntryId = entry.id
+    }
+  }
+  if (crop != null && editorPort != null) {
+    AlbumCoverCropOverlay(
+      request = crop!!,
+      editorPort = editorPort,
+      store = host.coverCrops,
+      onDismiss = host::dismissCoverCrop,
+    )
+  }
 }

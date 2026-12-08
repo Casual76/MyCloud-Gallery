@@ -3,6 +3,10 @@ package dev.pampa.mycloudgallery.core.imaging.nas
 import android.os.CancellationSignal
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbResult
+import dev.pampa.mycloudgallery.core.imaging.decode.ByteArrayImageBytes
+import dev.pampa.mycloudgallery.core.imaging.decode.GraphicFormatDecoder
+import dev.pampa.mycloudgallery.core.imaging.decode.ImageSniffer
+import dev.pampa.mycloudgallery.core.imaging.decode.NoGraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.nas.contract.NasIoException
 import dev.pampa.mycloudgallery.core.nas.contract.NasMediaReader
@@ -54,6 +58,9 @@ object NoNasLocationLookup : NasLocationLookup {
  */
 interface NasOriginalThumbnails {
   suspend fun thumbnail(ref: MediaRef.Nas, px: Int, cancel: CancellationSignal): ThumbResult?
+
+  /** Vero se questa sorgente sa produrre una miniatura dall'originale sul NAS per questo MIME. */
+  fun supports(mime: String?): Boolean = NasMediaOriginalThumbnails.isDecodable(mime)
 }
 
 /** Nessun accesso all'originale: la catena si ferma alla provvisoria. */
@@ -84,12 +91,16 @@ class NasMediaOriginalThumbnails(
   private val maxBytes: Long = DEFAULT_MAX_BYTES,
   concurrency: Int = DEFAULT_CONCURRENCY,
   private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+  private val graphicFallback: GraphicFormatDecoder = NoGraphicFormatDecoder,
 ) : NasOriginalThumbnails {
 
   private val gate = Semaphore(concurrency)
 
+  override fun supports(mime: String?): Boolean =
+    isDecodable(mime) || (graphicFallback !== NoGraphicFormatDecoder && ImageSniffer.isLightweightGraphicMime(mime))
+
   override suspend fun thumbnail(ref: MediaRef.Nas, px: Int, cancel: CancellationSignal): ThumbResult? {
-    if (!isDecodable(ref.mime)) return null
+    if (!supports(ref.mime)) return null
     if (!allowed()) return ThumbResult.Deferred
     return gate.withPermit { withContext(dispatcher) { read(ref, px, cancel) } }
   }
@@ -112,7 +123,9 @@ class NasMediaOriginalThumbnails(
         done += n
       }
       throwIfCancelled(cancel)
-      val bitmap = decoder.decode(ByteBuffer.wrap(bytes), px, cancel) ?: return null
+      val bitmap = decoder.decode(ByteBuffer.wrap(bytes), px, cancel)
+        ?: decodeGraphicFallback(bytes, ref.mime, px, cancel)
+        ?: return null
       return ThumbResult.Loaded(bitmap, provisional = true)
     } catch (e: CancellationException) {
       throw e
@@ -125,6 +138,29 @@ class NasMediaOriginalThumbnails(
     } finally {
       // Chiuso anche se la richiesta e' stata annullata: un handle SMB aperto tiene un file del NAS bloccato.
       file.close()
+    }
+  }
+
+  private suspend fun decodeGraphicFallback(bytes: ByteArray, mime: String?, px: Int, cancel: CancellationSignal): android.graphics.Bitmap? {
+    if (graphicFallback === NoGraphicFormatDecoder) return null
+    val format = ImageSniffer.sniff(bytes, minOf(bytes.size, 512))
+    // D17: i RAW non si decodificano mai come miniatura dall'originale sul NAS, nemmeno se il MIME mancava (`mime == null`).
+    val normMime = mime?.substringBefore(';')?.trim()?.lowercase()
+    if (format == dev.pampa.mycloudgallery.core.imaging.decode.ImageFormat.CR3) return null
+    if (format == dev.pampa.mycloudgallery.core.imaging.decode.ImageFormat.TIFF_RAW &&
+      normMime != "image/tiff" && normMime != "image/x-tiff"
+    ) {
+      return null
+    }
+    if (!graphicFallback.supports(mime, format)) return null
+    throwIfCancelled(cancel)
+    val maxPixels = px.toLong().coerceAtLeast(1L) * px.toLong().coerceAtLeast(1L) * 4L
+    return try {
+      graphicFallback.decodeBytes(ByteArrayImageBytes(bytes), mime, format, px, maxPixels, cancel)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
     }
   }
 

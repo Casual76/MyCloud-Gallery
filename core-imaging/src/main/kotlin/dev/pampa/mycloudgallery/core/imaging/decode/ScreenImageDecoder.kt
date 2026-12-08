@@ -49,7 +49,7 @@ object DecodePlanner {
     var scale = 1.0
     scale = min(scale, min(max(screen.width, 1).toDouble() / uw, max(screen.height, 1).toDouble() / uh))
     scale = min(scale, sqrt(budget.viewerMaxPixels.toDouble() / (uw.toDouble() * uh)))
-    if (format == ImageFormat.TIFF_RAW) scale = min(scale, budget.rawMaxSide.toDouble() / max(uw, uh))
+    if (format == ImageFormat.TIFF_RAW || format == ImageFormat.CR3) scale = min(scale, budget.rawMaxSide.toDouble() / max(uw, uh))
     if (scale >= 1.0) return DecodePlan(false, sourceWidth, sourceHeight, uw, uh)
     var tw = max(1, (uw * scale).roundToInt())
     var th = max(1, (uh * scale).roundToInt())

@@ -26,7 +26,10 @@ import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.database.MediaCatalog
 import dev.pampa.mycloudgallery.core.family.contract.FamilySetupRepository
 import dev.pampa.mycloudgallery.core.family.contract.SetupState
+import dev.pampa.mycloudgallery.albums.AlbumCoverCropStore
 import dev.pampa.mycloudgallery.core.imaging.ImagingPipeline
+import dev.pampa.mycloudgallery.editor.AppViewerEditor
+import dev.pampa.mycloudgallery.imaging.FluidGraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.imaging.nas.NasThumbnailSource
 import dev.pampa.mycloudgallery.core.index.contract.ReplicaBlobs
 import dev.pampa.mycloudgallery.core.index.noop.NoProvisionalThumbnails
@@ -254,6 +257,10 @@ class GalleryGraph(
   // --- Luoghi (P4): null-object finche' il dataset non c'e' -------------------------------------------------------
   val places: LazyPlaces = AvvioTrace.section("MCG:galleria:luoghi") { LazyPlaces(scope, dispatchers.io, parts.openPlaces) }
 
+  // --- Decodificatore grafico esteso e ritagli copertina (Fase 4 R35) -----------------------------------------------
+  val graphicDecoder: FluidGraphicFormatDecoder = FluidGraphicFormatDecoder(context)
+  val albumCoverCrops: AlbumCoverCropStore = AlbumCoverCropStore(context)
+
   // --- Il NAS nella Libreria (Fase 4A, P11) ------------------------------------------------------------------------
 
   /**
@@ -285,6 +292,7 @@ class GalleryGraph(
       // temporaneo si toglie in quel giro (lo garantisce la pulizia dei propri file).
       citedTemps = CitedTemps { backup?.citedTemps().orEmpty() },
       aiHooks = parts.ai,
+      graphicDecoder = graphicDecoder,
     )
   }
 
@@ -295,6 +303,7 @@ class GalleryGraph(
       context,
       parts.syntheticThumbnails,
       nas = nas?.thumbnails ?: parts.benchReplica?.let { NasThumbnailSource(it, NoProvisionalThumbnails) } ?: NoThumbnailSource,
+      graphicDecoder = graphicDecoder,
     )
   }
   val thumbnails: PipelineThumbnailLoader = AvvioTrace.section("MCG:galleria:miniature") { ImagingPipeline.thumbnailLoader(thumbnailSource, imagingBudget, dispatchers) }
@@ -309,8 +318,9 @@ class GalleryGraph(
       previews = thumbnailSource,
       budget = imagingBudget,
       dispatchers = dispatchers,
+      graphicDecoder = graphicDecoder,
     )
-  } ?: ImagingPipeline.viewerImageSource(context, thumbnailSource, imagingBudget, dispatchers)
+  } ?: ImagingPipeline.viewerImageSource(context, thumbnailSource, imagingBudget, dispatchers, graphicDecoder = graphicDecoder)
 
   // --- Il backup (Fase 5A, P7) ------------------------------------------------------------------------------------------
 
@@ -553,6 +563,8 @@ class GalleryGraph(
           DeveloperTools.hiddenChanged(context)
           // Fase 7 (P13): copertine e conteggi degli album condivisi senza aspettare il giro dopo.
           onHiddenChanged()
+          // Fase 4 (M4 / E-H1): un media nascosto non deve lasciare copie in chiaro nei ritagli copertina album.
+          if (on) ids.forEach(albumCoverCrops::clearMedia)
           // Fase 9 (P13): lo scaffale dei ricordi e la notifica in tendina (`prune`, `revalidate`), l'indice dei punti e la mini-mappa, subito.
           analysisVisibility.changed()
           for (listener in hiddenListeners) listener()
@@ -803,6 +815,19 @@ class GalleryGraph(
           viewerMediaAlbums?.open(album)
         }
       },
+      // Fase 4 (Migrazione R35): editor foto nativo (`:engine-editor`) e annotazioni (`:engine-ink`).
+      editor = AppViewerEditor(
+        context = context.applicationContext,
+        catalogProvider = { coreIfReady()?.catalog },
+        intents = intents,
+        phoneWriter = MediaStorePhoneMediaWriter(context.applicationContext, dispatchers),
+        extractor = { newExtractor() },
+        graphicDecoder = graphicDecoder,
+        originals = { nas?.imageOrigin },
+        fiveB = { backup?.fiveB },
+        account = { parts.nas?.account?.invoke()?.let(dev.pampa.mycloudgallery.core.model.AccountId::of) },
+        dispatchers = dispatchers,
+      ),
     )
   }
 
@@ -889,6 +914,8 @@ class GalleryGraph(
         AvvioTrace.asyncSection("MCG:galleria:catalogo") { core() }
         AvvioTrace.asyncSection("MCG:galleria:repository") { repository.start() }
         startedFlow.value = true
+        // Fase 4: pulizia all'avvio della cartella temporanea dedicata all'editor (`cacheDir/editor-tmp/`), separata da `ShareCache`.
+        withContext(dispatchers.io) { AppViewerEditor.sweepTempDir(context.cacheDir) }
         // Il NAS nella Libreria parte con la galleria (famiglia pronta, catalogo costruito); senza NAS non fa niente.
         // Avvio istantaneo: dopo il primo disegno utile (la sessione, la scansione e il backup non servono a disegnare la Libreria).
         nas?.let { n ->

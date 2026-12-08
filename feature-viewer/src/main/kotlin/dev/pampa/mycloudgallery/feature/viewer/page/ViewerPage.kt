@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -50,12 +52,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.viewer.FluidViewerContent
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 import dev.pampa.mycloudgallery.core.imaging.contract.AnimatedSpec
 import dev.pampa.mycloudgallery.core.imaging.contract.ImageFailure
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
 import dev.pampa.mycloudgallery.core.imaging.contract.ZoomSpec
 import dev.pampa.mycloudgallery.core.imaging.viewer.OriginalFetch
+import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.MediaRef
@@ -281,16 +285,57 @@ internal fun ViewerPage(
     textActive = liveText?.active == true,
     cutoutActive = cutout?.active == true,
   )
+  // Formati grafici estesi (Fase 4 R35: TIFF multipagina, SVG/SVGZ vettoriale, PSD/PSB, RAW CR2/CR3/NEF/ARW).
+  // Per i formati standard (JPEG, PNG, HEIC, AVIF, WebP, GIF, video) `isSpecialGraphic` e' falso e non si apre nulla.
+  val pageMime = when (val ref = spec.ref) {
+    is MediaRef.Phone -> ref.mime
+    is MediaRef.Nas -> ref.mime
+    else -> null
+  }
+  val localPageUri = remember(spec.ref, services.intents, facts?.originalUri) {
+    (spec.ref as? MediaRef.Phone)?.let { services.intents?.uriOf(it) } ?: facts?.originalUri
+  }
+  val graphicsDoc = rememberGraphicsDocument(
+    uri = localPageUri,
+    mime = pageMime,
+    active = isCurrent && spec.kind != MediaKind.VIDEO,
+  )
+  val graphicsPages = (graphicsDoc?.content as? FluidViewerContent.Pages)?.source
+  val graphicsImage = graphicsDoc?.content as? FluidViewerContent.Image
+  var tiffPageIndex by rememberSaveable(spec.id.value) { mutableIntStateOf(0) }
+  var tiffPageSize by remember(graphicsDoc, tiffPageIndex) { mutableStateOf<IntSize?>(null) }
+  val safeTiffPageIndex = if (graphicsPages != null && graphicsPages.count > 0) {
+    tiffPageIndex.coerceIn(0, graphicsPages.count - 1)
+  } else {
+    0
+  }
+  val tiffPageCounter = if (graphicsPages != null && graphicsPages.count > 1) {
+    stringResource(
+      R.string.viewer_page_counter,
+      GalleryNumbers.format(safeTiffPageIndex + 1),
+      GalleryNumbers.format(graphicsPages.count),
+    )
+  } else {
+    null
+  }
+  val prevPageLabel = stringResource(R.string.viewer_page_previous)
+  val nextPageLabel = stringResource(R.string.viewer_page_next)
+
   Box(
     modifier = modifier
       .fillMaxSize()
       .semantics {
         contentDescription = spec.description
-        // TalkBack: l'azione equivalente al badge "Movimento" (D51) e il foglio "Testo nella foto" (D46), sull'immagine.
+        if (tiffPageCounter != null) stateDescription = tiffPageCounter
+        // TalkBack: l'azione equivalente al badge "Movimento" (D51), il foglio "Testo nella foto" (D46) e le pagine TIFF.
         val actions = buildList {
           if (motionEnabled && onPlayMotion != null) add(CustomAccessibilityAction(playMotionLabel) { onPlayMotion(); true })
           if (textActionOn && liveText != null) add(CustomAccessibilityAction(textActionLabel) { liveText.openSheet(id); true })
           if (cutoutActionOn && cutout != null) add(CustomAccessibilityAction(cutoutActionLabel) { cutout.cutLargest(id); true })
+          if (graphicsPages != null && graphicsPages.count > 1) {
+            if (safeTiffPageIndex > 0) add(CustomAccessibilityAction(prevPageLabel) { tiffPageIndex = safeTiffPageIndex - 1; true })
+            if (safeTiffPageIndex + 1 < graphicsPages.count) add(CustomAccessibilityAction(nextPageLabel) { tiffPageIndex = safeTiffPageIndex + 1; true })
+          }
         }
         if (actions.isNotEmpty()) customActions = actions
       }
@@ -362,11 +407,51 @@ internal fun ViewerPage(
           active = isCurrent,
         )
       }
+      graphicsPages != null -> {
+        LaunchedEffect(safeTiffPageIndex) { zoom.reset(animated = false) }
+        val activeTiffSize = tiffPageSize?.let { Size(it.width.toFloat(), it.height.toFloat()) }
+          ?: contentSize.takeIf { it != Size.Zero }
+          ?: Size(screen.width.toFloat(), screen.height.toFloat())
+        ZoomableMedia(
+          state = zoom,
+          contentSize = activeTiffSize,
+          gesturesEnabled = isCurrent,
+          onTap = pageTap,
+          doubleTapEnabled = doubleTapOn,
+        ) {
+          GraphicsMultipageContent(
+            pages = graphicsPages,
+            pageIndex = safeTiffPageIndex,
+            screen = screen,
+            fallback = best ?: placeholder,
+            fallbackAspect = drawAspect,
+            onPageSize = { tiffPageSize = it },
+          )
+        }
+      }
+      graphicsImage != null -> {
+        val imgRatio = graphicsImage.aspectRatio?.takeIf { it.isFinite() && it > 0f }
+        val imgSize = when {
+          contentSize != Size.Zero -> contentSize
+          imgRatio != null -> Size(imgRatio * REFERENCE_SIDE, REFERENCE_SIDE)
+          else -> Size(screen.width.toFloat(), screen.height.toFloat())
+        }
+        ZoomableMedia(
+          state = zoom,
+          contentSize = imgSize,
+          gesturesEnabled = isCurrent,
+          onTap = pageTap,
+          doubleTapEnabled = doubleTapOn,
+        ) {
+          GraphicsImageContent(
+            content = graphicsImage,
+            fallbackAspect = drawAspect,
+          )
+        }
+      }
       best != null || placeholder != null -> {
         // I tasselli leggono dal MediaStore (telefono) o, per un media del NAS, dal temporaneo dell'originale (D19).
-        val phoneUri = remember(spec.ref, services.intents, facts?.originalUri) {
-          (spec.ref as? MediaRef.Phone)?.let { services.intents?.uriOf(it) } ?: facts?.originalUri
-        }
+        val phoneUri = localPageUri
         val sharp = image.sharp
         // Se i tasselli non si leggono (file rovinato, formato che BitmapRegionDecoder non regge) resta la nitida.
         var tilesFailed by remember(spec.ref) { mutableStateOf(false) }
@@ -414,6 +499,17 @@ internal fun ViewerPage(
     // Il soggetto staccato e la sua barra (P13, D44): sopra la foto e sopra la selezione, fuori dallo zoom.
     if (isCurrent && cutout != null) {
       CutoutOverlay(controller = cutout, id = id, zoom = zoom, aspect = drawAspect, bitmap = best)
+    }
+    // Selettore pagina per TIFF multipagina (`:engine-viewer-graphics`): sopra la foto, fuori dallo zoom.
+    if (isCurrent && graphicsPages != null && graphicsPages.count > 1) {
+      MultipageTiffPill(
+        pageIndex = safeTiffPageIndex,
+        pageCount = graphicsPages.count,
+        visible = state.chromeVisible && !state.infoOpen && cutout?.active != true && liveText?.active != true,
+        onPrevious = { if (safeTiffPageIndex > 0) tiffPageIndex = safeTiffPageIndex - 1 },
+        onNext = { if (safeTiffPageIndex + 1 < graphicsPages.count) tiffPageIndex = safeTiffPageIndex + 1 },
+        modifier = Modifier.align(Alignment.BottomCenter),
+      )
     }
   }
 }

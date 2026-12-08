@@ -239,6 +239,18 @@ internal val ABOUT_LIBRARIES: List<AboutLibrary> = listOf(
     version = "0.19.0",
   ),
   AboutLibrary(
+    name = "Jetpack Ink",
+    author = "The Android Open Source Project",
+    detail = "disegno e annotazioni a mano libera (ink-authoring, brush, geometry, rendering, strokes, nativeloader), versione 1.0.0; con AndroidX Motion Prediction 1.0.1 e AndroidX Graphics Core",
+    license = LibraryLicense.APACHE_2,
+  ),
+  AboutLibrary(
+    name = "AndroidSVG",
+    author = "Paul LeBeau (BigBadaboom)",
+    detail = "decodifica di immagini vettoriali SVG e SVGZ, versione 1.4",
+    license = LibraryLicense.APACHE_2,
+  ),
+  AboutLibrary(
     name = "Poko",
     author = "Drew Hamilton",
     detail = "annotazioni, versione 0.18.7 (portate da telephoto)",

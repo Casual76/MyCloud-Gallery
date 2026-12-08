@@ -9,6 +9,7 @@ import dev.pampa.mycloudgallery.core.model.FileStamp
 import dev.pampa.mycloudgallery.core.model.Location
 import dev.pampa.mycloudgallery.core.model.LocationState
 import dev.pampa.mycloudgallery.core.model.MediaKind
+import dev.pampa.mycloudgallery.core.model.MediaMetadata
 import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.model.NasArea
 import dev.pampa.mycloudgallery.core.model.NasPath
@@ -249,5 +250,57 @@ class CatalogFiveBTest : CatalogTestBase() {
     assertThat(known.created).isFalse()
     assertThat(known.mediaId).isEqualTo(mine)
     assertThat(known.versionId).isEqualTo(catalog.versionOf(mine))
+  }
+
+  /** Fase 4 (A2): `addEditedVersionWithCopy` registra versione, ricetta, copia e metadati in una sola transazione, annullando tutto su errore. */
+  @Test
+  fun fase4_addEditedVersionWithCopyEAtomicaSiaInSuccessoSiaInRollback() = runBlocking<Unit> {
+    val id = phoneMedia(20)
+    val origVersion = catalog.versionOf(id)!!
+    val newFp = smallFull(21)
+    val editedLoc = Location.Phone("external_primary", "Pictures/MyCloud Gallery/", "IMG_20_v2.jpg", mediaStoreId = 9001L, mediaStoreVersion = "v1")
+
+    // 1. Errore in `attachInTransaction` (dimensione della copia diversa dalla versione): la transazione Room annulla ANCHE la versione e la ricetta!
+    var threw = false
+    try {
+      catalog.addEditedVersionWithCopy(
+        into = id,
+        parent = origVersion,
+        sha256 = newFp.fullHash!!,
+        quickHash = newFp.quickHash,
+        size = newFp.size,
+        location = editedLoc,
+        stamp = FileStamp(newFp.size + 1L, T0), // mismatch che fa fallire attachInTransaction
+        metadata = MediaMetadata(mimeType = "image/jpeg", width = 100, height = 80),
+        editRecipe = "v1;exp=0.5",
+      )
+    } catch (_: IllegalArgumentException) {
+      threw = true
+    }
+    assertThat(threw).isTrue()
+    val afterRollback = catalog.media(id)!!
+    assertThat(afterRollback.versions).hasSize(1)
+    assertThat(afterRollback.currentVersionId).isEqualTo(origVersion)
+    assertThat(afterRollback.locations).hasSize(1)
+
+    // 2. Successo: versione, ricetta, copia e metadati vengono persistiti insieme in una sola transazione.
+    val created = catalog.addEditedVersionWithCopy(
+      into = id,
+      parent = origVersion,
+      sha256 = newFp.fullHash!!,
+      quickHash = newFp.quickHash,
+      size = newFp.size,
+      location = editedLoc,
+      stamp = FileStamp(newFp.size, T0),
+      metadata = MediaMetadata(mimeType = "image/jpeg", width = 100, height = 80),
+      editRecipe = "v1;exp=0.5",
+    )
+    assertThat(created).isNotNull()
+    val afterCommit = catalog.media(id)!!
+    assertThat(afterCommit.currentVersionId).isEqualTo(created)
+    assertThat(afterCommit.versions).hasSize(2)
+    assertThat(afterCommit.locations.any { it.versionId == created && it.location == editedLoc }).isTrue()
+    assertThat(catalog.editRecipe(created!!)).isEqualTo("v1;exp=0.5")
+    assertThat(catalog.versionMetadata(created)?.width).isEqualTo(100)
   }
 }

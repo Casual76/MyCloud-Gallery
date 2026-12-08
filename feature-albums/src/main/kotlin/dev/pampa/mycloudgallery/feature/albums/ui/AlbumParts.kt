@@ -47,6 +47,7 @@ import dev.pampa.mycloudgallery.core.designsystem.media.GalleryProgressRingDefau
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryRingPercent
 import dev.pampa.mycloudgallery.core.designsystem.media.galleryRingColor
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
+import dev.pampa.mycloudgallery.core.model.AlbumId
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.albums.contract.AlbumThumbnails
 
@@ -67,10 +68,12 @@ internal fun AlbumCoverThumb(
   modifier: Modifier = Modifier,
   shape: Shape = ContinuousCornerShape(FluidRadius.Control),
   glyph: ImageVector = Icons.Rounded.PhotoAlbum,
+  albumId: AlbumId? = null,
 ) {
+  val cropped = if (albumId != null && media != null) thumbnails.coverCrops.imageOf(albumId, media).value else null
   val request = remember(media) { media?.let { thumbnails.refs.request(it) } }
-  val image = if (request != null) thumbnails.loader.image(request.key, request.ref) else NoImage
-  val bitmap = image.value
+  val image = if (cropped == null && request != null) thumbnails.loader.image(request.key, request.ref) else NoImage
+  val bitmap = cropped ?: image.value
   Box(
     modifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
     contentAlignment = Alignment.Center,

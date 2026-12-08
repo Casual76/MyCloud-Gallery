@@ -171,6 +171,8 @@ data class MediaVersionEntity(
   /** Codici di `CorrectionField` separati da virgola, in ordine; vuoto se non e' una correzione. */
   @ColumnInfo(name = "corrections") val corrections: String,
   @ColumnInfo(name = "created_at") val createdAt: Long,
+  /** Fase 4 (Fluid Engine 4.0 R35, D-R35-2): ricetta `FluidImageEdit.encode()` per riapertura non distruttiva delle versioni `EDITED`. */
+  @ColumnInfo(name = "edit_recipe") val editRecipe: String? = null,
 )
 
 /**

@@ -1490,14 +1490,73 @@ class MediaCatalog(
    * `VERSION` del backup, che poi attacca la copia verificata. Null se il media non c'e' piu', se [parent] non e' una sua versione o se i byte
    * sono quelli di una versione gia' nota del media (non e' una versione nuova). Mai una sostituzione: le versioni di prima restano.
    */
-  suspend fun addEditedVersion(into: MediaId, parent: VersionId, sha256: Sha256, quickHash: QuickHash, size: Long): VersionId? = write { tx ->
+  suspend fun addEditedVersion(
+    into: MediaId,
+    parent: VersionId,
+    sha256: Sha256,
+    quickHash: QuickHash,
+    size: Long,
+    editRecipe: String? = null,
+  ): VersionId? = write { tx ->
     val id = resolve(into) ?: return@write null
     val media = mediaDao.graph(id.value)?.toDomain() ?: return@write null
     if (media.versions.none { it.id == parent }) return@write null
     if (media.versions.any { it.fingerprint.fullHash == sha256 }) return@write null
     val plan = VersionRules.edited(media, parent, Fingerprint(size, quickHash, sha256), clock())
     persist(tx, media, plan)
-    checkNotNull(plan.newVersion).id
+    val newId = checkNotNull(plan.newVersion).id
+    if (editRecipe != null) versionDao.setEditRecipe(newId.value, editRecipe)
+    newId
+  }
+
+  /** Fase 4 (Room v8): ricetta non distruttiva (`FluidImageEdit.encode()`) salvata per [versionId], o null. */
+  suspend fun editRecipe(versionId: VersionId): String? = versionDao.editRecipe(versionId.value)
+
+  /** Fase 4 (Room v8): aggiorna o rimuove la ricetta non distruttiva di [versionId]. */
+  suspend fun setEditRecipe(versionId: VersionId, recipe: String?) = write {
+    versionDao.setEditRecipe(versionId.value, recipe)
+  }
+
+  /**
+   * Fase 4 (A2): registra in **una sola transazione Room** una nuova versione `EDITED` figlia di [parent],
+   * la sua ricetta opzionale [editRecipe], la copia locale [location] e (se presenti) i metadati freschi [metadata].
+   * In caso di errore, cancellazione o crash tutto si annulla in blocco: non resta mai una versione corrente senza copia.
+   */
+  suspend fun addEditedVersionWithCopy(
+    into: MediaId,
+    parent: VersionId,
+    sha256: Sha256,
+    quickHash: QuickHash,
+    size: Long,
+    location: Location,
+    stamp: FileStamp,
+    verifiedAtMillis: Long? = null,
+    metadata: MediaMetadata? = null,
+    kind: MediaKind? = null,
+    editRecipe: String? = null,
+  ): VersionId? = write { tx ->
+    val id = resolve(into) ?: return@write null
+    val media = mediaDao.graph(id.value)?.toDomain() ?: return@write null
+    if (media.versions.none { it.id == parent }) return@write null
+    if (media.versions.any { it.fingerprint.fullHash == sha256 }) return@write null
+    val plan = VersionRules.edited(media, parent, Fingerprint(size, quickHash, sha256), clock())
+    persist(tx, media, plan)
+    val newId = checkNotNull(plan.newVersion).id
+    if (editRecipe != null) versionDao.setEditRecipe(newId.value, editRecipe)
+    attachInTransaction(tx, id, newId, location, stamp, verifiedAtMillis)
+    if (metadata != null) {
+      val corrected = correctionDao.get(newId.value)?.let { applyCorrection(metadata, it) } ?: metadata
+      versionDao.upsertMetadata(corrected.toEntity(newId, clock()))
+      tx.touch(id)
+      if (kind != null) {
+        val row = mediaDao.get(id.value)
+        if (row != null && row.currentVersionId == newId.value && row.kind != kind.code) {
+          mediaDao.setKind(id.value, kind.code, clock())
+          tx.markChanged(id, structural = false)
+        }
+      }
+    }
+    newId
   }
 
   /**

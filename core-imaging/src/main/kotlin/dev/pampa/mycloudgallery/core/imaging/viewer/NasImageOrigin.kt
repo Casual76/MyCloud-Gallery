@@ -118,15 +118,48 @@ class NasImageOrigin(
 
   override suspend fun open(ref: MediaRef, onProgress: (Float?) -> Unit): OriginResult {
     val nas = ref as? MediaRef.Nas ?: return OriginResult.Missing
+    val location = when (val found = locateForOpen(nas)) {
+      is Located.Found -> found.location
+      is Located.Answer -> return found.result
+    }
+    openOnPhone(nas, location)?.let { return it }
+    return when (val fetched = fetchOriginal(nas, location, onProgress)) {
+      is Fetched.Done -> OriginResult.Opened(bytesOf(fetched.file))
+      is Fetched.Blocked -> OriginResult.Unreachable(fetched.reason, fetched.sizeBytes)
+      Fetched.Missing -> OriginResult.Missing
+      is Fetched.Failed -> OriginResult.Failed(fetched.code)
+    }
+  }
+
+  /**
+   * Cantiere 5A: i soli gradini che non toccano la rete (l'originale gia' sul telefono, l'HQ della replica). Una pagina vicina precaricata
+   * dal viewer non scarica mai l'originale: lo fa solo la pagina che si guarda ([open]) o lo zoom ([fetch]). La posizione si risolve dal
+   * catalogo, non dal NAS.
+   */
+  override suspend fun openWithoutNetwork(ref: MediaRef): OriginResult? {
+    val nas = ref as? MediaRef.Nas ?: return OriginResult.Missing
+    val location = when (val found = locateForOpen(nas)) {
+      is Located.Found -> found.location
+      is Located.Answer -> return found.result
+    }
+    return openOnPhone(nas, location)
+  }
+
+  /** La posizione di [nas] per un'apertura, o la risposta da dare subito (sparito, catalogo che non risponde). */
+  private suspend fun locateForOpen(nas: MediaRef.Nas): Located {
     val location = try {
       locate(nas)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       GalleryLog.d(TAG) { "posizione non risolta: ${e.javaClass.simpleName}" }
-      return OriginResult.Failed(ImageFailure.DECODE_FAILED)
-    } ?: return OriginResult.Missing
+      return Located.Answer(OriginResult.Failed(ImageFailure.DECODE_FAILED))
+    } ?: return Located.Answer(OriginResult.Missing)
+    return Located.Found(location)
+  }
 
+  /** L'originale letto prima (completo, non vecchio) o l'HQ della replica: cio' che si apre senza rete, o null. */
+  private suspend fun openOnPhone(nas: MediaRef.Nas, location: NasMediaLocation): OriginResult? {
     store.get(nas.locationId, location.stamp)?.let { return OriginResult.Opened(bytesOf(it)) }
     val scope = try {
       scopes?.scopeOf(nas)
@@ -135,13 +168,13 @@ class NasImageOrigin(
     } catch (e: Exception) {
       null
     }
-    hq(nas, scope)?.let { return OriginResult.Opened(it, isOriginal = false) }
-    return when (val fetched = fetchOriginal(nas, location, onProgress)) {
-      is Fetched.Done -> OriginResult.Opened(bytesOf(fetched.file))
-      is Fetched.Blocked -> OriginResult.Unreachable(fetched.reason, fetched.sizeBytes)
-      Fetched.Missing -> OriginResult.Missing
-      is Fetched.Failed -> OriginResult.Failed(fetched.code)
-    }
+    return hq(nas, scope)?.let { OriginResult.Opened(it, isOriginal = false) }
+  }
+
+  private sealed interface Located {
+    class Found(val location: NasMediaLocation) : Located
+
+    class Answer(val result: OriginResult) : Located
   }
 
   /** Solo l'originale gia' sul telefono: e' cio' che serve a leggere la testa del file (formato, dimensioni, tasselli). */

@@ -122,10 +122,16 @@ class CatalogSearchData(
   }
 }
 
-/** I nomi dei luoghi per id GeoNames (core-places): solo per il dizionario dei luoghi visibili della Libreria. */
+/**
+ * I nomi dei luoghi per id GeoNames (core-places): solo per il dizionario dei luoghi visibili della Libreria. Wave 2C: la generazione e' la versione del
+ * dataset del geocoder (`LazyPlaces` vale 0 finche' il dataset non si apre, poi la sua edizione): appena il dataset si apre o si aggiorna il dizionario
+ * della ricerca si rifa' da solo e i luoghi diventano cercabili senza riavviare l'app.
+ */
 class GeocoderPlaceLookup(private val geocoder: ReverseGeocoder) : PlaceLookup {
   override fun place(id: Int): PlaceName? =
     geocoder.place(PlaceId(id))?.let { PlaceName(it.name, it.admin1, it.countryName) }
+
+  override val generation: Int get() = geocoder.dataset
 }
 
 /**

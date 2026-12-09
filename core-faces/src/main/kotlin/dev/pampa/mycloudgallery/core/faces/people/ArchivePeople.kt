@@ -38,7 +38,10 @@ import dev.pampa.mycloudgallery.core.model.FaceTier
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.PeopleMode
 import dev.pampa.mycloudgallery.core.model.PersonId
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -50,11 +53,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * LE PERSONE VERE (docs/fase8-progetto.md §1.2 "Persone" e "Indice", §2.6, §2.9, D22-D28, Q2 (b) del 27/10; riga P9 del §4.4): [People] e
@@ -70,6 +75,11 @@ import kotlinx.coroutines.sync.withLock
  * - Persone non attiva qui ([availability] falso) o nessun archivio: elenchi vuoti, ogni azione `NotActive`.
  *
  * Mai nomi, id o conteggi per persona nei log (D37): questa classe non logga.
+ *
+ * Wave 2C, **fuori dal thread principale**: le viste ([person], [others], [hidden], [faces]) si calcolano su [compute] (`flowOn` + `mapLatest`: un
+ * giro vecchio si annulla appena ne arriva uno nuovo) e cosi' l'elenco ([refresh], anche quello dopo un'azione chiamata dalla schermata). Chi le
+ * raccoglie sul thread principale riceve solo il risultato. Di serie [compute] e' il dispatcher di `scope` (in produzione quello del grafo, fuori dal
+ * thread principale; nei test quello di prova, deterministico), o `Dispatchers.Default` se lo scope non ne ha uno.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ArchivePeople(
@@ -87,6 +97,8 @@ class ArchivePeople(
   triggers: Flow<Unit> = emptyFlow(),
   /** R2 (correzioni D): le ricerche recenti di questo dispositivo, da ripulire a ogni "Rinomina", "Dimentica" e "Nascondi persona". Di serie nessuna. */
   history: SearchHistoryPurge = NoSearchHistoryPurge,
+  /** Wave 2C: dove si calcolano elenco e viste (mai il thread principale). Di serie il dispatcher di [scope]. */
+  private val compute: CoroutineContext = scope.coroutineContext[ContinuationInterceptor] ?: Dispatchers.Default,
 ) : People, PeopleIndex, HiddenPeople, MediaFaces, PersonFaces, FaceCropGate {
 
   private val core = PeopleCore(archives, cells, visibility)
@@ -122,8 +134,11 @@ class ArchivePeople(
     scope.launch { progress.collect { percent -> listState.update { it.copy(progressPercent = percent) } } }
   }
 
-  /** Rilegge l'archivio (se [reload]) e rifa' le viste. Lo chiamano le azioni, i [triggers] e chi lega (dopo un giro di replica). */
-  suspend fun refresh(reload: Boolean = true) {
+  /**
+   * Rilegge l'archivio (se [reload]) e rifa' le viste. Lo chiamano le azioni, i [triggers] e chi lega (dopo un giro di replica). Wave 2C: il lavoro (archivio,
+   * filtro dei nascosti, ordinamento) gira su [compute], anche quando lo chiama la schermata dal thread principale.
+   */
+  suspend fun refresh(reload: Boolean = true) = withContext(compute) {
     viewLock.withLock {
       listState.value = if (availability.value) {
         if (reload) core.reload()
@@ -175,7 +190,7 @@ class ArchivePeople(
     }
   }
 
-  override fun person(id: PersonId): Flow<PersonView?> = tick.mapLatest { personNow(id) }
+  override fun person(id: PersonId): Flow<PersonView?> = tick.mapLatest { personNow(id) }.flowOn(compute)
 
   private suspend fun personNow(id: PersonId): PersonView? {
     if (!availability.value) return null
@@ -195,14 +210,14 @@ class ArchivePeople(
     val l = core.current() ?: return@mapLatest OthersView(emptyList())
     val unnamed = l.lens.persons.filter { l.lens.people.names[it] == null && it !in l.lens.people.hidden }
     OthersView(core.shownFor(l, unnamed).values.filter { showable(it) }.sortedWith(byPhotos).map { it.card() })
-  }
+  }.flowOn(compute)
 
   override fun hidden(): Flow<List<PersonCard>> = tick.mapLatest {
     if (!availability.value) return@mapLatest emptyList()
     val l = core.current() ?: return@mapLatest emptyList()
     val hiddenRoots = l.lens.persons.filter { it in l.lens.people.hidden }
     core.shownFor(l, hiddenRoots).values.filter { showable(it) }.sortedWith(byPhotos).map { it.card() }
-  }
+  }.flowOn(compute)
 
   // --- I volti di un media (riga "Persone" del viewer) -----------------------------------------------------------------------------
 
@@ -233,7 +248,7 @@ class ArchivePeople(
     return chips
   }
 
-  override fun faces(media: MediaId): Flow<List<FaceChip>> = tick.mapLatest { facesOf(media) }
+  override fun faces(media: MediaId): Flow<List<FaceChip>> = tick.mapLatest { facesOf(media) }.flowOn(compute)
 
   override suspend fun choices(): List<PersonCard> = listState.value.named
 

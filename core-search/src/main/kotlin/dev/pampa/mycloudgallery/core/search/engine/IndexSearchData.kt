@@ -23,6 +23,9 @@ class IndexSearchData(
 
   override val snapshot: StateFlow<TimelineSnapshot?> get() = base.snapshot
 
+  /** Wave 2C: vettori e testo arrivati (replica, calcolo, riconciliazione del testo finita) fanno rifare la ricerca in vista. */
+  override val contentVersion: StateFlow<Long> get() = index.contentVersion
+
   override suspend fun vectors(ids: Collection<MediaId>, space: EmbeddingSpace): Map<MediaId, List<FloatArray>> {
     if (space != index.space.space) return emptyMap()
     keys.sync()

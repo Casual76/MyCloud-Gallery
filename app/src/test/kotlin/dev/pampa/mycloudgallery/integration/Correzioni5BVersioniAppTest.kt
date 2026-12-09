@@ -88,8 +88,17 @@ class Correzioni5BVersioniAppTest {
       return true
     }
 
+    /**
+     * Le sole richieste fatte dal thread della prova ([caller]), cioe' dalla chiamata che la prova sta guardando. Le letture del telefono possono finire
+     * in sottofondo **dopo** il `clear()` (un giro di `afterPhoneRead` sul dispatcher del grafo) e chiedere anche loro il lavoro delle foto: sotto carico
+     * la prova contava due richieste invece di una.
+     */
+    @Volatile var caller: Thread? = null
+    val versionWorkFromCaller = CopyOnWriteArrayList<BackupKind>()
+
     override fun versionWork(kind: BackupKind) {
       versionWork += kind
+      if (Thread.currentThread() === caller) versionWorkFromCaller += kind
     }
 
     override fun cancelAll() = Unit
@@ -238,9 +247,9 @@ class Correzioni5BVersioniAppTest {
   fun ve10_dopoLaScansioneLeVersioniFermeChiedonoIlLavoro() = runBlocking<Unit> {
     val jobs = RecordingJobs()
     val rig = heldPhoto(jobs)
-    jobs.versionWork.clear()
+    jobs.caller = Thread.currentThread()
     rig.backup.afterNasScan()
-    assertThat(jobs.versionWork).containsExactly(BackupKind.PHOTOS)
+    assertThat(jobs.versionWorkFromCaller).containsExactly(BackupKind.PHOTOS)
   }
 
   /**
@@ -348,9 +357,9 @@ class Correzioni5BVersioniAppTest {
     backup.fiveB.staged.keep(work, sha, id)
     val parent = checkNotNull(catalog.media(id)).currentVersionId
     val version = checkNotNull(catalog.addEditedVersion(id, parent, sha, QuickHashAlgorithm.compute(edited.size.toLong(), edited, ByteArray(0)), edited.size.toLong()))
-    jobs.versionWork.clear()
+    jobs.caller = Thread.currentThread()
     assertThat(backup.fiveB.planStaged(id, version, sha, edited.size.toLong())).isTrue()
-    assertThat(jobs.versionWork).containsExactly(BackupKind.PHOTOS)
+    assertThat(jobs.versionWorkFromCaller).containsExactly(BackupKind.PHOTOS)
     // MC-4: questo solo-NAS sta nell'area privata, quindi la modifica si puo' salvare sul NAS.
     assertThat(backup.fiveB.editVersionReady(id)).isTrue()
   }

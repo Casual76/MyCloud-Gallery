@@ -158,13 +158,16 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     // OA-2 / OB-7 (C472): il registro locale dei crash, PRIMA di tutto (anche di Hilt e della lettura del testo): un'eccezione non gestita lascia nel telefono dove si e' rotta
     // (classi e cornici nostre, mai un messaggio), e la Diagnostica la mostra e la esporta. Incatenato al gestore di sistema, non fa I/O finche' non cade qualcosa.
     CrashLogHandler.install(this, BuildConfig.VERSION_CODE.toLong())
-    // Fluid Engine 4.0 R35 (Fase 5, D-R35-1): configura OCR 100% locale (`ita+eng`, Tesseract 5, `FluidLiveText.enabled = false`
-    // cosi' ogni lettura resta dietro `GatedTextReader` e `HiddenMask`). ML Kit e DataTransport sono stati rimossi.
-    AvvioTrace.section("MCG:app:letturaTesto") { TesseractTextReader.configureLiveText(this) }
+    // Fluid Engine 4.0 R35 (Fase 5, D-R35-1): OCR 100% locale (`ita+eng`, Tesseract 5). Cantiere 5B (avvio freddo): subito, sul thread principale,
+    // solo la parte senza I/O e che conta per la privacy (`FluidLiveText.enabled = false`: ogni lettura resta dietro `GatedTextReader` e
+    // `HiddenMask`); il riconoscitore (lingue lette dagli asset dell'APK) si installa fuori dal thread principale appena c'e' lo scope del grafo,
+    // e una lettura che arriva prima lo installa da se'. ML Kit e DataTransport sono stati rimossi.
+    AvvioTrace.section("MCG:app:letturaTesto") { TesseractTextReader.disableAutomaticLiveText() }
     AvvioTrace.section("MCG:app:hilt") { super.onCreate() }
     // Fluid Engine 4.0 R35 (Fase 0, F8.24): tiene aggiornato FluidDeviceConditions (rete, batteria, calore) fuori dal thread principale.
     AvvioTrace.section("MCG:app:condizioni") { EngineConditions.install(this) }
     graph = AvvioTrace.section("MCG:app:grafo") { graphLazy.get() }
+    TesseractTextReader.configureLiveTextAtStartup(this, graph.scope)
     // Avvio istantaneo: il cancello "dopo il primo disegno" si apre comunque 1,5 s dopo l'avvio del processo (lavori senza schermate).
     AfterFirstDraw.arm(graph.scope, android.os.Process.getStartElapsedRealtime())
     gallery = AvvioTrace.section("MCG:app:galleria") { galleryLazy.get() }
@@ -181,10 +184,17 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     integrations = AvvioTrace.section("MCG:app:integrazioni") { integrationsLazy.get() }
     fiveB = AvvioTrace.section("MCG:app:5b") { fiveBLazy.get() }
     ai = AvvioTrace.section("MCG:app:ai") { aiLazy.get() }
+    // Cantiere 5B: la regola del 440M (niente GPU con l'app in primo piano sui telefoni da 3-4 GB) legge lo stato del processo, in memoria.
+    ai.ai.appInForeground = { graph.appContext.context.value.inForeground }
     albums = AvvioTrace.section("MCG:app:album") { albumsLazy.get() }
     faces = AvvioTrace.section("MCG:app:persone") { facesLazy.get() }
     memories = AvvioTrace.section("MCG:app:ricordi") { memoriesLazy.get() }
-    map = AvvioTrace.section("MCG:app:mappa") { mapLazy.get() }
+    // Cantiere 5B (avvio freddo): la mappa non fa niente finche' qualcuno non la guarda (e chi la guarda la riceve da Hilt, la stessa): il suo grafo
+    // nasce dopo il primo disegno utile, non prima. Sul thread principale, come gli altri; `onTrimMemory` la tocca solo se c'e'.
+    graph.scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+      AfterFirstDraw.await()
+      if (!::map.isInitialized) map = AvvioTrace.section("MCG:app:mappa") { mapLazy.get() }
+    }
     AvvioTrace.section("MCG:app:fase10") { installPhase10() }
     // Nella build release questa funzione e' vuota: vedi src/release/.../AppLogging.kt.
     installLogging()
@@ -198,6 +208,7 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     AvvioTrace.section("MCG:app:installaIntegrazioni") { integrations.install() }
     // Correzioni 5B (R4, MC-2): "Condividi" con l'impostazione per il viewer (anche senza backup) e per la selezione della Libreria.
     gallery.shares = integrations.shares
+    gallery.quick = integrations.quick
     fiveB.ifPresent { ui ->
       gallery.fiveB = GalleryGraph.FiveBHooks(
         mediaActions = ui.mediaActions,
@@ -283,6 +294,14 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     // Fase 9 (P13, §1.4 "Memoria"): la tabella a colonne dei ricordi e le mini-mappe in memoria si lasciano (si rifanno all'uso).
     if (::memories.isInitialized) memories.onTrimMemory(level)
     if (::map.isInitialized) map.onTrimMemory(level)
+    // Cantiere 5B: la cache statica di Live Text (testi riconosciuti) si svuota a memoria scarsa; il motore nativo si chiudera' qui con R36.
+    TesseractTextReader.onTrimMemory(level)
+  }
+
+  /** Cantiere 5B: `onLowMemory` (il sistema e' a corto di memoria) vale come il livello piu' alto di `onTrimMemory` per Live Text. */
+  override fun onLowMemory() {
+    super.onLowMemory()
+    TesseractTextReader.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
   }
 
   private fun galleryLifecycle(): GalleryLifecycle = object : GalleryLifecycle {

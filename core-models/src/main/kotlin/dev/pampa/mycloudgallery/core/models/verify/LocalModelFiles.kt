@@ -9,12 +9,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * L'unico modo di avere un modello da caricare (D16, D33, E-A11): ad **ogni** apertura rilegge il file per intero, controlla la
- * dimensione e lo SHA-256 contro il catalogo e, solo se tornano, consegna il modello con il descrittore su cui ha verificato. Un file
- * che non torna (alterato dopo la verifica, memoria rovinata, ripristino da un backup di sistema) e' tolto subito e il modello torna in
- * coda: il prossimo `ensure` lo riprende dalle sorgenti. Null = assente, rifiutato o illeggibile.
+ * L'unico modo di avere un modello da caricare (D16, D33, E-A11): ad **ogni** apertura controlla il file e, solo se torna, consegna il
+ * modello con il descrittore su cui ha controllato. La prima apertura (e ogni apertura dopo che il file e' stato toccato: riscritto, sostituito,
+ * reso scrivibile, ripristinato da un backup di sistema) rilegge il file per intero, dimensione e SHA-256 contro il catalogo, e salva il timbro
+ * `stat` del descrittore; le aperture dopo, con lo stesso timbro in ogni campo (dispositivo, inode, dimensione, `ctime`, `mtime`), sono
+ * istantanee (Cantiere 5B, [VerifiedStamps]). Un file che non torna e' tolto subito, con il suo timbro, e il modello torna in coda: il
+ * prossimo `ensure` lo riprende dalle sorgenti. Null = assente, rifiutato o illeggibile.
  *
- * Per 157 MiB sono circa un secondo, per 370 MiB un paio: e' il prezzo della garanzia "nessun modello non verificato viene caricato".
+ * Una verifica completa sono circa un secondo per 157 MiB, un paio per 370 MiB; con il timbro pochi microsecondi.
  */
 internal class LocalModelFiles(
   private val store: ModelStore,

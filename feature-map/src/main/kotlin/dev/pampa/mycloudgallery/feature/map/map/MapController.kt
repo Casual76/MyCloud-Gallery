@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -41,7 +42,8 @@ import kotlinx.coroutines.withContext
 //    sono le foto. L'indice si costruisce **fuori dal thread principale** (`MapPoints.rebuild(OPEN)`: nulla all'avvio dell'app) e la pagina intanto e' una carta con il suo
 //    avviso.
 //  - **Bolle**: al piu' 60, ricalcolate **a camera ferma** o quando cambia il mezzo livello della griglia, **mai sul thread principale** (`compute`); quando l'indice cambia
-//    (nuova istantanea, un nascosto) si rifanno da sole (E-MAP15).
+//    (nuova istantanea, un nascosto) si rifanno da sole (E-MAP15). Wave 2C: con `collectLatest` un calcolo per una camera gia' superata (pan e zoom veloci) si annulla
+//    appena arriva quella nuova, e le sue bolle non arrivano mai sulla mappa: niente coda di calcoli vecchi, la mappa resta fluida.
 //  - **Camera** (D29): iniziale `MapCameraPolicy.initial` (ultima locale, o tutte le foto con lo zoom <= 5, mai la casa); a ogni sosta si salva **solo in locale**.
 //  - **Avvisi** (§2.10): una riga discreta, mai un dialogo.
 
@@ -132,8 +134,9 @@ class MapController(
     scope.launch(compute) { points.rebuild(RebuildReason.OPEN) }
     scope.launch { decideInitial() }
     scope.launch {
-      combine(pending.filterNotNull(), points.index) { viewport, state -> viewport to state }.collect { (viewport, state) ->
+      combine(pending.filterNotNull(), points.index) { viewport, state -> viewport to state }.collectLatest { (viewport, state) ->
         val ready = state as? GeoIndexState.Ready
+        // Wave 2C: se nel frattempo arriva un'altra camera questo blocco si annulla (anche dentro `withContext`): le bolle vecchie non si pubblicano mai.
         bubbles.value = if (ready == null) emptyList() else withContext(compute) { engine.compute(ready.index, viewport, drawable(snapshot.value)) }
       }
     }

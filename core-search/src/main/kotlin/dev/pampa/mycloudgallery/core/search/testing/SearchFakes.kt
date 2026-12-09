@@ -26,9 +26,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 // I fake della ricerca (Fase 6, P0): in src/main per i test di P6, P7, P8, P9, P12 e P11. Mai nella release (tools/check.ps1).
 
-/** Il catalogo finto della ricerca: istantanea, vettori e testo per media, nascosti scelti dal test. */
+/**
+ * Il catalogo finto della ricerca: istantanea, vettori e testo per media, nascosti scelti dal test. Wave 2C: [contentVersion] la fa crescere il test per dire
+ * "e' arrivato contenuto nuovo" (testo letto, vettori) senza un'istantanea nuova.
+ */
 class FakeSearchData(snapshot: TimelineSnapshot? = null) : SearchData {
   override val snapshot: MutableStateFlow<TimelineSnapshot?> = MutableStateFlow(snapshot)
+  override val contentVersion: MutableStateFlow<Long> = MutableStateFlow(0L)
+
+  /** Quante volte e' stato chiesto il filtro finale dei nascosti (le prove della ricerca viva). */
+  var hiddenCalls: Int = 0
+    private set
   val vectors: MutableMap<MediaId, List<FloatArray>> = HashMap()
   val texts: MutableMap<MediaId, String> = HashMap()
   val hiddenIds: MutableSet<MediaId> = HashSet()
@@ -46,7 +54,10 @@ class FakeSearchData(snapshot: TimelineSnapshot? = null) : SearchData {
     return ids.mapNotNull { id -> texts[id]?.let { id to it } }.toMap()
   }
 
-  override suspend fun hidden(ids: Collection<MediaId>): Set<MediaId> = ids.filterTo(HashSet()) { it in hiddenIds }
+  override suspend fun hidden(ids: Collection<MediaId>): Set<MediaId> {
+    hiddenCalls++
+    return ids.filterTo(HashSet()) { it in hiddenIds }
+  }
 }
 
 /** Una data fissa (D39: mai l'orologio del telefono nei test). */

@@ -21,6 +21,7 @@ import dev.pampa.mycloudgallery.core.search.contract.SearchThresholds
 import dev.pampa.mycloudgallery.core.search.contract.Today
 import dev.pampa.mycloudgallery.core.search.coverage.CoverageNotices
 import dev.pampa.mycloudgallery.core.search.coverage.CoverageTracker
+import dev.pampa.mycloudgallery.core.search.index.CancelCheck
 import dev.pampa.mycloudgallery.core.search.index.CellKeys
 import dev.pampa.mycloudgallery.core.search.index.LocalAiIndex
 import dev.pampa.mycloudgallery.core.search.index.TextRowStore
@@ -30,6 +31,8 @@ import dev.pampa.mycloudgallery.core.search.noop.NoPeopleLookup
 import dev.pampa.mycloudgallery.core.search.parse.ItalianQueryParser
 import dev.pampa.mycloudgallery.core.search.similar.SimilarSearch
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -48,6 +51,9 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * Mai un'eccezione per un indice incompleto: risponde con cio' che ha e lo dice ([coverage]). Le stesse regole dell'esecutore di
  * riferimento (`InMemorySearchEngine`): la suite di parita' li confronta.
+ *
+ * Wave 2C: ogni ciclo lungo (candidati, mappa delle celle, punteggi, testo riportato alle celle) guarda se la ricerca e' stata annullata
+ * ([CancelCheck]): una lettera nuova ferma subito il lavoro della vecchia, che non ruba il processore a quella che l'utente aspetta.
  */
 class LocalSearchEngine(
   data: SearchData,
@@ -97,6 +103,7 @@ class LocalSearchEngine(
 
   /** La ricerca (§2.4); [precomputed]: il vettore di contenuto gia' pronto e normalizzato (D-R35-3), o null per chiederlo a [embedding]. */
   private suspend fun execute(request: SearchRequest, precomputed: FloatArray?): SearchResults {
+    val job = currentCoroutineContext()[Job]
     val snapshot = core.data.snapshot.value ?: return core.empty(emptyList(), request.order)
     core.prepare()
     val parsed = parser.parse(request.text.take(QueryParser.MAX_QUERY_CHARS), today.date(), places.dictionary(snapshot), peopleDictionary(snapshot))
@@ -115,7 +122,7 @@ class LocalSearchEngine(
     // Tolti tutti i chip e senza testo non resta niente da cercare: nessun risultato (non "tutta la Libreria").
     if (request.editedChips != null && filters.isEmpty() && !freeText && wordChips.isEmpty()) return core.empty(chips, request.order, freeText = false)
     val gate = PeopleGate.of(filters, people)
-    val candidates = candidates(snapshot, filters, gate)
+    val candidates = candidates(snapshot, filters, gate, job)
     val notices = ArrayList<SearchNotice>()
     parsed.corrections.forEach { (from, to) -> notices += SearchNotice.TypoCorrected(from, to) }
     if (gate != null) peopleNotice()?.let { notices += it }
@@ -128,7 +135,9 @@ class LocalSearchEngine(
       if (query == null) {
         notices += if (embedding.readiness.value is SearchReadiness.PreparingContent) SearchNotice.PreparingContentSearch else SearchNotice.OnlyFiltersAndText
       } else {
-        content = core.withMap(snapshot) { map -> ContentScorer.score(query, candidates, map, TwoPassIndex(core.index, map), SearchThresholds.ZC, SearchThresholds.ZL) }
+        content = core.withMap(snapshot) { map ->
+          ContentScorer.score(query, candidates, map, TwoPassIndex(core.index, map), SearchThresholds.ZC, SearchThresholds.ZL, job)
+        }
       }
     }
     val hits = text.hits(words, exact)
@@ -139,9 +148,11 @@ class LocalSearchEngine(
       val t = FloatArray(snapshot.size)
       if (hits != null) {
         val isCandidate = BooleanArray(snapshot.size).also { a -> candidates.forEach { a[it] = true } }
-        val textIndex = map.textIndex(core.index)
+        val textIndex = map.textIndex(core.index, job)
         val keysHit = HashSet(hits.exact.keys).apply { addAll(hits.loose.keys); hits.phrases?.let { addAll(it) } }
+        var visited = 0
         for (key in keysHit) {
+          CancelCheck.every(job, visited++)
           val score = hits.score(key)
           if (score > 0f) textIndex[key]?.forEach { p -> if (isCandidate[p] && score > t[p]) t[p] = score }
         }
@@ -152,7 +163,7 @@ class LocalSearchEngine(
           if (where.isNotEmpty()) corrections += SearchNotice.TypoCorrected(fixed, typed) to where
         }
       }
-      map to buildScored(candidates, content, t, onlyFilters, hits != null)
+      map to buildScored(candidates, content, t, onlyFilters, hits != null, job)
     }
     core.refreshCoverage(snapshot)
     val results = core.finish(
@@ -193,12 +204,13 @@ class LocalSearchEngine(
    * Le posizioni (crescenti) delle celle che passano i filtri. I chip "Persona" non passano da [ChipMatching] (non si giudicano sulla cella): li
    * decide [gate], con le celle che la porta delle persone da' per quelle persone.
    */
-  private fun candidates(snapshot: TimelineSnapshot, filters: List<SearchChip>, gate: PeopleGate?): IntArray {
+  private fun candidates(snapshot: TimelineSnapshot, filters: List<SearchChip>, gate: PeopleGate?, job: Job?): IntArray {
     val plain = filters.filterNot { it is SearchChip.Person }
     if (plain.isEmpty() && gate == null) return IntArray(snapshot.size) { it }
     val out = IntArray(snapshot.size)
     var n = 0
     for (i in 0 until snapshot.size) {
+      CancelCheck.every(job, i)
       if (ChipMatching.accepts(plain, snapshot, i) && (gate == null || gate.accepts(snapshot.idAt(i)))) out[n++] = i
     }
     return out.copyOf(n)
@@ -230,12 +242,14 @@ class LocalSearchEngine(
     people.progressPercent.value?.let { SearchNotice.PeopleRecognizing(it.coerceIn(0, 99)) }
 
   /** Le celle con un punteggio, nell'ordine dell'istantanea (come il riferimento: conta per i pareggi dei meno probabili). */
-  private fun buildScored(candidates: IntArray, content: ContentScores?, t: FloatArray, onlyFilters: Boolean, withText: Boolean): List<Scored> {
+  private fun buildScored(candidates: IntArray, content: ContentScores?, t: FloatArray, onlyFilters: Boolean, withText: Boolean, job: Job?): List<Scored> {
+    CancelCheck.now(job)
     if (onlyFilters) return candidates.map { Scored(it, null, null, 0f, -1) }
     val byPosition = HashMap<Int, Int>((content?.size ?: 0) * 2)
     content?.positions?.forEachIndexed { i, p -> byPosition[p] = i }
     val out = ArrayList<Scored>()
-    for (p in candidates) {
+    for ((visited, p) in candidates.withIndex()) {
+      CancelCheck.every(job, visited)
       val i = byPosition[p]
       val tp = if (withText) t[p] else 0f
       if (i == null && tp == 0f) continue

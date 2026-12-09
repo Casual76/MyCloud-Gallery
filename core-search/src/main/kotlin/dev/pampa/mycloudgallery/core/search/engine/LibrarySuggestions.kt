@@ -28,9 +28,29 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 class LibraryPlaces(private val lookup: PlaceLookup) {
 
-  private class Built(val snapshot: TimelineSnapshot, val counts: Map<Int, Int>, val dictionary: PlaceDictionary, val top: List<PlaceOption>)
+  /**
+   * Il dizionario per un'istantanea e una [generation] dei nomi. [unresolved]: un luogo dell'istantanea che i nomi non sapevano dare (il dataset non ancora
+   * aperto): se adesso lo sanno, il dizionario si rifa' anche con una porta che non dice la sua generazione.
+   */
+  private class Built(
+    val snapshot: TimelineSnapshot,
+    val generation: Int,
+    val counts: Map<Int, Int>,
+    val dictionary: PlaceDictionary,
+    val top: List<PlaceOption>,
+    val unresolved: Int,
+  )
 
   @Volatile private var built: Built? = null
+
+  /**
+   * Wave 2C: butta il dizionario (il geocoder si e' aperto o aggiornato, i luoghi della Libreria sono stati appena calcolati): la prossima ricerca lo rifa'
+   * con i nomi di adesso. Di solito non serve chiamarla: [PlaceLookup.generation] e i luoghi senza nome lo fanno da soli.
+   */
+  @Synchronized
+  fun invalidate() {
+    built = null
+  }
 
   fun dictionary(snapshot: TimelineSnapshot): PlaceDictionary = buildFor(snapshot).dictionary
 
@@ -39,7 +59,9 @@ class LibraryPlaces(private val lookup: PlaceLookup) {
 
   @Synchronized
   private fun buildFor(snapshot: TimelineSnapshot): Built {
-    val previous = built
+    val generation = lookup.generation
+    // Wave 2C: un dizionario fatto quando i nomi non c'erano (il dataset si apriva) non vale piu' appena ci sono.
+    val previous = built?.takeIf { it.generation == generation && (it.unresolved == 0 || lookup.place(it.unresolved) == null) }
     previous?.takeIf { it.snapshot === snapshot }?.let { return it }
     val counts = HashMap<Int, Int>()
     for (i in 0 until snapshot.size) {
@@ -47,13 +69,18 @@ class LibraryPlaces(private val lookup: PlaceLookup) {
       if (id != 0) counts[id] = (counts[id] ?: 0) + 1
     }
     if (previous != null && previous.counts == counts) {
-      return Built(snapshot, counts, previous.dictionary, previous.top).also { built = it }
+      return Built(snapshot, generation, counts, previous.dictionary, previous.top, previous.unresolved).also { built = it }
     }
+    var unresolved = 0
     val entries = ArrayList<PlaceEntry>()
     val regions = LinkedHashMap<String, Pair<String, MutableMap<Int, Int>>>()
     val countries = LinkedHashMap<String, Pair<String, MutableMap<Int, Int>>>()
     for ((id, count) in counts.entries.sortedBy { it.key }) {
-      val name = lookup.place(id) ?: continue
+      val name = lookup.place(id)
+      if (name == null) {
+        if (unresolved == 0) unresolved = id
+        continue
+      }
       val key = SearchText.normalize(name.name)
       if (key.isNotEmpty()) entries += PlaceEntry(key, PlaceOption(setOf(id), name.name, PlaceLevel.PLACE), count)
       name.admin1?.let { a -> SearchText.normalize(a).takeIf { it.isNotEmpty() }?.let { regions.getOrPut(it) { a to HashMap() }.second[id] = count } }
@@ -63,7 +90,7 @@ class LibraryPlaces(private val lookup: PlaceLookup) {
     for ((key, v) in countries) entries += PlaceEntry(key, PlaceOption(v.second.keys, v.first, PlaceLevel.COUNTRY), v.second.values.sum())
     val top = entries.filter { it.option.level == PlaceLevel.PLACE }.sortedWith(compareByDescending<PlaceEntry> { it.mediaCount }.thenBy { it.name })
       .map { it.option }
-    return Built(snapshot, counts, PlaceDictionary(entries), top).also { built = it }
+    return Built(snapshot, generation, counts, PlaceDictionary(entries), top, unresolved).also { built = it }
   }
 
   companion object {

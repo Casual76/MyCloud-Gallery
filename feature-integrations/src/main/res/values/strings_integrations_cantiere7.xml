@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Cantiere 7 (Wave 2D): foto e ricerca dentro le app terze (WhatsApp, Telegram, Instagram, browser). Nessun dato dell'utente nelle stringhe:
+       i nomi dei file, degli album e le parole cercate non compaiono mai qui. -->
+
+  <!-- Il provider dei documenti: tutta la Libreria in cartelle virtuali. -->
+  <string name="integrations_documents_by_year">Per anno</string>
+  <string name="integrations_documents_albums">Album</string>
+  <string name="integrations_documents_favorites">Preferiti</string>
+  <string name="integrations_documents_videos">Video</string>
+  <string name="integrations_documents_nas_only">Solo sul NAS</string>
+  <string name="integrations_documents_undated">Senza data</string>
+  <!-- Una parte di una cartella grande: "1–500", "501–1000". -->
+  <string name="integrations_documents_part">%1$d–%2$d</string>
+  <string-array name="integrations_documents_months">
+    <item>Gennaio</item>
+    <item>Febbraio</item>
+    <item>Marzo</item>
+    <item>Aprile</item>
+    <item>Maggio</item>
+    <item>Giugno</item>
+    <item>Luglio</item>
+    <item>Agosto</item>
+    <item>Settembre</item>
+    <item>Ottobre</item>
+    <item>Novembre</item>
+    <item>Dicembre</item>
+  </string-array>
+
+  <!-- Il selettore: la barra di ricerca, i chip interpretati e le schede rapide. -->
+  <string name="integrations_picker_search_hint">Cerca: un luogo, una data, «video»…</string>
+  <string name="integrations_picker_search_label">Cerca nella libreria</string>
+  <string name="integrations_picker_search_clear">Cancella la ricerca</string>
+  <string name="integrations_picker_search_searching">Cerco…</string>
+  <string name="integrations_picker_search_empty_title">Nessun risultato</string>
+  <string name="integrations_picker_search_empty_detail">Prova con altre parole: una data, un luogo, «video» o il nome di una persona.</string>
+  <string name="integrations_picker_chips_title">Ricerca per:</string>
+  <string name="integrations_picker_chip_date">Data: %1$s</string>
+  <string name="integrations_picker_chip_place">Luogo: %1$s</string>
+  <string name="integrations_picker_chip_type">Tipo: %1$s</string>
+  <string name="integrations_picker_chip_person">Persona: %1$s</string>
+  <string name="integrations_picker_chip_word">Parola: %1$s</string>
+  <string name="integrations_picker_chip_other">%1$s</string>
+
+  <string name="integrations_picker_tab_recent">Recenti</string>
+  <string name="integrations_picker_tab_albums">Album</string>
+  <string name="integrations_picker_tab_favorites">Preferiti</string>
+  <string name="integrations_picker_tab_videos">Video</string>
+  <string name="integrations_picker_tab_nas_only">Solo sul NAS</string>
+
+  <string name="integrations_picker_albums_empty_title">Nessun album</string>
+  <string name="integrations_picker_albums_empty_detail">Gli album che crei in MyCloud Gallery compaiono qui.</string>
+  <plurals name="integrations_picker_album_count">
+    <item quantity="one">%1$d elemento</item>
+    <item quantity="other">%1$d elementi</item>
+  </plurals>
+  <string name="integrations_picker_album_back">Tutti gli album</string>
+  <string name="integrations_picker_category_empty_title">Niente qui</string>
+  <string name="integrations_picker_category_empty_detail">In questa scheda non c’è niente che l’altra app possa usare.</string>
+
+  <!-- Copia negli appunti (anche per le foto solo sul NAS). -->
+  <string name="integrations_clipboard_label">Foto da MyCloud Gallery</string>
+  <string name="integrations_clipboard_copying">Copio la foto…</string>
+  <string name="integrations_clipboard_copied">Foto copiata: incollala in WhatsApp, Telegram, Instagram o nel browser.</string>
+  <string name="integrations_clipboard_copied_no_location">Foto copiata senza posizione: incollala in WhatsApp, Telegram, Instagram o nel browser.</string>
+  <string name="integrations_clipboard_locked">Sblocca MyCloud Gallery per copiare le foto.</string>
+  <string name="integrations_clipboard_unavailable">Questa foto non è disponibile adesso.</string>
+  <string name="integrations_clipboard_not_photo">Negli appunti si possono copiare solo le foto.</string>
+  <string name="integrations_clipboard_nas_unreachable">Il NAS non risponde: non posso copiare questa foto adesso.</string>
+  <string name="integrations_clipboard_too_slow">Ci vuole troppo a scaricare questa foto dal NAS: riprova più tardi.</string>
+  <string name="integrations_clipboard_no_location">Non posso togliere la posizione da questa foto, quindi non l’ho copiata.</string>
+  <string name="integrations_clipboard_failed">Non sono riuscito a copiare la foto.</string>
+
+  <!-- «Rendi disponibile sul telefono» (Pictures/MyCloud Gallery). -->
+  <string name="integrations_local_title">Rendi disponibile sul telefono</string>
+  <plurals name="integrations_local_saved">
+    <item quantity="one">%1$d elemento è ora sul telefono.</item>
+    <item quantity="other">%1$d elementi sono ora sul telefono.</item>
+  </plurals>
+  <plurals name="integrations_local_already">
+    <item quantity="one">%1$d era già sul telefono.</item>
+    <item quantity="other">%1$d erano già sul telefono.</item>
+  </plurals>
+  <plurals name="integrations_local_failed">
+    <item quantity="one">%1$d non si è potuto salvare.</item>
+    <item quantity="other">%1$d non si sono potuti salvare.</item>
+  </plurals>
+  <string name="integrations_local_locked">Sblocca MyCloud Gallery per salvare sul telefono.</string>
+  <string name="integrations_local_nas_unreachable">Il NAS non risponde: non posso salvare sul telefono adesso.</string>
+  <string name="integrations_local_phone_full">Il telefono è pieno: libera spazio e riprova.</string>
+  <string name="integrations_local_too_many">Si possono salvare al massimo %1$d elementi alla volta.</string>
+  <string name="integrations_local_progress">%1$d di %2$d</string>
+
+  <!-- Invio rapido alle ultime app scelte. -->
+  <string name="integrations_quick_share_to">Invia a %1$s</string>
+  <string name="integrations_quick_share_more">Altre app…</string>
+  <string name="integrations_quick_share_chooser">Condividi con</string>
+  <string name="integrations_quick_share_gone">Quell’app non c’è più: scegline un’altra.</string>
+</resources>

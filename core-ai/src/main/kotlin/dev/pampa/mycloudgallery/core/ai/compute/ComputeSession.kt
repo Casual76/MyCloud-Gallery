@@ -73,11 +73,14 @@ internal class ComputeSession(
     return true
   }
 
-  /** Il controllo prima di ogni lotto: tempo, spazio, ruolo, regole. Null = si continua (con [pace] aggiornato). */
+  /**
+   * Il controllo prima di ogni lotto: tempo, spazio, ruolo, memoria (Cantiere 5B), regole. Null = si continua (con [pace] aggiornato).
+   */
   private suspend fun gate(): AiStop? {
     if (!parts.roles.indexer.value) return AiStop.ROLE_OFF
     if (!left().isPositive()) return AiStop.BUDGET
     if (storageLow()) return AiStop.STORAGE_LOW
+    if (memoryNow() == AiMemoryState.LOW) return memoryStop()
     return when (val p = control.check()) {
       is AiPace.Halt -> p.stop
       is AiPace.Go -> {
@@ -92,6 +95,56 @@ internal class ComputeSession(
     !parts.roles.indexer.value -> AiStop.ROLE_OFF
     !left().isPositive() -> AiStop.BUDGET
     else -> null
+  }
+
+  /**
+   * Cantiere 5B: il controllo della memoria **per singolo media** (solo per i media con qualcosa da calcolare), dopo [quickGate]. Memoria
+   * stretta ([AiMemoryState.BUSY]): **questo** media aspetta, a passi di [AiComputeConfig.busyPause], che la memoria torni, al piu'
+   * [AiComputeConfig.busyMaxWait]; poi va avanti comunque. Niente si salta e il lotto non si ferma per un momento di memoria stretta. Memoria
+   * scarsa ([AiMemoryState.LOW]): la tappa si ferma pulita a questo media ([AiStop.MEMORY_LOW]): quelli prima sono salvati, il lotto si mette
+   * nell'outbox come a ogni fermata.
+   */
+  private suspend fun mediaGate(hasWork: Boolean): AiStop? {
+    quickGate()?.let { return it }
+    if (!hasWork) return null
+    var waited = Duration.ZERO
+    while (true) {
+      when (memoryNow()) {
+        AiMemoryState.OK -> return null
+        AiMemoryState.LOW -> return memoryStop()
+        AiMemoryState.BUSY -> {
+          // Review Wave 2 (M6): l'attesa e' **per lotto**, non per media. Con la memoria che resta stretta a lungo (il 440M caricato su un telefono da
+          // 3-4 GB) un'attesa piena per ogni media faceva una trentina di media in una tappa da 8 minuti; finita l'attesa del lotto gli altri media
+          // del lotto vanno avanti (la memoria scarsa vera resta [AiMemoryState.LOW], che ferma la tappa).
+          if (busyBudget <= Duration.ZERO) return null
+          if (waited == Duration.ZERO) counters.memoryWaits.incrementAndGet()
+          pause(config.busyPause)
+          waited += config.busyPause
+          busyBudget -= config.busyPause
+          quickGate()?.let { return it }
+        }
+      }
+    }
+  }
+
+  /** Quanto si puo' ancora aspettare la memoria in questo lotto ([AiComputeConfig.busyMaxWait] all'inizio di ogni lotto, vedi [mediaGate]). */
+  private var busyBudget: Duration = Duration.ZERO
+
+  /** Un lotto nuovo: l'attesa della memoria ricomincia da [AiComputeConfig.busyMaxWait]. */
+  private fun newBatch() {
+    busyBudget = config.busyMaxWait
+  }
+
+  /** Lo stato della memoria; un guasto della lettura vale "c'e' memoria" (come prima del Cantiere 5B). */
+  private fun memoryNow(): AiMemoryState = try {
+    parts.memory.state()
+  } catch (e: RuntimeException) {
+    AiMemoryState.OK
+  }
+
+  private fun memoryStop(): AiStop {
+    counters.memoryStops.incrementAndGet()
+    return AiStop.MEMORY_LOW
   }
 
   private fun batchSize() = if (pace.reduced) config.reducedBatch else config.batch
@@ -297,6 +350,7 @@ internal class ComputeSession(
         }
       }
       val batch = queue.subList(index, minOf(queue.size, index + batchSize()))
+      newBatch()
       // IX-6: le voci del lotto (ripubblicate senza ricalcolo o appena calcolate) vanno nell'outbox insieme: M3 una volta per lotto.
       val staged = ArrayList<dev.pampa.mycloudgallery.core.index.ai.AiEntry>()
       val planned = batch.map { item ->
@@ -306,7 +360,7 @@ internal class ComputeSession(
       worker.prefetch(share, planned, left(), config.fetchBatch)
       val liveKeys = planned.filter { it.todo.isNotEmpty() }.map { it.key }
       for (item in planned) {
-        quickGate()?.let { stop = it }
+        mediaGate(hasWork = item.todo.isNotEmpty())?.let { stop = it }
         if (stop != null) break
         val end = worker.process(share, item, localOnly = false, staged = staged) {
           showLive(item.key, liveKeys, liveKeys.indexOf(item.key))
@@ -451,6 +505,7 @@ internal class ComputeSession(
         }
       }
       val batch = chosen.subList(index, minOf(chosen.size, index + batchSize()))
+      newBatch()
       val staged = ArrayList<dev.pampa.mycloudgallery.core.index.ai.AiEntry>()
       for (candidate in batch) {
         quickGate()?.let {
@@ -458,6 +513,10 @@ internal class ComputeSession(
           return it
         }
         val planned = worker.plan(share, candidate.contentKey, candidate.kind, candidate.source, candidate.missing, others[candidate.contentKey].orEmpty(), staged)
+        mediaGate(hasWork = planned.todo.isNotEmpty())?.let {
+          if (share != null) stageAll(share, staged)
+          return it
+        }
         val end = worker.process(share, planned, localOnly = true, staged = staged) {
           showLive(candidate.contentKey, chosenKeys, doneInList)
           running(chosen.size)

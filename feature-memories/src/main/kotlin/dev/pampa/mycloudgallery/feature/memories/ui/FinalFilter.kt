@@ -30,10 +30,15 @@ class FinalFilter(private val mask: HiddenMask) {
 
   /** Gli id di [view] che si possono mostrare adesso, nell'ordine della vista. */
   suspend fun shown(view: OrderedTimelineView): List<MediaId> {
-    val all = ArrayList<MediaId>(view.size)
-    for (at in 0 until view.size) all += view.snapshot.idAt(view.snapshotIndex(at))
+    val all = idsOf(view)
     val hidden = hiddenAmong(all)
     return if (hidden.isEmpty()) all else all.filter { it !in hidden }
+  }
+
+  private fun idsOf(view: OrderedTimelineView): List<MediaId> {
+    val all = ArrayList<MediaId>(view.size)
+    for (at in 0 until view.size) all += view.snapshot.idAt(view.snapshotIndex(at))
+    return all
   }
 
   /**
@@ -44,12 +49,25 @@ class FinalFilter(private val mask: HiddenMask) {
    * "non c'e' piu'". Prima l'attesa aveva un tetto di 2 secondi e, scaduto, buttava la voce: con la Libreria in ritardo ogni voce usciva e la sezione diceva "I ricordi
    * arrivano quando ci sono abbastanza foto" con lo scaffale pieno. Ora non si butta niente per un "non lo so": la superficie tiene lo scaffale com'e' nel file (solo
    * titoli e conti, nessuna miniatura) e il risultato arriva appena la Libreria e' pronta; chi chiama lo annulla se lo scaffale cambia.
+   *
+   * Wave 2C, **un filtro solo per tutto lo scaffale**: prima si leggono le viste di tutte le voci, poi **una** domanda ai nascosti con l'unione dei loro media
+   * (un media che sta in tre ricordi si chiede una volta), invece di una domanda per voce. Le regole restano quelle di sempre (D31, E-H8): la domanda e'
+   * fatta dopo aver letto tutte le viste (quindi non e' piu' vecchia di prima per nessuna voce), un media nascosto esce da ogni voce che lo contiene, e
+   * il filtro **fallisce chiuso** come prima (un guasto della maschera vale "tutti nascosti": nessuna voce, mai una foto nascosta).
    */
   suspend fun refine(memories: Memories, cards: List<MemoryCard>): List<MemoryCard> {
-    val out = ArrayList<MemoryCard>(cards.size)
+    val views = ArrayList<Pair<MemoryCard, List<MediaId>>>(cards.size)
     for (card in cards) {
       val view = memories.memory(card.id).firstOrNull()?.view ?: continue
-      val shown = shown(view)
+      views += card to idsOf(view)
+    }
+    if (views.isEmpty()) return emptyList()
+    val union = LinkedHashSet<MediaId>()
+    for ((_, ids) in views) union.addAll(ids)
+    val hidden = hiddenAmong(union)
+    val out = ArrayList<MemoryCard>(views.size)
+    for ((card, ids) in views) {
+      val shown = if (hidden.isEmpty()) ids else ids.filter { it !in hidden }
       if (shown.size < Memory.MIN_MEMBERS) continue
       out += card.copy(cover = if (card.cover in shown) card.cover else shown.first(), count = shown.size)
     }

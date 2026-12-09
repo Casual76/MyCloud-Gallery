@@ -8,6 +8,7 @@ import dev.pampa.mycloudgallery.core.ai.contract.BufferKeepers
 import dev.pampa.mycloudgallery.core.ai.compute.AiFreeSpace
 import dev.pampa.mycloudgallery.core.ai.compute.AiInputOrigin
 import dev.pampa.mycloudgallery.core.ai.compute.AiInputs
+import dev.pampa.mycloudgallery.core.ai.compute.AiMemory
 import dev.pampa.mycloudgallery.core.ai.compute.AiPhoneMedia
 import dev.pampa.mycloudgallery.core.ai.compute.AiRunControl
 import dev.pampa.mycloudgallery.core.ai.compute.BufferAnalysisSink
@@ -25,6 +26,7 @@ import dev.pampa.mycloudgallery.core.ai.contract.ModelImage
 import dev.pampa.mycloudgallery.core.ai.contract.OcrImage
 import dev.pampa.mycloudgallery.core.ai.contract.TextReader
 import dev.pampa.mycloudgallery.core.ai.contract.TextReadingSwitch
+import dev.pampa.mycloudgallery.core.ai.runtime.LiteRtLmImageEmbedder
 import dev.pampa.mycloudgallery.core.ai.runtime.ModelInputs
 import dev.pampa.mycloudgallery.core.backup.contract.BackupFence
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneBytes
@@ -217,6 +219,23 @@ class AiGraph(
    * (IX-5).
    */
   val images: ImageEmbedder = StoppableImageEmbedder(parts.images)
+
+  /** Cantiere 5B: la fascia di memoria del telefono (`isLowRamDevice` o al piu' 4 GiB di RAM, [AiDeviceMemory]), letta una volta. */
+  val lowMemoryTier: Boolean = AiDeviceMemory.lowMemoryTier(context)
+
+  /** Cantiere 5B: la memoria vista dal calcolo (stop pulito fra i lotti, attesa per media), da `ActivityManager.MemoryInfo`. */
+  private val deviceMemory: AiMemory = AiDeviceMemory.memory(context, lowMemoryTier)
+
+  /**
+   * Cantiere 5B: l'app e' in primo piano adesso? Lo lega `MyCloudGalleryApp` con lo stato di `ProcessWatcher` (una lettura in memoria); di serie
+   * no. Serve alla regola del 440M: sulla fascia bassa niente GPU con l'app in primo piano ([AiDeviceMemory.gpuAllowed]).
+   */
+  @Volatile var appInForeground: () -> Boolean = { false }
+
+  init {
+    // Il motore vero del 440M legge la regola a ogni apertura e prima di ogni immagine (un motore GPU aperto si chiude e passa alla CPU).
+    (parts.images as? LiteRtLmImageEmbedder)?.gpuNow = { AiDeviceMemory.gpuAllowed(lowMemoryTier, appInForeground()) }
+  }
 
   val models: AiModels get() = parts.models
   val textSwitch: TextReadingSwitch get() = parts.textSwitch
@@ -577,6 +596,8 @@ class AiGraph(
       modelReady = { modelReady() },
       keepers = BufferKeepers { keys -> keepers.stillWanted(keys) },
       urgent = urgent,
+      // Cantiere 5B: memoria scarsa = stop pulito fra i lotti (il 440M si rilascia a fine tappa); memoria stretta = il media aspetta un poco.
+      memory = deviceMemory,
       // XS-4: l'ambito che contiene un media chiesto si serve per primo; e se la sua unita' la lavora un altro dispositivo lo stato dice "in attesa".
       requestedIn = { scope, keys -> requestedIn(rt, scope, keys) },
     )

@@ -16,6 +16,7 @@ import dev.pampa.mycloudgallery.core.imaging.contract.ThumbResult
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbStats
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailLoader
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
+import dev.pampa.mycloudgallery.core.imaging.decode.ThumbBitmaps
 import dev.pampa.mycloudgallery.core.imaging.scheduler.LoadResult
 import dev.pampa.mycloudgallery.core.imaging.scheduler.RetryPolicy
 import dev.pampa.mycloudgallery.core.imaging.scheduler.ThumbnailScheduler
@@ -54,7 +55,8 @@ fun interface BitmapPreparer {
  * 1. [window] mette la richiesta nel pianificatore (visibile prima, poi in arrivo; tetto di concorrenza);
  * 2. un lavoro chiama `ThumbnailSource.load` su un thread di I/O, con un `CancellationSignal` che scatta nel
  *    momento in cui la richiesta esce dalla finestra;
- * 3. la bitmap passa da [BitmapPreparer] (`prepareToDraw`) **sullo stesso thread di lavoro**;
+ * 3. sui telefoni di fascia bassa (`ImagingBudget.compactOpaqueThumbnails`, Cantiere 5B) una miniatura opaca diventa `RGB_565`
+ *    ([ThumbBitmaps.forCache]: meta' dei byte); poi la bitmap passa da [BitmapPreparer] (`prepareToDraw`) **sullo stesso thread di lavoro**;
  * 4. entra in cache e lo `State` della cella si aggiorna: si ricompone solo quella cella.
  *
  * **Fase 4 (P7), miniature del NAS.** La sorgente riceve il contesto della richiesta ([ThumbContext]: e' visibile
@@ -80,6 +82,9 @@ class PipelineThumbnailLoader(
 ) : ThumbnailLoader, AutoCloseable {
 
   private val cache = ThumbnailCache(budget.thumbnailCacheBytes)
+
+  /** Cantiere 5B: le miniature opache in `RGB_565` (fascia bassa). */
+  private val compactOpaque = budget.compactOpaqueThumbnails
   private val statsFlow = MutableStateFlow(ThumbStats(budgetBytes = budget.thumbnailCacheBytes))
   private val windowLock = Any()
   private var lastVisible: List<ThumbRequest> = emptyList()
@@ -229,9 +234,13 @@ class PipelineThumbnailLoader(
           // Tutto sul thread di lavoro: se la richiesta e' uscita dalla finestra non si prepara ne' si salva.
           if (loaded is ThumbResult.Loaded) {
             ensureActive()
-            preparer.prepare(loaded.bitmap)
+            // Cantiere 5B: la forma per la cache (RGB_565 se opaca su un telefono di fascia bassa) prima di prepararla per la GPU.
+            val kept = ThumbBitmaps.forCache(loaded.bitmap, compactOpaque)
+            preparer.prepare(kept)
+            if (kept === loaded.bitmap) loaded else ThumbResult.Loaded(kept, loaded.provisional)
+          } else {
+            loaded
           }
-          loaded
         }
       }
     } catch (e: CancellationException) {

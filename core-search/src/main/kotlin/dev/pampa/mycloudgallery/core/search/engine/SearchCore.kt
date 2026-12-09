@@ -15,10 +15,13 @@ import dev.pampa.mycloudgallery.core.search.contract.SearchResults
 import dev.pampa.mycloudgallery.core.search.contract.Today
 import dev.pampa.mycloudgallery.core.search.coverage.CoverageCounts
 import dev.pampa.mycloudgallery.core.search.coverage.CoverageTracker
+import dev.pampa.mycloudgallery.core.search.index.CancelCheck
 import dev.pampa.mycloudgallery.core.search.index.CellKeys
 import dev.pampa.mycloudgallery.core.search.index.CellMap
 import dev.pampa.mycloudgallery.core.search.index.LocalAiIndex
 import kotlin.concurrent.read
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 
 /** Una cella con i suoi punteggi: contenuto ([z], [s], dal membro [member]) e testo ([t]: 1, 0,6 o 0). */
 internal class Scored(val position: Int, val z: Float?, val s: Float?, val t: Float, val member: Int)
@@ -48,26 +51,33 @@ internal class SearchCore(
     if (index.needsRepair) index.repairPending()
   }
 
-  /** [block] con la mappa valida per [snapshot], sotto il lucchetto dell'indice in lettura (senza sospendersi). */
-  fun <T> withMap(snapshot: TimelineSnapshot, block: (CellMap) -> T): T = index.lock.read { block(mapFor(snapshot)) }
+  /**
+   * [block] con la mappa valida per [snapshot], sotto il lucchetto dell'indice in lettura (senza sospendersi). Wave 2C: la costruzione della mappa si
+   * ferma se la ricerca e' annullata ([CancelCheck]).
+   */
+  suspend fun <T> withMap(snapshot: TimelineSnapshot, block: (CellMap) -> T): T = withMap(snapshot, currentCoroutineContext()[Job], block)
 
-  private fun mapFor(snapshot: TimelineSnapshot): CellMap {
+  /** Come l'altra, con il [job] che la puo' annullare detto da chi chiama (null: fuori dalle coroutine, niente controlli). */
+  fun <T> withMap(snapshot: TimelineSnapshot, job: Job?, block: (CellMap) -> T): T = index.lock.read { block(mapFor(snapshot, job)) }
+
+  private fun mapFor(snapshot: TimelineSnapshot, job: Job?): CellMap {
     val c = cached
     if (c != null && c.snapshot === snapshot && c.indexVersion == index.version.value && c.keysVersion == keys.version) return c
     val contents = if (c != null && c.snapshot === snapshot && c.keysVersion == keys.version) c.contents else null
-    return CellMap.build(snapshot, keys, index, contents).also { cached = it }
+    return CellMap.build(snapshot, keys, index, contents, job).also { cached = it }
   }
 
   /** La copertura, ricalcolata solo se la mappa e' nuova (D31). Conteggi sull'istantanea: mai i nascosti. */
   suspend fun refreshCoverage(snapshot: TimelineSnapshot) {
+    val job = currentCoroutineContext()[Job]
     val counts = withMap(snapshot) { map ->
       if (coverageFor === map) return@withMap null
-      coverageFor = map
       var withVector = 0
       var current = 0
       var withText = 0
       val missing = ArrayList<MediaId>()
       for (i in 0 until map.size) {
+        CancelCheck.every(job, i)
         if (map.hasVector(i)) {
           withVector++
           if (map.recipe(i, index) >= currentRecipe) current++
@@ -76,6 +86,8 @@ internal class SearchCore(
         }
         if (map.textKeys(i, index).isNotEmpty()) withText++
       }
+      // Solo a conto finito: un conto annullato a meta' (una lettera nuova) si rifa' alla prossima ricerca.
+      coverageFor = map
       CoverageCounts(map.size, withVector, current, withText, missing)
     }
     if (counts != null) coverage.update(counts)

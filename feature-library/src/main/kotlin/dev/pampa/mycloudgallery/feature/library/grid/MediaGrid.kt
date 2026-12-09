@@ -640,11 +640,9 @@ private fun fallbackFor(loader: ThumbnailLoader, key: ThumbKey): ImageBitmap? {
   return null
 }
 
-private val FallbackOrder: Map<ThumbBucket, List<ThumbBucket>> = mapOf(
-  ThumbBucket.S to listOf(ThumbBucket.M, ThumbBucket.L),
-  ThumbBucket.M to listOf(ThumbBucket.L, ThumbBucket.S),
-  ThumbBucket.L to listOf(ThumbBucket.M, ThumbBucket.S),
-)
+// Cantiere 5B: l'ordine viene dal contratto (`ThumbBucket.fallbacksOf`), cosi' ogni taglia ha i suoi ripieghi, anche la 240 (SM): una mappa scritta
+// a mano faceva cadere `getValue` alla prima taglia nuova.
+private val FallbackOrder: Map<ThumbBucket, List<ThumbBucket>> = ThumbBucket.entries.associateWith { ThumbBucket.fallbacksOf(it) }
 
 /**
  * I segni di una cella: quelli della Fase 3 (D15: durata, preferito, modificata, non leggibile) e la presenza della

@@ -100,6 +100,12 @@ class PickerActivity : FragmentActivity() {
             onUnlock = ::startUnlock,
             onDismissNotice = model::dismissNotice,
             onCancelDelivery = model::cancelDelivery,
+            // Cantiere 7: schede, ricerca con i chip interpretati, album.
+            onSelectCategory = model::selectCategory,
+            onQueryChange = model::updateQuery,
+            onClearQuery = model::clearQuery,
+            onOpenAlbum = model::openAlbum,
+            onCloseAlbum = model::closeAlbum,
           )
         }
         PickerScreen(ui = ui, request = request, env = env, actions = actions)

@@ -92,6 +92,48 @@ class LazyQueryEmbeddingTest {
     assertThat(embedder.warmUps).isEqualTo(2)
   }
 
+  /** Wave 2C: riscrivere o ritoccare la stessa domanda non rifa' il calcolo del motore (memoria delle ultime 16 domande). */
+  @Test
+  fun laStessaDomandaNonSiRicalcola_LaMemoriaTieneLeUltimeSedici() = runTest {
+    val embedder = FakeTextEmbedder()
+    val lazy = LazyQueryEmbedding(backgroundScope, { true }, { embedder })
+    val first = lazy.vector("cane al mare")!!
+    assertThat(embedder.embeds).isEqualTo(1)
+
+    // La stessa domanda (una lettera tolta e rimessa, la ricerca rifatta da sola): nessun calcolo nuovo, lo stesso vettore.
+    val again = lazy.vector("cane al mare")!!
+    assertThat(embedder.embeds).isEqualTo(1)
+    assertThat(again.toList()).isEqualTo(first.toList())
+    // Chi lo usa ha una copia: toccarla non sporca la memoria.
+    again[0] = 42f
+    assertThat(lazy.vectorIfLoaded("cane al mare")!![0]).isEqualTo(first[0])
+    assertThat(embedder.embeds).isEqualTo(1)
+
+    // Sedici domande diverse: la piu' vecchia esce, la piu' usata resta.
+    repeat(LazyQueryEmbedding.CACHE_SIZE - 1) { lazy.vector("domanda $it") }
+    lazy.vector("cane al mare")
+    lazy.vector("ultima")
+    assertThat(lazy.cachedQueries).isEqualTo(LazyQueryEmbedding.CACHE_SIZE)
+    val before = embedder.embeds
+    lazy.vector("cane al mare")
+    assertThat(embedder.embeds).isEqualTo(before)
+    lazy.vector("domanda 0")
+    assertThat(embedder.embeds).isEqualTo(before + 1)
+  }
+
+  /** Wave 2C: chiuso il motore (rilascio, memoria bassa, guasto) i vettori tenuti si buttano: il prossimo motore puo' essere un modello nuovo. */
+  @Test
+  fun rilasciatoIlMotoreLaMemoriaDelleDomandeSiSvuota() = runTest {
+    val embedder = FakeTextEmbedder()
+    val lazy = LazyQueryEmbedding(backgroundScope, { true }, { embedder })
+    lazy.vector("tramonto")
+    assertThat(lazy.cachedQueries).isEqualTo(1)
+    lazy.release()
+    assertThat(lazy.cachedQueries).isEqualTo(0)
+    lazy.vector("tramonto")
+    assertThat(embedder.embeds).isEqualTo(2)
+  }
+
   @Test
   fun dopoLAzzeramentoNonSiCaricaPiuNiente() = runTest {
     val embedder = FakeTextEmbedder()

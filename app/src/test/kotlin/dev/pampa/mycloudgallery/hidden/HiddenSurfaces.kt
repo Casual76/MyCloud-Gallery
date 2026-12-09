@@ -193,7 +193,12 @@ internal object HiddenSurfaces {
     ),
     SurfaceEntry(
       id = "other-apps", title = "Selettore per le altre app (E-X7) e provider dei documenti", row = SpecRow.OTHER_APPS, owner = "Fase 5B",
-      backing = Backing.PRODUCTION, probe = HiddenProbes.picker, alsoProvedBy = listOf("HiddenNeverLeavesTest", "PickerDeliveryTest"),
+      backing = Backing.PRODUCTION, probe = HiddenProbes.picker,
+      // Cantiere 7 (Wave 2D): il selettore ha ricerca, schede e album; il view model toglie dalla selezione un nascosto dell'ultimo momento e la
+      // consegna richiede il filtro finale (`HiddenMask`) subito prima di dare gli URI. La sonda prova le forme di richiesta sull'istantanea; le
+      // schede, la ricerca con chip e gli ultimi nascosti li provano le classi qui sotto.
+      sources = listOf("$INTEGRATIONS/picker/PickerViewModel.kt", "$INTEGRATIONS/picker/PickerDelivery.kt"),
+      alsoProvedBy = listOf("HiddenNeverLeavesTest", "PickerDeliveryTest", "PickerSearchTabsTest", "PickerSearchScreenTest"),
     ),
     // Fase 10 (P3, D3-D8, D41): il widget vero, in produzione. La sonda gira sul pianificatore vero sopra la Libreria vera del mondo casuale, con le porte fuori dalla Libreria finte e
     // generose (ogni media ha la miniatura, un ricordo fatto di tutto il mondo con un nascosto per copertina, un ricordo di una persona, il blocco acceso e spento).
@@ -444,9 +449,30 @@ internal object HiddenSurfaces {
     SurfaceEntry(
       id = "fluid-media-source", title = "Sorgente media Pampa (FluidMediaSourceProvider F12): album, pagine, miniature e consegna senza nascosti",
       row = SpecRow.OTHER_APPS, owner = "Fase 3 (F12)", backing = Backing.PRODUCTION,
-      sources = listOf("app/src/main/kotlin/dev/pampa/mycloudgallery/integrations/AppFluidMediaSource.kt"),
+      // Cantiere 7 (Wave 2D): `IntegrationQuery` e' il nucleo condiviso da questa sorgente, dal selettore e dal provider dei documenti (schede, anno e
+      // mese, ricerca, pagine con il filtro finale a lotti). La sonda qui sotto lo fa girare dal vivo attraverso `AppFluidMediaSource`.
+      sources = listOf(
+        "app/src/main/kotlin/dev/pampa/mycloudgallery/integrations/AppFluidMediaSource.kt",
+        "$INTEGRATIONS/query/IntegrationQuery.kt",
+      ),
       probe = RealFluidMediaSourceProbes.source, live = true,
-      alsoProvedBy = listOf("AppFluidMediaSourceTest"),
+      alsoProvedBy = listOf("AppFluidMediaSourceTest", "IntegrationQueryTest", "MediaDocumentsProviderSearchThumbnailTest", "LibraryTreeDocumentsTest"),
+    ),
+    // Cantiere 7 (Wave 2D), review della Wave 2 (M4): le due uscite nuove verso le altre app. Non nominano `HiddenMask` (passano da `IntegrationQuery`),
+    // quindi il controllo dei file non le vedrebbe: le sonde le provano sul mondo casuale con le porte generose (sonde `live`, prima di `memories-notify`).
+    SurfaceEntry(
+      id = "clipboard", title = "«Copia» negli appunti di sistema (anche solo-NAS, senza posizione): mai un nascosto",
+      row = SpecRow.OTHER_APPS, owner = "Cantiere 7 (Wave 2D)", backing = Backing.PRODUCTION,
+      sources = listOf("$INTEGRATIONS/quick/MediaClipboard.kt", "app/src/main/kotlin/dev/pampa/mycloudgallery/integrations/AppQuickActions.kt"),
+      probe = RealQuickProbes.clipboard, live = true,
+      alsoProvedBy = listOf("MediaClipboardTest"),
+    ),
+    SurfaceEntry(
+      id = "local-availability", title = "«Rendi disponibile sul telefono» nella galleria pubblica del telefono: mai un nascosto",
+      row = SpecRow.OTHER_APPS, owner = "Cantiere 7 (Wave 2D)", backing = Backing.PRODUCTION,
+      sources = listOf("$INTEGRATIONS/quick/LocalAvailabilitySaver.kt"),
+      probe = RealQuickProbes.localAvailability, live = true,
+      alsoProvedBy = listOf("LocalAvailabilitySaverTest"),
     ),
     // Fase 5B (D-R35-3): ponte AI verso PampAI / Aria (4 tool: cerca_in_pampa, vettori_del_testo, dettagli_media, guarda_foto) e deep link mycloudgallery://media/<id>.
     // Posti PRIMA di `memories-notify` perche' sono sonde `live`.
@@ -557,6 +583,9 @@ internal object HiddenSurfaces {
     "app/src/main/kotlin/dev/pampa/mycloudgallery/memories/MemoriesWiring.kt",
     "app/src/main/kotlin/dev/pampa/mycloudgallery/memories/MemoriesScreenPorts.kt",
     "app/src/main/kotlin/dev/pampa/mycloudgallery/map/MapGraph.kt",
+    // Cantiere 7 (Wave 2D): le porte del selettore (create dal sistema, non da Hilt) tengono la maschera che `:app` installa all'avvio e la passano al
+    // view model e alla consegna (superficie `other-apps`); non mostrano niente.
+    "$INTEGRATIONS/picker/PickerPorts.kt",
     // Fase 10 (P2): la politica del widget in core-widget. `DefaultWidgetTaps` riverifica la visibilita' al tocco e non mostra niente da solo (il pianificatore, che passa ogni
     // cella da `VisibleMedia` e `HiddenMask` come ultimo passo, e' la superficie della riga `WIDGET`, in produzione dalla Fase 10 P3).
     "core-widget/src/main/kotlin/dev/pampa/mycloudgallery/core/widget/tap/DefaultWidgetTaps.kt",

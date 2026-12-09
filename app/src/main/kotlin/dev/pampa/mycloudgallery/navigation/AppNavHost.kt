@@ -92,6 +92,9 @@ import dev.pampa.mycloudgallery.main.AlbumsTabHost
 import dev.pampa.mycloudgallery.main.GalleryRoot
 import dev.pampa.mycloudgallery.main.BackupHostEffect
 import dev.pampa.mycloudgallery.main.FiveBHostEffect
+import dev.pampa.mycloudgallery.integrations.SearchShortcutHostViewModel
+import dev.pampa.mycloudgallery.integrations.SearchShortcutToMainEffect
+import dev.pampa.mycloudgallery.integrations.ServeSearchShortcutRequests
 import dev.pampa.mycloudgallery.integrations.ShareHostEffect
 import dev.pampa.mycloudgallery.main.LibraryCommandHostEffect
 import dev.pampa.mycloudgallery.main.LocalViewerHost
@@ -111,6 +114,7 @@ import dev.pampa.mycloudgallery.root.RootDestination
 import dev.pampa.mycloudgallery.root.WipedScreen
 import dev.pampa.mycloudgallery.status.GlobalStatus
 import dev.pampa.mycloudgallery.status.StatusAction
+import dev.pampa.mycloudgallery.window.ServesEntryRequests
 import dev.pampa.mycloudgallery.window.WindowStartEffect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -282,6 +286,14 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
   // finestra principale, e solo se il media e' visibile adesso e non nascosto (il filtro fallisce chiuso).
   val mediaLinkHost: MediaLinkHostViewModel? = if (destination == RootDestination.Main) hiltViewModel() else null
   if (mediaLinkHost != null) MediaLinkEffect(viewer, mediaLinkHost, toMain = { nav.popBackStack<MainRoute>(inclusive = false) }, openViewer = openViewer)
+  // Cantiere 7 (Wave 2D): la scorciatoia «Cerca foto», servita come l'indirizzo di un media (sotto il blocco app, solo dalla finestra principale). Qui si chiude il viewer
+  // e si torna alla schermata principale; la richiesta la consuma `MainDestination`, che apre Cerca.
+  val searchShortcutHost: SearchShortcutHostViewModel? = if (destination == RootDestination.Main) hiltViewModel() else null
+  if (searchShortcutHost != null) {
+    ServesEntryRequests {
+      SearchShortcutToMainEffect(searchShortcutHost.requests, closeViewer = { viewer?.close() }, toMain = { nav.popBackStack<MainRoute>(inclusive = false) })
+    }
+  }
   val mapHost: MapHostViewModel? = if (destination == RootDestination.Main) hiltViewModel() else null
   val mapActions = remember(nav, viewer, mapHost, gallery) { mapHost?.let { host -> AppMapActions(nav, viewer, host) { gallery?.viewerServices } } }
   if (mapHost != null) MapHostEffect(nav, viewer, mapHost)
@@ -589,6 +601,15 @@ private fun MainDestination(
   // "Trova simili" (dal viewer, TS-2/TS-3, o dalla selezione della Libreria, TS-4) apre la ricerca sopra la scheda di adesso, senza tastiera, con i simili
   // gia' cercati. La richiesta si consegna una volta (TS-2).
   FindSimilarEffect(request = findSimilar, onFind = mainSearch::findSimilar, onHandled = onFindSimilarHandled)
+  // Cantiere 7 (Wave 2D): la scorciatoia «Cerca foto» apre la barra di ricerca con la tastiera, come il cerchio (dopo il blocco app, solo la finestra principale).
+  val searchShortcut: SearchShortcutHostViewModel = hiltViewModel()
+  ServesEntryRequests {
+    ServeSearchShortcutRequests(searchShortcut.requests) {
+      // Il viewer si chiude anche qui: chi consuma per primo la richiesta non deve lasciare Cerca sotto un viewer aperto.
+      viewer?.close()
+      mainSearch.openFromCircle()
+    }
+  }
   val searchOpen = mainSearch.open
   // Fase 9 (MO-3): il giro dei ricordi di oggi anche al ritorno in primo piano con Raccolte gia' aperta (l'app viva da giorni, il ripristino dopo la morte del processo).
   if (memoriesHost != null) MemoriesForegroundRound(memoriesHost, collectionsOpen = tab == GalleryTab.Collections && !searchOpen)

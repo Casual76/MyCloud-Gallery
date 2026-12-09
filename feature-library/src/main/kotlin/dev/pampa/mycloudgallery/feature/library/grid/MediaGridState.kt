@@ -364,7 +364,12 @@ class MediaGridState(
    */
   internal fun onLayoutShown(next: GridLayout, nextView: TimelineView) {
     val previous = layout
-    if (previous === next) return
+    if (previous === next) {
+      // Cantiere 5B: lo stesso layout con una vista nuova che cambia solo i flag delle celle (`GridLayoutStore` lo tiene): le celle sono le
+      // stesse nelle stesse posizioni, quindi la vista entra senza ancorare niente (nessuno scorrimento interrotto).
+      if (nextView !== shownView) shownView = nextView
+      return
+    }
     val previousView = shownView
     val target: Pair<Int, Int>? = when {
       next.rowCount == 0 -> null

@@ -131,6 +131,15 @@ class AppLibraryCommands(
     gallery.fiveB?.freeSpace?.invoke(ids)
   }
 
+  // Cantiere 7 (Wave 2D): "Rendi disponibile sul telefono" sulla selezione, se le integrazioni sono legate. Solo i media del NAS: la difesa in
+  // profondita' toglie quelli con una copia sul telefono anche se il chiamante non lo ha fatto (il salvataggio li salterebbe comunque).
+  override val canMakeAvailableOnPhone: Boolean get() = gallery.quick != null
+
+  override fun makeAvailableOnPhone(ids: Set<MediaId>) {
+    val nasOnly = ids.filter { refOf(it) is MediaRef.Nas }
+    if (nasOnly.isNotEmpty()) gallery.quick?.makeAvailableOnPhone(nasOnly)
+  }
+
   // B2 (beta): lo spazio del NAS nel pop-up della nuvola, dalla fonte della pagina "Spazio NAS" (LibraryCloudSpace.kt).
   override suspend fun nasSpace(): LibraryNasSpace? = gallery.libraryNasSpace()
 

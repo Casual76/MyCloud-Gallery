@@ -24,17 +24,13 @@ import dev.pampa.mycloudgallery.core.albums.contract.Albums
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
 import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
-import dev.pampa.mycloudgallery.core.library.contract.TimelineView
 import dev.pampa.mycloudgallery.core.model.AlbumId
 import dev.pampa.mycloudgallery.core.model.CellFlags
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.MediaRef
-import dev.pampa.mycloudgallery.core.model.MediaSource
-import dev.pampa.mycloudgallery.core.search.contract.ResultOrder
 import dev.pampa.mycloudgallery.core.search.contract.SearchEngine
 import dev.pampa.mycloudgallery.core.search.contract.SearchReadiness
-import dev.pampa.mycloudgallery.core.search.contract.SearchRequest
 import dev.pampa.mycloudgallery.feature.integrations.contract.DocumentId
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryGate
@@ -50,12 +46,17 @@ import dev.pampa.mycloudgallery.feature.integrations.provider.LibraryMediaDocume
 import dev.pampa.mycloudgallery.feature.integrations.provider.NasReach
 import dev.pampa.mycloudgallery.feature.integrations.provider.PreparedBatch
 import dev.pampa.mycloudgallery.feature.integrations.provider.unlockPendingIntent
+import dev.pampa.mycloudgallery.feature.integrations.query.DateSlice
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationAlbumKey
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationQuery
+import dev.pampa.mycloudgallery.feature.integrations.query.QueryFilter
+import dev.pampa.mycloudgallery.feature.integrations.query.QueryScope
+import dev.pampa.mycloudgallery.feature.integrations.query.QuerySelection
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareLimits
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareStop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -90,6 +91,18 @@ class AppFluidMediaSource(
   private val nasProbeDeadlineMs: Long = DocumentPolicy.NAS_PROBE_DEADLINE_MS,
 ) : FluidMediaSource {
 
+  /**
+   * Cantiere 7: il nucleo condiviso con il selettore e il provider dei documenti (ambiti, album, ricerca, filtro finale dei nascosti che fallisce chiuso),
+   * con il cancello d'ingresso di adesso come secondo controllo.
+   */
+  private val query = IntegrationQuery(
+    library = library,
+    hiddenMask = hiddenMask,
+    albums = AppIntegrationAlbums { albumsProvider() },
+    search = AppIntegrationSearch { searchProvider() },
+    gate = { entryGate.decide() },
+  )
+
   override val id: String = context.packageName
 
   override val label: String = labels.appName
@@ -122,117 +135,55 @@ class AppFluidMediaSource(
     val view = library.items.view.value
     val snapshot = view.snapshot
     val out = ArrayList<FluidMediaAlbum>()
+    val small = view.size <= SMALL_EXACT_TOTAL_THRESHOLD
 
-    if (view.size <= SMALL_EXACT_TOTAL_THRESHOLD) {
-      val visiblePositions = visibleSnapshotIndices(view)
-      val visibleById = HashMap<MediaId, Int>(visiblePositions.size)
-      for (idx in visiblePositions) visibleById[snapshot.idAt(idx)] = idx
-
-      fun addVirtual(albumId: String, title: String, role: FluidMediaAlbumRole, alwaysInclude: Boolean = false, match: (Int) -> Boolean) {
-        var count = 0
-        var firstIdx = -1
-        for (idx in visiblePositions) {
-          if (match(idx)) {
-            if (firstIdx < 0) firstIdx = idx
-            count++
-          }
-        }
-        if (count > 0 || alwaysInclude) {
+    // Cantiere 7: gli ambiti sono quelli del nucleo condiviso (`IntegrationQuery`), uguali al selettore e al provider dei documenti.
+    // Libreria piccola: conteggi e copertine esatti dopo il filtro finale dei nascosti. Libreria grande: il conteggio della vista (che i nascosti non li ha)
+    // e il filtro finale solo sulle copertine candidate, a piccoli lotti (O(1) letture invece di O(N)).
+    suspend fun addVirtual(albumId: String, title: String, role: FluidMediaAlbumRole, scope: QueryScope, alwaysInclude: Boolean = false) {
+      val selection = query.select(scope, view)
+      if (small) {
+        val visible = query.visible(selection)
+        if (visible.size > 0 || alwaysInclude) {
           out += FluidMediaAlbum(
             source = id,
             id = albumId,
             title = title,
-            count = count,
-            cover = if (firstIdx >= 0) itemAt(snapshot, firstIdx) else null,
+            count = visible.size,
+            cover = visible.indices.firstOrNull()?.let { itemAt(snapshot, it) },
             role = role,
           )
         }
+        return
       }
-
-      addVirtual(ALBUM_ALL, labels.recent, FluidMediaAlbumRole.All, alwaysInclude = true) { true }
-      addVirtual(ALBUM_FAVORITES, labels.favorites, FluidMediaAlbumRole.Favorites) { idx -> snapshot.hasFlag(idx, CellFlags.FAVORITE) }
-      addVirtual(ALBUM_VIDEOS, labels.videos, FluidMediaAlbumRole.Videos) { idx -> snapshot.kindAt(idx) == MediaKind.VIDEO }
-      addVirtual(ALBUM_SCREENSHOTS, labels.screenshots, FluidMediaAlbumRole.Screenshots) { idx -> snapshot.sourceAt(idx) == MediaSource.SCREENSHOT }
-      addVirtual(ALBUM_BACKUP_ONLY, labels.backupOnly, FluidMediaAlbumRole.BackupOnly) { idx -> isNasOnly(snapshot, idx) }
-
-      val liveAlbums = albumsProvider()?.all?.value?.albums.orEmpty()
-      for (album in liveAlbums) {
-        if (album.count <= 0) continue
-        val coverId = album.cover.media
-        val coverIdx = if (coverId != null) visibleById[coverId] else null
-        out += FluidMediaAlbum(
-          source = id,
-          id = "$USER_ALBUM_PREFIX${album.id.value}",
-          title = album.title,
-          count = album.count,
-          cover = if (coverIdx != null) itemAt(snapshot, coverIdx) else null,
-          role = FluidMediaAlbumRole.User,
-        )
-      }
-      return out
-    }
-
-    // Libreria grande (> SMALL_EXACT_TOTAL_THRESHOLD): scansione in memoria per i conteggi della vista corrente
-    // (che esclude già i nascosti) + filtro finale `hiddenNow` mirato a piccoli lotti sulle sole copertine candidate
-    // (O(1) query invece di O(N) sull'intero catalogo).
-    suspend fun addVirtualLarge(
-      albumId: String,
-      title: String,
-      role: FluidMediaAlbumRole,
-      alwaysInclude: Boolean = false,
-      match: (Int) -> Boolean,
-    ) {
-      var count = 0
-      var coverIdx = -1
-      val probe = ArrayList<Int>(COVER_PROBE_BATCH)
-      for (v in 0 until view.size) {
-        val idx = view.snapshotIndex(v)
-        if (!match(idx)) continue
-        count++
-        if (coverIdx < 0) {
-          probe += idx
-          if (probe.size >= COVER_PROBE_BATCH) {
-            coverIdx = firstVisibleInBatch(snapshot, probe)
-            probe.clear()
-          }
-        }
-      }
-      if (coverIdx < 0 && probe.isNotEmpty()) {
-        coverIdx = firstVisibleInBatch(snapshot, probe)
-      }
-      if ((count > 0 && coverIdx >= 0) || alwaysInclude) {
+      val coverIdx = firstVisible(selection)
+      if ((selection.size > 0 && coverIdx >= 0) || alwaysInclude) {
         out += FluidMediaAlbum(
           source = id,
           id = albumId,
           title = title,
-          count = if (coverIdx >= 0) count else 0,
+          count = if (coverIdx >= 0) selection.size else 0,
           cover = if (coverIdx >= 0) itemAt(snapshot, coverIdx) else null,
           role = role,
         )
       }
     }
 
-    addVirtualLarge(ALBUM_ALL, labels.recent, FluidMediaAlbumRole.All, alwaysInclude = true) { true }
-    addVirtualLarge(ALBUM_FAVORITES, labels.favorites, FluidMediaAlbumRole.Favorites) { idx -> snapshot.hasFlag(idx, CellFlags.FAVORITE) }
-    addVirtualLarge(ALBUM_VIDEOS, labels.videos, FluidMediaAlbumRole.Videos) { idx -> snapshot.kindAt(idx) == MediaKind.VIDEO }
-    addVirtualLarge(ALBUM_SCREENSHOTS, labels.screenshots, FluidMediaAlbumRole.Screenshots) { idx -> snapshot.sourceAt(idx) == MediaSource.SCREENSHOT }
-    addVirtualLarge(ALBUM_BACKUP_ONLY, labels.backupOnly, FluidMediaAlbumRole.BackupOnly) { idx -> isNasOnly(snapshot, idx) }
+    addVirtual(ALBUM_ALL, labels.recent, FluidMediaAlbumRole.All, QueryScope.All, alwaysInclude = true)
+    addVirtual(ALBUM_FAVORITES, labels.favorites, FluidMediaAlbumRole.Favorites, QueryScope.Favorites)
+    addVirtual(ALBUM_VIDEOS, labels.videos, FluidMediaAlbumRole.Videos, QueryScope.Videos)
+    addVirtual(ALBUM_SCREENSHOTS, labels.screenshots, FluidMediaAlbumRole.Screenshots, QueryScope.Screenshots)
+    addVirtual(ALBUM_BACKUP_ONLY, labels.backupOnly, FluidMediaAlbumRole.BackupOnly, QueryScope.NasOnly)
 
-    val liveAlbums = albumsProvider()?.all?.value?.albums.orEmpty()
-    val coverIds = liveAlbums.mapNotNull { it.cover.media }.distinct()
-    val hiddenCovers = if (coverIds.isNotEmpty()) hiddenNow(coverIds) else emptySet()
-    if (hiddenCovers.isNotEmpty()) IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED, hiddenCovers.size.toLong())
-    for (album in liveAlbums) {
-      if (album.count <= 0) continue
-      val coverId = album.cover.media?.takeIf { it !in hiddenCovers }
-      val coverVIdx = if (coverId != null) view.viewIndexOf(coverId) else -1
-      val coverIdx = if (coverVIdx >= 0) view.snapshotIndex(coverVIdx) else -1
+    // Gli album dell'utente: il nucleo toglie le copertine nascoste o fuori dalla vista (mai un nascosto come copertina).
+    for (album in query.albums()) {
+      val coverVIdx = album.cover?.let { view.viewIndexOf(it) } ?: -1
       out += FluidMediaAlbum(
         source = id,
-        id = "$USER_ALBUM_PREFIX${album.id.value}",
+        id = "$USER_ALBUM_PREFIX${album.key.value}",
         title = album.title,
         count = album.count,
-        cover = if (coverIdx >= 0) itemAt(snapshot, coverIdx) else null,
+        cover = if (coverVIdx >= 0) itemAt(snapshot, view.snapshotIndex(coverVIdx)) else null,
         role = FluidMediaAlbumRole.User,
       )
     }
@@ -246,91 +197,52 @@ class AppFluidMediaSource(
 
     val view = library.items.view.value
     val snapshot = view.snapshot
-    val albumIndices: List<Int>? = resolveAlbumIndices(view, query.album)
+    val scope = scopeOf(query.album) ?: return FluidMediaPage(emptyList())
+    val filter = QueryFilter(
+      images = FluidMediaKind.Photo in query.kinds,
+      videos = FluidMediaKind.Video in query.kinds,
+      localOnly = query.localOnly,
+    )
     val text = query.text?.trim()?.takeIf { it.isNotEmpty() }
 
-    val candidateIndices: List<Int>
+    // Cantiere 7: la scelta viene dal nucleo condiviso: ricerca (gia' senza nascosti, nell'ordine del motore, ristretta all'album) o ambito.
+    val selection: QuerySelection
     val interpretation: List<String>
+    val masked: Boolean
     if (text != null) {
-      val engine = searchProvider()
-      if (engine == null) {
-        return FluidMediaPage(emptyList())
-      }
-      val results = engine.search(SearchRequest(text = text, showLikely = false, order = ResultOrder.RELEVANT))
-      val allowedInAlbum = albumIndices?.toHashSet()
-      val matched = ArrayList<Int>(results.confident.size)
-      val searchSnapshot = results.confident.snapshot
-      for (v in 0 until results.confident.size) {
-        val mediaId = searchSnapshot.idAt(results.confident.snapshotIndex(v))
-        val inView = view.viewIndexOf(mediaId)
-        if (inView < 0) continue
-        val idx = view.snapshotIndex(inView)
-        if (allowedInAlbum != null && idx !in allowedInAlbum) continue
-        matched += idx
-      }
-      candidateIndices = matched
-      interpretation = results.chips.map { it.label }.filter { it.isNotBlank() }
+      if (searchProvider() == null) return FluidMediaPage(emptyList())
+      val found = this.query.search(text, scope, filter, view)
+      selection = found.selection
+      interpretation = found.chips.map { it.label }.filter { it.isNotBlank() }
+      masked = true
     } else {
-      candidateIndices = albumIndices ?: (0 until view.size).map { view.snapshotIndex(it) }
+      selection = this.query.select(scope, view, DateSlice.All, filter)
       interpretation = emptyList()
+      masked = false
     }
+    if (selection.size == 0) return FluidMediaPage(emptyList(), next = null, total = 0, interpretation = interpretation)
 
-    val filteredByQuery = candidateIndices.filter { idx ->
-      val kind = toMediaKind(snapshot.kindAt(idx))
-      if (kind !in query.kinds) return@filter false
-      if (query.localOnly && !snapshot.hasFlag(idx, CellFlags.ON_PHONE)) return@filter false
-      true
-    }
-    if (filteredByQuery.isEmpty()) {
-      return FluidMediaPage(emptyList(), next = null, total = 0, interpretation = interpretation)
-    }
-
-    // Sotto la soglia piccola (ricerche, album piccoli, test): una sola query `hiddenNow` e `total` esatto.
-    if (filteredByQuery.size <= SMALL_EXACT_TOTAL_THRESHOLD) {
-      val candidateIds = filteredByQuery.map { snapshot.idAt(it) }
-      val hidden = hiddenNow(candidateIds)
-      if (hidden.isNotEmpty()) IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED, hidden.size.toLong())
-      val visible = filteredByQuery.filter { snapshot.idAt(it) !in hidden }
-      val slice = if (offset >= visible.size) emptyList() else visible.subList(offset, minOf(offset + cap, visible.size))
-      val next = if (offset + slice.size < visible.size) (offset + slice.size).toString() else null
+    // Sotto la soglia piccola (ricerche, album piccoli, test): un solo filtro finale e `total` esatto.
+    if (selection.size <= SMALL_EXACT_TOTAL_THRESHOLD) {
+      val visible = if (masked) selection else this.query.visible(selection)
+      val from = offset.coerceAtMost(visible.size)
+      val to = minOf(offset + cap, visible.size)
+      val next = if (to < visible.size) to.toString() else null
       return FluidMediaPage(
-        items = slice.map { idx -> itemAt(snapshot, idx) },
+        items = (from until to).map { itemAt(snapshot, visible.indices[it]) },
         next = next,
         total = visible.size,
         interpretation = interpretation,
       )
     }
 
-    // Libreria grande: applica `hiddenNow` solo alla fetta della pagina richiesta (O(cap) invece di O(N)),
-    // raccogliendo `cap + 1` visibili per sapere con esattezza se esiste una pagina successiva.
-    if (offset >= filteredByQuery.size) {
-      return FluidMediaPage(emptyList(), next = null, total = null, interpretation = interpretation)
-    }
-    val collected = ArrayList<Int>(cap)
-    var nextCursor: Int? = null
-    var scan = offset
-    val batchSize = maxOf(cap + 16, 64)
-    while (scan < filteredByQuery.size && nextCursor == null) {
-      val end = minOf(scan + batchSize, filteredByQuery.size)
-      val batchIndices = filteredByQuery.subList(scan, end)
-      val hidden = hiddenNow(batchIndices.map { snapshot.idAt(it) })
-      if (hidden.isNotEmpty()) IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED, hidden.size.toLong())
-      for (pos in scan until end) {
-        val idx = filteredByQuery[pos]
-        if (snapshot.idAt(idx) in hidden) continue
-        if (collected.size < cap) {
-          collected += idx
-        } else {
-          nextCursor = pos
-          break
-        }
-      }
-      scan = end
-    }
+    // Libreria grande: il filtro finale solo sulla fetta della pagina (O(cap) invece di O(N)), con un elemento in piu' per sapere se c'e' un seguito.
+    if (offset >= selection.size) return FluidMediaPage(emptyList(), next = null, total = null, interpretation = interpretation)
+    val page = this.query.page(selection, offset, cap)
     return FluidMediaPage(
-      items = collected.map { idx -> itemAt(snapshot, idx) },
-      next = nextCursor?.toString(),
-      total = if (offset == 0 && nextCursor == null) collected.size else null,
+      items = page.indices.map { itemAt(snapshot, it) },
+      next = page.next?.toString(),
+      total = page.total,
       interpretation = interpretation,
     )
   }
@@ -603,47 +515,33 @@ class AppFluidMediaSource(
     return if (settled == EntryDecision.LOADING) EntryDecision.NOT_READY else settled
   }
 
-  private suspend fun visibleSnapshotIndices(view: TimelineView): List<Int> {
-    if (view.size == 0) return emptyList()
-    val snapshot = view.snapshot
-    val allIndices = IntArray(view.size) { view.snapshotIndex(it) }
-    val allIds = ArrayList<MediaId>(allIndices.size)
-    for (idx in allIndices) allIds += snapshot.idAt(idx)
-    val hidden = hiddenNow(allIds)
-    if (hidden.isNotEmpty()) IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED, hidden.size.toLong())
-    return allIndices.filter { snapshot.idAt(it) !in hidden }
-  }
-
-  private suspend fun firstVisibleInBatch(snapshot: TimelineSnapshot, indices: List<Int>): Int {
-    val hidden = hiddenNow(indices.map { snapshot.idAt(it) })
-    if (hidden.isNotEmpty()) IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED, hidden.size.toLong())
-    return indices.firstOrNull { snapshot.idAt(it) !in hidden } ?: -1
-  }
-
-  private suspend fun resolveAlbumIndices(view: TimelineView, album: String?): List<Int>? {
-    if (album == null || album == ALBUM_ALL) return null
-    val snapshot = view.snapshot
-    return when {
-      album == ALBUM_FAVORITES -> (0 until view.size).map { view.snapshotIndex(it) }.filter { snapshot.hasFlag(it, CellFlags.FAVORITE) }
-      album == ALBUM_VIDEOS -> (0 until view.size).map { view.snapshotIndex(it) }.filter { snapshot.kindAt(it) == MediaKind.VIDEO }
-      album == ALBUM_SCREENSHOTS -> (0 until view.size).map { view.snapshotIndex(it) }.filter { snapshot.sourceAt(it) == MediaSource.SCREENSHOT }
-      album == ALBUM_BACKUP_ONLY -> (0 until view.size).map { view.snapshotIndex(it) }.filter { isNasOnly(snapshot, it) }
-      album.startsWith(USER_ALBUM_PREFIX) -> {
-        val rawId = album.removePrefix(USER_ALBUM_PREFIX)
-        val albumId = runCatching { AlbumId(rawId) }.getOrNull() ?: return emptyList()
-        val live = albumsProvider() ?: return emptyList()
-        val content = live.content(albumId).first() ?: return emptyList()
-        val items = content.items
-        val out = ArrayList<Int>(items.size)
-        for (v in 0 until items.size) {
-          val mediaId = items.snapshot.idAt(items.snapshotIndex(v))
-          val inView = view.viewIndexOf(mediaId)
-          if (inView >= 0) out += view.snapshotIndex(inView)
-        }
-        out
-      }
-      else -> emptyList()
+  /** Il primo elemento visibile di [selection] (filtro finale a piccoli lotti di [COVER_PROBE_BATCH]), o -1. */
+  private suspend fun firstVisible(selection: QuerySelection): Int {
+    val snapshot = selection.snapshot
+    var at = 0
+    while (at < selection.size) {
+      val end = minOf(at + COVER_PROBE_BATCH, selection.size)
+      val batch = (at until end).map { selection.indices[it] }
+      val hidden = hiddenNow(batch.map { snapshot.idAt(it) })
+      if (hidden.isNotEmpty()) IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED, hidden.size.toLong())
+      batch.firstOrNull { snapshot.idAt(it) !in hidden }?.let { return it }
+      at = end
     }
+    return -1
+  }
+
+  /** L'ambito del nucleo per l'album di una query (null: un album che non esiste, nessun elemento). */
+  private fun scopeOf(album: String?): QueryScope? = when {
+    album == null || album == ALBUM_ALL -> QueryScope.All
+    album == ALBUM_FAVORITES -> QueryScope.Favorites
+    album == ALBUM_VIDEOS -> QueryScope.Videos
+    album == ALBUM_SCREENSHOTS -> QueryScope.Screenshots
+    album == ALBUM_BACKUP_ONLY -> QueryScope.NasOnly
+    album.startsWith(USER_ALBUM_PREFIX) -> {
+      val rawId = album.removePrefix(USER_ALBUM_PREFIX)
+      if (runCatching { AlbumId(rawId) }.isSuccess) QueryScope.Album(IntegrationAlbumKey(rawId)) else null
+    }
+    else -> null
   }
 
   private fun itemAt(snapshot: TimelineSnapshot, idx: Int): FluidMediaItem {
@@ -672,17 +570,8 @@ class AppFluidMediaSource(
     )
   }
 
-  /** Quali di [ids] sono nascosti adesso per il filtro finale. Un errore vale "tutti nascosti" (fail-closed). */
-  private suspend fun hiddenNow(ids: Collection<MediaId>): Set<MediaId> {
-    if (ids.isEmpty()) return emptySet()
-    return try {
-      hiddenMask.hiddenAmong(ids)
-    } catch (e: CancellationException) {
-      throw e
-    } catch (_: Exception) {
-      ids.toSet()
-    }
-  }
+  /** Quali di [ids] sono nascosti adesso per il filtro finale. Un errore vale "tutti nascosti" (fail-closed): e' il nucleo condiviso a dirlo. */
+  private suspend fun hiddenNow(ids: Collection<MediaId>): Set<MediaId> = query.hiddenAmong(ids)
 
   private fun mapRefusal(batch: PreparedBatch.Refused): FluidMediaDelivery.Refused = when (batch.stop) {
     ShareStop.NAS_UNREACHABLE -> {

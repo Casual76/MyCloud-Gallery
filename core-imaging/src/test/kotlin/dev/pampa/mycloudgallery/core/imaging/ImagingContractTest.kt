@@ -36,9 +36,22 @@ class ImagingContractTest {
   @Test
   fun leTaglieCopronoIlLatoRichiesto() {
     assertThat(ThumbBucket.covering(100)).isEqualTo(ThumbBucket.S)
-    assertThat(ThumbBucket.covering(161)).isEqualTo(ThumbBucket.M)
+    // Cantiere 5B: fra 161 e 240 px la taglia 240 (SM), da 241 la 320.
+    assertThat(ThumbBucket.covering(161)).isEqualTo(ThumbBucket.SM)
+    assertThat(ThumbBucket.covering(240)).isEqualTo(ThumbBucket.SM)
+    assertThat(ThumbBucket.covering(241)).isEqualTo(ThumbBucket.M)
     assertThat(ThumbBucket.covering(400)).isEqualTo(ThumbBucket.L)
     assertThat(ThumbBucket.covering(5000)).isEqualTo(ThumbBucket.L)
+  }
+
+  @Test
+  fun iRipieghiDiOgniTagliaSonoPrimaLePiuGrandiPoiLePiuPiccole() {
+    assertThat(ThumbBucket.fallbacksOf(ThumbBucket.S)).containsExactly(ThumbBucket.SM, ThumbBucket.M, ThumbBucket.L).inOrder()
+    assertThat(ThumbBucket.fallbacksOf(ThumbBucket.SM)).containsExactly(ThumbBucket.M, ThumbBucket.L, ThumbBucket.S).inOrder()
+    assertThat(ThumbBucket.fallbacksOf(ThumbBucket.M)).containsExactly(ThumbBucket.L, ThumbBucket.SM, ThumbBucket.S).inOrder()
+    assertThat(ThumbBucket.fallbacksOf(ThumbBucket.L)).containsExactly(ThumbBucket.M, ThumbBucket.SM, ThumbBucket.S).inOrder()
+    // Ogni taglia ha tutte le altre come ripiego, mai se stessa.
+    for (bucket in ThumbBucket.entries) assertThat(ThumbBucket.fallbacksOf(bucket)).containsExactlyElementsIn(ThumbBucket.entries - bucket)
   }
 
   @Test

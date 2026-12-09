@@ -203,6 +203,9 @@ class SimDevice(
     override suspend fun text(key: ContentKey): OcrBody? = results.texts[key]
   }
 
+  /** Cantiere 5B: lo stato della memoria che il calcolo legge (fra i lotti e per media); di serie c'e' sempre memoria. */
+  var memory: () -> AiMemoryState = { AiMemoryState.OK }
+
   /** Un processo nuovo (dopo una morte): stessi dati su disco, unita' e motore ricreati. */
   fun restart(config: AiComputeConfig = AiComputeConfig.DEFAULT, pauses: MutableList<kotlin.time.Duration>? = null) {
     units = SimWorkUnits(nas, id, gate, ::wanted, { recipe }, unsupported, publisher)
@@ -233,6 +236,7 @@ class SimDevice(
       freeSpace = AiFreeSpace { freeBytes },
       keepers = keepers,
       urgent = urgentPort,
+      memory = AiMemory { memory() },
       requestedIn = { scope, keys ->
         when (scope) {
           is dev.pampa.mycloudgallery.core.ai.contract.AiScope.Share -> keys.filterTo(HashSet()) { it in nas.of(scope.share).media }

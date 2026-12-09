@@ -61,6 +61,9 @@ internal sealed interface ActionNotice {
   /** Tutta la selezione e' solo sul NAS: da qui non si elimina dal telefono (GA-8). */
   data object DeleteNasOnly : ActionNotice
 
+  /** Cantiere 7 (Wave 2D): "Rendi disponibile sul telefono" su una selezione che ha gia' tutta una copia sul telefono: non c'e' niente da salvare. */
+  data object AlreadyOnPhone : ActionNotice
+
   /**
    * Fase 7 (P9, D23, E-H2): "Nascondi" e' riuscito, ma [count] elementi stanno nell'area comune o in un album condiviso e i familiari li vedono
    * ancora: Nascosti protegge solo dentro l'app. Non e' un errore, e' una cosa che l'utente deve sapere.
@@ -167,6 +170,10 @@ internal fun ActionNoticeCard(notice: ActionNotice, backdrop: GlassBackdropState
     ActionNotice.DeleteNasOnly -> {
       title = stringResource(R.string.notice_delete_nas_only_title)
       message = stringResource(R.string.notice_delete_nas_only_message)
+    }
+    ActionNotice.AlreadyOnPhone -> {
+      title = stringResource(R.string.notice_already_on_phone_title)
+      message = stringResource(R.string.notice_already_on_phone_message)
     }
     is ActionNotice.FamilyStillSees -> {
       title = pluralStringResource(R.plurals.notice_family_sees_title, notice.count, GalleryNumbers.format(notice.count))

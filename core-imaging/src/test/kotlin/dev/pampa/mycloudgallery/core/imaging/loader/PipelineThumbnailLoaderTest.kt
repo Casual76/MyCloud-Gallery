@@ -189,7 +189,7 @@ class PipelineThumbnailLoaderTest {
     val loader = loader(source)
     loader.window(visible = ThumbBucket.entries.mapIndexed { i, b -> request(i, bucket = b) }, ahead = emptyList())
     advanceUntilIdle()
-    assertThat(source.calls.map { it.second }).containsExactly(160, 320, 400)
+    assertThat(source.calls.map { it.second }).containsExactly(160, 240, 320, 400)
     loader.close()
   }
 

@@ -1,5 +1,7 @@
 package dev.pampa.mycloudgallery.core.models.verify
 
+import dev.pampa.mycloudgallery.core.model.Sha256
+import dev.pampa.mycloudgallery.core.models.contract.FileStat
 import dev.pampa.mycloudgallery.core.models.contract.FileStatReader
 import dev.pampa.mycloudgallery.core.models.contract.ModelSpec
 import dev.pampa.mycloudgallery.core.models.contract.ModelState
@@ -8,8 +10,10 @@ import dev.pampa.mycloudgallery.core.models.contract.VerifiedModel
 import dev.pampa.mycloudgallery.core.models.download.FileDigest
 import dev.pampa.mycloudgallery.core.models.store.ModelStore
 import java.io.File
+import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
 import kotlinx.coroutines.CancellationException
 
 // La VERIFICA (docs/fase6-progetto.md §2.1, D16, E-A2, E-A11): dimensione ESATTA e SHA-256 di un modello, contro il catalogo
@@ -19,35 +23,43 @@ import kotlinx.coroutines.CancellationException
 // calcolano su quel descrittore, che poi si consegna al chiamante riportato all'inizio: un file sostituito dopo la verifica (una
 // rinomina sul percorso) non e' piu' quello che il motore legge. Il descrittore resta aperto finche' il modello non si chiude.
 //
-// Chiamare solo con la cartella bloccata (`ModelStore.lock`) e fuori dal thread principale: per 370 MiB sono un paio di secondi.
+// **Verifica istantanea (Cantiere 5B).** Dopo una verifica completa riuscita si salva il timbro `stat` del descrittore ([VerifiedStamps]):
+// all'apertura dopo, se il timbro del descrittore appena aperto coincide in ogni campo (dispositivo, inode, dimensione, `ctime`, `mtime`) e non
+// e' a rischio, il modello si consegna senza rileggerlo. Ogni riscrittura, sostituzione o cambio di permessi cambia il timbro: si verifica per
+// intero come prima. Un file trovato scrivibile non usa mai il timbro. Dopo ogni lettura completa le pagine del modello escono dalla cache del
+// kernel ([PageCacheAdvice]): su 3-4 GB di RAM non devono spingere fuori l'app.
+//
+// Chiamare solo con la cartella bloccata (`ModelStore.lock`) e fuori dal thread principale: una verifica completa di 370 MiB sono un paio di
+// secondi.
 
-internal class ModelVerifier(private val store: ModelStore, private val statReader: FileStatReader = FileStatReader.None,
-  private val digest: suspend (java.nio.channels.FileChannel, Long) -> dev.pampa.mycloudgallery.core.model.Sha256 = FileDigest::sha256,
+internal class ModelVerifier(
+  private val store: ModelStore,
+  private val statReader: FileStatReader = FileStatReader.None,
+  private val digest: suspend (FileChannel, Long) -> Sha256 = FileDigest::sha256,
+  private val stamps: VerifiedStamps = VerifiedStamps(store),
+  /** Le pagine lette dalla verifica completa escono dalla cache del kernel (`posix_fadvise`); nei test si conta. */
+  private val dropPages: (FileDescriptor) -> Unit = PageCacheAdvice::drop,
+  /**
+   * Lo `stat` sul percorso per il timbro dove il lettore di `stat` non c'e' ([FileStatReader.None]: la JVM dei test). Con un lettore vero
+   * (Android, `fstat` del descrittore) non si usa mai: il timbro viene solo dal descrittore.
+   */
+  private val portableStat: (File) -> FileStat? = PortableFileStat::read,
 ) {
 
-  // Cache locale SOLO per il refresh: mai usata per consegnare un modello a un motore.
-  private fun checkedFile(spec: ModelSpec) = File(store.root, "meta/${spec.sha256.hex}.checked")
-  private fun stamp(spec: ModelSpec, stat: dev.pampa.mycloudgallery.core.models.contract.FileStat): String =
-    "v1 ${spec.sizeBytes} $stat"
+  /** Quante aperture si sono consegnate col timbro, senza rileggere il modello (Diagnostica, test). */
+  @Volatile var stampHits: Int = 0
+    private set
 
+  /** Quante verifiche complete (SHA-256 di tutto il file) sono state fatte (Diagnostica, test). */
+  @Volatile var fullVerifications: Int = 0
+    private set
+
+  /**
+   * All'avvio e dalla pagina Ricerca e modelli: lo stato del modello dice il vero. Con un timbro che combacia e' istantaneo; altrimenti si
+   * verifica per intero (e si salva il timbro). Il modello aperto si richiude subito.
+   */
   suspend fun refreshVerified(spec: ModelSpec) {
-    val file = store.finalFile(spec)
-    val cached = try {
-      FileInputStream(file).use { input ->
-        val stat = statReader.stat(input.fd)
-        stat != null && stat.size == spec.sizeBytes && checkedFile(spec).takeIf { it.length() < 1024 }?.readText() == stamp(spec, stat)
-      }
-    } catch (_: IOException) { false } catch (_: RuntimeException) { false }
-    if (cached) {
-      store.set(spec.id, ModelState.Ready(spec.sizeBytes, store.readSource(spec), store.nanos()))
-    } else {
-      (openVerified(spec) as? Opened.Verified)?.model?.use { model ->
-        model.stat?.let { stat ->
-          try { dev.pampa.mycloudgallery.core.common.files.StateFiles.writeText(checkedFile(spec), stamp(spec, stat), Charsets.UTF_8) }
-          catch (_: IOException) { /* Senza cache si verifica di nuovo al prossimo avvio. */ }
-        }
-      }
-    }
+    (openVerified(spec) as? Opened.Verified)?.model?.close()
   }
 
   sealed interface Opened {
@@ -66,7 +78,8 @@ internal class ModelVerifier(private val store: ModelStore, private val statRead
 
   /**
    * Apre e verifica `models/<sha256>`. Aggiorna lo stato (`Verifying`, poi `Ready`, o `Failed(VERIFY_FAILED)` se rifiutato). Il file
-   * rifiutato si toglie subito, cosi' non puo' essere caricato per sbaglio da nessun altro percorso.
+   * rifiutato si toglie subito (con il suo timbro), cosi' non puo' essere caricato per sbaglio da nessun altro percorso. Con un timbro che
+   * combacia ([VerifiedStamps]) il modello si consegna senza rileggerlo; altrimenti verifica completa e timbro nuovo.
    */
   suspend fun openVerified(spec: ModelSpec): Opened {
     val file = store.finalFile(spec)
@@ -82,11 +95,27 @@ internal class ModelVerifier(private val store: ModelStore, private val statRead
     }
     var handedOver = false
     var verdict: Opened? = null
+    var hashed = false
     try {
       store.set(spec.id, ModelState.Verifying)
       val channel = stream.channel
-      if (file.canWrite()) file.setReadOnly()
+      // Un file scrivibile puo' essere stato toccato: non si fida di nessun timbro (e torna in sola lettura).
+      val wasWritable = file.canWrite()
+      if (wasWritable) file.setReadOnly()
       val startStat = try { statReader.stat(stream.fd) } catch (_: RuntimeException) { null }
+      val startStamp = stampOf(startStat, file)
+      // Verifica istantanea: stesso file, mai toccato da quando e' stato verificato per intero.
+      if (!wasWritable && startStamp != null && channel.size() == spec.sizeBytes && stamps.matches(spec, startStamp)) {
+        channel.position(0)
+        val now = store.nanos()
+        store.set(spec.id, ModelState.Ready(spec.sizeBytes, store.readSource(spec), now))
+        val model = VerifiedModel(spec, file, now, onClose = { stream.close() }, descriptor = stream.fd, channel = channel, stat = startStat)
+        handedOver = true
+        stampHits++
+        return Opened.Verified(model)
+      }
+      hashed = true
+      fullVerifications++
       val hashOk = channel.size() == spec.sizeBytes && digest(channel, spec.sizeBytes) == spec.sha256
       if (hashOk) {
         channel.position(0)
@@ -102,6 +131,9 @@ internal class ModelVerifier(private val store: ModelStore, private val statRead
           store.set(spec.id, before)
           return Opened.Unreadable
         }
+        // Il timbro solo se il file non e' cambiato durante la lettura (stesso timbro prima e dopo).
+        val endStamp = stampOf(stat, file)
+        if (startStamp != null && endStamp == startStamp) stamps.save(spec, endStamp)
         val now = store.nanos()
         store.set(spec.id, ModelState.Ready(spec.sizeBytes, store.readSource(spec), now))
         val model = VerifiedModel(spec, file, now, onClose = { stream.close() }, descriptor = stream.fd, channel = channel, stat = stat)
@@ -115,6 +147,7 @@ internal class ModelVerifier(private val store: ModelStore, private val statRead
       store.set(spec.id, before)
       return Opened.Unreadable
     } finally {
+      if (hashed) dropPages(stream.fd)
       if (!handedOver) stream.close()
     }
     // Non torna: il flusso e' chiuso (su Windows un file aperto non si toglie) e il file sparisce subito.
@@ -124,11 +157,27 @@ internal class ModelVerifier(private val store: ModelStore, private val statRead
     }
   }
 
+  /**
+   * Il timbro del file aperto: dal `fstat` del descrittore se il lettore c'e'; dal percorso ([portableStat]) solo dove non c'e' un lettore
+   * ([FileStatReader.None], la JVM). Null = nessun timbro: si verifica per intero.
+   */
+  private fun stampOf(stat: FileStat?, file: File): StampStat? = when {
+    stat != null -> StampStat(StampStat.FSTAT, stat)
+    statReader === FileStatReader.None -> portableStat(file)?.let { StampStat(StampStat.PORTABLE, it) }
+    else -> null
+  }
+
   /** True se [file] (un parziale completo) ha la dimensione e l'impronta del catalogo. */
   suspend fun matches(spec: ModelSpec, file: File): Boolean {
     if (!file.isFile || file.length() != spec.sizeBytes) return false
     return try {
-      FileInputStream(file).use { FileDigest.sha256(it.channel, spec.sizeBytes) == spec.sha256 }
+      FileInputStream(file).use { input ->
+        try {
+          FileDigest.sha256(input.channel, spec.sizeBytes) == spec.sha256
+        } finally {
+          dropPages(input.fd)
+        }
+      }
     } catch (e: IOException) {
       false
     }

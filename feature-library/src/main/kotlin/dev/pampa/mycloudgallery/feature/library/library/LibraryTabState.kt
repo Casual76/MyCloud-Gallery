@@ -133,6 +133,16 @@ interface LibraryCommands {
   val canFreeSpace: Boolean get() = false
 
   /**
+   * Cantiere 7 (Wave 2D): "Rendi disponibile sul telefono" sulla selezione c'e' (le integrazioni sono legate). Salva nella galleria del telefono una
+   * copia dei media scelti che sono solo sul NAS, senza doppioni (la copia si collega al media), cosi' compaiono anche nelle gallerie interne delle
+   * altre app (WhatsApp, Instagram, Telegram). Senza il legame l'azione non compare.
+   */
+  val canMakeAvailableOnPhone: Boolean get() = false
+
+  /** Salva sul telefono [ids] (solo media del NAS: la Libreria toglie gia' quelli con una copia sul telefono). Avanzamento ed esito li dice `:app`. */
+  fun makeAvailableOnPhone(ids: Set<MediaId>) {}
+
+  /**
    * Fase 5B (P14): apre "Libera spazio" per [ids] (la pagina di feature-backup verifica e chiede la conferma; qui niente si toglie).
    * Con [ids] vuoto (il tasto del pop-up della nuvola, B2 della beta) apre "Libera spazio" su tutto cio' che e' al sicuro, come la voce
    * delle Raccolte.

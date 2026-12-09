@@ -14,6 +14,8 @@ import dev.pampa.mycloudgallery.core.search.engine.Thresholds
 import dev.pampa.mycloudgallery.core.search.index.HalfTable
 import dev.pampa.mycloudgallery.core.search.index.TwoPassIndex
 import kotlin.math.sqrt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * "TROVA SIMILI" (D30, E-Q14): il vettore del media come query (la media normalizzata dei suoi vettori: i fotogrammi di un video, i
@@ -29,10 +31,11 @@ internal class SimilarSearch(private val core: SearchCore) {
     core.prepare()
     val position = snapshot.indexOf(media)
     if (position < 0 || core.data.hidden(listOf(media)).isNotEmpty()) return core.empty(listOf(chip), order)
+    val job = currentCoroutineContext()[Job]
     val found = core.withMap(snapshot) { map ->
       val query = queryOf(map.slots.copyOfRange(map.start[position], map.start[position + 1])) ?: return@withMap null
       val candidates = IntArray(snapshot.size - 1) { if (it < position) it else it + 1 }
-      map to ContentScorer.score(query, candidates, map, TwoPassIndex(core.index, map), SearchThresholds.ZS, SearchThresholds.ZLS)
+      map to ContentScorer.score(query, candidates, map, TwoPassIndex(core.index, map), SearchThresholds.ZS, SearchThresholds.ZLS, job)
     } ?: return core.empty(listOf(chip), order)
     val (map, content) = found
     val scored = content.positions.indices.sortedBy { content.positions[it] }.map {
@@ -61,6 +64,7 @@ internal class SimilarSearch(private val core: SearchCore) {
     val chip = chipOf(used.ifEmpty { requested.take(1) })
     if (used.isEmpty()) return core.empty(listOf(chip), order)
     val positions = used.map { snapshot.indexOf(it) }
+    val job = currentCoroutineContext()[Job]
     val found = core.withMap(snapshot) { map ->
       val cells = positions.map { map.slots.copyOfRange(map.start[it], map.start[it + 1]) }
       val query = queryOf(cells) ?: return@withMap null
@@ -68,7 +72,7 @@ internal class SimilarSearch(private val core: SearchCore) {
       val candidates = IntArray(snapshot.size - excluded.size)
       var next = 0
       for (position in 0 until snapshot.size) if (position !in excluded) candidates[next++] = position
-      Triple(map, query, ContentScorer.score(query.vector, candidates, map, TwoPassIndex(core.index, map), SearchThresholds.ZS, SearchThresholds.ZLS))
+      Triple(map, query, ContentScorer.score(query.vector, candidates, map, TwoPassIndex(core.index, map), SearchThresholds.ZS, SearchThresholds.ZLS, job))
     }
     val notices = ArrayList<SearchNotice>()
     if (found == null) {

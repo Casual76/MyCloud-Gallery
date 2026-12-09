@@ -86,7 +86,9 @@ class ModelChaosVerifier(private val world: ModelChaosWorld) {
     val leftovers = File(world.dir, "partial").listFiles().orEmpty()
     if (leftovers.isNotEmpty()) out += v(ModelInvariant.NO_ORPHANS, at, "${leftovers.size} file in partial/ a lavoro finito")
     File(world.dir, "meta").listFiles().orEmpty().forEach {
-      if (it.name != spec.sha256.hex && it.name != "strikes") out += v(ModelInvariant.NO_ORPHANS, at, "nota di provenienza estranea in meta/")
+      // Cantiere 5B: il timbro `stat` dell'ultima verifica completa (`<sha>.checked`) e' una nota di servizio del modello presente, non un orfano.
+      val stampOfPresent = it.name == spec.sha256.hex + ".checked" && world.finalFile.isFile
+      if (it.name != spec.sha256.hex && it.name != "strikes" && !stampOfPresent) out += v(ModelInvariant.NO_ORPHANS, at, "nota di provenienza estranea in meta/")
     }
     out += nas(at)
     out += resumeBound(at)

@@ -18,6 +18,8 @@
   <string name="viewer_action_unhide">Mostra nella Libreria</string>
   <string name="viewer_action_share">Condividi</string>
   <string name="viewer_action_copy">Copia</string>
+  <!-- Cantiere 7 (Wave 2D): con «Rimuovi la posizione» acceso la copia negli appunti è senza posizione. -->
+  <string name="viewer_action_copy_no_location">Copia senza posizione</string>
   <!-- Fase 5B (R35): la voce del menu che apre «Chiedi ad Aria» sulla foto aperta (mai dai Nascosti). -->
   <string name="viewer_action_ask_aria">Chiedi ad Aria</string>
   <string name="viewer_action_info">Informazioni</string>

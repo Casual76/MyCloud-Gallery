@@ -69,6 +69,12 @@ data class AiComputeParts(
    */
   val urgent: AiUrgentKeys = AiUrgentKeys.NONE,
   /**
+   * Cantiere 5B: la memoria del telefono vista dal calcolo (`ActivityManager.MemoryInfo` in :app). Fra un lotto e l'altro [AiMemoryState.LOW]
+   * ferma la tappa pulita ([AiStop.MEMORY_LOW]); prima di ogni media [AiMemoryState.BUSY] fa aspettare **quel** media (mai saltato, mai il lotto
+   * intero) finche' la memoria torna o passa [AiComputeConfig.busyMaxWait]. Di serie la memoria non manca mai (come prima).
+   */
+  val memory: AiMemory = AiMemory.NONE,
+  /**
    * Pacchetto XF (XS-4): di queste chiavi chieste, quelle che [AiScope] contiene (per una share: i suoi file presenti; per il telefono: quelle
    * che nessuna share ha). Serve a servire **prima** l'ambito che contiene un media chiesto (con gli stessi cancelli: `isMine`, ruolo, regole)
    * e a dire "in attesa" se l'unita' che lo contiene la lavora un altro dispositivo. Di serie nessuna: l'ordine degli ambiti e' quello di sempre.
@@ -220,6 +226,8 @@ class AiComputeEngine(
       // IX-2: la tappa e' finita per tempo, non per le regole: riprende fra poco.
       AiStop.BUDGET -> AiStatus.Waiting(AiWaitReason.NEXT_STAGE)
       AiStop.BUFFER_ONLY -> AiStatus.Waiting(AiWaitReason.NO_NETWORK)
+      // Cantiere 5B: memoria scarsa, si riprende fra poco (la tappa dopo la programma `AiComputeWorker` con una pausa).
+      AiStop.MEMORY_LOW -> AiStatus.Waiting(AiWaitReason.NEXT_STAGE)
     }
   }
 }

@@ -26,6 +26,13 @@ class RoutingImageOrigin(
     is MediaRef.Synthetic -> OriginResult.Missing
   }
 
+  // Cantiere 5A: senza un'origine per il NAS la risposta e' la stessa di [open] (nessuna rete toccata in ogni caso).
+  override suspend fun openWithoutNetwork(ref: MediaRef): OriginResult? = when (ref) {
+    is MediaRef.Nas -> if (nas != null) nas.openWithoutNetwork(ref) else OriginResult.Unreachable(UnavailableReason.NAS_UNREACHABLE)
+    is MediaRef.Phone -> phone.openWithoutNetwork(ref)
+    is MediaRef.Synthetic -> OriginResult.Missing
+  }
+
   override fun openLocal(ref: MediaRef): ImageBytes? = when (ref) {
     is MediaRef.Nas -> nas?.openLocal(ref)
     is MediaRef.Phone -> phone.openLocal(ref)

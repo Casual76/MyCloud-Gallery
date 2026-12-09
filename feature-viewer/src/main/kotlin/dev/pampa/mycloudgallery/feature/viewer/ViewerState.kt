@@ -28,6 +28,8 @@ internal data class PageImage(
   val loading: ViewerImageState.Loading? = null,
   val unavailable: ViewerImageState.Unavailable? = null,
   val failed: ImageFailure? = null,
+  /** Cantiere 5A: il caricamento (schermo, "Riprova") da cui e' arrivata [sharp]; null se non si sa (scritta da fuori). */
+  val sharpKey: PageLoadKey? = null,
 ) {
 
   /** La migliore bitmap che c'e': la nitida, altrimenti l'anteprima. */
@@ -36,9 +38,16 @@ internal data class PageImage(
   /** Vero se stiamo ancora aspettando l'originale e non c'e' un motivo per cui non arrivera'. */
   val isWaiting: Boolean get() = sharp == null && unavailable == null && failed == null
 
-  fun reduce(state: ViewerImageState): PageImage = when (state) {
+  /** Cantiere 5A: quanto pesano in memoria le bitmap di questa pagina (la LRU del viewer le conta). */
+  val bytes: Long get() = bitmapBytes(preview) + bitmapBytes(sharp)
+
+  /** Cantiere 5A: la nitida c'e' ed e' di questo caricamento: rifarlo la ridecodificherebbe uguale. */
+  fun isSharpFor(key: PageLoadKey): Boolean = sharp != null && sharpKey == key
+
+  /** Il prossimo stato della pagina; [key] e' il caricamento che lo manda (la nitida lo ricorda). */
+  fun reduce(state: ViewerImageState, key: PageLoadKey? = null): PageImage = when (state) {
     is ViewerImageState.Preview -> copy(preview = state.bitmap)
-    is ViewerImageState.Sharp -> copy(sharp = state.bitmap, hdr = state.hdr, loading = null, unavailable = null, failed = null)
+    is ViewerImageState.Sharp -> copy(sharp = state.bitmap, hdr = state.hdr, loading = null, unavailable = null, failed = null, sharpKey = key)
     is ViewerImageState.Loading -> copy(loading = state, unavailable = null)
     is ViewerImageState.Unavailable -> copy(unavailable = state, loading = null)
     is ViewerImageState.Failed -> copy(failed = state.code, loading = null)
@@ -202,14 +211,18 @@ internal class ViewerState(
   /** L'avviso breve in corso, se c'e'. */
   var message: ViewerMessage? by mutableStateOf(null)
 
-  /** Cosa ogni pagina ha caricato finora: l'espansione parte da qui, e la nota sulla foto la legge da qui. */
-  val images = mutableStateMapOf<MediaId, PageImage>()
+  /**
+   * Cosa ogni pagina ha caricato finora: l'espansione parte da qui, e la nota sulla foto la legge da qui. Cantiere 5A: una LRU a budget di memoria
+   * (non piu' una mappa senza limite), con un holder osservabile per pagina: l'avanzamento di una pagina ricompone solo chi legge quella pagina.
+   */
+  val images = ViewerImageCache()
 
   /**
    * Quante decodifiche di immagini possono andare insieme: la pagina corrente e le due vicine (E-V5). Un limite per
-   * costruzione, non per fortuna: una pagina nuova aspetta che quella annullata abbia finito davvero.
+   * costruzione, non per fortuna: una pagina nuova aspetta che quella annullata abbia finito davvero. Cantiere 5A: la pagina corrente passa
+   * davanti alle vicine e ha un posto tutto suo ([ViewerLoadGate]).
    */
-  val loadGate: kotlinx.coroutines.sync.Semaphore = kotlinx.coroutines.sync.Semaphore(MAX_DECODES)
+  val loadGate: ViewerLoadGate = ViewerLoadGate(MAX_DECODES)
 
   /** I preferiti toccati dall'utente e non ancora confermati dall'indice: la stella risponde subito. */
   val favoriteOverride = mutableStateMapOf<MediaId, Boolean>()

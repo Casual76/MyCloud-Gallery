@@ -17,7 +17,12 @@ import dev.pampa.mycloudgallery.core.common.diagnostics.DiagCode
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -195,24 +200,92 @@ class TesseractTextReader internal constructor(
       }
     }
 
+    /** Chi installa il riconoscitore: uno alla volta, e una volta sola (avvio in background e prima lettura possono arrivare insieme). */
+    private val configureLock = Any()
+
     /**
      * Configura `:engine-viewer-ocr` per MyCloud Gallery all'avvio del processo:
      * - disattiva l'estensione automatica dei visori (`FluidLiveText.enabled = false`) cosi' nessuna lettura parte
      *   fuori dal cancello `GatedTextReader` e da `HiddenMask`;
      * - imposta il riconoscitore Tesseract 5 offline con le lingue risolte (`ita+eng`).
+     *
+     * Tutto insieme, sul thread di chi chiama (legge gli asset dell'APK): all'avvio si usa [configureLiveTextAtStartup].
      */
     fun configureLiveText(context: Context) {
-      val app = context.applicationContext ?: context
-      val languages = resolveLanguages(app)
-      FluidLiveText.enabled = false
-      FluidLiveText.straightenSheets = true
-      FluidLiveText.recognizer = { ctx -> FluidTesseractRecognizer(ctx, languages = languages) }
-      configured.set(true)
+      disableAutomaticLiveText()
+      synchronized(configureLock) {
+        installRecognizer(context)
+        configured.set(true)
+      }
     }
 
-    private fun ensureLiveTextConfigured(context: Context) {
-      if (configured.compareAndSet(false, true)) {
-        configureLiveText(context)
+    /**
+     * Cantiere 5B (avvio freddo): la parte **senza I/O** di [configureLiveText], da fare subito sul thread principale. E' quella che conta per la
+     * privacy: con `FluidLiveText.enabled = false` nessun visore legge da solo, quindi un visore aperto prima che il riconoscitore sia installato
+     * non legge niente fuori dal cancello.
+     */
+    fun disableAutomaticLiveText() {
+      FluidLiveText.enabled = false
+      FluidLiveText.straightenSheets = true
+    }
+
+    /**
+     * Cantiere 5B (avvio freddo): la configurazione all'avvio **fuori dal thread principale**. Subito (sincrono, senza I/O) lo spegnimento della
+     * lettura automatica ([disableAutomaticLiveText]); il riconoscitore (lingue dagli asset dell'APK) su [dispatcher]. Sicuro anche se una lettura
+     * arriva prima della fine: ogni lettura chiama [ensureLiveTextConfigured], che installa il riconoscitore se manca ancora (una volta sola).
+     */
+    fun configureLiveTextAtStartup(context: Context, scope: CoroutineScope, dispatcher: CoroutineDispatcher = Dispatchers.IO): Job {
+      disableAutomaticLiveText()
+      val app = context.applicationContext ?: context
+      return scope.launch(dispatcher) {
+        try {
+          ensureLiveTextConfigured(app)
+        } catch (e: RuntimeException) {
+          // Asset illeggibili: la prima lettura riprova (e se non riesce lo dice con OCR_FAILED).
+        }
+      }
+    }
+
+    /** Vero quando il riconoscitore e' installato (all'avvio in background o alla prima lettura). */
+    val isConfigured: Boolean get() = configured.get()
+
+    private fun installRecognizer(context: Context) {
+      val app = context.applicationContext ?: context
+      val languages = resolveLanguages(app)
+      FluidLiveText.recognizer = { ctx -> FluidTesseractRecognizer(ctx, languages = languages) }
+    }
+
+    internal fun ensureLiveTextConfigured(context: Context) {
+      if (configured.get()) return
+      synchronized(configureLock) {
+        if (configured.get()) return
+        installRecognizer(context)
+        configured.set(true)
+      }
+    }
+
+    /** `ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW`: da qui in su la memoria e' davvero scarsa (in primo piano o in cache). */
+    const val TRIM_LEVEL: Int = 10
+
+    /**
+     * Cantiere 5B: il rilascio del motore nativo di Tesseract quando arrivera' nell'engine (R36, `release()` del riconoscitore): `:app` o un
+     * engine nuovo lo mettono qui; finche' e' null sotto pressione si svuota solo la cache dei testi.
+     */
+    @Volatile
+    var nativeRelease: (() -> Unit)? = null
+
+    /**
+     * Cantiere 5B: la memoria e' scarsa (`onTrimMemory` da [TRIM_LEVEL] in su, `onLowMemory`): si svuota la cache statica di Live Text (testi
+     * riconosciuti e loro riquadri) e, quando l'engine lo permette ([nativeRelease], R36), si chiude il motore nativo. Una lettura in corso
+     * finisce comunque (svuota la cache anche lei, in `finally`); la prossima riapre cio' che serve. Leggero: gira sul thread principale.
+     */
+    fun onTrimMemory(level: Int) {
+      if (level < TRIM_LEVEL) return
+      try {
+        FluidLiveText.clearCache()
+        nativeRelease?.invoke()
+      } catch (e: RuntimeException) {
+        // Solo memoria: niente di grave.
       }
     }
 

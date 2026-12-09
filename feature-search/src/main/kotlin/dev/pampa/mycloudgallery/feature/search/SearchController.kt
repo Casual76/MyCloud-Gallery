@@ -48,6 +48,12 @@ import kotlinx.coroutines.launch
  * Nessuna rete e nessun NAS (D33): parla solo con il motore, i suggerimenti, la cronologia e lo stato del modello. **Nascosti mai** (D29): ne' risultati
  * ne' suggerimenti li contengono; in piu' i completamenti non mostrano mai parole del testo letto ([Suggestion.Term] dal motore e' scartato: i mesi e le
  * feste le aggiunge [CalendarCompletions]). Mai testo di query nei log (D40): nessun log.
+ *
+ * Wave 2C:
+ *  - **Risultati vivi fra i dispositivi** ([follow], `LiveResults.live`): mentre i risultati sono in vista, i media nuovi della Libreria (dal NAS, da un
+ *    altro dispositivo, dal backup) e il testo letto o i vettori nuovi dell'indice rifanno da soli la stessa ricerca, accorpati; una risposta uguale non si
+ *    ripubblica.
+ *  - **Gli esempi si fermano mentre l'utente cerca** ([syncExamplesPause]): le prove di [SearchExamples] non rubano processore e database alla ricerca vera.
  */
 class SearchController(
   private val engine: SearchEngine,
@@ -63,6 +69,9 @@ class SearchController(
    * di solo testo della fase H.
    */
   private val examples: SearchExamples? = null,
+  /** Wave 2C: la calma dopo l'ultimo arrivo (media, testo, vettori) prima di rifare la ricerca in vista, e il tetto dell'attesa (tempo delle coroutine). */
+  private val liveQuietMillis: Long = LiveResults.QUIET_MILLIS,
+  private val liveMaxWaitMillis: Long = LiveResults.MAX_WAIT_MILLIS,
 ) : SearchHandlers {
 
   private val mutableState = MutableStateFlow<SearchScreenState>(SearchScreenState.Idle)
@@ -106,6 +115,10 @@ class SearchController(
   private var searchJob: Job? = null
   private var typingJob: Job? = null
   private var liveJob: Job? = null
+
+  /** Wave 2C: una ricerca dell'utente e' in volo ([searchToken] dice quale: una piu' nuova la sostituisce). */
+  private var searching = false
+  private var searchToken = 0L
 
   /** Gli ultimi completamenti di cio' che si scrive, e se in alto ci sono invece le recenti perche' la ricerca non ha trovato niente (CS-12). */
   private var lastCompletions: List<SuggestionItem> = emptyList()
@@ -172,6 +185,8 @@ class SearchController(
     lastCompletions = emptyList()
     recentsInTop = false
     mutableQuery.value = ""
+    // Wave 2C: la ricerca e' chiusa: gli esempi riprendono a provare il motore.
+    syncExamplesPause()
     showIdle()
     // I2: chiusa la barra, la terna degli esempi gira adesso, cosi' la prossima apertura e' gia' piena (e diversa).
     scope.launch { refreshIdleSuggestions(advance = true) }
@@ -182,6 +197,8 @@ class SearchController(
   override fun onQueryChange(text: String) {
     if (text == mutableQuery.value) return
     mutableQuery.value = text
+    // Wave 2C: appena si scrive, gli esempi smettono di provare il motore (e riprendono a campo vuoto).
+    syncExamplesPause()
     typingJob?.cancel()
     val t = text.trim()
     if (t.isEmpty()) {
@@ -228,6 +245,7 @@ class SearchController(
   override fun onSuggestion(suggestion: Suggestion) {
     val text = suggestion.label
     mutableQuery.value = text
+    syncExamplesPause()
     typingJob?.cancel()
     typingJob = scope.launch { showCompletions(completions(text.trim())) }
     // Fase 8 (§2.7): una persona scelta porta il suo chip gia' fatto: un nome che e' anche un luogo non cambia lettura.
@@ -253,6 +271,7 @@ class SearchController(
     if (media.isEmpty()) return
     typingJob?.cancel()
     mutableQuery.value = ""
+    syncExamplesPause()
     scope.launch { refreshIdleSuggestions() }
     launch(Last.Similar(media))
   }
@@ -271,31 +290,55 @@ class SearchController(
   private fun launch(request: Last, waitMillis: Long = 0, record: Boolean = false) {
     cancelSearch()
     last = request
+    val token = searchToken
+    searching = true
+    syncExamplesPause()
     searchJob = scope.launch {
-      if (waitMillis > 0) delay(waitMillis)
-      val found = try {
-        when (request) {
-          is Last.Query -> engine.search(SearchRequest(request.text, request.edited, showLikely = false, order = ResultOrder.RELEVANT))
-          is Last.Similar ->
-            if (request.media.size == 1) engine.similar(request.media.first(), ResultOrder.RELEVANT) else engine.similarToAll(request.media, ResultOrder.RELEVANT)
+      try {
+        if (waitMillis > 0) delay(waitMillis)
+        // Wave 2C: la versione del contenuto **prima** della ricerca: cio' che arriva mentre il motore lavora rifa' la ricerca dopo, non va perso.
+        val since = data?.contentVersion?.value
+        val found = try {
+          query(request)
+        } catch (e: CancellationException) {
+          // Annullata davvero (una ricerca nuova, la ricerca chiusa): si esce. Una cancellazione che arriva dal motore mentre noi siamo vivi non e'
+          // la nostra (CE-11, motore fermo o indice non aperto): sarebbe un'attesa per sempre.
+          if (!isActive) throw e
+          unavailable()
+          return@launch
+        } catch (e: Exception) {
+          unavailable()
+          return@launch
         }
-      } catch (e: CancellationException) {
-        // Annullata davvero (una ricerca nuova, la ricerca chiusa): si esce. Una cancellazione che arriva dal motore mentre noi siamo vivi non e'
-        // la nostra (CE-11, motore fermo o indice non aperto): sarebbe un'attesa per sempre.
-        if (!isActive) throw e
-        unavailable()
-        return@launch
-      } catch (e: Exception) {
-        unavailable()
-        return@launch
+        results = found
+        if (request is Last.Query) examples?.remember(request.text, found)
+        publish(found)
+        if (record && request is Last.Query) record(request.text, found.chips)
+        if (request is Last.Query && mutableState.value is SearchScreenState.NoResults) offerRecents(request.text)
+        follow(request, found, since)
+      } finally {
+        // La ricerca e' finita (o e' stata annullata senza una nuova al suo posto): gli esempi possono riprendere, se il campo e' vuoto.
+        if (searchToken == token) {
+          searching = false
+          syncExamplesPause()
+        }
       }
-      results = found
-      if (request is Last.Query) examples?.remember(request.text, found)
-      publish(found)
-      if (record && request is Last.Query) record(request.text, found.chips)
-      if (request is Last.Query && mutableState.value is SearchScreenState.NoResults) offerRecents(request.text)
-      follow(found)
     }
+  }
+
+  /** La ricerca [request] sul motore (per testo o "Trova simili"), sempre per pertinenza. */
+  private suspend fun query(request: Last): SearchResults = when (request) {
+    is Last.Query -> engine.search(SearchRequest(request.text, request.edited, showLikely = false, order = ResultOrder.RELEVANT))
+    is Last.Similar ->
+      if (request.media.size == 1) engine.similar(request.media.first(), ResultOrder.RELEVANT) else engine.similarToAll(request.media, ResultOrder.RELEVANT)
+  }
+
+  /**
+   * Wave 2C: gli esempi ([SearchExamples]) provano il motore solo quando l'utente non sta cercando: campo vuoto e nessuna ricerca in volo. Appena si scrive
+   * (o parte un "Trova simili") la prova in corso si annulla e le altre aspettano.
+   */
+  private fun syncExamplesPause() {
+    examples?.onUserSearching(mutableQuery.value.isNotBlank() || searching)
   }
 
   private fun unavailable() {
@@ -314,17 +357,33 @@ class SearchController(
     launch(again)
   }
 
-  /** E-Q13, CE-4: un media nascosto o eliminato altrove esce anche dai risultati in vista. */
-  private fun follow(found: SearchResults) {
+  /**
+   * E-Q13, CE-4: un media nascosto o eliminato altrove esce anche dai risultati in vista. Wave 2C: e i media nuovi della Libreria, il testo letto e i vettori
+   * arrivati (dal NAS o dal calcolo di qui) rifanno da soli la stessa ricerca ([LiveResults.live]: accorpati, una risposta uguale non si ripubblica, i nascosti
+   * mai). [since] e' la versione del contenuto letta prima della ricerca.
+   */
+  private fun follow(request: Last, found: SearchResults, since: Long?) {
     val source = data ?: return
     liveJob?.cancel()
     liveJob = scope.launch {
-      LiveResults.follow(found, source).collect { updated ->
+      LiveResults.live(found, source, since, liveQuietMillis, liveMaxWaitMillis) { rerun(request) }.collect { updated ->
         if (updated === found) return@collect
         results = updated
         publish(updated)
       }
     }
+  }
+
+  /**
+   * Wave 2C: la stessa ricerca rifatta perche' e' arrivato contenuto nuovo. Un errore lascia in vista cio' che c'era (null); niente cronologia, niente
+   * recenti: e' la ricerca di prima, aggiornata.
+   */
+  private suspend fun rerun(request: Last): SearchResults? = try {
+    query(request).also { found -> if (request is Last.Query) examples?.remember(request.text, found) }
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    null
   }
 
   private fun publish(found: SearchResults) {
@@ -369,11 +428,15 @@ class SearchController(
   private fun cancelSearch() {
     searchJob?.cancel()
     liveJob?.cancel()
+    // Wave 2C: la ricerca annullata non conta piu' come "in volo" (la sua fine non tocca la pausa degli esempi).
+    searchToken++
+    searching = false
   }
 
   private fun cancelAll() {
     cancelSearch()
     typingJob?.cancel()
+    syncExamplesPause()
   }
 
   // --- Suggerimenti --------------------------------------------------------------------------------------------------------------------

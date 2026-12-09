@@ -146,6 +146,8 @@ class GridGeometryTest {
   @Test
   fun laTagliaDellaMiniaturaCopreIlLatoLungo() {
     assertThat(GridGeometry.bucketFor(150, 150).px).isEqualTo(160)
+    // Cantiere 5B: una cella piccola che passa i 160 px prende la 240, non la 320 (poco piu' di meta' dei pixel).
+    assertThat(GridGeometry.bucketFor(200, 200).px).isEqualTo(240)
     assertThat(GridGeometry.bucketFor(266, 266).px).isEqualTo(320)
     assertThat(GridGeometry.bucketFor(500, 250).px).isEqualTo(400)
   }

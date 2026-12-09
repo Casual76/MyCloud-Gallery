@@ -1,10 +1,15 @@
 package dev.pampa.mycloudgallery.feature.integrations.picker
 
 import androidx.fragment.app.FragmentActivity
+import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
 import dev.pampa.mycloudgallery.feature.integrations.provider.DeliveryPreparer
 import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationLibrary
 import dev.pampa.mycloudgallery.feature.integrations.provider.NoIntegrationLibrary
 import dev.pampa.mycloudgallery.feature.integrations.provider.NoPreparation
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationAlbums
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationSearch
+import dev.pampa.mycloudgallery.feature.integrations.query.NoIntegrationAlbums
+import dev.pampa.mycloudgallery.feature.integrations.query.NoIntegrationSearch
 
 // Fase 5B (P10, docs/fase5-progetto.md §2.7, D23, E-X7): le porte del selettore che `IntegrationPorts` (P0-B) non ha: la Libreria da
 // mostrare e lo sblocco. Stanno qui, nel perimetro di P10, perche' sono nate con il selettore; `:app` le installa insieme alle altre (P14):
@@ -69,13 +74,44 @@ object PickerPorts {
   var preparer: DeliveryPreparer = NoPreparation
     private set
 
+  /**
+   * Cantiere 7: il filtro finale dei nascosti (I4): la griglia, le schede, la ricerca e la consegna lo chiedono anche al catalogo di adesso (la vista
+   * si aggiorna dopo la calma). Di serie non nasconde niente (le prove della Fase 5B); `:app` lega `GalleryGraph.hiddenMask`.
+   */
+  @Volatile
+  var hiddenMask: HiddenMask = NoHiddenMask
+    private set
+
+  /** Cantiere 7: la ricerca della barra del selettore (di serie nessuna: la barra non compare). */
+  @Volatile
+  var search: IntegrationSearch = NoIntegrationSearch
+    private set
+
+  /** Cantiere 7: gli album della scheda "Album" (di serie nessuno). */
+  @Volatile
+  var albums: IntegrationAlbums = NoIntegrationAlbums
+    private set
+
   /** Installa la Libreria, lo sblocco e la preparazione veri; `null` rimette il null-object. */
-  fun install(library: IntegrationLibrary?, unlock: EntryUnlock?, preparer: DeliveryPreparer? = null) {
+  fun install(
+    library: IntegrationLibrary?,
+    unlock: EntryUnlock?,
+    preparer: DeliveryPreparer? = null,
+    hiddenMask: HiddenMask? = null,
+    search: IntegrationSearch? = null,
+    albums: IntegrationAlbums? = null,
+  ) {
     this.library = library ?: NoIntegrationLibrary
     this.unlock = unlock ?: NoEntryUnlock
     this.preparer = preparer ?: NoPreparation
+    this.hiddenMask = hiddenMask ?: NoHiddenMask
+    this.search = search ?: NoIntegrationSearch
+    this.albums = albums ?: NoIntegrationAlbums
   }
 
   /** Rimette tutto ai null-object (azzeramento dell'app, test). */
   fun reset() = install(null, null)
 }
+
+/** Nessun filtro finale legato: vale la sola vista della Libreria (che i nascosti non li ha, E-H1), come prima del Cantiere 7. */
+private val NoHiddenMask: HiddenMask = HiddenMask { emptySet() }

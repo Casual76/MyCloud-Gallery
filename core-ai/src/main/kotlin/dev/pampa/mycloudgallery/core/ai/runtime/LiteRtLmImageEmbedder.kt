@@ -69,6 +69,21 @@ class LiteRtLmImageEmbedder internal constructor(
   private val mutableBackend = MutableStateFlow(if (gpuAllowed) AiBackend.GPU else AiBackend.CPU)
   override val backend: StateFlow<AiBackend> = mutableBackend
 
+  /**
+   * Cantiere 5B: la GPU e' ammessa **adesso**? Di serie sempre. `:app` la spegne sui telefoni da 3-4 GB con l'app in primo piano: il 440M su
+   * GPU pesa circa 800 MB di PSS e, sommato all'interfaccia, porta Android a chiudere il processo. Si legge a ogni apertura del motore e prima
+   * di ogni immagine: un motore GPU aperto quando la regola diventa falsa si chiude e si riapre su CPU, **senza** segnare un ripiego (la GPU
+   * non e' rotta: alla prossima apertura con la regola vera si riprova). Deve costare niente e non lanciare (un errore vale "si'").
+   */
+  @Volatile
+  var gpuNow: () -> Boolean = { true }
+
+  private fun gpuPolicyAllows(): Boolean = try {
+    gpuNow()
+  } catch (e: RuntimeException) {
+    true
+  }
+
   override suspend fun embed(images: List<ModelImage>): List<FloatArray> = mutex.withLock {
     val out = ArrayList<FloatArray>(images.size)
     for (image in images) out += embedOne(image.jpeg)
@@ -87,6 +102,11 @@ class LiteRtLmImageEmbedder internal constructor(
     while (true) {
       val active = ensureLocked()
       val onGpu = active.backend == AiBackend.GPU
+      if (onGpu && !gpuPolicyAllows()) {
+        // Cantiere 5B: la GPU non e' piu' ammessa adesso (app in primo piano su un telefono da 3-4 GB): si chiude e si riapre su CPU.
+        closeForPolicy()
+        continue
+      }
       val raw = try {
         active.embedImage(jpeg)
       } catch (t: Throwable) {
@@ -118,7 +138,7 @@ class LiteRtLmImageEmbedder internal constructor(
       gpuFallbackReported = true
       diag(AiDiag.AI_GPU_FALLBACK)
     }
-    if (gpuAllowed) {
+    if (gpuAllowed && gpuPolicyAllows()) {
       gpuTrial.begin()
       try {
         return adopt(sessions.open(AiBackend.GPU))
@@ -143,6 +163,14 @@ class LiteRtLmImageEmbedder internal constructor(
   }
 
   private var gpuFallbackReported = gpuAllowed || gpuTrial.crashCount == 0
+
+  /** Chiude il motore GPU perche' la regola di adesso non lo ammette ([gpuNow]); niente ripiego, niente Diagnostica. */
+  private suspend fun closeForPolicy() {
+    gpuTrial.handled()
+    val old = session ?: return
+    session = null
+    old.close()
+  }
 
   private fun adopt(opened: VectorSession): VectorSession {
     session = opened

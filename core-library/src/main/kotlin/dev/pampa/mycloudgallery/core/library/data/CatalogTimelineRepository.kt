@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Il repository della timeline (D2, §1.2): un indice a colonne in memoria, sempre allineato al catalogo.
@@ -52,6 +55,15 @@ import kotlinx.coroutines.sync.withLock
  *
  * Le viste ([view]) per lo stesso filtro sono condivise e seguono l'indice: ogni nuovo indice produce nuove viste,
  * con la mappa del filtro calcolata da chi la legge per primo (di norma il calcolo dei layout).
+ *
+ * **Solo flag** (Cantiere 5B, audit 4): durante il backup il catalogo annuncia a raffica cambiamenti che toccano soltanto i flag
+ * di una cella (`SAFE`, preferito, presenza sul NAS). Se le righe rilette coincidono con l'indice in tutto tranne i flag
+ * ([TimelineFlagPatch]), il nuovo indice **condivide** tutte le colonne di quello di prima e ricopia solo l'array dei flag: niente
+ * fusione di tutte le colonne, e la griglia riconosce che i layout restano validi ([TimelineFlagsOnly.sameLayout]).
+ *
+ * **Zero stalli**: il ciclo che applica i cambiamenti non eredita gli elementi di thread dello scope (la priorita' del lavoro
+ * pesante di fondo, `YieldToApp`, OB-3): l'indice e' cio' che l'utente sta guardando, e con l'app in uso abbassarne la priorita'
+ * lo metteva in coda dietro al backup (la griglia restava indietro e si aggiornava a scatti mentre si scorreva).
  */
 class CatalogTimelineRepository(
   private val source: TimelineSource,
@@ -89,10 +101,25 @@ class CatalogTimelineRepository(
 
   private val rebuildCount = AtomicInteger()
   private val patchCount = AtomicInteger()
+  private val flagPatchCount = AtomicInteger()
 
   /** Quante ricostruzioni complete e quante patch (test, Diagnostica). */
   val rebuilds: Int get() = rebuildCount.get()
   val patches: Int get() = patchCount.get()
+
+  /** Quante delle [patches] hanno cambiato solo i flag (colonne condivise, solo l'array dei flag ricopiato). */
+  val flagPatches: Int get() = flagPatchCount.get()
+
+  /**
+   * Lo scope del ciclo dell'indice: quello ricevuto **senza** i suoi elementi di thread ([ThreadContextElement], di norma il `YieldToApp`
+   * che `GalleryGraph` mette allo scope della galleria). Stesso Job (si ferma con lo scope), stesso gestore degli errori e stesso nome:
+   * cambia solo che i thread su cui gira il ciclo non scendono di priorita' con l'app in uso. Lo [SnapshotWriter] resta su [scope]: la
+   * scrittura del file puo' farsi da parte.
+   */
+  private val loopScope: CoroutineScope = CoroutineScope(withoutThreadElements(scope.coroutineContext))
+
+  /** Solo per i test: il contesto in cui gira il ciclo dell'indice. */
+  internal val loopContext: CoroutineContext get() = loopScope.coroutineContext
 
   /** Le scritture dell'istantanea arrivate al disco. */
   val snapshotWrites: Int get() = writer?.writes ?: 0
@@ -128,8 +155,8 @@ class CatalogTimelineRepository(
   override suspend fun start() {
     if (started.compareAndSet(false, true)) {
       // Iscritti prima di leggere il seq: un cambiamento fra la lettura e l'iscrizione non va perso.
-      scope.launch(start = CoroutineStart.UNDISPATCHED) { source.changes.collect { inbox.send(Message.Change(it)) } }
-      scope.launch(worker) { run() }
+      loopScope.launch(start = CoroutineStart.UNDISPATCHED) { source.changes.collect { inbox.send(Message.Change(it)) } }
+      loopScope.launch(worker) { run() }
     }
     firstSnapshot.await()
   }
@@ -294,7 +321,7 @@ class CatalogTimelineRepository(
   private fun retryLater() {
     failures++
     val wait = (RETRY_BASE_MS shl minOf(failures - 1, 6)).coerceAtMost(RETRY_MAX_MS)
-    scope.launch(worker) {
+    loopScope.launch(worker) {
       delay(wait)
       inbox.trySend(Message.Rebuild)
     }
@@ -343,6 +370,18 @@ class CatalogTimelineRepository(
     val nasRefs = if (onlyNas.isEmpty()) emptyMap() else source.nasRefs(onlyNas.map { MediaId(it.mediaId) })
     val touchesGroups = rows.any { it.groupId != null } || ids.any { id -> current.indexOf(id).let { it >= 0 && current.groupSizeAt(it) > 1 } }
     val sizes = if (structural || touchesGroups) source.groupSizes() else null
+    if (!structural && sizes == null) {
+      // Solo i flag (SAFE durante il backup, preferito, presenza): le colonne restano quelle di prima, si ricopia solo l'array dei flag.
+      val flagsOnly = TimelineFlagPatch.apply(current, ids, rows, refs, nasRefs, seq)
+      if (flagsOnly != null) {
+        patchCount.incrementAndGet()
+        flagPatchCount.incrementAndGet()
+        publish(flagsOnly)
+        // Nessun elemento e' uscito dall'indice: l'istantanea su file puo' aspettare la scrittura accorpata.
+        writer?.schedule(flagsOnly)
+        return
+      }
+    }
     val result = TimelinePatcher.patch(current, ids, rows, refs, sizes, seq, nasRefs)
     if (result.droppedRefs.isNotEmpty() || result.droppedNasRefs.isNotEmpty()) {
       synchronized(recentRefs) {
@@ -369,11 +408,15 @@ class CatalogTimelineRepository(
     firstSnapshot.complete(Unit)
   }
 
-  private companion object {
-    const val TAG = "Library"
-    const val RECENT_REFS = 256
-    const val MAX_REBUILDS_PER_BATCH = 3
-    const val RETRY_BASE_MS = 1_000L
-    const val RETRY_MAX_MS = 60_000L
+  internal companion object {
+    private const val TAG = "Library"
+    private const val RECENT_REFS = 256
+    private const val MAX_REBUILDS_PER_BATCH = 3
+    private const val RETRY_BASE_MS = 1_000L
+    private const val RETRY_MAX_MS = 60_000L
+
+    /** [context] senza gli elementi che cambiano il thread su cui la coroutine riprende (la priorita' del lavoro di fondo, OB-3). */
+    internal fun withoutThreadElements(context: CoroutineContext): CoroutineContext =
+      context.fold(EmptyCoroutineContext as CoroutineContext) { acc, element -> if (element is ThreadContextElement<*>) acc else acc + element }
   }
 }

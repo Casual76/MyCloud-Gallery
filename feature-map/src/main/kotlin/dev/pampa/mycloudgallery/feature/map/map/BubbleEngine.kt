@@ -13,6 +13,8 @@ import dev.pampa.mycloudgallery.feature.map.contract.MapPlaceNames
 import dev.pampa.mycloudgallery.feature.map.ui.FinalFilter
 import java.text.Normalizer
 import kotlin.math.min
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 // LE BOLLE (Fase 9, P4; docs/fase9-progetto.md §2.10 "Bolle" ed "Etichette", D28, D31, E-MAP9, E-MAP15, E-MAP18, E-H9). Dalle celle dell'indice (`GeoClusterIndex`,
 // P3) a **al piu' 60** bolle visibili: le piu' grandi, ognuna con la copertina **dopo il filtro finale dei Nascosti**, il conto e, per le celle grandi, il nome del luogo
@@ -91,6 +93,8 @@ class BubbleEngine(
 
   private suspend fun computeBubbles(index: GeoClusterIndex, viewport: MapViewport, drawable: (MediaId) -> Boolean): List<PlacedBubble> {
     val clusters = index.clusters(viewport.box, viewport.zoom, CELL_DP)
+    // Wave 2C: una camera gia' superata (pan e zoom veloci, `collectLatest` nel controllore) si ferma qui, prima del filtro e delle etichette.
+    currentCoroutineContext().ensureActive()
     if (clusters.isEmpty()) return emptyList()
     val biggest = clusters.sortedWith(compareByDescending<GeoCluster> { it.count }.thenBy { it.key.level }.thenBy { it.key.prefix })
       .take(MapPoints.MAX_BUBBLES)

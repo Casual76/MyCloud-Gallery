@@ -25,6 +25,9 @@
   </plurals>
   <string name="notice_delete_nas_only_title">Questi elementi sono solo sul NAS</string>
   <string name="notice_delete_nas_only_message">Non c’è niente da eliminare dal telefono. Per toglierli dal NAS aprili uno per uno, o usa Cartelle NAS.</string>
+  <!-- Cantiere 7 (Wave 2D): "Rendi disponibile sul telefono" su elementi che hanno già una copia sul telefono. -->
+  <string name="notice_already_on_phone_title">Sono già tutti sul telefono</string>
+  <string name="notice_already_on_phone_message">Questi elementi hanno già una copia nella galleria del telefono: le altre app li vedono già.</string>
   <string name="notice_dismiss">OK</string>
   <string name="notice_similar_too_many_title">Per cercare i simili scegline al massimo %1$s</string>
   <string name="notice_similar_too_many_message">Il risultato somiglia alla media delle foto selezionate: con troppe foto diverse non somiglierebbe a nessuna. Toglierne qualcuna e riprova.</string>

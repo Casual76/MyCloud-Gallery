@@ -29,15 +29,18 @@ class ModelRefreshCacheTest {
     stat = stat.copy(ctimeNanos = 8, mtimeNanos = 9)
     verifier().refreshVerified(spec)
     assertThat(hashes).isEqualTo(2)
+    // Cantiere 5B: anche l'apertura usa il timbro della verifica completa appena fatta (stesso file, mai toccato): nessuna rilettura.
     (verifier().openVerified(spec) as ModelVerifier.Opened.Verified).model.close()
-    assertThat(hashes).isEqualTo(3) // PATH_CHECKED/apertura non usa la cache del refresh
+    assertThat(hashes).isEqualTo(2)
   }
   @Test fun senzaStatNonSiSaltaMaiLaVerifica() = runBlocking {
     val spec = TestModels.spec(TestModels.bytes(10))
     val dir = TestModels.tempDir()
     File(dir, spec.sha256.hex).writeBytes(TestModels.bytes(10))
     var hashes = 0
-    val verifier = ModelVerifier(ModelStore(dir, listOf(spec), { 1L }, ModelCounters()), digest = { channel, size -> hashes++; FileDigest.sha256(channel, size) })
+    // Nessun `stat`, ne' dal descrittore ne' dal percorso: nessun timbro, ogni volta la verifica completa.
+    val verifier = ModelVerifier(ModelStore(dir, listOf(spec), { 1L }, ModelCounters()), digest = { channel, size -> hashes++; FileDigest.sha256(channel, size) },
+      portableStat = { null })
     repeat(2) { verifier.refreshVerified(spec) }
     assertThat(hashes).isEqualTo(2)
   }

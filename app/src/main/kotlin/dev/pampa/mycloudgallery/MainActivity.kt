@@ -34,6 +34,8 @@ import dev.pampa.mycloudgallery.core.security.lock.BiometricPromptAuthenticator
 import dev.pampa.mycloudgallery.core.widget.contract.WidgetTapRequest
 import dev.pampa.mycloudgallery.core.widget.contract.WidgetTapUri
 import dev.pampa.mycloudgallery.core.widget.tap.WidgetTap
+import dev.pampa.mycloudgallery.integrations.SearchShortcut
+import dev.pampa.mycloudgallery.integrations.SearchShortcutRequests
 import dev.pampa.mycloudgallery.notify.OpenMemoriesRequests
 import dev.pampa.mycloudgallery.widget.OpenWidgetRequests
 import dev.pampa.mycloudgallery.window.AppNewWindowPort
@@ -91,6 +93,10 @@ class MainActivity : FragmentActivity() {
   /** Fase 5B (R35): l'indirizzo di un media (`mycloudgallery://media/<uuid>`), il solo id, servito dopo il blocco app. */
   @Inject
   lateinit var openMediaLink: OpenMediaLinkRequests
+
+  /** Cantiere 7 (Wave 2D): il tocco sulla scorciatoia «Cerca foto» (solo l'azione), servito dopo il blocco app: apre Cerca. */
+  @Inject
+  lateinit var openSearch: SearchShortcutRequests
 
   /** Fase 10 (P4, D16): le finestre vive del processo (al piu' due). */
   @Inject
@@ -152,6 +158,8 @@ class MainActivity : FragmentActivity() {
     if (savedInstanceState == null) entry.widgetTap?.let(openWidget::request)
     // L'indirizzo di un media (Fase 5B R35): lo stesso, solo a un avvio vero. Porta il solo id, gia' validato.
     if (savedInstanceState == null) entry.mediaLink?.let(openMediaLink::post)
+    // La scorciatoia «Cerca foto» (Cantiere 7): lo stesso, solo a un avvio vero. Non porta niente.
+    if (entry.opensSearch && savedInstanceState == null) openSearch.request()
     // La pagina da cui parte una finestra nuova (D16): solo alla nascita vera, mai a una ricreazione (la pagina si ritrova dallo stato salvato).
     val start = WindowStartRequest(if (savedInstanceState == null) windowStarts.claim(SystemClock.elapsedRealtime()) else null)
     enableEdgeToEdge()
@@ -190,6 +198,7 @@ class MainActivity : FragmentActivity() {
     if (entry.opensMemories) openMemories.request()
     entry.widgetTap?.let(openWidget::request)
     entry.mediaLink?.let(openMediaLink::post)
+    if (entry.opensSearch) openSearch.request()
     // D16: notifiche e widget riaprono la finestra principale. `singleInstancePerTask` consegna l'intent al task piu' recente, che puo' essere la seconda finestra: la richiesta e'
     // un evento del processo e la serve la principale (`LocalWindowRole`), quindi la si porta davanti. Un ingresso senza azione (l'icona) resta dove e' arrivato.
     if (entry.needsPrimaryWindow && windows.roleOf(taskId) == WindowRole.SECONDARY) {
@@ -243,6 +252,7 @@ class MainActivity : FragmentActivity() {
         opensMemories = incoming?.action == NotifyRules.OPEN_ACTION,
         widgetTap = widgetTapOf(incoming),
         mediaLink = mediaLinkOf(incoming),
+        opensSearch = SearchShortcut.isSearchRequest(incoming),
       )
 
     /**
@@ -261,8 +271,15 @@ class MainActivity : FragmentActivity() {
    * L'intent pulito, se l'azione era quella dei Ricordi, il tocco sul widget (i soli due numeri) se era quella del widget con un URI valido, e il media (il solo id) se era
    * l'indirizzo `mycloudgallery://media/<uuid>` (Fase 5B R35).
    */
-  internal class Entry(val clean: Intent, val opensMemories: Boolean, val widgetTap: WidgetTapRequest? = null, val mediaLink: MediaId? = null) {
-    /** L'ingresso porta una richiesta (un evento interno da servire dopo il blocco), e la serve la finestra principale: i Ricordi, il tocco sul widget, un media. */
-    val needsPrimaryWindow: Boolean get() = opensMemories || widgetTap != null || mediaLink != null
+  internal class Entry(
+    val clean: Intent,
+    val opensMemories: Boolean,
+    val widgetTap: WidgetTapRequest? = null,
+    val mediaLink: MediaId? = null,
+    /** Cantiere 7 (Wave 2D): l'azione della scorciatoia «Cerca foto» ([SearchShortcut.ACTION_SEARCH_PHOTOS]), per uguaglianza esatta. */
+    val opensSearch: Boolean = false,
+  ) {
+    /** L'ingresso porta una richiesta (un evento interno da servire dopo il blocco), e la serve la finestra principale: i Ricordi, il tocco sul widget, un media, Cerca. */
+    val needsPrimaryWindow: Boolean get() = opensMemories || widgetTap != null || mediaLink != null || opensSearch
   }
 }

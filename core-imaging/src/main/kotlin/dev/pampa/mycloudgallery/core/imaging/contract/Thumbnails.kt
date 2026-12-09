@@ -22,6 +22,13 @@ enum class ThumbBucket(val px: Int) {
   /** I livelli lontani (Anni, Mesi): celle di circa 56-80 dp. */
   S(160),
 
+  /**
+   * Cantiere 5B (fascia bassa): le celle piccole che passano i 160 px (Mesi e Anni su uno schermo denso, Giorni sui telefoni da 3-4 GB con
+   * densita' 2-2,4). Prima prendevano la 320: con la 240 una miniatura occupa poco piu' della meta' (240x240 contro 320x320 pixel) e si decodifica
+   * prima. Sta fra S e M nell'ordine delle taglie: [covering] la sceglie da sola per le celle fra 161 e 240 px.
+   */
+  SM(240),
+
   /** Il livello Giorni (celle di circa 100 dp) e la griglia giustificata. */
   M(320),
 
@@ -32,6 +39,13 @@ enum class ThumbBucket(val px: Int) {
   companion object {
     /** La taglia piu' piccola che copre [sidePx] pixel; oltre l'ultima, la piu' grande. */
     fun covering(sidePx: Int): ThumbBucket = entries.firstOrNull { it.px >= sidePx } ?: entries.last()
+
+    /**
+     * Le altre taglie da mostrare mentre [bucket] non e' ancora in memoria (un cambio di livello non fa lampeggiare i segnaposto): prima le piu'
+     * grandi, dalla piu' vicina (piu' nitide), poi le piu' piccole, dalla piu' vicina. Vale per ogni taglia, anche per quelle aggiunte dopo.
+     */
+    fun fallbacksOf(bucket: ThumbBucket): List<ThumbBucket> =
+      entries.filter { it.px > bucket.px }.sortedBy { it.px } + entries.filter { it.px < bucket.px }.sortedByDescending { it.px }
   }
 }
 

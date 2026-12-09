@@ -141,6 +141,27 @@ interface MediaDocuments {
    * di [dev.pampa.mycloudgallery.feature.integrations.provider.DocumentPolicy.PREPARE_DEADLINE_MS] invece di quello di una lettura.
    */
   fun preparesOnOpen(): Boolean = false
+
+  /**
+   * Cantiere 7 (Wave 2D): la radice annuncia la ricerca (`Root.FLAG_SUPPORTS_SEARCH`) solo se questa porta sa cercare ([search]). Di serie no: un
+   * provider senza ricerca non la promette a DocumentsUI.
+   */
+  fun supportsSearch(): Boolean = false
+
+  /**
+   * Cantiere 7: i media che corrispondono a [query] (al piu' [limit]), **solo** dalla vista di adesso e senza nascosti (il filtro finale fallisce
+   * chiuso). La query e' un dato dell'utente: mai nei log. Di serie nessun risultato.
+   */
+  suspend fun search(query: String, limit: Int): List<DocumentEntry> = emptyList()
+
+  /** Cantiere 7: i file hanno una miniatura (`Document.FLAG_SUPPORTS_THUMBNAIL`) solo se questa porta la sa dare ([thumbnail]). */
+  fun supportsThumbnails(): Boolean = false
+
+  /**
+   * Cantiere 7: la miniatura di [id] come **JPEG senza metadati** (niente EXIF, niente GPS), lato lungo al piu' [sizePx], solo dalla cache locale (mai
+   * l'originale scaricato dal NAS), o null. Un media nascosto, sparito o non piu' nella vista non ha miniatura. Di serie null.
+   */
+  suspend fun thumbnail(id: DocumentId, sizePx: Int): ByteArray? = null
 }
 
 /**

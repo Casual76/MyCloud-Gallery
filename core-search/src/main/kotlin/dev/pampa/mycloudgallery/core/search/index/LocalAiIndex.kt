@@ -27,6 +27,7 @@ import kotlin.concurrent.write
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -133,6 +134,20 @@ class LocalAiIndex(
    */
   val version: StateFlow<Long> get() = changes
 
+  private val searchable = MutableStateFlow(0L)
+
+  /**
+   * Wave 2C: cresce quando cambia cio' che una ricerca puo' trovare: a ogni cambiamento di [version] (vettori e testo arrivati dalla replica o dal
+   * calcolo, ritirati, riparati) **e** quando le righe SQL del testo letto si allineano al registro (la riconciliazione differita dopo [open]). Cerca la
+   * segue (`SearchData.contentVersion`) per rifare da sola la ricerca in vista. Solo un contatore: nessuna chiave, nessun testo.
+   */
+  val contentVersion: StateFlow<Long> get() = searchable
+
+  /** Wave 2C: vero finche' restano righe del testo da allineare al registro (la riconciliazione dopo un'apertura differita, [reconcileTexts]). */
+  val textsPending: Boolean get() = reconciling
+
+  @Volatile private var reconciling = false
+
   /** Chi impara le parole dei testi nuovi (il vocabolario dei refusi del motore). */
   @Volatile internal var textListener: ((String) -> Unit)? = null
 
@@ -145,10 +160,16 @@ class LocalAiIndex(
    * Apre l'indice: rilegge il registro, la prima passata dal suo file (o la ricostruisce) e riconcilia le righe SQL, anche mancanti. Se
    * l'apertura fallisce (R1: file illeggibile, memoria), l'indice si **ricostruisce vuoto** e chiede di riavere tutto (la replica
    * riconsegna, il calcolo rifa'): mai una ricerca ferma per tutto il processo.
+   *
+   * Wave 2C, [deferTextReconcile]: l'apertura **non** aspetta l'allineamento delle righe SQL del testo letto (su un archivio grande sono decine di
+   * migliaia di righe riscritte): vettori, registro e scelte sono pronti subito, e le ricerche per data, tipo, luogo, persona e testo gia' nelle righe
+   * rispondono da subito. Le righe si allineano poi con [reconcileTexts], a blocchi, senza tenere fermi calcolo e replica; quando finisce,
+   * [contentVersion] cresce e Cerca rifa' la ricerca in vista. Le righe vecchie di chiavi tolte non fanno danni nel frattempo: il testo si riporta alle
+   * celle solo per le chiavi che il registro sceglie ancora.
    */
-  suspend fun open(): Unit = writes.withLock {
+  suspend fun open(deferTextReconcile: Boolean = false): Unit = writes.withLock {
     try {
-      openLocked()
+      openLocked(deferTexts = deferTextReconcile)
     } catch (e: CancellationException) {
       throw e
     } catch (e: TextRowsUnavailable) {
@@ -158,6 +179,23 @@ class LocalAiIndex(
       resetLocked()
     } catch (e: OutOfMemoryError) {
       resetLocked()
+    }
+  }
+
+  /**
+   * Wave 2C: allinea le righe SQL del testo letto al registro dopo un'apertura differita ([open] con `deferTextReconcile`). Lavora **a blocchi** di
+   * [TEXT_BATCH] chiavi, ognuno sotto il lucchetto delle scritture: fra un blocco e l'altro passano le scritture del calcolo e della replica (che, se
+   * arrivano prima, finiscono loro il lavoro: stesso elenco delle chiavi in attesa). Idempotente e cancellabile fra un blocco e l'altro; un guasto SQL
+   * lascia le chiavi in attesa per il prossimo giro (la manutenzione, la prossima scrittura). Alla fine [contentVersion] cresce.
+   */
+  suspend fun reconcileTexts() {
+    while (true) {
+      val more = writes.withLock {
+        if (vectorFile == null) return
+        syncTextsChunk()
+      }
+      if (!more) break
+      kotlinx.coroutines.yield()
     }
   }
 
@@ -396,6 +434,7 @@ class LocalAiIndex(
     lock.write {
       keys.forEach { setVectorChoice(it, null) }
       changes.value++
+      searchable.update { it + 1 }
     }
     counters.corruptRecords.addAndGet(keys.size)
     counters.rebuilt.incrementAndGet()
@@ -508,7 +547,7 @@ class LocalAiIndex(
 
   // ---- Interni: apertura e scritture ----
 
-  private suspend fun openLocked() {
+  private suspend fun openLocked(deferTexts: Boolean = false) {
     dir.mkdirs()
     val report = ledger.open()
     val coarse = CoarseFile.read(coarseFile(), ledger.generation)
@@ -535,6 +574,7 @@ class LocalAiIndex(
       }
       for ((key, holders) in ledger.texts) best(holders, AiClass.OCR)?.let { (o, h) -> chosenTexts[key] = Chosen(o, h.recipe, IntArray(0), h) }
       changes.value++
+      searchable.update { it + 1 }
     }
     deleteOtherGenerations()
     if (bad.isNotEmpty()) ledger.commit(bad)
@@ -543,7 +583,9 @@ class LocalAiIndex(
     pendingTexts.clear()
     pendingTexts.addAll(ledger.texts.keys)
     pendingTexts.addAll(ledger.dropped)
-    syncTexts()
+    // Wave 2C: con l'apertura differita le righe si allineano dopo ([reconcileTexts]); le ricerche non aspettano.
+    reconciling = pendingTexts.isNotEmpty()
+    if (!deferTexts) syncTexts()
     val rebuilt = coarseDirty && (coarse == null || coarse.size < slotCount / 2)
     if (coarseDirty) writeCoarse()
     if (report.lost) repair.redeliverAll()
@@ -584,6 +626,7 @@ class LocalAiIndex(
         if (b == null) chosenTexts.remove(key) else chosenTexts[key] = Chosen(b.first, b.second.recipe, IntArray(0), b.second)
       }
       changes.value++
+      searchable.update { it + 1 }
     }
     syncTexts()
     compactIfNeededLocked()
@@ -594,27 +637,41 @@ class LocalAiIndex(
    * un retry nello stesso processo (anche `savedFor`) riprende il lavoro. Alla riapertura il registro ricostruisce l'intero elenco.
    */
   private suspend fun syncTexts() {
-    if (pendingTexts.isEmpty()) return
+    while (syncTextsChunk()) Unit
+  }
+
+  /**
+   * Un blocco di [TEXT_BATCH] chiavi della proiezione ([syncTexts]); vero se ne restano altre. Wave 2C: le righe scritte o tolte fanno crescere
+   * [contentVersion] (il testo nuovo diventa cercabile: Cerca rifa' la ricerca in vista).
+   */
+  private suspend fun syncTextsChunk(): Boolean {
+    if (pendingTexts.isEmpty()) {
+      reconciling = false
+      return false
+    }
     try {
-      for (chunk in pendingTexts.toList().chunked(TEXT_BATCH)) {
-        val records = chunk.mapNotNull { key ->
-          val holding = ledger.texts[key]?.let { best(it, AiClass.OCR) }?.second ?: return@mapNotNull null
-          val ref = holding.text ?: return@mapNotNull null
-          val text = ledger.readText(ref) ?: throw IOException("Corpo del testo non leggibile.")
-          textRecord(key, holding.recipe, ref.engine, ref.source, ref.lines, ref.chars, text)
-        }
-        if (records.isNotEmpty()) texts.replace(records)
-        val present = records.mapTo(HashSet()) { it.contentKey }
-        val gone = chunk.filter { it !in present }
-        if (gone.isNotEmpty()) texts.remove(gone)
-        textListener?.let { listen -> records.forEach { listen(it.text) } }
-        pendingTexts.removeAll(chunk.toSet())
+      val chunk = pendingTexts.take(TEXT_BATCH)
+      val records = chunk.mapNotNull { key ->
+        val holding = ledger.texts[key]?.let { best(it, AiClass.OCR) }?.second ?: return@mapNotNull null
+        val ref = holding.text ?: return@mapNotNull null
+        val text = ledger.readText(ref) ?: throw IOException("Corpo del testo non leggibile.")
+        textRecord(key, holding.recipe, ref.engine, ref.source, ref.lines, ref.chars, text)
       }
+      if (records.isNotEmpty()) texts.replace(records)
+      val present = records.mapTo(HashSet()) { it.contentKey }
+      val gone = chunk.filter { it !in present }
+      if (gone.isNotEmpty()) texts.remove(gone)
+      textListener?.let { listen -> records.forEach { listen(it.text) } }
+      pendingTexts.removeAll(chunk.toSet())
+      if (records.isNotEmpty() || gone.isNotEmpty()) searchable.update { it + 1 }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       throw TextRowsUnavailable(e)
     }
+    val more = pendingTexts.isNotEmpty()
+    if (!more) reconciling = false
+    return more
   }
 
   /** Distinta dal registro illeggibile: `open` non deve cancellare i corpi durevoli per un errore SQL. */

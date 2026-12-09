@@ -5,6 +5,8 @@ import android.content.Intent
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareHolder
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareIntents
+import dev.pampa.mycloudgallery.feature.integrations.quick.RecentShareTargets
+import dev.pampa.mycloudgallery.feature.integrations.quick.ShareTarget
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareLease
 import dev.pampa.mycloudgallery.feature.integrations.share.SharePreparation
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareStop
@@ -39,8 +41,17 @@ import kotlinx.coroutines.launch
 /** Chi ha chiesto la condivisione: chi ne mostra l'avanzamento e il rifiuto. */
 enum class ShareOrigin { VIEWER, LIBRARY }
 
-/** La scelta dell'app da lanciare. La copia passa al custode solo se la scelta parte davvero. */
-class ShareLaunch internal constructor(val intent: Intent, val origin: ShareOrigin, internal val lease: ShareLease, val serial: Long) {
+/**
+ * La scelta dell'app da lanciare. La copia passa al custode solo se la scelta parte davvero. Cantiere 7: [target] e' l'app dell'invio rapido (un intento
+ * esplicito, senza la scelta): se non parte (disinstallata), si dimentica.
+ */
+class ShareLaunch internal constructor(
+  val intent: Intent,
+  val origin: ShareOrigin,
+  internal val lease: ShareLease,
+  val serial: Long,
+  internal val target: ShareTarget? = null,
+) {
   override fun toString(): String = "ShareLaunch(${origin.name}, #$serial)"
 }
 
@@ -56,6 +67,13 @@ class AppShares(
   val removeLocation: StateFlow<Boolean>,
   private val holder: ShareHolder,
   private val scope: CoroutineScope,
+  /**
+   * Cantiere 7: la scelta dell'app per un intento di condivisione. `:app` lega `ShareChooser.chooser` (con il ritorno dell'app scelta, per l'invio rapido);
+   * di serie la scelta semplice, come prima.
+   */
+  private val chooser: (Intent) -> Intent = { Intent.createChooser(it, null) },
+  /** Cantiere 7: le ultime app scelte (l'invio rapido); null = nessun invio rapido. */
+  val recentTargets: RecentShareTargets? = null,
 ) {
 
   private val launchFlow = MutableStateFlow<ShareLaunch?>(null)
@@ -88,9 +106,13 @@ class AppShares(
     launchFlow.compareAndSet(launch, null)
     if (ok) {
       holder.hold(launch.lease)
+      // Cantiere 7: l'invio rapido e' partito: quell'app torna in testa.
+      launch.target?.let { recentTargets?.record(it) }
     } else {
       launch.lease.release()
       channel(launch.origin).idle()
+      // Cantiere 7: un'app dell'invio rapido che non parte piu' (disinstallata) si dimentica.
+      launch.target?.let { recentTargets?.forget(it) }
     }
   }
 
@@ -122,6 +144,12 @@ class AppShares(
     /** "Condividi": secondo l'impostazione di adesso. */
     fun start(ids: List<MediaId>) = start(ids, removeLocation.value)
 
+    /**
+     * Cantiere 7, l'invio rapido: come [start] (stessa preparazione, stessa impostazione), ma a cose pronte l'intento va **esplicito** a [target], senza la
+     * scelta dell'app. Se l'app non parte (disinstallata) la copia si toglie e l'app si dimentica.
+     */
+    fun startTo(ids: List<MediaId>, target: ShareTarget) = start(ids, removeLocation.value, target)
+
     /** "Condividi con la posizione": la scelta esplicita dell'utente dopo un rifiuto. */
     fun shareWithLocation() {
       if (last.isNotEmpty()) start(last, removeLocation = false)
@@ -146,7 +174,7 @@ class AppShares(
       stateFlow.value = BackupShareUi.Idle
     }
 
-    private fun start(ids: List<MediaId>, removeLocation: Boolean) {
+    private fun start(ids: List<MediaId>, removeLocation: Boolean, target: ShareTarget? = null) {
       job?.cancel()
       dropPendingLaunch()
       last = ids
@@ -161,7 +189,9 @@ class AppShares(
               return@launch
             }
             stateFlow.value = BackupShareUi.Ready(verified = prepared.stripped, direct = prepared.files.size - prepared.stripped)
-            launchFlow.value = ShareLaunch(Intent.createChooser(ShareIntents.send(prepared.files), null), origin, prepared.lease, next())
+            val send = ShareIntents.send(prepared.files)
+            val intent = if (target != null) send.setComponent(target.component) else chooser(send)
+            launchFlow.value = ShareLaunch(intent, origin, prepared.lease, next(), target)
           }
           is SharePreparation.Stopped -> stateFlow.value = BackupShareUi.Refused(
             message = shareStopText(context, prepared.stop),

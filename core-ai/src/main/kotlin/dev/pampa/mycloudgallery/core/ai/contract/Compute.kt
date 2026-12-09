@@ -63,6 +63,13 @@ enum class AiStop {
 
   /** Il NAS non risponde. */
   NAS_UNREACHABLE,
+
+  /**
+   * Cantiere 5B: la memoria del telefono e' scarsa (`ActivityManager.MemoryInfo.lowMemory`, o la memoria disponibile sotto la soglia del
+   * sistema): la tappa si ferma pulita, al confine del lotto o del media (tutto cio' che e' finito e' gia' salvato), e il motore si rilascia
+   * prima che Android chiuda il processo (LMKD). `AiComputeWorker` riprova dopo una pausa.
+   */
+  MEMORY_LOW,
 }
 
 /** La tappa del calcolo (§2.2): `AiComputeWorker` di :app la chiama dentro `StagedRun` (P11). */

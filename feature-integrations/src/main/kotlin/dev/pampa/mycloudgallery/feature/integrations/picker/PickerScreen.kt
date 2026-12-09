@@ -3,11 +3,15 @@ package dev.pampa.mycloudgallery.feature.integrations.picker
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,12 +20,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,20 +52,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
@@ -62,11 +81,19 @@ import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMode
 import dev.antigravity.fluidengine.ui.fluid.FluidSelectionState
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.fluidDragSelection
+import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBack
+import dev.antigravity.fluidengine.ui.fluid.icons.CalendarMonth
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
 import dev.antigravity.fluidengine.ui.fluid.icons.Close
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
 import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
 import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Search
 import dev.antigravity.fluidengine.ui.fluid.icons.Settings
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryDialog
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeIconButton
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryBadge
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryBadgeView
@@ -88,6 +115,10 @@ import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.feature.integrations.R
 import dev.pampa.mycloudgallery.feature.integrations.provider.DocumentPolicy
 import dev.pampa.mycloudgallery.feature.integrations.provider.NasUnreachableReason
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationAlbum
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationCategory
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationChip
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationChipKind
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareStop
 import kotlin.math.max
 import kotlin.math.min
@@ -99,6 +130,11 @@ import kotlin.math.min
 //
 // **Con l'app bloccata la griglia non e' nemmeno in composizione** (E-X7): lo stato [PickerScreenState.LOCKED] mostra solo lo sblocco.
 // Nessuna cella porta un nome di file: la descrizione per TalkBack dice solo "Foto"/"Video" e dove sta.
+//
+// Cantiere 7 (Wave 2D): sopra la griglia la barra di ricerca (se c'e' il motore), le schede rapide (Recenti · Album · Preferiti · Video · Solo sul NAS)
+// e, durante una ricerca, i chip di cio' che il motore ha capito (date, luoghi, tipi, persone). Tutto in colonna con la griglia (mai sopra una foto), ogni
+// controllo alto almeno 48 dp con il suo ruolo (scheda, pulsante, campo), le schede vanno a capo invece di scorrere (nessun controllo mezzo fuori dallo
+// schermo). I chip sono solo da leggere (non si toccano). Un album si apre dalla sua riga e si chiude con "Tutti gli album".
 
 /** Le dimensioni della schermata. */
 private object PickerDimens {
@@ -109,6 +145,13 @@ private object PickerDimens {
   val NoticeRadius = FluidRadius.Card
   val DeliveryPreviewSize = 88.dp
   val PreviewMaxHeight = 360.dp
+
+  // Cantiere 7.
+  val SearchHeight = 52.dp
+  val TabGap = 6.dp
+  val AlbumRowHeight = 64.dp
+  val AlbumCover = 48.dp
+  const val MaxChips = 8
 }
 
 /** Cio' che serve a disegnare le celle: le miniature, i segnaposto e come arrivare al riferimento di un media. */
@@ -130,6 +173,16 @@ class PickerActions(
   val onDismissNotice: () -> Unit = {},
   /** "Annulla" mentre si preparano le copie senza posizione. */
   val onCancelDelivery: () -> Unit = {},
+  /** Cantiere 7: una scheda rapida. */
+  val onSelectCategory: (IntegrationCategory) -> Unit = {},
+  /** Cantiere 7: il testo della barra di ricerca. */
+  val onQueryChange: (String) -> Unit = {},
+  /** Cantiere 7: "Cancella la ricerca". */
+  val onClearQuery: () -> Unit = {},
+  /** Cantiere 7: apre un album della scheda "Album". */
+  val onOpenAlbum: (IntegrationAlbum) -> Unit = {},
+  /** Cantiere 7: "Tutti gli album". */
+  val onCloseAlbum: () -> Unit = {},
 )
 
 @Composable
@@ -277,8 +330,36 @@ private fun PickerBody(ui: PickerUi, request: PickerRequest, env: PickerEnv, act
   Column(modifier = Modifier.fillMaxSize()) {
     val notice = ui.notice
     if (notice != null) PickerNoticeBanner(notice, actions.onDismissNotice)
-    if (ui.items.size == 0) {
-      PickerMessage(
+    // Cantiere 7: la ricerca, le schede, i chip interpretati, l'album aperto.
+    if (ui.searchAvailable) PickerSearchBar(query = ui.query, searching = ui.searching, onChange = actions.onQueryChange, onClear = actions.onClearQuery)
+    PickerTabs(selected = ui.category, onSelect = actions.onSelectCategory)
+    if (ui.searchActive && ui.chips.isNotEmpty()) PickerChips(ui.chips)
+    val album = ui.album
+    if (ui.category == IntegrationCategory.ALBUMS && album != null) PickerAlbumHeader(album, actions.onCloseAlbum)
+    when {
+      ui.showsAlbumList -> PickerAlbumList(ui.albums, env, actions.onOpenAlbum, Modifier.weight(1f).fillMaxWidth())
+      ui.items.size == 0 && ui.searchActive -> if (ui.searching) {
+        PickerSearching()
+      } else {
+        PickerMessage(
+          icon = FluidIcons.Search,
+          tone = GalleryIllustrationTone.Brand,
+          title = stringResource(R.string.integrations_picker_search_empty_title),
+          detail = stringResource(R.string.integrations_picker_search_empty_detail),
+          action = null,
+          onAction = null,
+        )
+      }
+      ui.items.size == 0 && ui.category != IntegrationCategory.RECENT -> PickerMessage(
+        icon = FluidIcons.PhotoLibrary,
+        tone = GalleryIllustrationTone.Brand,
+        title = stringResource(R.string.integrations_picker_category_empty_title),
+        detail = stringResource(R.string.integrations_picker_category_empty_detail),
+        action = null,
+        onAction = null,
+        detailBehindInfo = true,
+      )
+      ui.items.size == 0 -> PickerMessage(
         icon = FluidIcons.PhotoLibrary,
         tone = GalleryIllustrationTone.Brand,
         title = stringResource(R.string.integrations_picker_empty_title),
@@ -288,11 +369,279 @@ private fun PickerBody(ui: PickerUi, request: PickerRequest, env: PickerEnv, act
         // CU-39 (fase I): e' un perche', non un'istruzione: dietro la «i» (TalkBack lo sente).
         detailBehindInfo = true,
       )
-    } else {
-      PickerGrid(ui, request, env, actions, Modifier.weight(1f).fillMaxWidth())
+      else -> PickerGrid(ui, request, env, actions, Modifier.weight(1f).fillMaxWidth())
     }
   }
 }
+
+// --- Ricerca, schede, chip, album (Cantiere 7) ----------------------------------------------------------------------------
+
+/** La barra di ricerca: un campo alto almeno 48 dp con il suo nome, il segno di "sto cercando" e "Cancella la ricerca" (48 dp) quando c'e' testo. */
+@Composable
+private fun PickerSearchBar(query: String, searching: Boolean, onChange: (String) -> Unit, onClear: () -> Unit) {
+  val scheme = MaterialTheme.colorScheme
+  val label = stringResource(R.string.integrations_picker_search_label)
+  val focus = LocalFocusManager.current
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 12.dp, vertical = 4.dp)
+      .heightIn(min = PickerDimens.SearchHeight)
+      .background(scheme.surfaceContainerHigh, FluidCapsuleShape)
+      .padding(start = 16.dp, end = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Icon(imageVector = FluidIcons.Search, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    Box(modifier = Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+      if (query.isEmpty()) {
+        // Il segnaposto e' solo da vedere: il campo ha gia' il suo nome per TalkBack.
+        Text(
+          text = stringResource(R.string.integrations_picker_search_hint),
+          modifier = Modifier.clearAndSetSemantics {},
+          style = MaterialTheme.typography.bodyLarge,
+          color = scheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      BasicTextField(
+        value = query,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+        cursorBrush = SolidColor(scheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = GalleryDimens.MinTouchTarget)
+          .semantics { contentDescription = label },
+        decorationBox = { inner -> Box(modifier = Modifier.heightIn(min = GalleryDimens.MinTouchTarget), contentAlignment = Alignment.CenterStart) { inner() } },
+      )
+    }
+    if (searching) FluidSpinner(size = 18.dp)
+    if (query.isNotEmpty()) {
+      GalleryChromeIconButton(icon = FluidIcons.Close, contentDescription = stringResource(R.string.integrations_picker_search_clear), onClick = onClear)
+    }
+  }
+}
+
+/** Le schede rapide: vanno a capo invece di scorrere (nessuna mezza fuori dallo schermo), ognuna alta e larga almeno 48 dp, ruolo "scheda". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickerTabs(selected: IntegrationCategory, onSelect: (IntegrationCategory) -> Unit) {
+  val scheme = MaterialTheme.colorScheme
+  FlowRow(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(PickerDimens.TabGap),
+  ) {
+    for (category in IntegrationCategory.entries) {
+      val on = category == selected
+      val label = stringResource(tabLabelOf(category))
+      Box(
+        modifier = Modifier
+          .heightIn(min = GalleryDimens.MinTouchTarget)
+          .widthIn(min = GalleryDimens.MinTouchTarget)
+          .semantics { this.selected = on }
+          .fluidPressable(onClick = { onSelect(category) }, role = Role.Tab, focusShape = FluidCapsuleShape)
+          .padding(vertical = 4.dp)
+          .then(
+            if (on) {
+              Modifier.background(scheme.secondaryContainer, FluidCapsuleShape)
+            } else {
+              Modifier.border(1.dp, scheme.outlineVariant, FluidCapsuleShape)
+            },
+          )
+          .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = label,
+          style = MaterialTheme.typography.labelLarge,
+          color = if (on) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
+
+private fun tabLabelOf(category: IntegrationCategory): Int = when (category) {
+  IntegrationCategory.RECENT -> R.string.integrations_picker_tab_recent
+  IntegrationCategory.ALBUMS -> R.string.integrations_picker_tab_albums
+  IntegrationCategory.FAVORITES -> R.string.integrations_picker_tab_favorites
+  IntegrationCategory.VIDEOS -> R.string.integrations_picker_tab_videos
+  IntegrationCategory.NAS_ONLY -> R.string.integrations_picker_tab_nas_only
+}
+
+/** I chip di cio' che il motore ha capito: solo da leggere, ognuno con il suo genere per TalkBack ("Luogo: Roma"). Vanno a capo. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickerChips(chips: List<IntegrationChip>) {
+  val scheme = MaterialTheme.colorScheme
+  Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Text(
+      text = stringResource(R.string.integrations_picker_chips_title),
+      style = MaterialTheme.typography.labelMedium,
+      color = scheme.onSurfaceVariant,
+    )
+    FlowRow(
+      modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      for (chip in chips.take(PickerDimens.MaxChips)) {
+        val description = chipDescription(chip)
+        Row(
+          modifier = Modifier
+            .background(scheme.tertiaryContainer, FluidCapsuleShape)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clearAndSetSemantics { contentDescription = description },
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(imageVector = chipIconOf(chip.kind), contentDescription = null, tint = scheme.onTertiaryContainer, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = chip.label,
+            style = MaterialTheme.typography.labelLarge,
+            color = scheme.onTertiaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun chipDescription(chip: IntegrationChip): String = stringResource(
+  when (chip.kind) {
+    IntegrationChipKind.DATE -> R.string.integrations_picker_chip_date
+    IntegrationChipKind.PLACE -> R.string.integrations_picker_chip_place
+    IntegrationChipKind.TYPE -> R.string.integrations_picker_chip_type
+    IntegrationChipKind.PERSON -> R.string.integrations_picker_chip_person
+    IntegrationChipKind.WORD -> R.string.integrations_picker_chip_word
+    IntegrationChipKind.OTHER -> R.string.integrations_picker_chip_other
+  },
+  chip.label,
+)
+
+private fun chipIconOf(kind: IntegrationChipKind): ImageVector = when (kind) {
+  IntegrationChipKind.DATE -> FluidIcons.CalendarMonth
+  IntegrationChipKind.PLACE -> FluidIcons.LocationOn
+  IntegrationChipKind.TYPE -> FluidIcons.PhotoLibrary
+  IntegrationChipKind.PERSON -> FluidIcons.Person
+  IntegrationChipKind.WORD, IntegrationChipKind.OTHER -> FluidIcons.Search
+}
+
+/** "Sto cercando": niente da toccare. */
+@Composable
+private fun PickerSearching() {
+  Column(
+    modifier = Modifier.fillMaxSize().padding(24.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+  ) {
+    FluidSpinner(size = 32.dp)
+    Text(
+      text = stringResource(R.string.integrations_picker_search_searching),
+      modifier = Modifier.padding(top = 12.dp),
+      style = MaterialTheme.typography.bodyLarge,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
+/** L'album aperto: "Tutti gli album" (48 dp) e il titolo. */
+@Composable
+private fun PickerAlbumHeader(album: IntegrationAlbum, onBack: () -> Unit) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    GalleryChromeIconButton(icon = FluidIcons.ArrowBack, contentDescription = stringResource(R.string.integrations_picker_album_back), onClick = onBack)
+    Text(
+      text = album.title,
+      modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+      style = MaterialTheme.typography.titleSmall,
+      color = MaterialTheme.colorScheme.onSurface,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+/** Gli album con la copertina (se visibile), il titolo e quanti elementi: una riga da 64 dp per album, ruolo "pulsante". */
+@Composable
+private fun PickerAlbumList(albums: List<IntegrationAlbum>?, env: PickerEnv, onOpen: (IntegrationAlbum) -> Unit, modifier: Modifier) {
+  if (albums == null) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) { FluidSpinner(size = 32.dp) }
+    return
+  }
+  if (albums.isEmpty()) {
+    PickerMessage(
+      icon = FluidIcons.PhotoLibrary,
+      tone = GalleryIllustrationTone.Brand,
+      title = stringResource(R.string.integrations_picker_albums_empty_title),
+      detail = stringResource(R.string.integrations_picker_albums_empty_detail),
+      action = null,
+      onAction = null,
+      detailBehindInfo = true,
+    )
+    return
+  }
+  // Le copertine come richieste "da tenere" accanto alla finestra (non sono la griglia): si tolgono quando l'elenco sparisce.
+  LaunchedEffect(albums, env) {
+    env.loader.keep(ALBUM_COVERS_OWNER, albums.mapNotNull { album -> album.cover?.let { id -> env.refOf(id)?.let { ThumbRequest(coverKey(id), it) } } })
+  }
+  DisposableEffect(env) { onDispose { env.loader.keep(ALBUM_COVERS_OWNER, emptyList()) } }
+  LazyColumn(modifier = modifier, contentPadding = PaddingValues(vertical = 4.dp)) {
+    items(albums, key = { it.key.value }) { album -> PickerAlbumRow(album, env, onOpen) }
+  }
+}
+
+@Composable
+private fun PickerAlbumRow(album: IntegrationAlbum, env: PickerEnv, onOpen: (IntegrationAlbum) -> Unit) {
+  val scheme = MaterialTheme.colorScheme
+  val count = pluralStringResource(R.plurals.integrations_picker_album_count, album.count, album.count)
+  val cover = album.cover
+  val ref = remember(cover) { cover?.let(env.refOf) }
+  val thumbnail: ImageBitmap? = if (cover != null && ref != null) env.loader.image(coverKey(cover), ref).value else null
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .heightIn(min = PickerDimens.AlbumRowHeight)
+      .semantics(mergeDescendants = true) {}
+      .fluidPressable(onClick = { onOpen(album) }, role = Role.Button)
+      .padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(
+      modifier = Modifier
+        .size(PickerDimens.AlbumCover)
+        .clip(ContinuousCornerShape(FluidRadius.Small))
+        .background(scheme.surfaceContainerHighest),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (thumbnail != null) {
+        Image(bitmap = thumbnail, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+      } else {
+        Icon(imageVector = FluidIcons.PhotoLibrary, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+      }
+    }
+    Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+      Text(text = album.title, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(text = count, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Icon(imageVector = FluidIcons.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+  }
+}
+
+private fun coverKey(id: MediaId): ThumbKey = ThumbKey(id, DEFAULT_VERSION_KEY, ThumbBucket.S)
+
+private const val ALBUM_COVERS_OWNER = "picker-albums"
 
 // TODO(R36, MG-04): passare `PickerGrid` su `FluidPreviewGrid` non appena R36 porta
 // `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp (in R35 `FluidPreviewGrid` monta `FluidFastScroller` a 24 dp
@@ -443,7 +792,7 @@ private fun PickerPreviewDialog(
     append(stringResource(if (kind == MediaKind.VIDEO) R.string.integrations_picker_cell_video else R.string.integrations_picker_cell_photo))
     if (nasOnly) append(", ").append(stringResource(R.string.integrations_picker_cell_nas_only))
   }
-  Dialog(onDismissRequest = onDismiss) {
+  GalleryDialog(onDismissRequest = onDismiss) {
     val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
     SideEffect { if (dialogWindow != null) OverlayShield.protect(dialogWindow) }
     Surface(

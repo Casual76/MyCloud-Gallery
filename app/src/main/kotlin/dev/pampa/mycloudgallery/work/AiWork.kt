@@ -16,7 +16,11 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import dev.pampa.mycloudgallery.ai.AiDeviceMemory
 import dev.pampa.mycloudgallery.ai.AiGraph
+import dev.pampa.mycloudgallery.ai.CpuIntensive
+import dev.pampa.mycloudgallery.ai.CpuTurns
+import dev.pampa.mycloudgallery.ai.Turn
 import dev.pampa.mycloudgallery.ai.AiKilledByMemory
 import dev.pampa.mycloudgallery.ai.AiStack
 import dev.pampa.mycloudgallery.ai.AiStageMark
@@ -262,6 +266,13 @@ class AiStages(private val graph: AppGraph, private val ai: AiGraph, noBackup: F
   private val mark = AiStageMark(File(noBackup, AiStageMark.FILE))
 
   /**
+   * Cantiere 5B: l'ultima tappa si e' fermata pulita per memoria scarsa ([AiStop.MEMORY_LOW]: risultati salvati, motore rilasciato). Non e'
+   * "altro lavoro subito" (niente tappa che riparte e si riferma in un ciclo): `AiComputeWorker` la riprogramma dopo una pausa.
+   */
+  @Volatile var memoryStopped: Boolean = false
+    private set
+
+  /**
    * Una tappa. [only] (XS-3): "Analizza adesso" dal visore, una richiesta dell'utente **non confermata** e **solo per i media chiesti**; senza,
    * [user] distingue "Indicizza ora" (confermata, tutto) dal lavoro in background.
    */
@@ -294,12 +305,19 @@ class AiStages(private val graph: AppGraph, private val ai: AiGraph, noBackup: F
   }
 
   private suspend fun stage(request: WorkRequest, only: Boolean): StageOutcome {
+    memoryStopped = false
     val outcome = StagedRun(request = request, rules = graph.stageRules(), ledger = graph.trafficLedger, checkpoints = NoAiCheckpoints)
       .run({ scope, _ ->
         val results = ai.runStage(Duration.INFINITE, StageScopeControl(scope), only) ?: return@run BatchResult(hasMore = false)
+        // Cantiere 5B: memoria scarsa chiude la tappa (niente lotto dopo, che si fermerebbe subito di nuovo).
+        if (results.any { it.second.stoppedBy == AiStop.MEMORY_LOW }) {
+          memoryStopped = true
+          return@run BatchResult(hasMore = false)
+        }
         BatchResult(hasMore = results.any { it.second.stoppedBy == AiStop.BUDGET || it.second.stoppedBy == AiStop.RULES })
       })
-    if (outcome is StageOutcome.Finished) beat.beat(graph.platform.deviceNow())
+    // Il battito dice "lavoro finito": non per una tappa fermata dalla memoria.
+    if (outcome is StageOutcome.Finished && !memoryStopped) beat.beat(graph.platform.deviceNow())
     return outcome
   }
 
@@ -352,10 +370,19 @@ class AiComputeWorker @AssistedInject constructor(
     // FAB-5: quante attese di fila senza un vincolo esatto ha gia' fatto questa catena: il ritardo della prossima cresce.
     val attempt = inputData.getInt(RuleWaits.KEY_ATTEMPT, 0)
     val startedAt = System.currentTimeMillis()
+    val stages = AiStages(graph, stack.ai, applicationContext.noBackupFilesDir)
+    // Cantiere 5B: il turno delle inferenze pesanti (`cpuIntensive`): mai insieme al calcolo dei volti. Occupato oltre l'attesa: si riprova piu' tardi.
+    var busy = false
     val outcome = try {
       gallery.runIfActive {
         gallery.nas?.start()
-        AiStages(graph, stack.ai, applicationContext.noBackupFilesDir).compute(user, only)
+        when (val turn = CpuIntensive.withTurn(CpuTurns.AI, CpuTurns.waitFor(user)) { stages.compute(user, only) }) {
+          is Turn.Ran -> turn.value
+          Turn.Busy -> {
+            busy = true
+            null
+          }
+        }
       }
     } catch (e: kotlinx.coroutines.CancellationException) {
       StopReports.report(graph, DiagJob.AI_COMPUTE, StopReports.reasonOf(this))
@@ -365,7 +392,17 @@ class AiComputeWorker @AssistedInject constructor(
       graph.events.jobFailed(DiagJob.AI_COMPUTE)
       return Result.success()
     }
+    if (busy) {
+      // Cantiere 5B: il calcolo dei volti tiene il turno: la stessa catena riparte fra poco (nessuna tappa e' partita, niente da segnare).
+      AiWorkScheduling.continueCompute(applicationContext, user, delayMs = CpuTurns.RETRY_AFTER.inWholeMilliseconds, attempt = attempt, onlyAsked = only)
+      return Result.success()
+    }
     outcome?.let { graph.events.stage(DiagJob.AI_COMPUTE, it) }
+    if (stages.memoryStopped) {
+      // Cantiere 5B: la tappa si e' fermata pulita per memoria scarsa (il 440M e' gia' rilasciato): la stessa catena riparte dopo una pausa, mai subito.
+      AiWorkScheduling.continueCompute(applicationContext, user, delayMs = AiDeviceMemory.MEMORY_RETRY.inWholeMilliseconds, attempt = attempt, onlyAsked = only)
+      return Result.success()
+    }
     // IX-1: la tappa dopo si accoda a questo lavoro (nome della sua catena, APPEND_OR_REPLACE), e un'attesa delle regole riprogramma.
     if (only) {
       val hasRequests = stack.ai.urgent.urgent().isNotEmpty()

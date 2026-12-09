@@ -74,6 +74,48 @@ class ImagingBudgetTest {
     assertThat(budget.viewerMaxPixels).isEqualTo(budget.viewerBitmapBytes / 4)
   }
 
+  // --- Cantiere 5B: la fascia bassa (3-4 GB) -----------------------------------------------------------------------------------------
+
+  @Test
+  fun laFasciaBassaEIsLowRamDeviceOAlPiuQuattroGiB() {
+    val gib = 1L shl 30
+    assertThat(ImagingBudget.lowMemoryTier(totalRamBytes = 3 * gib, lowRamDevice = false)).isTrue()
+    // Un "4 GB" riporta 3,6-3,8 GiB; anche 4 GiB esatti sono fascia bassa.
+    assertThat(ImagingBudget.lowMemoryTier(totalRamBytes = 3_800L * (1L shl 20), lowRamDevice = false)).isTrue()
+    assertThat(ImagingBudget.lowMemoryTier(totalRamBytes = 4 * gib, lowRamDevice = false)).isTrue()
+    assertThat(ImagingBudget.lowMemoryTier(totalRamBytes = 4 * gib + 1, lowRamDevice = false)).isFalse()
+    assertThat(ImagingBudget.lowMemoryTier(totalRamBytes = 12 * gib, lowRamDevice = false)).isFalse()
+    assertThat(ImagingBudget.lowMemoryTier(totalRamBytes = 12 * gib, lowRamDevice = true)).isTrue()
+    // Una RAM non nota non basta da sola: qualita' piena.
+    assertThat(ImagingBudget.lowMemoryTier(totalRamBytes = 0, lowRamDevice = false)).isFalse()
+    assertThat(ImagingBudget.lowMemoryTier(totalRamBytes = -1, lowRamDevice = false)).isFalse()
+  }
+
+  @Test
+  fun suUnTelefonoDaQuattroGbLeMiniatureOpacheSiCompattanoEIlRestoDelBudgetNonCambia() {
+    val gib = 1L shl 30
+    val low = ImagingBudget.forDevice(memoryClassMb = 256, totalRamBytes = 4 * gib, lowRamDevice = false)
+    val high = ImagingBudget.forDevice(memoryClassMb = 256, totalRamBytes = 12 * gib, lowRamDevice = false)
+    assertThat(low.compactOpaqueThumbnails).isTrue()
+    assertThat(high.compactOpaqueThumbnails).isFalse()
+    assertThat(low.copy(compactOpaqueThumbnails = false)).isEqualTo(high)
+    // Chi non passa la RAM (il preparatore, i test di prima) non cambia niente.
+    assertThat(ImagingBudget.forMemoryClass(256).compactOpaqueThumbnails).isFalse()
+    assertThat(ImagingBudget.forMemoryClass(256, lowRam = true).compactOpaqueThumbnails).isTrue()
+  }
+
+  @Test
+  fun ilBudgetDelDispositivoLeggeLaRamTotale() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    val manager = context.getSystemService(android.app.ActivityManager::class.java)
+    val shadow = org.robolectric.Shadows.shadowOf(manager)
+    shadow.setIsLowRamDevice(false)
+    shadow.setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 3_700L * (1L shl 20) })
+    assertThat(ImagingBudget.of(context).compactOpaqueThumbnails).isTrue()
+    shadow.setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem = 8L shl 30 })
+    assertThat(ImagingBudget.of(context).compactOpaqueThumbnails).isFalse()
+  }
+
   @Test(expected = IllegalArgumentException::class)
   fun unBudgetSenzaMemoriaNonSiCostruisce() {
     ImagingBudget(256, 0, 1, 1, 1, 1, 1)

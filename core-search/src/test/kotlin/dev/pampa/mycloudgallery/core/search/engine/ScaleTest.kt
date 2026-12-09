@@ -64,7 +64,7 @@ class ScaleTest {
     for (n in 0 until queries) {
       val q = qs[n]
       val brute = bestIds[n].toSet()
-      val two = core.withMap(f.snapshot) { map ->
+      val two = core.withMap(f.snapshot, job = null) { map ->
         val index = TwoPassIndex(f.index, map)
         val coarse = ScoreBlock(COUNT)
         index.coarse(q, CandidateSet(all), coarse)

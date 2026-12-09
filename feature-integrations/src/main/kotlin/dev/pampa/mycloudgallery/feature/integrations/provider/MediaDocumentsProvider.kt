@@ -4,12 +4,15 @@ import android.app.AuthenticationRequiredException
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.res.AssetFileDescriptor
 import android.database.Cursor
+import android.graphics.Point
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.OperationCanceledException
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.DocumentsProvider
 import android.widget.Toast
 import dev.pampa.mycloudgallery.feature.integrations.R
@@ -21,7 +24,9 @@ import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
 import dev.pampa.mycloudgallery.feature.integrations.contract.IntegrationPorts
 import dev.pampa.mycloudgallery.feature.integrations.picker.PickerActivity
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareStop
+import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.SupervisorJob
@@ -70,12 +75,15 @@ class MediaDocumentsProvider : DocumentsProvider() {
       emptyList()
     }
     val context = env.context
+    // Cantiere 7: la ricerca si annuncia solo con l'app sbloccata e una porta che sa cercare.
+    val searchable = !locked && runCatching { IntegrationPorts.documents.supportsSearch() }.getOrDefault(false)
     return DocumentRows.roots(
       projection,
       roots,
       title = context.getString(R.string.integrations_documents_root_title),
       summary = if (locked) context.getString(R.string.integrations_documents_locked_summary) else null,
       icon = context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_gallery,
+      flags = if (searchable) DocumentsContract.Root.FLAG_SUPPORTS_SEARCH else 0,
     )
   }
 
@@ -90,7 +98,7 @@ class MediaDocumentsProvider : DocumentsProvider() {
       val folder = blocking(null) { documents.entry(parent) }
       if (folder == null || !folder.isFolder) throw FileNotFoundException("Cartella non trovata.")
       val children = blocking(null) { documents.children(parent, DocumentPolicy.MAX_CHILDREN) }
-      return DocumentRows.documents(projection, children)
+      return DocumentRows.documents(projection, children, thumbnails = documents.supportsThumbnails())
     } catch (e: TimeoutException) {
       return DocumentRows.documents(projection, emptyList(), context.getString(R.string.integrations_documents_error_nas))
     } catch (e: FileNotFoundException) {
@@ -118,7 +126,7 @@ class MediaDocumentsProvider : DocumentsProvider() {
     } catch (e: Exception) {
       null
     } ?: throw FileNotFoundException("Documento non trovato.")
-    return DocumentRows.documents(projection, listOf(entry))
+    return DocumentRows.documents(projection, listOf(entry), thumbnails = IntegrationPorts.documents.supportsThumbnails())
   }
 
   override fun openDocument(documentId: String?, mode: String?, signal: CancellationSignal?): ParcelFileDescriptor {
@@ -171,9 +179,72 @@ class MediaDocumentsProvider : DocumentsProvider() {
     }
   }
 
+  // --- Ricerca e miniature (Cantiere 7): solo il sistema, solo con l'app sbloccata ---------------------------------------
+
+  /**
+   * La ricerca di DocumentsUI nella radice "MyCloud Gallery" (Cantiere 7): solo il sistema, solo con l'app sbloccata (con il blocco acceso: lo sblocco,
+   * come per lo sfoglio), solo dalla vista di adesso e senza nascosti (il nucleo condiviso `IntegrationQuery`). La query e' un dato dell'utente: non
+   * esce da qui. Una porta che non sa cercare risponde un elenco vuoto.
+   */
+  override fun querySearchDocuments(rootId: String?, query: String?, projection: Array<out String>?): Cursor {
+    env.guard.requireSystem()
+    IntegrationCounters.add(IntegrationCounter.PROVIDER_QUERIES)
+    val documents = IntegrationPorts.documents
+    val root = try {
+      blocking(null) { documents.roots() }.firstOrNull { it.rootId == rootId }
+    } catch (e: TimeoutException) {
+      null
+    } catch (e: OperationCanceledException) {
+      throw e
+    } ?: throw FileNotFoundException("Radice non trovata.")
+    authorize(root.rootDocument, listing = true)
+    val text = query?.trim().orEmpty()
+    if (text.isEmpty() || !documents.supportsSearch()) return DocumentRows.documents(projection, emptyList())
+    return try {
+      val found = blocking(null) { documents.search(text, DocumentPolicy.MAX_CHILDREN) }
+      DocumentRows.documents(projection, found, thumbnails = documents.supportsThumbnails())
+    } catch (e: TimeoutException) {
+      DocumentRows.documents(projection, emptyList(), env.context.getString(R.string.integrations_documents_error_generic))
+    } catch (e: OperationCanceledException) {
+      throw e
+    } catch (e: SecurityException) {
+      throw e
+    } catch (e: Exception) {
+      DocumentRows.documents(projection, emptyList(), env.context.getString(R.string.integrations_documents_error_generic))
+    }
+  }
+
+  /**
+   * La miniatura di un file (Cantiere 7): un JPEG nuovo, **senza metadati** (niente EXIF, niente GPS), dalla sola cache locale (mai l'originale dal NAS).
+   * Solo mentre si sfoglia: con l'app bloccata, non pronta o fermata niente (lo sblocco, come per lo sfoglio), e un media nascosto non ha miniatura.
+   * Senza una porta che le sa dare, come prima: `UnsupportedOperationException`.
+   */
+  override fun openDocumentThumbnail(documentId: String?, sizeHint: Point?, signal: CancellationSignal?): AssetFileDescriptor {
+    env.guard.requireDocument(documentId)
+    val documents = IntegrationPorts.documents
+    if (!documents.supportsThumbnails()) throw UnsupportedOperationException("Miniature non disponibili.")
+    signal?.throwIfCanceled()
+    val id = parse(documentId)
+    authorize(id, listing = true)
+    val side = maxOf(sizeHint?.x ?: 0, sizeHint?.y ?: 0).takeIf { it > 0 } ?: DEFAULT_THUMB_SIDE
+    val jpeg = try {
+      blocking(signal) { documents.thumbnail(id, side) }
+    } catch (e: TimeoutException) {
+      null
+    } catch (e: OperationCanceledException) {
+      throw e
+    } catch (e: SecurityException) {
+      throw e
+    } catch (e: Exception) {
+      null
+    } ?: throw FileNotFoundException("Miniatura non disponibile.")
+    signal?.throwIfCanceled()
+    return env.thumbnailDescriptor(jpeg)
+  }
+
   // --- Cio' che non si fa -----------------------------------------------------------------------------------------------
-  // Nessuna miniatura, nessuna ricerca, nessun "recente" di sistema, nessuna scrittura: le versioni di base lanciano
-  // UnsupportedOperationException e i flag della radice e dei documenti non li annunciano.
+  // Nessun "recente" di sistema, nessuna scrittura: le versioni di base lanciano UnsupportedOperationException e i flag della radice e dei documenti
+  // non li annunciano.
 
   // --- Dentro ------------------------------------------------------------------------------------------------------------
 
@@ -267,6 +338,25 @@ class MediaDocumentsProvider : DocumentsProvider() {
       },
     )
 
+    /**
+     * Cantiere 7: il descrittore di una miniatura. I byte vanno in un file temporaneo **privato** (`cacheDir/doc-thumbs/`, fuori dalle cartelle del
+     * `FileProvider`) con un nome casuale, che si apre in sola lettura e si cancella subito: resta solo il descrittore aperto, che il sistema chiude.
+     */
+    fun thumbnailDescriptor(jpeg: ByteArray): AssetFileDescriptor {
+      val dir = File(context.cacheDir, THUMBS_DIR)
+      if (!dir.isDirectory && !dir.mkdirs()) throw FileNotFoundException("Miniatura non disponibile.")
+      val file = File(dir, dev.pampa.mycloudgallery.feature.integrations.share.ShareCache.randomToken())
+      try {
+        file.writeBytes(jpeg)
+        val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        return AssetFileDescriptor(descriptor, 0, jpeg.size.toLong())
+      } catch (e: IOException) {
+        throw FileNotFoundException("Miniatura non disponibile.")
+      } finally {
+        file.delete()
+      }
+    }
+
     /** Lo dice anche all'utente, che e' nell'altra app: un avviso breve (il testo non porta nomi). Mai un errore se non si puo'. */
     fun tell(text: String) {
       try {
@@ -277,6 +367,10 @@ class MediaDocumentsProvider : DocumentsProvider() {
     }
   }
 }
+
+/** Cantiere 7: il lato della miniatura quando DocumentsUI non lo dice, e la cartella privata dei temporanei delle miniature. */
+private const val DEFAULT_THUMB_SIDE: Int = 256
+private const val THUMBS_DIR: String = "doc-thumbs"
 
 /**
  * I punti in cui i test sostituiscono le dipendenze di sistema del provider (il sistema lo crea con un costruttore senza argomenti: non si

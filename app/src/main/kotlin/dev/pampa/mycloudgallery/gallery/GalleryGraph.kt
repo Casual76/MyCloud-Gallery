@@ -420,6 +420,9 @@ class GalleryGraph(
   @Volatile
   var shares: dev.pampa.mycloudgallery.integrations.AppShares? = null
 
+  /** Cantiere 7 (Wave 2D): "Rendi disponibile sul telefono" e "Copia immagine"; lo lega `MyCloudGalleryApp` come [shares]. Null: le azioni non compaiono. */
+  var quick: dev.pampa.mycloudgallery.integrations.AppQuickActions? = null
+
   /**
    * Fase 6 (P11): le porte del viewer della ricerca (testo dal vivo, "Trova simili", animazione delle foto in movimento e foto in movimento
    * del NAS). Le lega l'applicazione all'avvio, prima di qualunque schermata, come [fiveB]; null = nessuna (test, varianti di misura).
@@ -842,6 +845,9 @@ class GalleryGraph(
       ),
       // Fase 5B (R35): «Chiedi ad Aria» sulla foto aperta, se l'applicazione l'ha legato.
       askAria = askAria,
+      // Cantiere 7 (Wave 2D): "Copia" di una foto anche solo sul NAS (e senza posizione con l'impostazione accesa), con le integrazioni legate
+      // (`MyCloudGalleryApp` lega [quick] all'avvio, prima di qualunque schermata). Senza: la "Copia" di sempre.
+      imageClipboard = quick?.let { q -> dev.pampa.mycloudgallery.feature.viewer.ViewerImageClipboard { id -> q.copyImageQuietly(id) } },
     )
   }
 

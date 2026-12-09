@@ -54,7 +54,8 @@ internal data class ViewerCapabilities(
   val edit: Boolean = false,
 ) {
   companion object {
-    fun of(services: ViewerServices, ref: MediaRef): ViewerCapabilities {
+    /** [secure]: il viewer e' aperto dai Nascosti (gli appunti delle integrazioni non si offrono mai: resta la copia di sempre). */
+    fun of(services: ViewerServices, ref: MediaRef, secure: Boolean = false): ViewerCapabilities {
       val phone = ref is MediaRef.Phone
       val intents = services.intents
       return ViewerCapabilities(
@@ -62,7 +63,8 @@ internal data class ViewerCapabilities(
         hide = services.actions != null,
         // Fase 5B: con il backup legato "Condividi" passa da `:app` e vale anche per un media solo sul NAS (E-V7: lo scarica in cache).
         share = (phone && intents != null) || services.backupActions?.capabilities?.share == true,
-        copy = phone && intents != null,
+        // Cantiere 7 (Wave 2D): con gli appunti delle integrazioni anche una foto solo sul NAS si copia (mai dai Nascosti).
+        copy = (phone && intents != null) || (!secure && services.imageClipboard != null && ref.isClipboardPhoto()),
         trash = phone && intents?.canTrash == true,
         download = ref is MediaRef.Nas && services.download?.canDownload(ref) == true,
         edit = services.editor != null,
@@ -70,6 +72,29 @@ internal data class ViewerCapabilities(
     }
   }
 }
+
+/**
+ * Una foto che le chat sanno incollare (JPEG, PNG, WebP, GIF, HEIC/HEIF, AVIF): solo queste vanno negli appunti come immagine. Video, RAW e tipi ignoti
+ * no (WhatsApp e Telegram non incollano un DNG).
+ */
+internal fun MediaRef.isClipboardPhoto(): Boolean {
+  val mime = when (this) {
+    is MediaRef.Phone -> mime
+    is MediaRef.Nas -> mime
+    is MediaRef.Synthetic -> null
+  }?.substringBefore(';')?.trim()?.lowercase() ?: return false
+  return mime in ClipboardPhotoTypes
+}
+
+private val ClipboardPhotoTypes = setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif", "image/avif")
+
+/**
+ * Cantiere 7 (Wave 2D): "Copia" passa dagli appunti delle integrazioni (copia preparata, senza posizione se l'impostazione e' accesa) per una foto solo
+ * sul NAS, o per una foto del telefono quando "Rimuovi la posizione" e' acceso. Altrimenti resta l'URI del telefono, la copia di sempre (anche per un
+ * media fuori dalla vista della Libreria, D36). **Mai dai Nascosti** ([secure]).
+ */
+internal fun ViewerServices.copiesThroughClipboard(ref: MediaRef, secure: Boolean, withoutLocation: Boolean): Boolean =
+  !secure && imageClipboard != null && ref.isClipboardPhoto() && (ref is MediaRef.Nas || withoutLocation)
 
 /** Cosa succede quando si sceglie un'azione. */
 internal class ViewerActionHandlers(
@@ -166,7 +191,9 @@ internal fun viewerMenuEntries(
       add(GalleryMenuEntry.Item(resources.getString(shareLabel), handlers.onShare, Icons.Rounded.IosShare))
     }
     if (capabilities.copy) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_copy), handlers.onCopy, Icons.Rounded.ContentCopy))
+      // Con "Rimuovi la posizione" acceso la voce c'e' solo se la copia passa dagli appunti delle integrazioni, che la tolgono: lo dice.
+      val copyLabel = if (shareWithoutLocation) R.string.viewer_action_copy_no_location else R.string.viewer_action_copy
+      add(GalleryMenuEntry.Item(resources.getString(copyLabel), handlers.onCopy, Icons.Rounded.ContentCopy))
     }
     if (capabilities.download) {
       add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_download), handlers.onDownload, Icons.Rounded.Download))

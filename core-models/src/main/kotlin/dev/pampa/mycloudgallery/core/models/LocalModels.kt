@@ -64,7 +64,10 @@ class LocalModels(
   private val store = ModelStore(root, catalog, nanos, counters)
   private val verifier = ModelVerifier(store, statReader)
 
-  /** Il solo modo di caricare un modello: verifica dimensione e SHA-256 a OGNI apertura (E-A11). */
+  /**
+   * Il solo modo di caricare un modello: verifica a OGNI apertura (E-A11), per intero (dimensione e SHA-256) o, se il file non e' stato toccato
+   * dall'ultima verifica completa, con il suo timbro `stat` (Cantiere 5B: istantanea).
+   */
   val files: ModelFiles = LocalModelFiles(store, verifier, io)
 
   /** Lo scaffale sul NAS (`publish`, `copies`, `pruneOwn`). */

@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -91,6 +92,7 @@ import dev.antigravity.fluidengine.ui.fluidphysics.FluidForm
 import dev.antigravity.fluidengine.ui.fluidphysics.fluidPhysicsClip
 import dev.antigravity.fluidengine.ui.fluidphysics.rememberFluidPhysicsState
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
+import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryViewerMenuButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryViewerMenuState
 import dev.pampa.mycloudgallery.core.designsystem.chrome.rememberGalleryViewerMenuState
@@ -98,7 +100,6 @@ import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryExpandSpec
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryGlassGrowth
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryGlassMotion
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryViewerTransitionState
-import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryVideoBar
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryViewerChrome
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryViewerChromeDefaults
 import dev.pampa.mycloudgallery.core.imaging.contract.ImageFailure
@@ -184,7 +185,9 @@ import dev.pampa.mycloudgallery.feature.viewer.video.NasVideoGate
 import dev.pampa.mycloudgallery.feature.viewer.video.PlaybackSource
 import dev.pampa.mycloudgallery.feature.viewer.video.ViewerPlayback
 import dev.pampa.mycloudgallery.feature.viewer.video.ViewerPlayerFactory
-import dev.pampa.mycloudgallery.feature.viewer.video.collectPlayerState
+import dev.pampa.mycloudgallery.feature.viewer.video.PlayerChromeFacts
+import dev.pampa.mycloudgallery.feature.viewer.video.ViewerVideoBar
+import dev.pampa.mycloudgallery.feature.viewer.video.collectChromeFacts
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -474,7 +477,9 @@ private fun ViewerHost(
 
   val immersive = !state.chromeVisible && !touchExploration
   ImmersiveSystemBars(immersive = immersive && atRest)
-  HdrWindowMode(hdr = state.images[currentId]?.hdr == true && atRest)
+  // Cantiere 5A: letto come derivato, la finestra cambia modo solo quando cambia l'HDR della pagina (non a ogni avanzamento del suo caricamento).
+  val currentHdr by remember(state) { derivedStateOf { state.images[state.currentId]?.hdr == true } }
+  HdrWindowMode(hdr = currentHdr && atRest)
 
   // --- Indietro --------------------------------------------------------------------------------------------------------
 
@@ -531,6 +536,9 @@ private fun ViewerHost(
     val panelPx = with(density) { SidePanelWidth.toPx() }
     controller.stage = stagePx
     controller.sidePanel = sidePanel
+    // Cantiere 5A: la LRU delle immagini delle pagine tiene circa quattro schermate (meno su un telefono di fascia bassa).
+    val lowMemory = remember(context) { ViewerImageBudget.isLowMemory(context) }
+    LaunchedEffect(screen, lowMemory) { state.images.budgetBytes = ViewerImageBudget.bytesFor(screen, lowMemory) }
 
     LaunchedEffect(Unit) { controller.open() }
 
@@ -670,6 +678,14 @@ private fun PagerLayer(
       neighbors = true
     }
   }
+  // Cantiere 5A: la LRU delle immagini non fa uscire la pagina corrente, quella verso cui si va e le loro vicine; il cancello delle decodifiche
+  // ridistribuisce i posti quando la pagina corrente cambia (una vicina in attesa che diventa la corrente passa davanti).
+  LaunchedEffect(pager, view) {
+    snapshotFlow { pager.targetPage to pager.settledPage }.collect { (target, settled) ->
+      state.images.protect(protectedPages(view, target, settled))
+      state.loadGate.poke()
+    }
+  }
 
   Box(
     modifier = Modifier
@@ -741,6 +757,8 @@ private fun PagerLayer(
           screen = screen,
           // Solo la pagina corrente e le vicine decodificano: una che scorre via in un fling non parte (E-V5).
           loadActive = abs(page - pager.targetPage) <= 1,
+          // Cantiere 5A: la pagina verso cui si va passa davanti nelle decodifiche ed e' l'unica che legge un originale dal NAS.
+          loadPriority = page == pager.targetPage,
           // Aperto, non "a riposo": durante la chiusura la pagina resta quella vera (i tasselli, il fotogramma del video), ed e' lei che vola.
           isCurrent = opened() && page == pager.settledPage,
           exiting = controller.exitingVideo,
@@ -794,7 +812,9 @@ private fun ClosingTouchShield() {
 private fun TransitionPhoto(controller: ViewerController, services: ViewerServices, origin: Rect) {
   val state = controller.state
   val id = state.currentId
-  val bitmap: ImageBitmap? = state.images[id]?.best
+  // Cantiere 5A: derivato, la foto che si espande si ridisegna quando cambia la bitmap, non a ogni avanzamento del caricamento.
+  val loaded by remember(state, id) { derivedStateOf { state.images[id]?.best } }
+  val bitmap: ImageBitmap? = loaded
     ?: remember(id, services.thumbnails) { services.thumbnails.peek(controller.request.anchor.thumbKey(id)) }
   val placeholder = remember(id, services.placeholders) {
     val index = controller.view.snapshot.indexOf(id)
@@ -934,7 +954,9 @@ private fun ViewerOverlays(
   val shareWithoutLocation = backupController?.removeLocation?.collectAsState()?.value == true
   val backupShare = backupController?.shareState?.collectAsState()?.value ?: BackupShareUi.Idle
   val backupNotice = backupController?.notice?.collectAsState()?.value
-  val baseCapabilities = currentRef?.let { ViewerCapabilities.of(services, it) } ?: ViewerCapabilities(false, false, false, false, false)
+  val baseCapabilities = currentRef?.let { ViewerCapabilities.of(services, it, request.secure) } ?: ViewerCapabilities(false, false, false, false, false)
+  // Cantiere 7 (Wave 2D): la copia passa dagli appunti delle integrazioni (che tolgono la posizione) per un solo-NAS o con "Rimuovi la posizione" acceso.
+  val copyViaClipboard = currentRef != null && services.copiesThroughClipboard(currentRef, request.secure, shareWithoutLocation)
   // Fase 4 (R35): verifica asincrona che la foto corrente sia modificabile (non video, non nascosta, di questo account).
   val canEditCurrent by produceState(initialValue = false, services.editor, currentId, currentKind, request.secure) {
     val editor = services.editor
@@ -947,10 +969,11 @@ private fun ViewerOverlays(
   val editAllowed = canEditCurrent && (backupTarget?.owned != false)
   // E-D1 (piano §2): un media sul telefono e sul NAS ha un solo "Elimina…", con "Solo dal telefono" / "Ovunque" (il foglio del NAS).
   val phoneAndNas = nasTarget?.viaPhoneCopy == true
-  // Correzioni 5B (MC-2): con "Rimuovi la posizione" acceso "Copia" non c'e': metterebbe negli appunti l'indirizzo dell'originale, posizione compresa.
+  // Correzioni 5B (MC-2): con "Rimuovi la posizione" acceso "Copia" non c'e' se metterebbe negli appunti l'indirizzo dell'originale, posizione compresa.
+  // Cantiere 7: c'e' invece quando passa dagli appunti delle integrazioni, che la tolgono ("Copia senza posizione").
   val capabilities = baseCapabilities.copy(
     trash = baseCapabilities.trash && !phoneAndNas,
-    copy = baseCapabilities.copy && !shareWithoutLocation,
+    copy = baseCapabilities.copy && (!shareWithoutLocation || copyViaClipboard),
     edit = editAllowed,
   )
   val barCapabilities = baseCapabilities.copy(edit = editAllowed)
@@ -989,14 +1012,24 @@ private fun ViewerOverlays(
     onToggleFavorite = controller::toggleFavorite,
     onToggleHidden = controller::toggleHidden,
     onShare = { if (backupController != null && backupController.capabilities.share) backupController.share() else controller.share() },
-    onCopy = { controller.copy(copyLabel) },
+    onCopy = { controller.copy(copyLabel, withoutLocation = shareWithoutLocation) },
     onDelete = { if (phoneAndNas) nasController?.requestDelete() else controller.askDelete() },
     onInfo = controller::toggleInfo,
     onDownload = controller::download,
     onEdit = { onEditingMode(ViewerEditLaunchMode.FULL) },
     onMarkup = { onEditingMode(ViewerEditLaunchMode.MARKUP) },
   )
-  val nasEntries = if (nasController != null) {
+  // Cantiere 5A: le voci del menu ⋮ (album, simili, analisi, NAS, backup: decine di voci con le loro letture) si costruiscono ~250 ms dopo che la
+  // pagina e' cambiata, o subito se il menu si apre prima: l'arrivo su una foto non le paga. Il tasto c'e' da subito; il pop-up si compone solo
+  // all'apertura, che le costruisce nello stesso passaggio (mai voci di un'altra foto).
+  var menuWarm by remember(currentId) { mutableStateOf(false) }
+  LaunchedEffect(currentId) {
+    delay(MenuWarmupMillis)
+    menuWarm = true
+  }
+  val buildMenu = menuWarm || menuState.isOpen
+  val menuCache = remember { MenuEntriesCache() }
+  val nasEntries = if (buildMenu && nasController != null) {
     nasMenuEntries(
       resources,
       NasActionCapabilities.of(nasTarget),
@@ -1007,7 +1040,7 @@ private fun ViewerOverlays(
   }
   // M1 (VE-4): per HEIC/RAW la rotazione passa SOLO dall'editor nativo (`cropOnly`); finche' `editAllowed`
   // non e' pronto (o e' falso), non esporre «Ruota» e non ricadere mai sulla correzione EXIF silenziosa.
-  val backupEntries = if (backupController != null) {
+  val backupEntries = if (buildMenu && backupController != null) {
     backupMenuEntries(
       resources,
       backupController.capabilities,
@@ -1027,7 +1060,7 @@ private fun ViewerOverlays(
   } else {
     emptyList()
   }
-  val menu = viewerMenuEntries(
+  val menu: List<GalleryMenuEntry> = if (!buildMenu) menuCache.last else viewerMenuEntries(
     resources,
     capabilities,
     isFavorite,
@@ -1063,7 +1096,7 @@ private fun ViewerOverlays(
       onCover = { scope.launch { state.message = albumMessage(services.albums.setAsCover(currentId), ViewerMessage.AlbumCoverSet) } },
       onRemove = { scope.launch { state.message = albumMessage(services.albums.removeFromAlbum(currentId), ViewerMessage.AlbumRemoved) } },
     ),
-  )
+  ).also { menuCache.last = it }
   val barActions = viewerBarActions(resources, barCapabilities, isFavorite, handlers, onText = if (hasLiveText) ({ liveText.toggleHighlight(currentId) }) else null)
   val nasNotice = nasController?.notice?.collectAsState()?.value
   if (nasController != null && nasNotice != null) {
@@ -1087,36 +1120,12 @@ private fun ViewerOverlays(
     }
   }
 
-  // Il video: la barra con play, tempo e scorrimento.
-  val playerUi = playback.collectPlayerState()
+  // Il video: la barra con play, tempo e scorrimento. Cantiere 5A: la barra legge da se' la posizione (il battito da 250 ms ricompone solo lei);
+  // qui serve solo sapere se c'e' un problema e se il primo fotogramma e' arrivato.
+  val playerUi = playback.collectChromeFacts()
   val isVideo = currentKind == MediaKind.VIDEO
-  var scrubWasPlaying by remember { mutableStateOf<Boolean?>(null) }
   val videoBar: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = if (isVideo && playback.videoFor == currentId && playerUi.problem == null) {
-    {
-      val player = playback.player
-      GalleryVideoBar(
-        positionMs = playerUi.positionMs,
-        durationMs = playerUi.durationMs,
-        playing = playerUi.playing,
-        ended = playerUi.ended,
-        backdrop = backdrop,
-        onPlayPause = { if (playerUi.playing) player?.pause() else player?.play() },
-        onScrub = { position ->
-          if (scrubWasPlaying == null) {
-            scrubWasPlaying = playerUi.playing
-            if (playerUi.playing) player?.pause()
-          }
-          player?.seekTo(position, exact = false)
-        },
-        onScrubFinished = { position ->
-          player?.seekTo(position, exact = true)
-          if (scrubWasPlaying == true) player?.play()
-          scrubWasPlaying = null
-        },
-        muted = if (playerUi.hasAudio) playerUi.muted else null,
-        onToggleMute = { player?.setMuted(!playerUi.muted) },
-      )
-    }
+    { ViewerVideoBar(playback = playback, backdrop = backdrop) }
   } else {
     null
   }
@@ -1154,7 +1163,8 @@ private fun ViewerOverlays(
         )
       }
       // B4: lo stesso vetro del tasto di chiusura (il fondale lo da' la barra). K1: il menu e' il pop-up con il velo (la goccia e' spenta, vedi `GalleryViewerMenuButton`).
-      if (menu.isNotEmpty()) GalleryViewerMenuButton(entries = menu, state = menuState)
+      // Cantiere 5A: finche' le voci non sono costruite il tasto c'e' comunque (le costruisce l'apertura).
+      if (!buildMenu || menu.isNotEmpty()) GalleryViewerMenuButton(entries = menu, state = menuState)
     },
     bottomActions = barActions,
     bottomContent = videoBar,
@@ -1162,46 +1172,20 @@ private fun ViewerOverlays(
   )
 
   Box(Modifier.fillMaxSize().then(chromeModifier)) {
-    // Perche' la pagina non mostra l'originale (o il video non parte): la nota sta sopra la barra azioni.
-    val image = state.images[currentId]
-    val videoProblem = if (isVideo && playback.videoFor == currentId) playerUi.problem else null
+    // Perche' la pagina non mostra l'originale (o il video non parte): la nota sta sopra la barra azioni. Cantiere 5A: in un composable suo, che
+    // legge lo stato della pagina corrente: l'avanzamento di un originale del NAS (1%..100%) ricompone la nota, non tutto l'overlay.
     val nasRef = currentRef as? MediaRef.Nas
-    val downloadState = nasRef?.let { downloads[it.locationId] }
-    val pageNotice = PageNoticeKind.of(image, videoProblem, isVideo, state.originals[currentId])
-    val noticeKind: PageNoticeKind? = if (!atRest) {
-      null
-    } else {
-      when {
-        pageNotice is PageNoticeKind.VideoProblem -> pageNotice
-        downloadState is DownloadState.Queued -> PageNoticeKind.Downloading(progress = null, queued = true)
-        downloadState is DownloadState.Running -> PageNoticeKind.Downloading(downloadState.progress)
-        downloadState is DownloadState.NeedsMobileData -> PageNoticeKind.MobileData(downloadState.sizeBytes, MobileDataFor.DOWNLOAD)
-        // Fino al primo fotogramma di un video del NAS si dice che si sta leggendo (Fase 4, "Loading fino al primo fotogramma").
-        isVideo && nasRef != null && playback.videoFor == currentId && !playerUi.firstFrame && pageNotice == null -> PageNoticeKind.VideoLoading
-        else -> pageNotice
-      }
-    }
-    val confirmMobileData: (() -> Unit)? = when {
-      services.onConfirmMobileData == null || currentRef == null -> null
-      downloadState is DownloadState.NeedsMobileData && nasRef != null -> ({ controller.confirmMobileDataForDownload(nasRef) })
-      else -> ({ controller.confirmMobileData(currentRef) })
-    }
-    // Le note, come gli avvisi qui sotto, entrano e escono sfumando con i token di FluidMotion (B4): prima comparivano di colpo a ogni cambio di foto o di rete.
-    ViewerGlassPresence(
-      value = noticeKind,
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .navigationBarsPadding()
-        .padding(bottom = if (videoBar != null) NoticeBottomInset + VideoBarExtra else NoticeBottomInset),
-    ) { kind ->
-      PageNotice(
-        kind = kind,
-        backdrop = backdrop,
-        onConfirmMobileData = confirmMobileData,
-        onRetry = if (nasRef != null) controller::retry else null,
-        onCancelDownload = if (downloadState is DownloadState.Queued || downloadState is DownloadState.Running) controller::cancelDownload else null,
-      )
-    }
+    CurrentPageNotice(
+      controller = controller,
+      currentId = currentId,
+      currentRef = currentRef,
+      isVideo = isVideo,
+      playerFacts = playerUi,
+      downloadState = nasRef?.let { downloads[it.locationId] },
+      atRest = atRest,
+      backdrop = backdrop,
+      bottomInset = if (videoBar != null) NoticeBottomInset + VideoBarExtra else NoticeBottomInset,
+    )
     // Foto in movimento del NAS (E-V15, D51): i dati mobili da confermare, o "non disponibile ora".
     val motionNotice = controller.motion.state.notice
     if (motionNotice != null && atRest) {
@@ -1500,6 +1484,73 @@ private fun ViewerOverlays(
     )
   }
 }
+
+/**
+ * La nota della pagina corrente (Cantiere 5A): perche' non mostra l'originale, il video che si prepara, lo scaricamento sul telefono. Legge lo stato
+ * di **quella pagina sola** (il suo holder nella LRU) e il suo originale chiesto con lo zoom: l'avanzamento di un caricamento ricompone questa nota e
+ * nient'altro. Le note di caricamento ("Carico l'originale", "Preparo il video") aspettano [LoadingNoticeDelay.MILLIS]: cio' che arriva prima non fa
+ * lampeggiare niente. L'attesa parte dal caricamento, non dal riposo: dopo un'espansione lunga la nota compare subito.
+ */
+@Composable
+private fun BoxScope.CurrentPageNotice(
+  controller: ViewerController,
+  currentId: MediaId,
+  currentRef: MediaRef?,
+  isVideo: Boolean,
+  playerFacts: PlayerChromeFacts,
+  downloadState: DownloadState?,
+  atRest: Boolean,
+  backdrop: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
+  bottomInset: Dp,
+) {
+  val state = controller.state
+  val playback = controller.playback
+  val services = controller.services
+  val image = state.images[currentId]
+  val videoProblem = if (isVideo && playback.videoFor == currentId) playerFacts.problem else null
+  val nasRef = currentRef as? MediaRef.Nas
+  val pageNotice = PageNoticeKind.of(image, videoProblem, isVideo, state.originals[currentId])
+  val wanted: PageNoticeKind? = when {
+    pageNotice is PageNoticeKind.VideoProblem -> pageNotice
+    downloadState is DownloadState.Queued -> PageNoticeKind.Downloading(progress = null, queued = true)
+    downloadState is DownloadState.Running -> PageNoticeKind.Downloading(downloadState.progress)
+    downloadState is DownloadState.NeedsMobileData -> PageNoticeKind.MobileData(downloadState.sizeBytes, MobileDataFor.DOWNLOAD)
+    // Fino al primo fotogramma di un video del NAS si dice che si sta leggendo (Fase 4, "Loading fino al primo fotogramma").
+    isVideo && nasRef != null && playback.videoFor == currentId && !playerFacts.firstFrame && pageNotice == null -> PageNoticeKind.VideoLoading
+    else -> pageNotice
+  }
+  val delayed = rememberDelayedLoadingNotice(wanted, currentId)
+  val noticeKind: PageNoticeKind? = if (atRest) delayed else null
+  val confirmMobileData: (() -> Unit)? = when {
+    services.onConfirmMobileData == null || currentRef == null -> null
+    downloadState is DownloadState.NeedsMobileData && nasRef != null -> ({ controller.confirmMobileDataForDownload(nasRef) })
+    else -> ({ controller.confirmMobileData(currentRef) })
+  }
+  // Le note, come gli avvisi, entrano e escono sfumando con i token di FluidMotion (B4): prima comparivano di colpo a ogni cambio di foto o di rete.
+  ViewerGlassPresence(
+    value = noticeKind,
+    modifier = Modifier
+      .align(Alignment.BottomCenter)
+      .navigationBarsPadding()
+      .padding(bottom = bottomInset),
+  ) { kind ->
+    PageNotice(
+      kind = kind,
+      backdrop = backdrop,
+      onConfirmMobileData = confirmMobileData,
+      onRetry = if (nasRef != null) controller::retry else null,
+      onCancelDownload = if (downloadState is DownloadState.Queued || downloadState is DownloadState.Running) controller::cancelDownload else null,
+    )
+  }
+}
+
+/** Cantiere 5A: le ultime voci del menu ⋮ costruite, per il tasto finche' il menu non e' "caldo" (non e' stato di Compose: nessuno le disegna da chiuso). */
+private class MenuEntriesCache {
+  var last: List<GalleryMenuEntry> = emptyList()
+}
+
+/** Cantiere 5A: quanto aspetta il menu ⋮ a costruire le sue voci dopo un cambio di foto (se non lo si apre prima). */
+private const val MenuWarmupMillis = 250L
 
 /** Restringe di [end] pixel il lato destro: il chrome sta nella parte della foto, accanto alla colonna informazioni. */
 private fun Modifier.shrinkEnd(end: () -> Int): Modifier = layout { measurable, constraints ->

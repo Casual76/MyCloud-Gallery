@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.library.contract.TimelineView
 import dev.pampa.mycloudgallery.core.library.noop.EmptyTimelineSnapshot
@@ -23,6 +24,7 @@ import dev.pampa.mycloudgallery.feature.integrations.provider.NoPreparation
 import dev.pampa.mycloudgallery.feature.integrations.provider.PreparedBatch
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareLimits
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareStop
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
 // Fase 5B (P10, docs/fase5-progetto.md §2.7, D23, C17; E-H1, E-X1, E-X4, E-X6): dalla scelta dell'utente al risultato per l'altra app.
@@ -53,6 +55,22 @@ class PickerItems internal constructor(val snapshot: TimelineSnapshot, private v
 
   companion object {
     val Empty: PickerItems by lazy { PickerItems(EmptyTimelineSnapshot, IntArray(0)) }
+
+    /**
+     * Cantiere 7: gli elementi di una scelta del nucleo condiviso (una scheda, un album, una ricerca), nell'ordine dato, con lo stesso filtro di [of] per
+     * tipo e per `EXTRA_LOCAL_ONLY`. [positions] sono posizioni di [snapshot].
+     */
+    fun ofPositions(snapshot: TimelineSnapshot, positions: IntArray, request: PickerRequest): PickerItems {
+      val out = IntArray(positions.size)
+      var n = 0
+      for (i in positions) {
+        if (i !in 0 until snapshot.size) continue
+        if (!request.acceptsKind(snapshot.kindAt(i))) continue
+        if (request.localOnly && !snapshot.hasFlag(i, CellFlags.ON_PHONE)) continue
+        out[n++] = i
+      }
+      return PickerItems(snapshot, out.copyOf(n))
+    }
 
     /** Gli elementi di [snapshot] che [request] ammette: per tipo, e (con `EXTRA_LOCAL_ONLY`) solo quelli che stanno sul telefono. */
     fun of(snapshot: TimelineSnapshot, request: PickerRequest): PickerItems {
@@ -134,7 +152,24 @@ class PickerDeliverer(
   private val authority: String,
   private val nasProbeDeadlineMs: Long = DocumentPolicy.NAS_PROBE_DEADLINE_MS,
   private val preparer: DeliveryPreparer = NoPreparation,
+  /**
+   * Cantiere 7: il filtro finale dei nascosti (I4 della revisione di sicurezza della Fase 10), chiesto prima di tutto e di nuovo subito prima di creare gli
+   * id: un media nascosto un attimo fa (anche di un gruppo, o arrivato da un altro dispositivo) non esce. Un errore vale "tutti nascosti".
+   */
+  private val hiddenMask: HiddenMask = HiddenMask { emptySet() },
 ) {
+
+  /** Quali di [ids] sono nascosti adesso; un errore di lettura li dice tutti nascosti (si fallisce chiusi). */
+  private suspend fun hiddenNow(ids: Collection<MediaId>): Set<MediaId> {
+    if (ids.isEmpty()) return emptySet()
+    return try {
+      hiddenMask.hiddenAmong(ids)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      ids.toSet()
+    }
+  }
 
   /**
    * Gli URI di [ids]. Sospende solo prima di creare gli id dei solo-NAS (le informazioni dal catalogo, la prova del NAS): un annullamento li
@@ -162,7 +197,15 @@ class PickerDeliverer(
       } else {
         index to id
       }
-    }.sortedBy { it.first }
+    }.sortedBy { it.first }.let { candidates ->
+      // Cantiere 7: il filtro finale dei nascosti, prima di leggere qualunque informazione.
+      val hidden = hiddenNow(candidates.map { it.second })
+      if (hidden.isNotEmpty()) {
+        IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED, hidden.size.toLong())
+        skipped += hidden.size
+      }
+      candidates.filter { it.second !in hidden }
+    }
     val phone = ArrayList<Pair<MediaId, MediaRef.Phone>>()
     val nas = ArrayList<Pair<MediaId, MediaRef.Nas>>()
     for ((_, id) in ordered) {
@@ -210,10 +253,20 @@ class PickerDeliverer(
       }
     }
 
+    // 4'. Cantiere 7: il filtro finale dei nascosti di nuovo, dopo le attese (informazioni, prova del NAS): niente di nascosto nel frattempo esce.
+    val hiddenLate = hiddenNow(phoneOk.map { it.first } + nasOk.map { it.first })
+    if (hiddenLate.isNotEmpty()) IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED, hiddenLate.size.toLong())
+
     // 5'. "Rimuovi la posizione" acceso: ogni elemento (del telefono o solo-NAS) passa da una copia senza posizione; mai l'originale.
     if (withoutLocation) {
       val indexOf = ordered.associate { (index, id) -> id to index }
-      return deliverWithoutLocation(phoneOk.map { it.first }, nasOk.map { it.first }, indexOf, skipped, onProgress)
+      return deliverWithoutLocation(
+        phoneOk.map { it.first }.filter { it !in hiddenLate },
+        nasOk.map { it.first }.filter { it !in hiddenLate },
+        indexOf,
+        skipped + hiddenLate.size,
+        onProgress,
+      )
     }
 
     // 5. Da qui non si sospende piu': gli id, poi gli URI. Un errore revoca gli id appena creati.
@@ -224,7 +277,9 @@ class PickerDeliverer(
       val fresh = library.items.view.value
       val uris = ArrayList<Uri>(phoneOk.size + nasOk.size)
       val byIndex = ArrayList<Pair<Int, Uri>>(phoneOk.size + nasOk.size)
+      skipped += hiddenLate.size
       for ((id, ref) in phoneOk) {
+        if (id in hiddenLate) continue
         val index = fresh.indexInSnapshotOf(id)
         val uri = if (index >= 0) library.phoneUri(ref) else null
         if (uri == null || uri.scheme != "content") {
@@ -236,6 +291,7 @@ class PickerDeliverer(
       }
       var nasCount = 0
       for ((id, _) in nasOk) {
+        if (id in hiddenLate) continue
         val index = fresh.indexInSnapshotOf(id)
         val token = if (index >= 0) issuer?.issue(id) else null
         if (token == null) {
@@ -315,6 +371,9 @@ class PickerDeliverer(
       return PickerDelivery.Refused(PickerNotice.NoLocation(batch.stop, removedFromChoice = batch.id != null), batch.id)
     }
 
+    // Cantiere 7: la preparazione puo' essere durata minuti: il filtro finale dei nascosti un'ultima volta, prima degli id.
+    val hiddenAfter = hiddenNow(all)
+
     // Da qui non si sospende piu': gli id, poi gli URI.
     val minted = ArrayList<DocumentId>()
     val unissued = ArrayList<MediaId>()
@@ -324,7 +383,7 @@ class PickerDeliverer(
       val byIndex = ArrayList<Pair<Int, Uri>>(all.size)
       var nasCount = 0
       for (id in all) {
-        val index = fresh.indexInSnapshotOf(id)
+        val index = if (id in hiddenAfter) -1 else fresh.indexInSnapshotOf(id)
         val token = if (index >= 0) issuer.issue(id) else null
         if (token == null) {
           if (index < 0) IntegrationCounters.add(IntegrationCounter.HIDDEN_STOPPED)

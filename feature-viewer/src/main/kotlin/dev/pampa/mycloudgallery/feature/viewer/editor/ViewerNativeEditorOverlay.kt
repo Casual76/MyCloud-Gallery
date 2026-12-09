@@ -44,9 +44,9 @@ import dev.antigravity.fluidengine.ink.FluidInkSheetLoad
 import dev.antigravity.fluidengine.ink.ready
 import dev.antigravity.fluidengine.ink.rememberFluidInkImageSheet
 import dev.antigravity.fluidengine.ink.rememberFluidInkState
-import dev.antigravity.fluidengine.ui.fluid.FluidAlert
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidAlert
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.viewer.R
 import java.io.File
@@ -349,7 +349,8 @@ internal fun ViewerNativeEditorOverlay(
     }
 
     if (pendingHdrAction != null) {
-      FluidAlert(
+      // C439: l'involucro marca la vista del dialogo per l'accessibilita' quando apre una finestra a se'.
+      GalleryFluidAlert(
         onDismissRequest = { pendingHdrAction = null },
         title = stringResource(R.string.viewer_edit_hdr_title),
         message = stringResource(R.string.viewer_edit_hdr_body),

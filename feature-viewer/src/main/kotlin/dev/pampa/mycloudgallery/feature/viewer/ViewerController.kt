@@ -545,7 +545,7 @@ internal class ViewerController(
     if (closing) return
     val stale = LinkedHashSet<MediaId>()
     for ((id, original) in state.originals) if (original is OriginalProgress.Blocked && original.reason in NETWORK_REASONS) stale += id
-    for ((id, image) in state.images) if (image.unavailable?.reason in NETWORK_REASONS) stale += id
+    for ((id, image) in state.images.entries()) if (image.unavailable?.reason in NETWORK_REASONS) stale += id
     motion.networkChanged()
     val id = state.currentId
     val reachable = network == NasNetwork.OPEN || network == NasNetwork.METERED
@@ -670,8 +670,18 @@ internal class ViewerController(
     }
   }
 
-  fun copy(label: String) {
-    val phone = refOf(state.currentId) as? MediaRef.Phone ?: return
+  fun copy(label: String, withoutLocation: Boolean = false) {
+    val ref = refOf(state.currentId) ?: return
+    // Cantiere 7 (Wave 2D): una foto solo sul NAS, o del telefono con "Rimuovi la posizione" acceso, passa dagli appunti delle integrazioni (copia
+    // preparata, senza posizione se serve). Mai dai Nascosti: li' resta l'URI del telefono, segnato come sensibile. Se non riesce, il motivo lo dice
+    // chi ospita (un solo avviso); qui solo "Copiato negli appunti" quando c'e'.
+    val clipboard = services.imageClipboard
+    if (clipboard != null && services.copiesThroughClipboard(ref, request.secure, withoutLocation)) {
+      val id = state.currentId
+      scope.launch { if (clipboard.copy(id)) state.message = ViewerMessage.Copied }
+      return
+    }
+    val phone = ref as? MediaRef.Phone ?: return
     val uri = services.intents?.uriOf(phone) ?: return
     state.message = if (ViewerSystem.copyUri(context, uri, label, sensitive = request.secure)) ViewerMessage.Copied else ViewerMessage.ActionFailed
   }

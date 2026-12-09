@@ -159,12 +159,16 @@ class ViewerNasScreenshotTest(private val dark: Boolean) : ViewerTestBase() {
     composeRule.waitForIdle()
     originals.events.trySend(OriginalFetch.Reading(0.55f))
     composeRule.waitForIdle()
+    // Cantiere 5A: la nota di caricamento compare dopo la sua attesa.
+    composeRule.mainClock.advanceTimeBy(LoadingNoticeDelay.MILLIS + 400)
     shot("originale-zoom")
   }
 
   @Test
   fun videoCheSiPrepara() {
     video()
+    // Cantiere 5A: "Preparo il video" compare dopo la sua attesa.
+    composeRule.mainClock.advanceTimeBy(LoadingNoticeDelay.MILLIS + 400)
     shot("video-preparo")
   }
 

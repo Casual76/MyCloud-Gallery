@@ -183,6 +183,10 @@ internal class PeopleRig(
   seedFaces: Boolean = true,
   /** R2: le ricerche recenti di questo dispositivo (Rinomina, Dimentica, Nascondi persona le ripuliscono). */
   val history: SearchHistoryPurge = NoSearchHistoryPurge,
+  /** Wave 2C: dove le persone calcolano elenco e viste (di serie quello dello scope del banco). */
+  compute: kotlin.coroutines.CoroutineContext = Dispatchers.Default,
+  /** Wave 2C: le celle viste dalle persone (le prove le avvolgono per vedere su che thread si leggono). */
+  cellsOf: (dev.pampa.mycloudgallery.core.faces.contract.PeopleCells) -> dev.pampa.mycloudgallery.core.faces.contract.PeopleCells = { it },
 ) : AutoCloseable {
   val storeWorld = StoreWorld(folder)
   val store: FacesStore = runBlocking { storeWorld.ready(generation) }
@@ -202,7 +206,7 @@ internal class PeopleRig(
     if (seedFaces) runBlocking { ArchiveSeeding.seed(store.archive, world.faces, world.state, listOf(world.none), vectorOf) }
     people = ArchivePeople(
       archives = { if (store.isOpen) store.archive else null },
-      cells = WorldCells(world),
+      cells = cellsOf(WorldCells(world)),
       visibility = visibility,
       publisher = publisher,
       clock = clock,
@@ -214,6 +218,7 @@ internal class PeopleRig(
       progress = progress,
       triggers = triggers,
       history = history,
+      compute = compute,
     )
     runBlocking { people.refresh() }
   }

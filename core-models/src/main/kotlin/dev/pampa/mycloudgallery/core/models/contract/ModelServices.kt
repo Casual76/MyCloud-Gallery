@@ -145,8 +145,9 @@ interface ModelManager {
 }
 
 /**
- * Un modello verificato, pronto per un motore. **Si ottiene solo da [ModelFiles.open]**, che controlla dimensione e SHA-256 a OGNI
- * apertura (D16): il costruttore e' `internal` a core-models e lo chiama solo il verificatore (Phase6ArchitectureTest). [file] e' un
+ * Un modello verificato, pronto per un motore. **Si ottiene solo da [ModelFiles.open]**, che controlla il file a OGNI apertura (D16:
+ * dimensione e SHA-256 per intero, o il timbro `stat` dell'ultima verifica completa se il file non e' stato toccato da allora, Cantiere 5B):
+ * il costruttore e' `internal` a core-models e lo chiama solo il verificatore (Phase6ArchitectureTest). [file] e' un
  * file dell'app in sola lettura (`noBackupFilesDir/models/<sha256>`); la finestra fra verifica e caricamento e' chiusa dal motore che
  * lo apre subito (P4 verifica se l'API di LiteRT-LM accetta un descrittore).
  */

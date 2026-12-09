@@ -58,12 +58,16 @@ interface AddToAlbumHandlers {
 
 private enum class NewKind { MANUAL, SHARED }
 
-/** Il foglio per lo stato dato; [hidden] lo nasconde (il foglio di conferma e' aperto sopra) senza perdere cio' che l'utente stava scrivendo. */
+/**
+ * Il foglio per lo stato dato; [hidden] lo nasconde (il foglio di conferma e' aperto sopra) senza perdere cio' che l'utente stava scrivendo. Wave 2C: la scelta
+ * ("Nuovo album" o "Nuovo album condiviso") e il titolo scritto stanno **fuori** dal contenuto del foglio, che si scompone quando si nasconde: tornando dal
+ * foglio di conferma, o dopo un errore che si puo' riprovare, l'utente ritrova tutto com'era.
+ */
 @Composable
 fun AddToAlbumSheet(ui: AddToAlbumUi, hidden: Boolean, handlers: AddToAlbumHandlers) {
+  var newKind by rememberSaveable { mutableStateOf<NewKind?>(null) }
+  var name by rememberSaveable { mutableStateOf("") }
   GalleryConfirmSheet(visible = ui.ready && !hidden, onDismissRequest = handlers::onDismiss, paneTitle = stringResource(R.string.add_title)) {
-    var newKind by rememberSaveable { mutableStateOf<NewKind?>(null) }
-    var name by rememberSaveable { mutableStateOf("") }
     val resources = LocalContext.current.resources
     val result = ui.result
     GallerySheetScaffold(

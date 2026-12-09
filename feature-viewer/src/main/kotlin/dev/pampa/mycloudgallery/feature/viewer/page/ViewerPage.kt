@@ -59,6 +59,8 @@ import dev.pampa.mycloudgallery.core.imaging.contract.ImageFailure
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
 import dev.pampa.mycloudgallery.core.imaging.contract.ZoomSpec
 import dev.pampa.mycloudgallery.core.imaging.viewer.OriginalFetch
+import dev.pampa.mycloudgallery.core.imaging.viewer.ViewerPageImages
+import dev.pampa.mycloudgallery.core.imaging.viewer.ViewerPageRole
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaKind
@@ -66,6 +68,7 @@ import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.model.ThumbHash
 import dev.pampa.mycloudgallery.feature.viewer.OriginalProgress
 import dev.pampa.mycloudgallery.feature.viewer.PageImage
+import dev.pampa.mycloudgallery.feature.viewer.PageLoadKey
 import dev.pampa.mycloudgallery.feature.viewer.ViewerServices
 import dev.pampa.mycloudgallery.feature.viewer.ViewerState
 import dev.pampa.mycloudgallery.feature.viewer.R
@@ -82,10 +85,11 @@ import dev.pampa.mycloudgallery.feature.viewer.livetext.LiveTextController
 import dev.pampa.mycloudgallery.feature.viewer.livetext.LiveTextOverlay
 import dev.pampa.mycloudgallery.feature.viewer.video.ViewerPlayback
 import dev.pampa.mycloudgallery.feature.viewer.video.ViewerPlayer
-import dev.pampa.mycloudgallery.feature.viewer.video.collectPlayerState
+import dev.pampa.mycloudgallery.feature.viewer.video.collectSurfaceFacts
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import me.saket.telephoto.subsamplingimage.SubSamplingImage
 import me.saket.telephoto.subsamplingimage.SubSamplingImageErrorReporter
@@ -118,11 +122,18 @@ internal class PageSpec(
  * **Carica solo se serve** ([loadActive]): la pagina corrente e le due vicine. Una pagina che scorre via in un fling
  * non avvia nessuna decodifica, e una che esce dalla finestra annulla la sua (E-V5).
  *
+ * **Cantiere 5A (Wave 2A).** La pagina corrente ([loadPriority]) passa davanti alle vicine nel cancello delle decodifiche; una pagina che ha gia' la
+ * nitida di questo caricamento (stesso schermo, stessi "Riprova") non la ridecodifica quando torna vicina; una vicina del NAS non scarica l'originale
+ * ([ViewerPageRole.NEIGHBOR]); l'originale del NAS arrivato con lo zoom rifa solo le misure e i tasselli, non tutto il caricamento; i tasselli non
+ * si aprono scorrendo: si accendono quando la pagina corrente resta ferma a 1x ([ZoomableMediaState.TilesSettleMillis]).
+ *
  * **Foto in movimento** (D50, D51): il video sta SOTTO la foto, che si toglie solo al primo fotogramma (niente lampo nero) e torna con
  * una dissolvenza alla fine. La pressione lunga non lo avvia piu' (D45): lo avviano l'animazione d'apertura, il badge "Movimento" e
  * l'azione di TalkBack ([onPlayMotion]); un tocco sulla pagina ferma subito l'animazione ([onMotionTouch]).
  *
  * @param isCurrent la pagina assestata: l'unica con i gesti dello zoom, i tasselli e il video.
+ * @param loadPriority la pagina verso cui il pager sta andando (Cantiere 5A): prima nelle decodifiche, e per un media del NAS l'unica che legge
+ *   l'originale dalla rete. Di serie [isCurrent].
  * @param onPlayMotion il video intero della foto in movimento (azione di TalkBack); null = la pagina non ne ha una da proporre.
  * @param liveText il testo dal vivo (Fase 6, P12, D43, D45): l'arbitro della pressione prolungata su questa pagina (testo o ritaglio),
  *   la selezione disegnata sopra la foto e l'azione di TalkBack "Testo nella foto". Null = la pagina non li ha.
@@ -153,20 +164,28 @@ internal fun ViewerPage(
   exiting: Boolean = false,
   /** Le informazioni stanno nella colonna laterale (la foto accanto e' intera): il doppio tocco ingrandisce anche a colonna aperta. */
   sidePanel: Boolean = false,
+  loadPriority: Boolean = isCurrent,
 ) {
   val id = spec.id
+  // Cantiere 5A: lo stato di questa pagina sola (il suo holder nella LRU): l'avanzamento di un'altra pagina non ricompone questa.
   val image = state.images[id] ?: PageImage()
-  // Fase 4: "Riprova" e l'arrivo dell'originale del NAS rifanno il caricamento (la nitida dall'originale, HDR compreso).
+  // Fase 4: "Riprova" rifa il caricamento. Cantiere 5A: l'arrivo dell'originale del NAS no (rifa solo le misure e i tasselli, qui sotto).
   val retry = state.retries[id] ?: 0
   val originalReady = state.originalReady[id] ?: 0
+  // Cantiere 5A: per un media del NAS la pagina vicina chiede solo cio' che e' sul telefono; diventata la corrente, chiede anche la rete.
+  val role = if (spec.ref is MediaRef.Nas && !loadPriority) ViewerPageRole.NEIGHBOR else ViewerPageRole.CURRENT
+  val latestPriority by rememberUpdatedState(loadPriority)
 
-  LaunchedEffect(id, spec.ref, screen, loadActive, retry, originalReady) {
+  LaunchedEffect(id, spec.ref, screen, loadActive, retry, role) {
     val ref = spec.ref
     if (ref == null || !loadActive || screen.width <= 0 || screen.height <= 0) return@LaunchedEffect
-    state.loadGate.withPermit {
-      services.images.state(ref, screen).collect { next ->
-        state.images[id] = (state.images[id] ?: PageImage()).reduce(next)
-      }
+    val key = PageLoadKey(screen, retry)
+    // La nitida di questo stesso caricamento c'e' gia' (la pagina torna vicina, diventa la corrente): non si ridecodifica.
+    if (state.images[id]?.isSharpFor(key) == true) return@LaunchedEffect
+    state.loadGate.withPermit(urgent = { latestPriority }) {
+      val images = services.images
+      val flow = (images as? ViewerPageImages)?.state(ref, screen, role) ?: images.state(ref, screen)
+      flow.collect { next -> state.images.update(id) { it.reduce(next, key) } }
     }
   }
 
@@ -193,8 +212,9 @@ internal fun ViewerPage(
     contentSize.width > 0f && contentSize.height > 0f -> contentSize.width / contentSize.height
     else -> spec.aspect
   }
-  // Il lettore condiviso: il video di questa pagina (le sue misure decidono lo zoom, H1) e la foto in movimento.
-  val motionUi = playback.collectPlayerState()
+  // Il lettore condiviso: il video di questa pagina (le sue misure decidono lo zoom, H1) e la foto in movimento. Cantiere 5A: senza la posizione,
+  // che cambia quattro volte al secondo: la pagina non si ricompone a ogni battito del video.
+  val motionUi = playback.collectSurfaceFacts()
   // Lo zoom dei video (H1, D8): con il video che va, il limite e la forma vengono dalle sue misure vere (un 4K si ingrandisce come una foto
   // da 8 MP); prima del primo fotogramma, da quelle della pagina (la miniatura, il catalogo), con la stessa proporzione.
   val videoSize = if (spec.kind == MediaKind.VIDEO && playback.videoFor == spec.id && motionUi.videoWidth > 0 && motionUi.videoHeight > 0) {
@@ -217,12 +237,31 @@ internal fun ViewerPage(
       when (change) {
         is OriginalFetch.Reading -> state.originals[id] = OriginalProgress.Reading(change.progress)
         is OriginalFetch.Ready -> {
+          // Cantiere 5A: arrivato, si rifanno solo le misure e i tasselli ([rememberPageFacts], `nasKey`); la nitida sullo schermo resta quella
+          // che c'e' (nessun caricamento da capo, nessuna nuova decodifica alla taglia dello schermo).
           state.originals.remove(id)
           state.originalReady[id] = (state.originalReady[id] ?: 0) + 1
         }
         is OriginalFetch.Blocked -> state.originals[id] = OriginalProgress.Blocked(change.reason, change.sizeBytes)
         OriginalFetch.Missing -> state.originals[id] = OriginalProgress.Failed(ImageFailure.NOT_FOUND)
         is OriginalFetch.Failed -> state.originals[id] = OriginalProgress.Failed(change.code)
+      }
+    }
+  }
+
+  // Cantiere 5A: i tasselli (telephoto, `BitmapRegionDecoder`) si accendono quando la pagina corrente resta ferma a 1x per
+  // [ZoomableMediaState.TilesSettleMillis] e restano finche' e' la corrente: scorrere fra le foto non apre ne' decodifica regioni. Il passaggio
+  // avviene solo a foto intera (a zoom in corso telephoto sposterebbe la vista): ingrandita prima del tempo, la foto resta la nitida fino a 1x.
+  var tilesArmed by remember(spec.ref) { mutableStateOf(false) }
+  LaunchedEffect(isCurrent, zoom) {
+    if (!isCurrent) {
+      tilesArmed = false
+      return@LaunchedEffect
+    }
+    snapshotFlow { zoom.isZoomed }.collectLatest { zoomed ->
+      if (!zoomed && !tilesArmed) {
+        delay(ZoomableMediaState.TilesSettleMillis)
+        tilesArmed = true
       }
     }
   }
@@ -455,7 +494,7 @@ internal fun ViewerPage(
         val sharp = image.sharp
         // Se i tasselli non si leggono (file rovinato, formato che BitmapRegionDecoder non regge) resta la nitida.
         var tilesFailed by remember(spec.ref) { mutableStateOf(false) }
-        val useTiles = isCurrent && zoomSpec?.tiled == true && phoneUri != null && sharp != null && !tilesFailed
+        val useTiles = isCurrent && tilesArmed && zoomSpec?.tiled == true && phoneUri != null && sharp != null && !tilesFailed
         ZoomableMedia(
           state = zoom,
           contentSize = contentSize,
@@ -471,7 +510,7 @@ internal fun ViewerPage(
           }
           Box(Modifier.fillMaxSize().graphicsLayer { alpha = imageAlpha }) {
             if (useTiles && phoneUri != null && sharp != null) {
-              TiledMedia(uri = phoneUri, preview = sharp, zoom = zoom, onFailed = { tilesFailed = true })
+              TiledMedia(uri = phoneUri, preview = sharp, aspect = drawAspect, zoom = zoom, onFailed = { tilesFailed = true })
             } else {
               FitBitmap(
                 bitmap = best ?: placeholder!!,
@@ -560,6 +599,7 @@ private inline fun <T> readOrNull(read: () -> T?): T? = try {
 private fun TiledMedia(
   uri: android.net.Uri,
   preview: ImageBitmap,
+  aspect: Float,
   zoom: ZoomableMediaState,
   onFailed: () -> Unit,
 ) {
@@ -574,6 +614,8 @@ private fun TiledMedia(
     }
   }
   val tiles = rememberSubSamplingImageState(imageSource = source, zoomableState = zoom.zoomable, errorReporter = reporter)
+  // Cantiere 5A: finche' telephoto non disegna (apre il file, legge le misure), sotto resta la nitida: nessun fotogramma vuoto nel passaggio.
+  if (!tiles.isImageDisplayed) FitBitmap(bitmap = preview, aspect = aspect)
   SubSamplingImage(state = tiles, contentDescription = null, modifier = Modifier.fillMaxSize())
 }
 
@@ -652,7 +694,7 @@ private fun VideoContent(
   playback: ViewerPlayback,
   exiting: Boolean,
 ) {
-  val ui = playback.collectPlayerState()
+  val ui = playback.collectSurfaceFacts()
   val player = playback.player
   val showSurface = isCurrent && playback.videoFor == spec.id && player != null
   val frameShown = showSurface && ui.firstFrame

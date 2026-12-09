@@ -27,6 +27,7 @@ import dev.pampa.mycloudgallery.core.designsystem.adaptive.MediaDropPorts
 import dev.pampa.mycloudgallery.core.imaging.ImagingPipeline
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.mediastore.contract.SyncReason
+import dev.pampa.mycloudgallery.core.mediastore.write.MediaStorePhoneMediaWriter
 import dev.pampa.mycloudgallery.core.metadata.extract.AndroidPreviewDecoder
 import dev.pampa.mycloudgallery.core.metadata.strip.AndroidHeicToJpeg
 import dev.pampa.mycloudgallery.core.metadata.strip.DefaultLocationStripper
@@ -60,6 +61,15 @@ import dev.pampa.mycloudgallery.feature.integrations.provider.MediaSourcePorts
 import dev.pampa.mycloudgallery.feature.integrations.provider.NasReach
 import dev.pampa.mycloudgallery.feature.integrations.provider.NasUnreachableReason
 import dev.pampa.mycloudgallery.feature.integrations.provider.PreparedCopies
+import dev.pampa.mycloudgallery.feature.integrations.quick.AndroidClipboardSink
+import dev.pampa.mycloudgallery.feature.integrations.quick.ClipboardPreparer
+import dev.pampa.mycloudgallery.feature.integrations.quick.FileShareTargetStore
+import dev.pampa.mycloudgallery.feature.integrations.quick.LocalAvailabilitySaver
+import dev.pampa.mycloudgallery.feature.integrations.quick.MediaClipboard
+import dev.pampa.mycloudgallery.feature.integrations.quick.RecentShareTargets
+import dev.pampa.mycloudgallery.feature.integrations.quick.ShareChooser
+import dev.pampa.mycloudgallery.feature.integrations.quick.ShareTargetTracker
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationQuery
 import dev.pampa.mycloudgallery.feature.integrations.receive.DefaultIncomingUploads
 import dev.pampa.mycloudgallery.feature.integrations.receive.IncomingStager
 import dev.pampa.mycloudgallery.feature.integrations.receive.ReceivePorts
@@ -247,12 +257,26 @@ class IntegrationsGraph(
    * Correzioni 5B (R4, MC-1, MC-2): ogni "Condividi" dell'app (viewer con e senza backup, selezione della Libreria) con l'impostazione, e il custode
    * che rilascia una copia consegnata solo quando l'altra app ha finito.
    */
+  /**
+   * Cantiere 7: le ultime app scelte per condividere (l'invio rapido a un tocco), dette dal sistema con il ritorno della scelta dell'app ([shareTargetTracker]:
+   * ricevitore registrato a runtime e non esportato, nessun componente nel manifest, nessuna `<queries>`). In `noBackupFilesDir`, mai nei log.
+   */
+  val recentShareTargets: RecentShareTargets = RecentShareTargets(
+    FileShareTargetStore(File(File(context.noBackupFilesDir, "integrations"), "share-targets")),
+    context.packageName,
+  )
+
+  val shareTargetTracker: ShareTargetTracker = ShareTargetTracker(context.applicationContext, recentShareTargets)
+
   val shares: AppShares = AppShares(
     context = context.applicationContext,
     prepare = { ids, remove, progress -> share.prepare(ids, remove, progress) },
     removeLocation = removeLocation,
     holder = shareHolder,
     scope = scope,
+    // Cantiere 7: la scelta dell'app dice al ricevitore quale app l'utente ha scelto (l'invio rapido la propone la volta dopo).
+    chooser = { send -> ShareChooser.chooser(context.applicationContext, send, null) },
+    recentTargets = recentShareTargets,
   )
 
   /**
@@ -267,6 +291,12 @@ class IntegrationsGraph(
    * locale su file (`noBackupFilesDir/integrations/doc-id.key`): restano uguali a ogni avvio del processo, cosi' DocumentsUI, che li tiene nella cache
    * di sistema, ritrova la radice dopo un riavvio. Ruotano all'azzeramento ([revokeAll]).
    */
+  /** Cantiere 7: la ricerca della Libreria per selettore, provider dei documenti e sorgente media (il motore nasce dopo l'avvio: letto a ogni chiamata). */
+  val integrationSearch: AppIntegrationSearch = AppIntegrationSearch { mediaSourceSearch() }
+
+  /** Cantiere 7: gli album per la scheda "Album" del selettore e la cartella "Album" del provider dei documenti. */
+  val integrationAlbums: AppIntegrationAlbums = AppIntegrationAlbums { mediaSourceAlbums()?.albums }
+
   val documents: LibraryMediaDocuments = LibraryMediaDocuments(
     library,
     DocumentLabels.from(context),
@@ -274,7 +304,47 @@ class IntegrationsGraph(
     preparer = preparedCopies,
     // Fase 10 (I4 della revisione di sicurezza): la vista della Libreria si aggiorna dopo la calma; elenchi, descrizioni e aperture chiedono i nascosti anche al catalogo di adesso.
     hiddenMask = gallery.hiddenMask,
+    // Cantiere 7: tutta la Libreria (Per anno › mese, Album, Preferiti, Video, Solo sul NAS), la ricerca di DocumentsUI e le miniature senza metadati dalla sola
+    // cache locale, con il cancello d'ingresso come secondo controllo.
+    albums = integrationAlbums,
+    search = integrationSearch,
+    thumbnails = AppDocumentThumbnails(gallery.thumbnailSource),
+    gate = { entryGate.decide() },
   )
+
+  /** Cantiere 7: il nucleo condiviso per gli appunti e per "Rendi disponibile sul telefono" (vista, nascosti che falliscono chiusi, cancello). */
+  val integrationQuery: IntegrationQuery = IntegrationQuery(library, gallery.hiddenMask, integrationAlbums, integrationSearch) { entryGate.decide() }
+
+  /**
+   * Cantiere 7: "Copia" negli appunti (anche le foto solo sul NAS), per incollare in WhatsApp, Telegram, Instagram, nel browser. Sempre una copia nostra in
+   * `cacheDir/share/` (servita dal `FileProvider` che c'e' gia'), senza posizione con l'impostazione accesa; si toglie al blocco, a un "Nascondi", dopo 15 minuti.
+   */
+  val clipboard: MediaClipboard = MediaClipboard(
+    gate = { entryGate.decide() },
+    query = integrationQuery,
+    library = library,
+    preparer = ClipboardPreparer { id, remove, onBytes -> share.prepare(listOf(id), remove, onBytes = onBytes, copyPhone = true) },
+    removeLocation = { removeLocation.value },
+    sink = AndroidClipboardSink(context.applicationContext),
+    label = context.getString(dev.pampa.mycloudgallery.feature.integrations.R.string.integrations_clipboard_label),
+    scope = scope,
+  )
+
+  /**
+   * Cantiere 7: "Rendi disponibile sul telefono" (multi-selezione): le foto solo sul NAS in `Pictures/MyCloud Gallery/` con il MediaStore (`IS_PENDING`),
+   * collegate al catalogo prima di diventare visibili (niente doppioni), mai un nascosto.
+   */
+  val localSaver: LocalAvailabilitySaver = LocalAvailabilitySaver(
+    gate = { entryGate.decide() },
+    query = integrationQuery,
+    library = library,
+    writer = MediaStorePhoneMediaWriter(context.applicationContext, dispatchers),
+    linker = AppLocalCopyLinker(catalog),
+    phoneCopies = AppPhoneCopies(catalog),
+  )
+
+  /** Cantiere 7: le azioni rapide come le chiamano le schermate (la selezione della Libreria, il viewer): lancio nell'ambito delle integrazioni ed esito. */
+  val quick: AppQuickActions = AppQuickActions(context.applicationContext, localSaver, clipboard, scope)
 
   /**
    * Fase 10 (P6, D20, C436): il trascinamento verso altre app. Gli URI sono quelli del provider dei documenti ([documents], id opachi consegnati), la copia senza posizione e' quella del selettore
@@ -371,8 +441,18 @@ class IntegrationsGraph(
     wireIncomingMetadata()
     IntegrationPorts.install(entryGate, documents)
     // Fase 10 (I4): un "Nascondi" revoca subito gli id gia' consegnati (selettore, provider, trascinamento) e le copie dei media nascosti, senza aspettare la vista.
-    gallery.hiddenIdListeners += { ids, hidden -> if (hidden && ids.isNotEmpty()) documents.revokeMedia(ids) }
-    PickerPorts.install(library, unlock, preparedCopies)
+    gallery.hiddenIdListeners += { ids, hidden ->
+      if (hidden && ids.isNotEmpty()) {
+        documents.revokeMedia(ids)
+        // Cantiere 7: una copia negli appunti di un media appena nascosto se ne va subito.
+        clipboard.revokeMedia(ids)
+      }
+    }
+    // Cantiere 7: il selettore con il filtro finale dei nascosti, la barra di ricerca e la scheda "Album".
+    PickerPorts.install(library, unlock, preparedCopies, gallery.hiddenMask, integrationSearch, integrationAlbums)
+    // Cantiere 7: il ritorno della scelta dell'app (l'invio rapido) e la scorciatoia «Cerca foto» (una chiamata al sistema: fuori dal thread principale).
+    runCatching { shareTargetTracker.attach() }
+    scope.launch(Dispatchers.Default) { runCatching { SearchShortcut.publish(context.applicationContext) } }
     ReceivePorts.install(uploads, destinations, unlock, incomingAlbums)
     MediaSourcePorts.install(fluidMediaSource)
     gallery.onShutdown { revokeAll() }
@@ -383,7 +463,15 @@ class IntegrationsGraph(
     MediaDropPorts.install(IncomingDrops(context, { entryGate.decide() }, { SystemClock.elapsedRealtime() }))
     // IN-2: le radici si notificano al sistema quando cambia cio' che la radice dice (l'app diventa pronta, il blocco cambia): DocumentsUI le tiene
     // nella cache di sistema finche' nessuno gliene dice una nuova, e a freddo la prima risposta puo' essere stata "non pronta".
-    scope.launch { runCatching { entryGate.decisions().collect { notifyRoots() } } }
+    scope.launch {
+      runCatching {
+        entryGate.decisions().collect { decision ->
+          notifyRoots()
+          // Cantiere 7: con l'app bloccata (o non pronta, o fermata) negli appunti non resta niente di nostro.
+          if (decision != dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision.ALLOWED) clipboard.release()
+        }
+      }
+    }
     scope.launch(Dispatchers.IO) { atStart() }
   }
 
@@ -459,6 +547,10 @@ class IntegrationsGraph(
     // IN-2: gli id della radice sono cambiati (la chiave e' ruotata): DocumentsUI li rilegge.
     notifyRoots()
     runCatching { shares.releaseAll() }
+    // Cantiere 7: niente negli appunti, nessuna app ricordata, nessun salvataggio ricordato.
+    runCatching { clipboard.release() }
+    runCatching { recentShareTargets.clear() }
+    runCatching { localSaver.reset() }
     // Fase 10 (P6): i prestiti del trascinamento (copie e id) si tolgono, le porte tornano chiuse.
     runCatching { dragLeases.releaseAll() }
     MediaDragPorts.reset()

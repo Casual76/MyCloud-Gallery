@@ -2,6 +2,8 @@ package dev.pampa.mycloudgallery.feature.integrations.provider
 
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.integrations.contract.DocumentId
+import dev.pampa.mycloudgallery.feature.integrations.query.DateSlice
+import dev.pampa.mycloudgallery.feature.integrations.query.QueryScope
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Random
@@ -33,6 +35,36 @@ sealed interface DocumentTarget {
 
   /** Una cartella del NAS, per chiave opaca. */
   data class Folder(val key: NasFolderKey) : DocumentTarget
+
+  /** Cantiere 7: la cartella virtuale "Album" (l'elenco degli album). */
+  data object Albums : DocumentTarget
+
+  /**
+   * Cantiere 7: una cartella virtuale della Libreria: [scope] (tutto, preferiti, video, solo-NAS, un album) ristretto a [slice] (un anno, un mese) e, oltre
+   * le [DocumentPolicy.MAX_CHILDREN] voci, a una [part] (da 1; 0 = tutte). [byDate]: la cartella si divide sempre per anno e mese ("Per anno"), anche se e'
+   * piccola. Come le cartelle del NAS ha un id **stabile** (derivato con la chiave locale): l'ambito, le date e l'album non compaiono mai nell'id.
+   */
+  data class Virtual(
+    val scope: QueryScope,
+    val slice: DateSlice = DateSlice.All,
+    val part: Int = 0,
+    val byDate: Boolean = false,
+  ) : DocumentTarget {
+    override fun toString(): String = "Virtual"
+
+    /** Il testo da cui si deriva l'id (mai fuori dalla tabella: passa solo dall'HMAC). */
+    internal fun payload(): String {
+      val scopeCode = when (scope) {
+        QueryScope.All -> "all"
+        QueryScope.Favorites -> "fav"
+        QueryScope.Videos -> "vid"
+        QueryScope.NasOnly -> "nas"
+        QueryScope.Screenshots -> "shot"
+        is QueryScope.Album -> "album:" + scope.key.value
+      }
+      return "$scopeCode|${slice.year}|${slice.month}|$part|${if (byDate) 1 else 0}"
+    }
+  }
 
   /** Un media della Libreria. */
   data class Media(val id: MediaId) : DocumentTarget {
@@ -83,6 +115,14 @@ class DocumentIdTable(
   // sono vuote e si ricostruiscono dalla Libreria ([rememberFolder]).
   private class FolderEntry(val key: NasFolderKey, var label: String?)
 
+  // Cantiere 7: le cartelle virtuali viste (id derivato -> bersaglio e nome), in ordine d'accesso. Come le cartelle del NAS: dopo un riavvio si ritrovano
+  // dalla Libreria ([rememberVirtual]).
+  private class VirtualEntry(val target: DocumentTarget, var label: String?)
+
+  private val virtuals = object : LinkedHashMap<String, VirtualEntry>(256, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, VirtualEntry>?): Boolean = size > FOLDER_CAPACITY
+  }
+
   private val folders = object : LinkedHashMap<String, FolderEntry>(256, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FolderEntry>?): Boolean = size > FOLDER_CAPACITY
   }
@@ -104,6 +144,7 @@ class DocumentIdTable(
     stableIdOf(target)?.let { id ->
       // Una cartella ricorda il suo nome da mostrare; l'id non cambia mai con il nome.
       if (target is DocumentTarget.Folder) rememberFolder(id, target.key, label)
+      if (target is DocumentTarget.Virtual || target == DocumentTarget.Albums) rememberVirtual(id, target, label)
       return id
     }
     val now = clock.elapsedMs()
@@ -140,6 +181,7 @@ class DocumentIdTable(
     ensureKey()
     pinnedById[id.value]?.let { return DocumentResolution.Found(it, null, delivered = false) }
     folders[id.value]?.let { return DocumentResolution.Found(DocumentTarget.Folder(it.key), it.label, delivered = false) }
+    virtuals[id.value]?.let { return DocumentResolution.Found(it.target, it.label, delivered = false) }
     val entry = delivered[id.value] ?: browse[id.value] ?: return DocumentResolution.Unknown
     val now = clock.elapsedMs()
     if (now >= entry.expiresAt) {
@@ -179,6 +221,7 @@ class DocumentIdTable(
     delivered.clear()
     byTarget.clear()
     folders.clear()
+    virtuals.clear()
     pinnedById.clear()
     pinnedByTarget.clear()
     key = null
@@ -203,12 +246,36 @@ class DocumentIdTable(
     if (entry == null) folders[id.value] = FolderEntry(key, label) else if (label != null) entry.label = label
   }
 
-  /** L'id stabile di [target] se e' una delle quattro forme stabili (radice, "Recenti", "Cartelle NAS", una cartella); null per un media. */
+  /**
+   * Cantiere 7: l'id stabile di una cartella virtuale ("Album", o una [DocumentTarget.Virtual]): lo stesso a ogni avvio del processo, finche' la chiave
+   * non ruota. Null per un bersaglio che non e' virtuale.
+   */
+  @Synchronized
+  fun virtualIdOf(target: DocumentTarget): DocumentId? {
+    ensureKey()
+    return when (target) {
+      DocumentTarget.Albums -> DocumentId(derive(ALBUMS_TAG, ""))
+      is DocumentTarget.Virtual -> DocumentId(derive(COLLECTION_TAG, target.payload()))
+      else -> null
+    }
+  }
+
+  /** Ricorda che [id] e' la cartella virtuale [target] (con il nome da mostrare). Un id che non e' quello derivato da [target] non si ricorda. */
+  @Synchronized
+  fun rememberVirtual(id: DocumentId, target: DocumentTarget, label: String? = null) {
+    if (id != virtualIdOf(target)) return
+    val entry = virtuals[id.value]
+    if (entry == null) virtuals[id.value] = VirtualEntry(target, label) else if (label != null) entry.label = label
+  }
+
+  /** L'id stabile di [target] se e' una delle forme stabili (radice, "Recenti", "Cartelle NAS", una cartella, una cartella virtuale); null per un media. */
   private fun stableIdOf(target: DocumentTarget): DocumentId? {
     ensureKey()
     return when (target) {
       DocumentTarget.Root, DocumentTarget.Recent, DocumentTarget.NasFolders -> DocumentId(checkNotNull(pinnedByTarget[target]))
       is DocumentTarget.Folder -> DocumentId(derive(FOLDER_TAG, target.key.value))
+      DocumentTarget.Albums -> DocumentId(derive(ALBUMS_TAG, ""))
+      is DocumentTarget.Virtual -> DocumentId(derive(COLLECTION_TAG, target.payload()))
       is DocumentTarget.Media -> null
     }
   }
@@ -264,7 +331,7 @@ class DocumentIdTable(
       val bytes = ByteArray(TOKEN_BYTES)
       random.nextBytes(bytes)
       val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-      if (token !in browse && token !in delivered && token !in pinnedById && token !in folders) return token
+      if (token !in browse && token !in delivered && token !in pinnedById && token !in folders && token !in virtuals) return token
     }
   }
 
@@ -279,5 +346,7 @@ class DocumentIdTable(
     const val RECENT_TAG = "recent"
     const val NAS_FOLDERS_TAG = "nas-folders"
     const val FOLDER_TAG = "folder"
+    const val ALBUMS_TAG = "albums"
+    const val COLLECTION_TAG = "collection"
   }
 }

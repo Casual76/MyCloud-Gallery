@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.antigravity.fluidengine.editor.FluidCropAspect
 import dev.antigravity.fluidengine.editor.FluidEditorSource
@@ -26,6 +25,7 @@ import dev.antigravity.fluidengine.editor.FluidImageEditorStrings
 import dev.antigravity.fluidengine.editor.rememberFluidImageCropperState
 import dev.antigravity.fluidengine.foundation.FluidLanguage
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryDialog
 import dev.pampa.mycloudgallery.core.model.AlbumId
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.editor.AppViewerEditor
@@ -85,7 +85,7 @@ internal fun AlbumCoverCropOverlay(
     onDispose { owned?.cleanup() }
   }
 
-  Dialog(
+  GalleryDialog(
     onDismissRequest = { if (!saving) onDismiss() },
     properties = DialogProperties(
       usePlatformDefaultWidth = false,
@@ -116,7 +116,7 @@ internal fun AlbumCoverCropOverlay(
         ) {
           FluidSpinner(size = 32.dp)
         }
-        return@Dialog
+        return@GalleryDialog
       }
 
       val source = remember(target) {
@@ -128,7 +128,7 @@ internal fun AlbumCoverCropOverlay(
           request.onConfirm()
           onDismiss()
         }
-        return@Dialog
+        return@GalleryDialog
       }
 
       val cropState = rememberFluidImageCropperState(source = source)

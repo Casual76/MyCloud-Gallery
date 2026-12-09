@@ -65,6 +65,15 @@ interface ImageOrigin {
   suspend fun open(ref: MediaRef, onProgress: (Float?) -> Unit): OriginResult = open(ref)
 
   /**
+   * Cantiere 5A (Wave 2A): apre [ref] **solo da cio' che e' gia' sul telefono**, senza mai toccare la rete. Lo usa il viewer per le pagine
+   * vicine che precarica (±1, [ViewerPageRole.NEIGHBOR]): una foto del NAS sfogliata di passaggio non deve scaricare il suo originale.
+   * Null = per aprirlo servirebbe la rete (la pagina resta sull'anteprima finche' non diventa quella che si guarda).
+   *
+   * Il default e' [open]: le sorgenti locali (il telefono) non toccano mai la rete e aprono come sempre.
+   */
+  suspend fun openWithoutNetwork(ref: MediaRef): OriginResult? = open(ref)
+
+  /**
    * Le dimensioni dritte dell'originale, se si sanno **senza aprirlo** e senza sospendere (Fase 4: dal catalogo, una volta
    * risolta la posizione). Serve a `zoomSpec` finche' l'originale di un media remoto non e' sul telefono. Null = non note.
    */

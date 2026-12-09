@@ -26,7 +26,8 @@ import kotlinx.coroutines.sync.Mutex
 //   models/cache/<sha256>-<backend> i programmi compilati dei motori (li scrive core-ai, li toglie questa classe quando il modello cambia)
 //
 // Invariante 2 del §5.5: in `models/` stanno solo file con dimensione e SHA-256 del catalogo. Un file arriva li' soltanto con una
-// rinomina atomica da `partial/`, dopo la verifica del file finito; a ogni apertura si verifica di nuovo (E-A11).
+// rinomina atomica da `partial/`, dopo la verifica del file finito; a ogni apertura si verifica di nuovo (E-A11): per intero, o col timbro `stat`
+// dell'ultima verifica completa (`meta/<sha256>.checked`, Cantiere 5B) se il file non e' stato toccato da allora.
 
 internal class ModelStore(
   val root: File,
@@ -57,6 +58,12 @@ internal class ModelStore(
   private fun metaFile(spec: ModelSpec): File = File(File(root, META_DIR), spec.sha256.hex)
 
   fun strikesFile(): File = File(File(root, META_DIR), STRIKES)
+
+  /**
+   * Il timbro `stat` dell'ultima verifica completa del modello (Cantiere 5B, `VerifiedStamps`): `meta/<sha256>.checked`. Va via con il modello
+   * ([deleteVerified]) e quando un file nuovo prende il suo posto ([promote]).
+   */
+  fun stampFile(spec: ModelSpec): File = File(File(root, META_DIR), spec.sha256.hex + CHECKED_SUFFIX)
 
   fun stateOf(id: ModelId): ModelState = mutableStates.value[id] ?: ModelState.Absent
 
@@ -113,7 +120,7 @@ internal class ModelStore(
   fun deleteVerified(spec: ModelSpec): Boolean {
     cacheDirs(spec).forEach { it.deleteRecursively() }
     StateFiles.delete(metaFile(spec))
-    StateFiles.delete(File(root, "meta/${spec.sha256.hex}.checked"))
+    StateFiles.delete(stampFile(spec), label = STAMP_LABEL)
     val file = finalFile(spec)
     deleteFile(file)
     return !file.exists()
@@ -191,6 +198,8 @@ internal class ModelStore(
   fun promote(spec: ModelSpec) {
     val partial = partialFile(spec)
     val target = finalFile(spec)
+    // Il timbro del file di prima non vale per quello nuovo (avrebbe comunque un altro inode e un'altra `ctime`): si toglie per primo.
+    StateFiles.delete(stampFile(spec), label = STAMP_LABEL)
     deleteFile(target)
     root.mkdirs()
     Files.move(partial.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
@@ -233,6 +242,10 @@ internal class ModelStore(
     const val ETAG_SUFFIX: String = ".etag"
     const val SOURCE_SUFFIX: String = ".src"
     const val REMOVED_SUFFIX: String = ".removed"
+    const val CHECKED_SUFFIX: String = ".checked"
+
+    /** L'etichetta del timbro nei log di `StateFiles` (il nome del file contiene l'impronta). */
+    private const val STAMP_LABEL: String = "timbro-modello"
     const val STRIKES: String = "strikes"
 
     /** Quante sorgenti diverse ricorda la nota di un parziale (sono al piu' tre o quattro: NAS, HTTPS, cartella dal PC). */

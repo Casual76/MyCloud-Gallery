@@ -25,6 +25,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.MediaRef
+import dev.pampa.mycloudgallery.feature.viewer.page.ZoomableMediaState
 import java.io.File
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -37,6 +38,9 @@ import org.robolectric.Robolectric
  *
  * Se questo ambiente non sa decodificare per regioni (`BitmapRegionDecoder`), la prova si salta e il controllo resta
  * al campo (F12): la proiezione per regioni non e' una cosa che Robolectric garantisca.
+ *
+ * Cantiere 5A: i tasselli si accendono quando la pagina corrente resta ferma a 1x per [ZoomableMediaState.TilesSettleMillis]; prima si vede la
+ * nitida (qui il gradiente sintetico), quindi questa prova verifica anche che l'accensione avvenga.
  */
 class ViewerTilesTest : ViewerTestBase() {
 
@@ -152,6 +156,7 @@ class ViewerTilesTest : ViewerTestBase() {
       // Senza barre: il vetro (RuntimeShader) non si disegna su una Canvas software, che e' come si legge lo schermo qui.
       composeRule.onNodeWithTag(ViewerTags.Pager).performTouchInput { click(center) }
       composeRule.waitUntil(10_000L) { composeRule.onAllNodesWithContentDescription("Chiudi").fetchSemanticsNodes().isEmpty() }
+      // Piu' di [ZoomableMediaState.TilesSettleMillis] fermi a 1x: i tasselli si accendono.
       composeRule.mainClock.advanceTimeBy(700)
       val expected = upright(quadrants(), orientation)
       var sample: Map<String, Int>? = null

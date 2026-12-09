@@ -15,6 +15,8 @@ import dev.pampa.mycloudgallery.core.imaging.contract.AnimatedDrawableSource
 import dev.pampa.mycloudgallery.core.imaging.contract.AnimatedSpec
 import dev.pampa.mycloudgallery.core.imaging.contract.ImageFailure
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbContext
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbResult
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
 import dev.pampa.mycloudgallery.core.imaging.contract.ViewerImageSource
 import dev.pampa.mycloudgallery.core.imaging.contract.ViewerImageState
@@ -45,6 +47,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
@@ -60,6 +63,7 @@ import kotlinx.coroutines.withContext
  * @property maxInFlight il massimo di decodifiche in corso osservato.
  * @property waiting pagine che aspettano uno slot di decodifica.
  * @property cancelled pagine uscite prima di avere uno stato finale (il pager le ha lasciate: E-V5).
+ * @property deferred pagine vicine del NAS rimaste sull'anteprima senza toccare la rete (Cantiere 5A).
  */
 @Immutable
 data class ViewerStats(
@@ -71,6 +75,8 @@ data class ViewerStats(
   val inFlight: Int = 0,
   val maxInFlight: Int = 0,
   val waiting: Int = 0,
+  /** Cantiere 5A: pagine vicine del NAS ferme all'anteprima, perche' la nitida avrebbe chiesto la rete ([ViewerPageRole.NEIGHBOR]). */
+  val deferred: Long = 0,
 )
 
 /**
@@ -91,6 +97,11 @@ data class ViewerStats(
  * Tutto il lavoro (I/O, decodifica, `prepareToDraw`) gira su thread di lavoro. [zoomSpec] e [animated] non sospendono:
  * rispondono dalla cache riempita da [state] e, se manca, leggono la testa del file solo da una sorgente locale
  * ([ImageOrigin.openLocal]) — da chiamare fuori dal thread principale.
+ *
+ * **Il NAS, un download per media (Cantiere 5A).** L'anteprima di un media del NAS viene solo dalla replica o dalla miniatura provvisoria
+ * (`ThumbContext.Ahead`): la catena delle miniature non legge l'originale dal NAS per farne una miniatura che la nitida scaricherebbe di nuovo
+ * subito dopo. La nitida parte **insieme** all'anteprima (non dopo), e per una pagina vicina ([ViewerPageRole.NEIGHBOR]) si apre solo da cio'
+ * che e' gia' sul telefono ([ImageOrigin.openWithoutNetwork]): l'originale si scarica per la pagina che si guarda o per lo zoom, mai per le ±1.
  */
 class PipelineViewerImageSource(
   private val origin: ImageOrigin,
@@ -101,7 +112,7 @@ class PipelineViewerImageSource(
   private val tiles: TilePolicy = TilePolicy(),
   private val previewPx: Int = ThumbBucket.L.px,
   private val graphicDecoder: GraphicFormatDecoder = NoGraphicFormatDecoder,
-) : ViewerImageSource, AnimatedDrawableSource {
+) : ViewerImageSource, AnimatedDrawableSource, ViewerPageImages {
 
   private val slots = Semaphore(budget.viewerConcurrency)
   private val statsFlow = MutableStateFlow(ViewerStats())
@@ -110,37 +121,70 @@ class PipelineViewerImageSource(
 
   val stats: StateFlow<ViewerStats> = statsFlow
 
-  override fun state(ref: MediaRef, screen: IntSize): Flow<ViewerImageState> = flow {
+  override fun state(ref: MediaRef, screen: IntSize): Flow<ViewerImageState> = state(ref, screen, ViewerPageRole.CURRENT)
+
+  override fun state(ref: MediaRef, screen: IntSize, role: ViewerPageRole): Flow<ViewerImageState> = flow {
     statsFlow.update { it.copy(started = it.started + 1) }
-    var terminal = false
+    var outcome = Outcome.CANCELLED
     try {
-      val preview = loadPreview(ref)
-      if (preview != null) emit(ViewerImageState.Preview(preview.asImageBitmap()))
-      emit(ViewerImageState.Loading(progress = null))
-      val result = if (ref is MediaRef.Nas) {
-        // Un originale che arriva dalla rete: la lettura racconta l'avanzamento (Loading(progress)). Il telefono resta sul
-        // percorso di sempre, senza un coroutine in piu' nell'apertura del viewer (docs/bench/misure-s25-2026-10-13.md §3.3).
-        val progress = Channel<Float?>(Channel.CONFLATED)
-        coroutineScope {
-          val work = async { withSlot { produce(ref, screen, preview) { value -> progress.trySend(value) } } }
-          var final: ViewerImageState? = null
-          while (final == null) {
-            select<Unit> {
-              progress.onReceive { value -> emit(ViewerImageState.Loading(value)) }
-              work.onAwait { done -> final = done }
-            }
-          }
-          final
-        }
+      outcome = if (ref is MediaRef.Nas && !isVideo(ref)) {
+        emitNas(ref, screen, role)
       } else {
-        withSlot { produce(ref, screen, preview) { } }
+        // Il telefono resta sul percorso di sempre, senza un coroutine in piu' nell'apertura del viewer
+        // (docs/bench/misure-s25-2026-10-13.md §3.3). Un video del NAS non apre mai l'originale: la nitida e' la sua miniatura.
+        val preview = loadPreview(ref)
+        if (preview != null) emit(ViewerImageState.Preview(preview.asImageBitmap()))
+        emit(ViewerImageState.Loading(progress = null))
+        emit(withSlot { produce(ref, screen, preview) { } })
+        Outcome.TERMINAL
       }
-      emit(result)
-      terminal = true
     } finally {
-      statsFlow.update { if (terminal) it.copy(completed = it.completed + 1) else it.copy(cancelled = it.cancelled + 1) }
+      statsFlow.update {
+        when (outcome) {
+          Outcome.TERMINAL -> it.copy(completed = it.completed + 1)
+          Outcome.DEFERRED -> it.copy(deferred = it.deferred + 1)
+          Outcome.CANCELLED -> it.copy(cancelled = it.cancelled + 1)
+        }
+      }
     }
   }
+
+  /**
+   * Una foto del NAS (Cantiere 5A): la nitida (HQ della replica, originale gia' sul telefono o, per la pagina che si guarda, l'originale letto
+   * dal NAS) parte **subito**, accanto all'anteprima; la sequenza che esce resta `Preview → Loading(progress) → finale`. La lettura dalla rete
+   * racconta l'avanzamento. Per una pagina vicina che avrebbe bisogno della rete il flusso si ferma all'anteprima ([Outcome.DEFERRED]).
+   */
+  private suspend fun FlowCollector<ViewerImageState>.emitNas(ref: MediaRef.Nas, screen: IntSize, role: ViewerPageRole): Outcome =
+    coroutineScope {
+      val progress = Channel<Float?>(Channel.CONFLATED)
+      val work = async {
+        withSlot {
+          if (role == ViewerPageRole.NEIGHBOR) {
+            produceWithoutNetwork(ref, screen)
+          } else {
+            produce(ref, screen, preview = null) { value -> progress.trySend(value) }
+          }
+        }
+      }
+      val preview = loadPreview(ref)
+      if (preview != null) emit(ViewerImageState.Preview(preview.asImageBitmap()))
+      if (role == ViewerPageRole.NEIGHBOR) {
+        // Una pagina vicina non dice "Carico l'originale": non lo sta caricando.
+        val done = work.await() ?: return@coroutineScope Outcome.DEFERRED
+        emit(done)
+        return@coroutineScope Outcome.TERMINAL
+      }
+      emit(ViewerImageState.Loading(progress = null))
+      var final: ViewerImageState? = null
+      while (final == null) {
+        select<Unit> {
+          progress.onReceive { value -> emit(ViewerImageState.Loading(value)) }
+          work.onAwait { done -> final = done ?: fail(ImageFailure.DECODE_FAILED) }
+        }
+      }
+      emit(final!!)
+      Outcome.TERMINAL
+    }
 
   override fun zoomSpec(ref: MediaRef): ZoomSpec? {
     zoomSpecs[ref]?.let { return it }
@@ -185,11 +229,21 @@ class PipelineViewerImageSource(
 
   // --- La sequenza ----------------------------------------------------------------------------------------
 
-  /** L'anteprima: la miniatura. Un errore qui non e' un errore del viewer (si passa alla versione nitida senza). */
+  /**
+   * L'anteprima: la miniatura. Un errore qui non e' un errore del viewer (si passa alla versione nitida senza).
+   *
+   * Cantiere 5A: per un media del NAS la richiesta e' "in arrivo" (`ThumbContext.Ahead`): replica o miniatura provvisoria, mai l'originale letto
+   * dal NAS per farne una miniatura. Quell'originale lo scarica, una volta sola, la nitida.
+   */
   private suspend fun loadPreview(ref: MediaRef): Bitmap? = try {
     withCancellationSignal { signal ->
       withContext(dispatchers.io) {
-        previews.load(ref, previewPx, signal)?.also { preparer.prepare(it) }
+        val bitmap = if (ref is MediaRef.Nas) {
+          (previews.loadResult(ref, previewPx, signal, ThumbContext.Ahead) as? ThumbResult.Loaded)?.bitmap
+        } else {
+          previews.load(ref, previewPx, signal)
+        }
+        bitmap?.also { preparer.prepare(it) }
       }
     }
   } catch (e: CancellationException) {
@@ -214,6 +268,28 @@ class PipelineViewerImageSource(
     } finally {
       statsFlow.update { it.copy(inFlight = it.inFlight - 1) }
       slots.release()
+    }
+  }
+
+  /**
+   * Cantiere 5A: la nitida di una pagina vicina, solo da cio' che e' gia' sul telefono ([ImageOrigin.openWithoutNetwork]). Null = servirebbe la
+   * rete: la pagina resta sull'anteprima.
+   */
+  private suspend fun produceWithoutNetwork(ref: MediaRef, screen: IntSize): ViewerImageState? {
+    val result = try {
+      withContext(dispatchers.io) { origin.openWithoutNetwork(ref) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      GalleryLog.d(TAG) { "apertura locale non riuscita: ${e.javaClass.simpleName}" }
+      return null
+    } ?: return null
+    return when (result) {
+      // Il motivo per cui la rete non c'e' lo dira' la pagina quando sara' quella che si guarda: qui non si e' chiesto niente al NAS.
+      is OriginResult.Unreachable -> null
+      OriginResult.Missing -> fail(ImageFailure.NOT_FOUND)
+      is OriginResult.Failed -> fail(result.code)
+      is OriginResult.Opened -> result.bytes.use { decode(ref, it, screen, cacheFacts = result.isOriginal) }
     }
   }
 
@@ -360,6 +436,9 @@ class PipelineViewerImageSource(
       scale = min(scale, sqrt(budget.viewerMaxPixels.toDouble() / 4.0 / (w.toDouble() * h)))
       if (scale < 1.0) decoder.setTargetSize(max(1, (w * scale).roundToInt()), max(1, (h * scale).roundToInt()))
     }
+
+  /** Come e' finito il flusso di una pagina, per i contatori. */
+  private enum class Outcome { TERMINAL, DEFERRED, CANCELLED }
 
   private companion object {
     const val TAG = "ViewerImages"

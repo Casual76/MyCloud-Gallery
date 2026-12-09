@@ -64,6 +64,9 @@ import kotlinx.coroutines.withContext
  * - [open] all'avvio (famiglia pronta, catalogo costruito): apre l'indice e segue i cambiamenti del catalogo. Prima di [open] le
  *   ricerche aspettano (il catalogo arriva in pochi istanti); dopo [stop] (azzeramento) non rispondono piu'.
  * - [maintain] nel lavoro di manutenzione della Libreria: record rovinati chiesti di nuovo e compattazione (§2.4).
+ * - Wave 2C, **ricerca progressiva**: [open] non aspetta l'allineamento delle righe del testo letto (la riconciliazione OCR, lenta su un archivio grande).
+ *   Date, tipi ("Video di agosto", screenshot), luoghi, persone e il testo gia' nelle righe rispondono subito; il testo che si sta allineando e i vettori che
+ *   arrivano si fondono poi nei risultati in vista da soli (`SearchData.contentVersion` cresce e `LiveResults` rifa' la ricerca).
  */
 class SearchGraph(
   private val scope: CoroutineScope,
@@ -168,6 +171,7 @@ class SearchGraph(
   /**
    * Le ricerche aspettano [open]. Se la ricerca e' ferma (azzeramento) o l'indice non si apre, **lanciano un errore vero**, non una
    * `CancellationException`: quella la prende per "la mia ricerca e' stata annullata" chi aspetta, e la schermata resterebbe su "Sto cercando…" (CE-11).
+   * Wave 2C: non aspettano la riconciliazione del testo letto ([reconcileTexts]): quella gira dopo, in sottofondo.
    */
   private suspend fun ready() {
     if (stopped || !opened.await() || stopped) throw IllegalStateException("Ricerca ferma.")
@@ -182,7 +186,8 @@ class SearchGraph(
     // Revisione A (R4, R5): le righe del testo e i corpi propri stanno ora nell'indice; i file per chiave di prima non servono piu'.
     for (legacy in listOf(LAYOUT_DIR, LEGACY_LOCAL_BODIES_DIR)) runCatching { File(dir, legacy).deleteRecursively() }
     val ok = try {
-      withContext(compute) { index.open() }
+      // Wave 2C: l'indice si apre senza riscrivere tutte le righe del testo letto: le ricerche partono subito.
+      withContext(compute) { index.open(deferTextReconcile = true) }
       true
     } catch (e: CancellationException) {
       throw e
@@ -192,8 +197,27 @@ class SearchGraph(
     }
     if (ok) followCatalog(cat)
     if (ok) graphScope.launch { followDocuments() }
+    if (ok) graphScope.launch(compute) { reconcileTexts() }
     opened.complete(ok)
     ok
+  }
+
+  /** Wave 2C: vero finche' le righe del testo letto si stanno ancora allineando al registro dopo l'apertura (per la Diagnostica e le prove). */
+  val textsReconciling: Boolean get() = index.textsPending
+
+  /**
+   * Wave 2C: le righe del testo letto si allineano al registro **dopo** l'apertura, a blocchi, mentre la ricerca risponde gia'. Ogni blocco scritto fa
+   * crescere `SearchData.contentVersion`: Cerca rifa' da sola la ricerca in vista e il testo ritrovato si aggiunge ai risultati. Un guasto SQL lascia le
+   * chiavi in attesa: le riprende la manutenzione ([maintain]) o la prossima scrittura dell'indice. Mai chiavi o testo nei log.
+   */
+  private suspend fun reconcileTexts() {
+    try {
+      index.reconcileTexts()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      GalleryLog.w(TAG) { "testo letto non ancora allineato: ${e.javaClass.simpleName}" }
+    }
   }
 
   /** CE-1: il bit dei documenti segue l'indice (testo arrivato o ritirato) e la Libreria (media nuovi), con un giro ogni tanto. */
@@ -241,6 +265,8 @@ class SearchGraph(
   /** La manutenzione dell'indice (in `LibraryMaintenanceWorker`): record rovinati, compattazione e bit dei documenti (CE-1). */
   suspend fun maintain() {
     if (stopped || !opened.isCompleted || !opened.getCompleted()) return
+    // Wave 2C: un allineamento del testo rimasto a meta' (un guasto SQL dopo l'apertura) si riprende qui.
+    runCatching { index.reconcileTexts() }
     runCatching { index.repairPending() }
     runCatching { index.maintain() }
     runCatching { documents.refresh() }

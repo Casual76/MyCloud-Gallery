@@ -29,8 +29,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
@@ -54,6 +59,8 @@ import kotlinx.coroutines.withContext
 //    risultati delle prove sono quelli del motore (che li esclude). La riga le disegna solo se sono ancora nell'istantanea di adesso.
 //  - **I volti** (CG-1, giro 1): con il contratto delle Raccolte, in un posto solo ([SuggestionFaces]): gli esempi tengono la persona, mai il ritaglio; a
 //    ogni revoca si buttano tutti i volti e anche le persone degli esempi, che si rifanno con il cancello di adesso ([onRevocation]).
+//  - **Mai contro l'utente** (Wave 2C): le prove (le 16 cose, le persone, le foto delle recenti) si fermano appena l'utente scrive o cerca
+//    ([onUserSearching]): quella in volo si annulla (il motore si ferma da solo, cancellazione cooperativa) e si rifa' quando l'utente ha finito.
 
 /** L'anteprima di un suggerimento (I2): una foto della Libreria visibile o un volto. Senza, la riga disegna il segno del suo tipo. */
 @Immutable
@@ -329,6 +336,16 @@ class SearchExamples(
 
   private val mutableUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+  /** Wave 2C: l'utente sta scrivendo o la sua ricerca e' in volo: le prove aspettano. */
+  private val userSearching = MutableStateFlow(false)
+
+  /** Wave 2C: vero mentre le prove sono ferme perche' l'utente cerca (per le prove e la Diagnostica). */
+  val paused: StateFlow<Boolean> = userSearching
+
+  /** Wave 2C: quante prove sono state annullate a meta' perche' l'utente ha cominciato a scrivere (solo un numero, per le prove). */
+  var interruptedProbes: Int = 0
+    private set
+
   /** Qualcosa e' cambiato (gli esempi pronti, un'anteprima arrivata): chi mostra la barra rilegge. */
   val updates: SharedFlow<Unit> = mutableUpdates
 
@@ -397,6 +414,15 @@ class SearchExamples(
   /** Vero dopo il primo segno delle revoche. */
   private var hadToken = false
 
+  /**
+   * Wave 2C: l'utente ha cominciato a scrivere o a cercare ([active] vero), o ha finito (campo vuoto, nessuna ricerca in volo). Mentre cerca le prove sul
+   * motore si fermano: quella in corso si annulla e si rifa' dopo, le altre aspettano. Cosi' le 16 ricerche di prova non rubano processore e database alla
+   * ricerca che l'utente sta aspettando. Lo chiama [SearchController].
+   */
+  fun onUserSearching(active: Boolean) {
+    userSearching.value = active
+  }
+
   private suspend fun safeIdle(idle: suspend () -> IdleSuggestions): IdleSuggestions = try {
     idle()
   } catch (e: CancellationException) {
@@ -454,12 +480,55 @@ class SearchExamples(
     rebuild(idle)
   }
 
-  private suspend fun probe(request: SearchRequest): SearchResults? = try {
-    engine.search(request)
-  } catch (e: CancellationException) {
-    throw e
-  } catch (e: Exception) {
-    null
+  /**
+   * Una prova sul motore, **solo quando l'utente non cerca** (Wave 2C): prima si aspetta che abbia finito; se comincia a scrivere a prova in corso, la prova
+   * si annulla (il motore si ferma da solo) e si rifa' da capo quando ha finito. Null se il motore non risponde.
+   */
+  private suspend fun probe(request: SearchRequest): SearchResults? {
+    while (true) {
+      userSearching.first { !it }
+      when (val outcome = pausable(request)) {
+        is ProbeOutcome.Done -> return outcome.results
+        ProbeOutcome.Failed -> return null
+        ProbeOutcome.Interrupted -> interruptedProbes++
+      }
+    }
+  }
+
+  private sealed interface ProbeOutcome {
+    class Done(val results: SearchResults) : ProbeOutcome
+
+    data object Failed : ProbeOutcome
+
+    data object Interrupted : ProbeOutcome
+  }
+
+  /** La prova [request] che si annulla appena l'utente comincia a cercare. Una cancellazione che non e' nostra ne' della pausa vale un guasto. */
+  private suspend fun pausable(request: SearchRequest): ProbeOutcome = coroutineScope {
+    var interrupted = false
+    val work = async {
+      try {
+        ProbeOutcome.Done(engine.search(request))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        ProbeOutcome.Failed
+      }
+    }
+    val watcher = launch {
+      userSearching.first { it }
+      interrupted = true
+      work.cancel()
+    }
+    try {
+      work.await()
+    } catch (e: CancellationException) {
+      // Annullati noi (la ricerca chiusa): si esce davvero.
+      ensureActive()
+      if (interrupted) ProbeOutcome.Interrupted else ProbeOutcome.Failed
+    } finally {
+      watcher.cancel()
+    }
   }
 
   private fun firstOf(results: SearchResults): MediaId? =

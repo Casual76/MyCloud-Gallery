@@ -142,6 +142,14 @@ internal class ZoomableMediaState(
   companion object {
     /** Sotto questa frazione la foto e' "ferma": il rimbalzo dell'elastico non conta come zoom. */
     const val ZoomedThreshold: Float = 0.015f
+
+    /**
+     * Cantiere 5A: per quanto la pagina corrente deve restare ferma a 1x prima che si accendano i tasselli. Scorrendo fra le foto nessuna pagina
+     * resta corrente cosi' a lungo: niente `BitmapRegionDecoder` aperti ne' regioni decodificate. Il passaggio nitida -> tasselli avviene a foto
+     * intera e mai a foto ingrandita: telephoto rifa' la posizione del contenuto (`unscaledAndTopLeftAligned`) e, a zoom in corso, la vista
+     * salterebbe verso l'angolo in alto a sinistra e il doppio tocco non richiuderebbe piu'.
+     */
+    const val TilesSettleMillis: Long = 500L
   }
 }
 

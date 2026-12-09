@@ -44,6 +44,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarAction
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridNotice
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryStripPeer
@@ -537,6 +539,26 @@ internal fun selectionActions(
                 SimilarSelectionOutcome.STARTED -> grid.stopSelecting()
                 SimilarSelectionOutcome.NOT_ANALYZED -> state.notice = ActionNotice.SimilarNotAnalyzed
               }
+            }
+          },
+          enabled = any,
+        ),
+      )
+    }
+    // Cantiere 7 (Wave 2D): "Rendi disponibile sul telefono" per i media scelti che sono solo sul NAS (una copia nella galleria del telefono, senza
+    // doppioni). Se hanno gia' tutti una copia sul telefono lo si dice, invece di non fare niente.
+    if (state.commands.canMakeAvailableOnPhone) {
+      add(
+        GalleryBarAction(
+          FluidIcons.PhoneAndroid,
+          stringResource(R.string.library_action_make_available),
+          {
+            val nasOnly = selected.ids - state.commands.onPhone(selected.ids)
+            if (nasOnly.isEmpty()) {
+              state.notice = ActionNotice.AlreadyOnPhone
+            } else {
+              state.commands.makeAvailableOnPhone(nasOnly)
+              grid.stopSelecting()
             }
           },
           enabled = any,

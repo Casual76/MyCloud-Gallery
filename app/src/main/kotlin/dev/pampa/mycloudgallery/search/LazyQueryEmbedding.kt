@@ -30,6 +30,11 @@ import kotlinx.coroutines.withContext
  *
  * Un vettore di un altro spazio, non finito o della dimensione sbagliata non si usa mai; un guasto del motore spegne la ricerca per
  * contenuto di questa query (`FiltersAndTextOnly`) e il motore si chiude: la prossima query riprova da capo.
+ *
+ * Wave 2C, **la memoria delle ultime domande** ([CACHE_SIZE] voci, la meno usata esce per prima): riscrivere o ritoccare la stessa domanda (una lettera
+ * tolta e rimessa, la ricerca rifatta da sola perche' e' arrivato contenuto nuovo, gli esempi provati di nuovo) non rifa' il calcolo del motore. La chiave
+ * e' il testo della domanda cosi' com'e' arrivato al motore; i vettori restano solo in memoria (mai su disco, mai nei log) e si buttano quando il motore si
+ * chiude (rilascio, memoria bassa, guasto, azzeramento): un motore nuovo puo' essere un modello nuovo.
  */
 class LazyQueryEmbedding(
   private val scope: CoroutineScope,
@@ -56,6 +61,14 @@ class LazyQueryEmbedding(
   /** Vero se adesso il motore e' in memoria (per i test e per la Diagnostica). */
   val loaded: Boolean get() = engine != null
 
+  /** Wave 2C: le ultime domande e i loro vettori, in ordine d'uso (sotto [mutex]). */
+  private val recent = object : LinkedHashMap<String, FloatArray>(CACHE_SIZE * 2, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?): Boolean = size > CACHE_SIZE
+  }
+
+  /** Quante domande ha nella memoria adesso (per i test e la Diagnostica: solo un numero). */
+  val cachedQueries: Int get() = synchronized(recent) { recent.size }
+
   override suspend fun vector(text: String): FloatArray? {
     if (stopped) return null
     if (!modelReady()) {
@@ -65,6 +78,8 @@ class LazyQueryEmbedding(
     return mutex.withLock {
       releaseJob?.cancel()
       try {
+        // Wave 2C: la stessa domanda di poco fa (con lo stesso motore): il vettore c'e' gia'.
+        cachedLocked(text)?.let { return@withLock it }
         val current = engine ?: run {
           readiness.value = SearchReadiness.PreparingContent
           factory().also { engine = it }
@@ -76,6 +91,7 @@ class LazyQueryEmbedding(
         } else {
           warm = true
           readiness.value = SearchReadiness.Ready
+          synchronized(recent) { recent[text] = values.copyOf() }
           values
         }
       } catch (e: AiEngineException) {
@@ -162,10 +178,23 @@ class LazyQueryEmbedding(
     }
   }
 
+  /** Il vettore di [text] dalla memoria delle ultime domande (una copia: chi lo usa non tocca quello tenuto), solo con il motore che l'ha calcolato. */
+  private fun cachedLocked(text: String): FloatArray? {
+    if (engine == null) return null
+    return synchronized(recent) { recent[text] }?.copyOf()
+  }
+
   private suspend fun closeLocked() {
+    // I vettori tenuti valgono per il motore che li ha calcolati: chiuso lui, via anche loro (il prossimo puo' essere un modello nuovo).
+    synchronized(recent) { recent.clear() }
     val current = engine ?: return
     engine = null
     warm = false
     withContext(NonCancellable) { runCatching { current.release() } }
+  }
+
+  companion object {
+    /** Quante domande recenti si tengono con il loro vettore (768 float ciascuna: circa 50 KB in tutto). */
+    const val CACHE_SIZE: Int = 16
   }
 }

@@ -97,6 +97,49 @@ fun interface AiPhoneMedia {
   }
 }
 
+/**
+ * Cantiere 5B: com'e' la memoria del telefono adesso, per il calcolo (telefoni da 3-4 GB: il 440M su GPU pesa circa 800 MB). :app la lega a
+ * `ActivityManager.MemoryInfo` ([AiMemoryState.of]); [state] costa una lettura del sistema, si chiama una volta per lotto e una per media, e
+ * non lancia (un guasto vale [AiMemoryState.OK]).
+ */
+fun interface AiMemory {
+  fun state(): AiMemoryState
+
+  companion object {
+    /** Nessuna lettura: la memoria non manca mai (i test, le JVM). */
+    val NONE: AiMemory = AiMemory { AiMemoryState.OK }
+  }
+}
+
+/** Lo stato della memoria per il calcolo. */
+enum class AiMemoryState {
+  /** C'e' memoria: si continua. */
+  OK,
+
+  /** Sopra la soglia del sistema ma dentro il margine: il media aspetta un poco prima di caricare l'immagine (non si salta niente). */
+  BUSY,
+
+  /** `lowMemory`, o la memoria disponibile alla soglia del sistema o sotto: la tappa si ferma pulita ([AiStop.MEMORY_LOW]). */
+  LOW;
+
+  companion object {
+    /** Il margine sopra la soglia del sistema sotto cui un media aspetta: piu' del picco di un media sul 440M (immagine, tensori, uscite). */
+    const val DEFAULT_MARGIN_BYTES: Long = 384L shl 20
+
+    /**
+     * Lo stato dai numeri di `ActivityManager.MemoryInfo` ([availBytes], [thresholdBytes], [lowMemory]). Valori non noti (zero o negativi)
+     * non fermano niente.
+     */
+    fun of(availBytes: Long, thresholdBytes: Long, lowMemory: Boolean, marginBytes: Long = DEFAULT_MARGIN_BYTES): AiMemoryState = when {
+      lowMemory -> LOW
+      availBytes <= 0L -> OK
+      availBytes <= thresholdBytes.coerceAtLeast(0L) -> LOW
+      availBytes <= thresholdBytes.coerceAtLeast(0L) + marginBytes.coerceAtLeast(0L) -> BUSY
+      else -> OK
+    }
+  }
+}
+
 /** Lo spazio libero del telefono dove sta il buffer (`noBackupFilesDir`): sotto 1 GiB il calcolo si ferma (E-A17). */
 fun interface AiFreeSpace {
   fun usableBytes(): Long
@@ -296,4 +339,10 @@ class AiComputeCounters {
 
   /** IX-7: errori passeggeri del motore (memoria, un guasto della libreria): il media resta da fare, non "non supportato". */
   val engineFailures = AtomicInteger()
+
+  /** Cantiere 5B: tappe fermate pulite per memoria scarsa ([AiStop.MEMORY_LOW]). */
+  val memoryStops = AtomicInteger()
+
+  /** Cantiere 5B: attese di un media per la memoria stretta ([AiMemoryState.BUSY]): il media e' poi andato avanti, nessun lotto saltato. */
+  val memoryWaits = AtomicInteger()
 }

@@ -46,6 +46,11 @@ class LocationFreeShare(
     removeLocation: Boolean,
     onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     onBytes: (done: Long, total: Long) -> Unit = { _, _ -> },
+    /**
+     * Cantiere 7: anche con l'impostazione spenta una copia del telefono si copia in `cacheDir/share/` invece di consegnare il suo indirizzo del
+     * MediaStore (gli appunti: l'indirizzo dev'essere nostro, per revocarlo e toglierlo al blocco o alla scadenza). Di serie no.
+     */
+    copyPhone: Boolean = false,
   ): SharePreparation {
     if (items.isEmpty()) return stopped(ShareStop.NOTHING, 0)
     if (items.size > ShareLimits.MAX_ITEMS) return stopped(ShareStop.TOO_MANY, ShareLimits.MAX_ITEMS)
@@ -66,7 +71,7 @@ class LocationFreeShare(
           ShareOpen.NasUnreachable -> return stopped(ShareStop.NAS_UNREACHABLE, index)
           is ShareOpen.Opened -> result.media
         }
-        val outcome = opened.use { media -> shareOne(media, File(dir, index.toString()), index, removeLocation, copiedBytes, onBytes) }
+        val outcome = opened.use { media -> shareOne(media, File(dir, index.toString()), index, removeLocation, copiedBytes, onBytes, copyPhone) }
         when (outcome) {
           is Item.Stop -> return stopped(outcome.stop, index)
           is Item.Direct -> {
@@ -110,10 +115,12 @@ class LocationFreeShare(
     removeLocation: Boolean,
     copiedSoFar: Long,
     onBytes: (done: Long, total: Long) -> Unit,
+    copyPhone: Boolean = false,
   ): Item {
-    // Impostazione spenta e media del telefono: si condivide com'e', senza copiare (nessuna posizione da togliere, nessun ripiego).
+    // Impostazione spenta e media del telefono: si condivide com'e', senza copiare (nessuna posizione da togliere, nessun ripiego). Cantiere 7: salvo chi
+    // vuole comunque una copia sua (gli appunti).
     media.phoneUri?.let { phone ->
-      if (!removeLocation) return Item.Direct(SharedFile(phone, media.mime, media.bytes.size, file = null))
+      if (!removeLocation && !copyPhone) return Item.Direct(SharedFile(phone, media.mime, media.bytes.size, file = null))
     }
     val size = media.bytes.size
     if (size <= 0) return Item.Stop(ShareStop.UNAVAILABLE)

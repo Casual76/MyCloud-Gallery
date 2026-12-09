@@ -349,6 +349,8 @@ class ViewerNasTest : ViewerTestBase() {
   fun fintoAlPrimoFotogrammaUnaNotaDiceCheSiLegge() {
     show(request = nasRequest(videoIndex), services = nasVideoServices(nasVideo()))
 
+    // Cantiere 5A: la nota aspetta un attimo (un video che parte subito non la fa lampeggiare).
+    composeRule.mainClock.advanceTimeBy(LoadingNoticeDelay.MILLIS)
     composeRule.onNodeWithText("Preparo il video").assertExists()
 
     player.emit { it.copy(firstFrame = true, playing = true) }
@@ -438,13 +440,16 @@ class ViewerNasTest : ViewerTestBase() {
 
     originals.events.trySend(OriginalFetch.Reading(0.4f))
     composeRule.waitForIdle()
+    // Cantiere 5A: la nota di caricamento compare dopo l'attesa.
+    composeRule.mainClock.advanceTimeBy(LoadingNoticeDelay.MILLIS)
     composeRule.onNodeWithText("Carico l’originale").assertExists()
 
-    // Arrivato: la nota sparisce e la pagina si rifa dall'originale (la nitida e, per le foto HDR, la gain map).
+    // Arrivato: la nota sparisce. Cantiere 5A: si rifanno solo le misure dello zoom e i tasselli (dall'originale sul telefono); la pagina non
+    // rilancia il caricamento da capo (nessuna nuova richiesta alla sorgente, nessuna nuova decodifica).
     originals.events.trySend(OriginalFetch.Ready(File("originale.jpg")))
     composeRule.waitForIdle()
     assertThat(hasText("Carico l’originale")).isFalse()
-    assertThat(source.loadsOf(refAt(photoIndex))).isEqualTo(2)
+    assertThat(source.loadsOf(refAt(photoIndex))).isEqualTo(1)
   }
 
   @Test

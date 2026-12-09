@@ -41,7 +41,11 @@ import java.security.SecureRandom
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -49,7 +53,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,7 +73,12 @@ import kotlinx.coroutines.withContext
 //
 // Cosa deve collegare :app (P13): [onCatalogChanged] dopo ogni scansione con novita' o unione d'identita'; la sincronizzazione dei dati personali
 // non serve (lo stato si segue da solo). Mai titoli, id o luoghi nei log (D37).
+//
+// Wave 2C, **fuori dal thread principale**: il contenuto di un album ([content]: righe, filtro dei nascosti, ordine) si calcola su [compute] (`flowOn` +
+// `mapLatest`: un giro vecchio si annulla quando la Libreria o le righe cambiano di nuovo), e cosi' l'elenco ([refresh]) anche quando lo chiede una
+// modifica fatta dalla schermata. Di serie [compute] e' il dispatcher di `scope` (in produzione quello del grafo; nei test quello di prova, deterministico).
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CatalogAlbums(
   private val store: PersonalStore,
   private val catalog: MediaCatalog,
@@ -84,6 +94,8 @@ class CatalogAlbums(
   private val newNonce: () -> ByteArray = { ByteArray(AlbumId.NONCE_BYTES).also { SecureRandom().nextBytes(it) } },
   /** La proiezione sul catalogo; condivisa con chi la deve richiamare (lavori di :app), altrimenti ne nasce una. */
   val projection: CatalogAlbumProjection = CatalogAlbumProjection(catalog, database),
+  /** Wave 2C: dove si calcolano contenuto ed elenco (mai il thread principale). Di serie il dispatcher di [scope]. */
+  private val compute: CoroutineContext = scope.coroutineContext[ContinuationInterceptor] ?: Dispatchers.Default,
 ) : Albums, SmartChoices, SmartWorkSink {
 
   private val reader = AlbumReader(catalog, database, visible, mask)
@@ -134,7 +146,8 @@ class CatalogAlbums(
 
   // --- Lettura ----------------------------------------------------------------------------------------------------------------
 
-  override fun content(id: AlbumId): Flow<AlbumContent?> = combine(revision, visible.snapshot) { _, snapshot -> snapshot }.map { build(id, it) }
+  override fun content(id: AlbumId): Flow<AlbumContent?> =
+    combine(revision, visible.snapshot) { _, snapshot -> snapshot }.mapLatest { build(id, it) }.flowOn(compute)
 
   private suspend fun build(id: AlbumId, snapshot: TimelineSnapshot?): AlbumContent? {
     snapshot ?: return null
@@ -167,8 +180,11 @@ class CatalogAlbums(
   private fun statesById(entries: Map<PersonalKey, PersonalEntry>): Map<String, PersonalAlbumState> =
     PersonalAlbums.statesOf(entries).associateBy { it.id }
 
-  /** Ricalcola l'elenco dalle tabelle e dallo stato: dopo ogni modifica, ogni cambiamento di Libreria e ogni novita' degli album condivisi. */
-  private suspend fun refresh() {
+  /**
+   * Ricalcola l'elenco dalle tabelle e dallo stato: dopo ogni modifica, ogni cambiamento di Libreria e ogni novita' degli album condivisi. Wave 2C: su
+   * [compute], anche quando lo chiede una modifica fatta dalla schermata.
+   */
+  private suspend fun refresh() = withContext(compute) {
     refreshLock.withLock {
       // Gli smart in attesa all'inizio di questo giro: solo questi si possono togliere (uno annunciato mentre si legge non era ancora nelle tabelle).
       val waitingBefore = awaiting.value

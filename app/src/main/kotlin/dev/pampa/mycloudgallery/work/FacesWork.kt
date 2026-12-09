@@ -15,6 +15,9 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.pampa.mycloudgallery.ai.AiKilledByMemory
+import dev.pampa.mycloudgallery.ai.CpuIntensive
+import dev.pampa.mycloudgallery.ai.CpuTurns
+import dev.pampa.mycloudgallery.ai.Turn
 import dev.pampa.mycloudgallery.ai.AiStageMark
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagCode
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
@@ -344,10 +347,18 @@ class FacesComputeWorker @AssistedInject constructor(
     val user = inputData.getBoolean(FacesWorkScheduling.KEY_USER, false)
     val attempt = inputData.getInt(RuleWaits.KEY_ATTEMPT, 0)
     val stages = FacesStages(graph, faces, applicationContext.noBackupFilesDir)
+    // Cantiere 5B: il turno delle inferenze pesanti (`cpuIntensive`): YuNet e SFace mai insieme al 440M del calcolo AI.
+    var busy = false
     val outcome = try {
       gallery.runIfActive {
         gallery.nas?.start()
-        stages.compute(user)
+        when (val turn = CpuIntensive.withTurn(CpuTurns.FACES, CpuTurns.waitFor(user)) { stages.compute(user) }) {
+          is Turn.Ran -> turn.value
+          Turn.Busy -> {
+            busy = true
+            null
+          }
+        }
       }
     } catch (e: kotlinx.coroutines.CancellationException) {
       StopReports.report(graph, DiagJob.FACES_COMPUTE, StopReports.reasonOf(this))
@@ -355,6 +366,11 @@ class FacesComputeWorker @AssistedInject constructor(
     } catch (e: Exception) {
       GalleryLog.e(TAG) { "tappa del calcolo dei volti non riuscita: ${e.javaClass.simpleName}" }
       graph.events.jobFailed(DiagJob.FACES_COMPUTE)
+      return Result.success()
+    }
+    if (busy) {
+      // Cantiere 5B: il calcolo AI tiene il turno: la stessa catena riparte fra poco (nessuna tappa e' partita).
+      FacesWorkScheduling.continueCompute(applicationContext, user, delayMs = CpuTurns.RETRY_AFTER.inWholeMilliseconds, attempt = attempt)
       return Result.success()
     }
     outcome?.let { graph.events.stage(DiagJob.FACES_COMPUTE, it) }

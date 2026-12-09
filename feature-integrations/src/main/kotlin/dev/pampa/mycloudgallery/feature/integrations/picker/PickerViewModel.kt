@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
+import dev.pampa.mycloudgallery.core.library.contract.TimelineView
 import dev.pampa.mycloudgallery.core.model.CellFlags
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.integrations.contract.DocumentId
@@ -19,10 +21,22 @@ import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationCounter
 import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationCounters
 import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationLibrary
 import dev.pampa.mycloudgallery.feature.integrations.provider.NoPreparation
+import dev.pampa.mycloudgallery.feature.integrations.query.DateSlice
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationAlbum
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationAlbums
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationCategory
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationChip
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationQuery
+import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationSearch
+import dev.pampa.mycloudgallery.feature.integrations.query.NoIntegrationAlbums
+import dev.pampa.mycloudgallery.feature.integrations.query.NoIntegrationSearch
+import dev.pampa.mycloudgallery.feature.integrations.query.QueryFilter
+import dev.pampa.mycloudgallery.feature.integrations.query.QueryScope
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareLimits
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +53,11 @@ import kotlinx.coroutines.launch
 //   3. un **tocco**: scegliere e poi "Scegli", oppure il tocco su un solo elemento. Mai niente da solo (C17);
 //   4. la **consegna** ([PickerDeliverer]): ricontrolla la vista e il cancello, i tetti, il NAS; solo allora nascono gli id dei solo-NAS;
 //   5. il cancello **un'ultima volta**: se il blocco si e' richiuso durante le attese, niente esce e gli id si revocano.
+//
+// Cantiere 7 (Wave 2D): la griglia passa dal nucleo condiviso (`IntegrationQuery`) con le schede rapide (Recenti · Album · Preferiti · Video · Solo sul
+// NAS), la barra di ricerca (il motore della Libreria, con i chip interpretati) e il filtro finale dei nascosti, che fallisce chiuso: una scelta piccola
+// (una scheda, un album, una ricerca) si mostra solo dopo il filtro; la Libreria intera si mostra subito (la vista non ha i nascosti, E-H1) e il filtro la
+// rifinisce a lotti. La consegna lo richiede comunque prima di creare gli id. La scelta attraversa le schede (si sceglie da "Video" e da "Preferiti").
 
 /** Che cosa mostra il selettore. */
 enum class PickerScreenState {
@@ -73,6 +92,20 @@ class PickerUi(
   val unlockFailure: UnlockFailure? = null,
   /** "Rimuovi la posizione" acceso: l'avanzamento delle copie mentre si consegna (media fatti su totale, byte del media in corso). Null: niente da preparare. */
   val progress: PickerProgress? = null,
+  /** Cantiere 7: la scheda rapida. */
+  val category: IntegrationCategory = IntegrationCategory.RECENT,
+  /** Cantiere 7: il testo della barra di ricerca. E' un dato dell'utente: mai nei log ([toString] non lo scrive). */
+  val query: String = "",
+  /** Cantiere 7: c'e' un motore di ricerca (la barra compare). */
+  val searchAvailable: Boolean = false,
+  /** Cantiere 7: una ricerca e' in corso. */
+  val searching: Boolean = false,
+  /** Cantiere 7: i chip interpretati dell'ultima ricerca (date, luoghi, tipi, persone). */
+  val chips: List<IntegrationChip> = emptyList(),
+  /** Cantiere 7: la scheda "Album" senza un album aperto: gli album (null = non ancora letti). */
+  val albums: List<IntegrationAlbum>? = null,
+  /** Cantiere 7: l'album aperto nella scheda "Album". */
+  val album: IntegrationAlbum? = null,
 ) {
   fun copy(
     screen: PickerScreenState = this.screen,
@@ -83,7 +116,22 @@ class PickerUi(
     unlockFailed: Boolean = this.unlockFailed,
     unlockFailure: UnlockFailure? = this.unlockFailure,
     progress: PickerProgress? = this.progress,
-  ): PickerUi = PickerUi(screen, items, selected, notice, unlocking, unlockFailed, unlockFailure, progress)
+    category: IntegrationCategory = this.category,
+    query: String = this.query,
+    searchAvailable: Boolean = this.searchAvailable,
+    searching: Boolean = this.searching,
+    chips: List<IntegrationChip> = this.chips,
+    albums: List<IntegrationAlbum>? = this.albums,
+    album: IntegrationAlbum? = this.album,
+  ): PickerUi = PickerUi(
+    screen, items, selected, notice, unlocking, unlockFailed, unlockFailure, progress, category, query, searchAvailable, searching, chips, albums, album,
+  )
+
+  /** La barra di ricerca ha del testo: la griglia mostra i risultati. */
+  val searchActive: Boolean get() = query.isNotBlank()
+
+  /** La scheda "Album" mostra l'elenco degli album (nessun album aperto, nessuna ricerca). */
+  val showsAlbumList: Boolean get() = category == IntegrationCategory.ALBUMS && album == null && !searchActive
 
   override fun toString(): String = "PickerUi($screen, ${selected.size} scelti)"
 }
@@ -107,10 +155,23 @@ class PickerViewModel(
   scope: CoroutineScope? = null,
   nasProbeDeadlineMs: Long = DocumentPolicy.NAS_PROBE_DEADLINE_MS,
   private val preparer: DeliveryPreparer = NoPreparation,
+  /** Cantiere 7: il filtro finale dei nascosti (griglia, schede, ricerca, consegna). */
+  hiddenMask: HiddenMask = HiddenMask { emptySet() },
+  /** Cantiere 7: la ricerca della barra. */
+  search: IntegrationSearch = NoIntegrationSearch,
+  /** Cantiere 7: gli album della scheda "Album". */
+  albums: IntegrationAlbums = NoIntegrationAlbums,
+  /** Cantiere 7: quanto si aspetta dopo l'ultimo tasto prima di cercare. */
+  private val searchDebounceMs: Long = SEARCH_DEBOUNCE_MS,
 ) : ViewModel() {
 
   private val scope: CoroutineScope = scope ?: viewModelScope
-  private val deliverer = PickerDeliverer(library, issuer, request, authority, nasProbeDeadlineMs, preparer)
+  private val deliverer = PickerDeliverer(library, issuer, request, authority, nasProbeDeadlineMs, preparer, hiddenMask)
+
+  /** Cantiere 7: il nucleo condiviso, con il cancello di questo selettore come secondo controllo. */
+  private val query = IntegrationQuery(library, hiddenMask, albums, search) { gate.decide() }
+
+  private val filter = QueryFilter(images = request.images, videos = request.videos, localOnly = request.localOnly)
 
   private val _ui = MutableStateFlow(PickerUi())
   val ui: StateFlow<PickerUi> = _ui.asStateFlow()
@@ -125,6 +186,10 @@ class PickerViewModel(
   private var viewJob: Job? = null
   private var deliverJob: Job? = null
   private var loadingJob: Job? = null
+  private var itemsJob: Job? = null
+
+  /** Cantiere 7: il numero dell'ultima richiesta di elementi; una risposta di una richiesta vecchia (scheda cambiata, testo cambiato) si butta. */
+  private var generation = 0L
 
   // --- Il cancello (E-X7) -----------------------------------------------------------------------------------------------
 
@@ -159,23 +224,120 @@ class PickerViewModel(
   private fun enterGrid() {
     val screen = _ui.value.screen
     if (screen == PickerScreenState.GRID || screen == PickerScreenState.DELIVERING) return
-    _ui.update { PickerUi(screen = PickerScreenState.GRID) }
+    _ui.update { PickerUi(screen = PickerScreenState.GRID, searchAvailable = query.searchAvailable) }
     viewJob?.cancel()
     viewJob = scope.launch {
       library.items.view.collect { view ->
-        // IN-9: gli elementi della vista (con l'accesso parziale una parte dell'indice), non l'indice intero.
-        val items = PickerItems.of(view, request)
-        // Un media che esce dalla vista (nascosto, sparito) esce anche dalla selezione (E-H1).
+        // Un media che esce dalla vista (nascosto, sparito) esce anche dalla selezione (E-H1), subito.
         _ui.update { current ->
-          if (current.screen != PickerScreenState.GRID && current.screen != PickerScreenState.DELIVERING) {
-            current
-          } else {
-            current.copy(items = items, selected = current.selected.filterTo(LinkedHashSet()) { view.viewIndexOf(it) >= 0 })
-          }
+          if (!inGrid(current)) current else current.copy(selected = current.selected.filterTo(LinkedHashSet()) { view.viewIndexOf(it) >= 0 })
+        }
+        // IN-9: gli elementi della vista (con l'accesso parziale una parte dell'indice), non l'indice intero; Cantiere 7: della scheda, dell'album o della
+        // ricerca, attraverso il nucleo condiviso.
+        refresh(view, debounce = false)
+      }
+    }
+  }
+
+  // --- Schede, album e ricerca (Cantiere 7) -----------------------------------------------------------------------------
+
+  /** Una scheda rapida: Recenti · Album · Preferiti · Video · Solo sul NAS. La scelta resta (si sceglie attraverso le schede). */
+  fun selectCategory(category: IntegrationCategory) {
+    val state = _ui.value
+    if (state.screen != PickerScreenState.GRID) return
+    if (state.category == category && state.album == null) return
+    _ui.update { it.copy(category = category, album = null, albums = null, notice = null) }
+    refresh(debounce = false)
+  }
+
+  /** Apre un album della scheda "Album". */
+  fun openAlbum(album: IntegrationAlbum) {
+    val state = _ui.value
+    if (state.screen != PickerScreenState.GRID || state.category != IntegrationCategory.ALBUMS) return
+    _ui.update { it.copy(album = album, items = PickerItems.Empty) }
+    refresh(debounce = false)
+  }
+
+  /** Torna all'elenco degli album. */
+  fun closeAlbum() {
+    if (_ui.value.album == null) return
+    _ui.update { it.copy(album = null) }
+    refresh(debounce = false)
+  }
+
+  /** Il testo della barra di ricerca e' cambiato: si cerca dopo una breve pausa (non a ogni tasto). */
+  fun updateQuery(text: String) {
+    val state = _ui.value
+    if (state.screen != PickerScreenState.GRID || !state.searchAvailable) return
+    val clipped = text.take(IntegrationQuery.MAX_QUERY_CHARS)
+    if (clipped == state.query) return
+    _ui.update { it.copy(query = clipped, searching = clipped.isNotBlank(), chips = if (clipped.isBlank()) emptyList() else it.chips) }
+    refresh(debounce = clipped.isNotBlank())
+  }
+
+  /** Svuota la barra di ricerca: si torna alla scheda. */
+  fun clearQuery() = updateQuery("")
+
+  /**
+   * Ricalcola gli elementi della griglia per lo stato di adesso, attraverso il nucleo condiviso. Una richiesta nuova rende vecchie le precedenti
+   * ([generation]): una risposta lenta di una scheda lasciata non sovrascrive mai quella nuova.
+   */
+  private fun refresh(view: TimelineView = library.items.view.value, debounce: Boolean) {
+    itemsJob?.cancel()
+    val mine = ++generation
+    itemsJob = scope.launch {
+      if (debounce) delay(searchDebounceMs)
+      val state = _ui.value
+      if (!inGrid(state)) return@launch
+      when {
+        state.searchActive -> {
+          val found = query.search(state.query, scopeOf(state), filter, view)
+          publish(mine, view, found.selection.indices, chips = found.chips)
+        }
+        state.showsAlbumList -> {
+          val albums = query.albums()
+          publish(mine, view, IntArray(0), albums = albums)
+        }
+        else -> {
+          val selection = query.select(scopeOf(state), view, DateSlice.All, filter)
+          // Una scelta piccola si mostra solo dopo il filtro finale; la Libreria intera subito (la vista non ha i nascosti) e poi rifinita a lotti.
+          if (selection.size > SYNC_MASK_LIMIT) publish(mine, view, selection.indices)
+          publish(mine, view, query.visible(selection).indices)
         }
       }
     }
   }
+
+  /** Pubblica gli elementi di una richiesta, se e' ancora l'ultima e si e' ancora nella griglia; toglie dalla scelta cio' che adesso e' nascosto. */
+  private suspend fun publish(
+    mine: Long,
+    view: TimelineView,
+    positions: IntArray,
+    chips: List<IntegrationChip> = emptyList(),
+    albums: List<IntegrationAlbum>? = null,
+  ) {
+    if (mine != generation) return
+    val hiddenSelected = query.hiddenAmong(_ui.value.selected)
+    if (mine != generation) return
+    val items = PickerItems.ofPositions(view.snapshot, positions, request)
+    _ui.update { current ->
+      if (!inGrid(current)) {
+        current
+      } else {
+        current.copy(
+          items = items,
+          selected = current.selected.filterTo(LinkedHashSet()) { view.viewIndexOf(it) >= 0 && it !in hiddenSelected },
+          chips = chips,
+          searching = false,
+          albums = albums ?: current.albums.takeIf { current.showsAlbumList },
+        )
+      }
+    }
+  }
+
+  private fun scopeOf(state: PickerUi): QueryScope = state.album?.let { QueryScope.Album(it.key) } ?: QueryScope.of(state.category)
+
+  private fun inGrid(state: PickerUi): Boolean = state.screen == PickerScreenState.GRID || state.screen == PickerScreenState.DELIVERING
 
   /** Bloccata o non pronta: **niente** della Libreria resta nello stato (ne' la griglia, ne' la selezione), e ogni consegna in corso si ferma. */
   private fun enter(screen: PickerScreenState) {
@@ -183,6 +345,8 @@ class PickerViewModel(
     if (current.screen == screen) return
     viewJob?.cancel()
     deliverJob?.cancel()
+    itemsJob?.cancel()
+    generation++
     _ui.value = PickerUi(
       screen = screen,
       unlockFailed = current.unlockFailed && screen == PickerScreenState.LOCKED,
@@ -312,6 +476,7 @@ class PickerViewModel(
     deliverJob?.cancel()
     viewJob?.cancel()
     loadingJob?.cancel()
+    itemsJob?.cancel()
     if (_outcome.value == null) {
       IntegrationCounters.add(IntegrationCounter.PICKER_CANCELLED)
       _outcome.value = PickerOutcome.Cancel
@@ -365,7 +530,8 @@ class PickerViewModel(
   }
 
   private fun isNasOnly(state: PickerUi, id: MediaId): Boolean {
-    val snapshot = state.items.snapshot
+    // Cantiere 7: la scelta attraversa le schede (e l'elenco degli album non ha celle): si guarda l'indice della vista, non solo la scheda.
+    val snapshot = if (state.items.size > 0) state.items.snapshot else library.items.view.value.snapshot
     val index = snapshot.indexOf(id)
     return index >= 0 && !snapshot.hasFlag(index, CellFlags.ON_PHONE) && snapshot.nasRefAt(index) != null
   }
@@ -386,8 +552,17 @@ class PickerViewModel(
           issuer = IntegrationPorts.documents as? DocumentIssuer,
           authority = authority,
           preparer = PickerPorts.preparer,
+          hiddenMask = PickerPorts.hiddenMask,
+          search = PickerPorts.search,
+          albums = PickerPorts.albums,
         )
       }
     }
+
+    /** Cantiere 7: la pausa dopo l'ultimo tasto prima di cercare. */
+    const val SEARCH_DEBOUNCE_MS: Long = 250L
+
+    /** Cantiere 7: fino a quanti elementi una scelta si mostra solo dopo il filtro finale dei nascosti (oltre: subito, poi rifinita). */
+    const val SYNC_MASK_LIMIT: Int = 2_000
   }
 }

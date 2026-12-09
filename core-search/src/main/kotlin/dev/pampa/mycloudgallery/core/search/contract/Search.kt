@@ -7,7 +7,9 @@ import dev.pampa.mycloudgallery.core.model.EmbeddingSpace
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.PersonId
 import java.time.LocalDate
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 // IL MOTORE DI RICERCA (docs/fase6-progetto.md §1.2 "core-search", §2.4, D23-D32, D35, D48). Contratti di P0; il motore vero (indice
 // a due passate, FTS4 e vocabolario, fusione, simili, copertura, cronologia) e' di P6. L'esecutore di riferimento
@@ -275,6 +277,13 @@ data class PlaceName(val name: String, val admin1: String?, val country: String)
 
 fun interface PlaceLookup {
   fun place(id: Int): PlaceName?
+
+  /**
+   * Wave 2C: cambia quando cambiano i nomi che [place] sa dare (il dataset dei luoghi si e' aperto dopo l'avvio, o e' arrivata un'edizione nuova). Il
+   * dizionario dei luoghi della ricerca (`LibraryPlaces`) si rifa' allora, cosi' i luoghi diventano cercabili subito, senza riavviare l'app. Di serie
+   * fissa (un elenco che non cambia).
+   */
+  val generation: Int get() = 0
 }
 
 /**
@@ -293,7 +302,18 @@ interface SearchData {
 
   /** Quali di [ids] sono nascosti adesso (il filtro finale, D29). */
   suspend fun hidden(ids: Collection<MediaId>): Set<MediaId>
+
+  /**
+   * Wave 2C (la ricerca viva fra i dispositivi): cresce quando cambia il contenuto cercabile **senza** un'istantanea nuova della Libreria: vettori o
+   * testo letto arrivati dalla replica del NAS o dal calcolo di questo dispositivo, la riconciliazione del testo finita dopo l'apertura. Cerca la segue
+   * per rifare da sola la ricerca in vista (`LiveResults.live`), senza che l'utente riscriva la domanda. Di serie ferma: chi non la conosce non fa
+   * rifare niente. Solo un numero: nessun id, nessun testo.
+   */
+  val contentVersion: StateFlow<Long> get() = NoContentChanges
 }
+
+/** La [SearchData.contentVersion] di chi non sa quando il contenuto cambia: ferma per sempre. */
+private val NoContentChanges: StateFlow<Long> = MutableStateFlow(0L).asStateFlow()
 
 /** Un suggerimento (§2.6): mai parole del testo letto (il vocabolario contiene anche i nascosti, D29). */
 sealed interface Suggestion {

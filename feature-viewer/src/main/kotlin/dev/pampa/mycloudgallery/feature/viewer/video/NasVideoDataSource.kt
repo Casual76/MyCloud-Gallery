@@ -67,6 +67,18 @@ class NasVideoSource(
   private val purpose: Purpose = Purpose.INTERACTIVE,
 ) {
 
+  /** Cantiere 5A: le aperture del NAS parcheggiate fra un salto e l'altro dello stesso video (con la testa e la coda del file in memoria). */
+  private val handles = NasVideoHandles()
+
+  /** Quante aperture aspettano parcheggiate adesso (per i test e la Diagnostica). */
+  internal val idleHandles: Int get() = handles.idleCount
+
+  /**
+   * Chiude le aperture del NAS parcheggiate (Cantiere 5A): il video e' cambiato, si e' fermato o il lettore si libera. Lo chiama il lettore
+   * ([Media3ViewerPlayer]); si puo' chiamare da qualunque thread, anche piu' volte.
+   */
+  fun releaseIdle() = handles.releaseAll()
+
   /**
    * Puo' partire? Si ferma qui, prima di aprire il NAS, se la rete di adesso non lo permette: D-15, prima il percorso (VPN spenta fuori casa,
    * nessuna rete, rete non consentita: [NasVideoGate.Unreachable]), poi i dati mobili senza conferma ([NasVideoGate.NeedsMobileData]).
@@ -93,9 +105,9 @@ class NasVideoSource(
   fun playbackSource(ref: MediaRef.Nas): PlaybackSource.Nas =
     PlaybackSource.Nas(ref, Uri.parse("$SCHEME://v/${ref.locationId}${extensionOf(ref.mime)}"))
 
-  /** Il `DataSource` per [source]: legato a quel video e a nessun altro indirizzo. */
+  /** Il `DataSource` per [source]: legato a quel video e a nessun altro indirizzo. Riusa le aperture parcheggiate dello stesso video. */
   internal fun newDataSource(source: PlaybackSource.Nas): NasVideoDataSource =
-    NasVideoDataSource(source.ref, source.uri, reader, locator, purpose)
+    NasVideoDataSource(source.ref, source.uri, reader, locator, purpose, handles = handles)
 
   internal companion object {
     const val SCHEME: String = "nasmedia"
@@ -117,6 +129,12 @@ class NasVideoSource(
  * megabyte), poi raddoppia fino a [maxChunk] (4 MiB, la lettura anticipata). Un salto del lettore (scorrimento) e' un nuovo
  * `open` alla posizione nuova: non si legge mai il file dall'inizio per arrivarci.
  *
+ * **Riuso dell'apertura (Cantiere 5A).** Con [handles] (il `DataSource` che crea [NasVideoSource]) `close` non chiude l'handle SMB: lo parcheggia,
+ * e l'`open` seguente dello stesso video (il salto, l'indice in fondo e poi i fotogrammi) lo riprende senza una nuova `CREATE` ne' una nuova
+ * risoluzione dal catalogo. Finche' e' parcheggiata, l'apertura tiene in memoria la testa e la coda del file gia' lette ([NasVideoRangeCache]): cio'
+ * che il lettore rilegge li' non si chiede al NAS. Se un'apertura riusata non risponde piu' (la sessione SMB e' caduta nel frattempo) se ne apre una
+ * nuova, una volta. Il lettore chiude le parcheggiate quando il video cambia o si ferma ([NasVideoSource.releaseIdle]).
+ *
  * **Il lettore lo annulla interrompendo il thread.** Media3 chiama `open`/`read` da un thread di caricamento e per
  * annullare lo interrompe: `runBlocking` risponde all'interruzione annullando la lettura sospesa e noi lanciamo
  * [InterruptedIOException], che il caricatore tratta come annullamento (non un errore). Il file si chiude in [close].
@@ -137,11 +155,22 @@ internal class NasVideoDataSource(
   private val purpose: Purpose = Purpose.INTERACTIVE,
   private val firstChunk: Int = FIRST_CHUNK_BYTES,
   private val maxChunk: Int = MAX_CHUNK_BYTES,
+  /** Cantiere 5A: dove parcheggiare l'apertura alla chiusura; null = si chiude come prima (nessun riuso, nessuna cache). */
+  private val handles: NasVideoHandles? = null,
 ) : BaseDataSource(/* isNetwork = */ true) {
 
   private var dataSpec: DataSpec? = null
-  private var file: NasRandomFile? = null
+  private var handle: NasVideoHandle? = null
   private var opened = false
+
+  /** L'apertura di adesso viene dal parcheggio: se non risponde piu', se ne apre una nuova (una volta per `open`). */
+  private var reusedHandle = false
+
+  /** L'apertura di adesso non e' affidabile (una lettura e' fallita): alla chiusura non si parcheggia. */
+  private var handleBroken = false
+
+  /** La generazione di [handles] quando si e' aperto: un `releaseAll` avvenuto dopo fa chiudere l'apertura invece di parcheggiarla. */
+  private var openedIn = 0L
 
   /** I byte che mancano alla fine di questa lettura (dopo `length` o la fine del file). */
   private var bytesRemaining = 0L
@@ -162,27 +191,35 @@ internal class NasVideoDataSource(
   var chunksRead: Int = 0
     private set
 
+  /** Cantiere 5A: quante volte un blocco e' arrivato dalla testa o dalla coda in memoria invece che dal NAS. */
+  var cacheHits: Int = 0
+    private set
+
+  /** Cantiere 5A: quante aperture SMB questo `DataSource` ha fatto (le riprese dal parcheggio non contano). */
+  var handlesOpened: Int = 0
+    private set
+
   override fun open(dataSpec: DataSpec): Long {
     if (dataSpec.uri != boundUri) throw DataSourceException(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
     transferInitializing(dataSpec)
     this.dataSpec = dataSpec
-    val location: NasMediaLocation = blocking { locator.locate(ref) }
-      ?: throw DataSourceException(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND)
-    val opened = blocking { reader.open(location.share, location.path, purpose) }
-    val nasFile = when (opened) {
-      is NasResult.Ok -> opened.value
-      is NasResult.Err -> throw failureOf(opened.error)
-    }
+    // Cantiere 5A: l'apertura parcheggiata dello stesso video, se c'e' (nessuna CREATE SMB, nessuna risoluzione dal catalogo).
+    // Review Wave 2 (M5): la generazione si legge prima di prendere o aprire: un `releaseAll` che arriva durante l'apertura la rende vecchia.
+    openedIn = handles?.currentGeneration ?: 0L
+    val parked = handles?.take(ref.locationId)
+    val current = parked ?: openHandle()
     try {
       val position = dataSpec.position
-      if (position > nasFile.size) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
-      val remaining = nasFile.size - position
+      if (position > current.file.size) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+      val remaining = current.file.size - position
       bytesRemaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) minOf(dataSpec.length, remaining) else remaining
     } catch (e: Exception) {
-      nasFile.close()
+      current.close()
       throw e
     }
-    file = nasFile
+    handle = current
+    reusedHandle = parked != null
+    handleBroken = false
     nextFileOffset = dataSpec.position
     bufferPosition = 0
     bufferLimit = 0
@@ -208,9 +245,13 @@ internal class NasVideoDataSource(
 
   override fun close() {
     try {
-      file?.close()
+      val current = handle
+      // Cantiere 5A: un'apertura sana si parcheggia per il prossimo `open` dello stesso video; senza parcheggio (o rotta) si chiude.
+      if (current != null) {
+        if (handles != null && !handleBroken) handles.park(current, openedIn) else current.close()
+      }
     } finally {
-      file = null
+      handle = null
       buffer = EMPTY
       bufferPosition = 0
       bufferLimit = 0
@@ -221,28 +262,78 @@ internal class NasVideoDataSource(
     }
   }
 
-  /** Legge il blocco seguente dal NAS nel buffer: [chunk] byte (o quanti ne restano), poi il blocco successivo raddoppia. */
+  /**
+   * Legge il blocco seguente nel buffer: [chunk] byte (o quanti ne restano), poi il blocco successivo raddoppia. Cantiere 5A: cio' che la testa o la
+   * coda del file in memoria hanno gia' (l'apertura riusata) arriva da li', senza una lettura dal NAS.
+   */
   private fun fill() {
-    val nasFile = file ?: throw DataSourceException(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+    var current = handle ?: throw DataSourceException(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
     val want = minOf(chunk.toLong(), bytesRemaining).toInt()
     if (buffer.size < want) buffer = ByteArray(minOf(maxChunk.toLong(), maxOf(want.toLong(), bytesRemaining)).toInt())
+    val cached = current.cache?.read(nextFileOffset, buffer, 0, want) ?: 0
+    if (cached > 0) {
+      cacheHits++
+      nextFileOffset += cached
+      bufferPosition = 0
+      bufferLimit = cached
+      return
+    }
+    val start = nextFileOffset
     var done = 0
     bytesRequested += want
     chunksRead++
     while (done < want) {
+      val nasFile = current.file
       val got = try {
-        blocking { nasFile.read(nextFileOffset + done, buffer, done, want - done) }
+        blocking { nasFile.read(start + done, buffer, done, want - done) }
       } catch (e: NasIoException) {
-        throw failureOf(e.error)
+        if (!reusedHandle) {
+          handleBroken = true
+          throw failureOf(e.error)
+        }
+        // L'apertura parcheggiata non vale piu' (la sessione SMB e' caduta, il NAS si e' riavviato): se ne apre una nuova, una volta sola.
+        reusedHandle = false
+        current = reopenAfterStaleHandle(current)
+        continue
       }
       // Il file si e' accorciato (modificato dal PC mentre lo guardavamo): non e' piu' quello che il lettore sta leggendo.
-      if (got <= 0) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+      if (got <= 0) {
+        handleBroken = true
+        throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+      }
       done += got
     }
-    nextFileOffset += done
+    current.cache?.offer(start, buffer, 0, done, current.file.size)
+    nextFileOffset = start + done
     bufferPosition = 0
     bufferLimit = done
     chunk = minOf(chunk.toLong() * 2, maxChunk.toLong()).toInt()
+  }
+
+  /** Apre il video sul NAS: la posizione dal catalogo, poi la `CREATE` SMB. Con il parcheggio l'apertura porta con se' la cache di testa e coda. */
+  private fun openHandle(): NasVideoHandle {
+    val location: NasMediaLocation = blocking { locator.locate(ref) }
+      ?: throw DataSourceException(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND)
+    val opened = blocking { reader.open(location.share, location.path, purpose) }
+    val nasFile = when (opened) {
+      is NasResult.Ok -> opened.value
+      is NasResult.Err -> throw failureOf(opened.error)
+    }
+    handlesOpened++
+    return NasVideoHandle(ref.locationId, location, nasFile, cache = if (handles != null) NasVideoRangeCache() else null)
+  }
+
+  /** Sostituisce l'apertura riusata che non risponde con una nuova dello stesso file; se il file e' cambiato nel frattempo, e' fuori intervallo. */
+  private fun reopenAfterStaleHandle(stale: NasVideoHandle): NasVideoHandle {
+    stale.close()
+    handle = null
+    val fresh = openHandle()
+    if (fresh.file.size != stale.file.size) {
+      fresh.close()
+      throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+    }
+    handle = fresh
+    return fresh
   }
 
   /**

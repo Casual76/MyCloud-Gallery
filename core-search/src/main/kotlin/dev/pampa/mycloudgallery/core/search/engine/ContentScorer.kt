@@ -3,9 +3,11 @@ package dev.pampa.mycloudgallery.core.search.engine
 import dev.pampa.mycloudgallery.core.search.contract.CandidateSet
 import dev.pampa.mycloudgallery.core.search.contract.ScoreBlock
 import dev.pampa.mycloudgallery.core.search.contract.SearchThresholds
+import dev.pampa.mycloudgallery.core.search.index.CancelCheck
 import dev.pampa.mycloudgallery.core.search.index.CellMap
 import dev.pampa.mycloudgallery.core.search.index.TwoPassIndex
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 
 /**
  * I punteggi di contenuto di una query (D24, D27): per le celle con un punteggio **esatto** ([positions]) il coseno [scores], il
@@ -38,6 +40,8 @@ internal class ContentScores(
  *   Esatto quanto basta (D24): fino a [EXACT_STATS] celle con vettore tutte hanno il coseno esatto e le classi sono quelle del
  *   riferimento; oltre, un "meno probabile" isolato nel rumore che la prima passata mette in basso puo' mancare.
  * - Le celle non rilette hanno `z` sconosciuto: sono fuori (sotto la soglia bassa).
+ * - Wave 2C: con [score] il `job` della ricerca: annullato (una lettera nuova) il calcolo si ferma fra una fase e l'altra e fra un blocco e l'altro
+ *   della seconda passata ([CancelCheck]), invece di finire una scansione che nessuno aspetta piu'.
  */
 internal object ContentScorer {
   const val EXACT_ALL: Int = 4_096
@@ -46,10 +50,12 @@ internal object ContentScorer {
   private const val EXTEND_MARGIN = 0.5f
   private const val DENSE = 100
 
-  fun score(query: FloatArray, candidates: IntArray, map: CellMap, two: TwoPassIndex, zSure: Float, zLow: Float): ContentScores {
+  fun score(query: FloatArray, candidates: IntArray, map: CellMap, two: TwoPassIndex, zSure: Float, zLow: Float, job: Job? = null): ContentScores {
+    CancelCheck.now(job)
     val withVec = candidates.filter { map.hasVector(it) }.toIntArray()
     val n = withVec.size
     if (n < 2) return ContentScores.none(n)
+    CancelCheck.now(job)
     val exactS = FloatArray(n) { Float.NaN }
     val exactM = IntArray(n) { -1 }
     fun reread(rows: IntArray) {
@@ -69,8 +75,10 @@ internal object ContentScorer {
     } else {
       val coarse = ScoreBlock(n)
       two.coarse(query, CandidateSet(withVec), coarse)
+      CancelCheck.now(job)
       val k = minOf(n, EXACT_STATS)
       reread(IntArray(k) { (it.toLong() * n / k).toInt() })
+      CancelCheck.now(job)
       val stats = stats(IntArray(k) { (it.toLong() * n / k).toInt() }.map { exactS[it] }.toFloatArray())
       median = stats.first
       sigma = stats.second
@@ -78,6 +86,7 @@ internal object ContentScorer {
       while (count < n) {
         val next = minOf(n, if (count == 0) RERANK else count * 2)
         val block = topRange(coarse.scores, count, next).filter { exactS[it].isNaN() && exactM[it] == -1 }.toIntArray()
+        CancelCheck.now(job)
         reread(block)
         count = next
         // Si continua solo dentro una serie fitta di sicuri (almeno l'1% del blocco): migliaia di foto del cane sono tutte trovate,

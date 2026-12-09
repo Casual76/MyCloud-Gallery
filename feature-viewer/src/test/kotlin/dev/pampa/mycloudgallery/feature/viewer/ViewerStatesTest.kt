@@ -37,7 +37,8 @@ class ViewerStatesTest : ViewerTestBase() {
     val source = script(preview, emit(ViewerImageState.Loading(progress = null)), wait(2_000), sharp)
     show(services = services(imageSource = source))
     composeRule.mainClock.autoAdvance = false
-    composeRule.mainClock.advanceTimeBy(300)
+    // Cantiere 5A: la nota di caricamento compare dopo l'attesa (cio' che arriva prima non fa lampeggiare niente).
+    composeRule.mainClock.advanceTimeBy(LoadingNoticeDelay.MILLIS)
     // L'originale non c'e' ancora: la nota lo dice, e l'anteprima e' gia' li'.
     composeRule.onNodeWithText("Carico l’originale").assertExists()
     composeRule.mainClock.advanceTimeBy(2_500)
@@ -49,6 +50,8 @@ class ViewerStatesTest : ViewerTestBase() {
   fun e_V1_conLAvanzamentoLaNotaMostraLaBarraDeterminata() {
     val source = script(preview, emit(ViewerImageState.Loading(progress = 0.4f)), wait(60_000))
     show(services = services(imageSource = source))
+    // Cantiere 5A: dopo l'attesa della nota di caricamento.
+    composeRule.mainClock.advanceTimeBy(LoadingNoticeDelay.MILLIS)
     composeRule.onNodeWithText("Carico l’originale").assertExists()
   }
 

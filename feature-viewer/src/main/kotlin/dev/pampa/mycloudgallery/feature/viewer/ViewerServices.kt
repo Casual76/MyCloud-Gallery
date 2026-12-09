@@ -187,7 +187,18 @@ class ViewerServices(
    * (`ViewerRequest.secure`): il viewer non la mostra, qualunque cosa contenga questo campo. `:app` apre la superficie di Aria sopra il viewer.
    */
   val askAria: ((MediaId) -> Unit)? = null,
+  /**
+   * Cantiere 7 (Wave 2D): "Copia" di una **foto** negli appunti per incollarla in WhatsApp, Telegram, Instagram o nel browser, anche se e' solo sul NAS
+   * (scaricata in cache) e senza posizione con "Rimuovi la posizione" acceso. Null = la "Copia" di sempre (l'URI del telefono). **Mai** per un media
+   * aperto dai Nascosti: li' resta la copia di sempre, segnata come sensibile.
+   */
+  val imageClipboard: ViewerImageClipboard? = null,
 )
+
+/** Cantiere 7 (Wave 2D): la copia di una foto negli appunti (vedi [ViewerServices.imageClipboard]). Vero se la foto e' negli appunti. */
+fun interface ViewerImageClipboard {
+  suspend fun copy(id: MediaId): Boolean
+}
 
 /** Decodifica un'immagine animata (GIF, WebP animato) in un `Drawable` che si anima da solo (E-M11). */
 fun interface AnimatedDrawableLoader {

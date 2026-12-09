@@ -5,6 +5,7 @@ import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.model.ContentKey
 import dev.pampa.mycloudgallery.core.model.MediaId
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -119,12 +120,16 @@ internal class CellMap(
 
   /**
    * Per ogni chiave di testo, le posizioni delle celle che la usano ([textKeys]): il testo si cerca per chiave e si riporta alle celle.
-   * Costruita alla prima ricerca con parole (sotto `index.lock` in lettura) e valida quanto la mappa.
+   * Costruita alla prima ricerca con parole (sotto `index.lock` in lettura) e valida quanto la mappa. Wave 2C: [job] annullato la ferma a meta'
+   * ([CancelCheck]); la prossima ricerca la rifa' da capo.
    */
-  fun textIndex(index: LocalAiIndex): Map<ContentKey, IntArray> {
+  fun textIndex(index: LocalAiIndex, job: Job? = null): Map<ContentKey, IntArray> {
     texts?.let { return it }
     val lists = HashMap<ContentKey, IntArray>()
-    for (i in 0 until size) for (k in textKeys(i, index)) lists[k] = lists[k]?.plus(i) ?: intArrayOf(i)
+    for (i in 0 until size) {
+      CancelCheck.every(job, i)
+      for (k in textKeys(i, index)) lists[k] = lists[k]?.plus(i) ?: intArrayOf(i)
+    }
     texts = lists
     return lists
   }
@@ -138,18 +143,25 @@ internal class CellMap(
   }
 
   companion object {
-    /** Costruisce la mappa (sotto `index.lock` in lettura). */
-    fun build(snapshot: TimelineSnapshot, keys: CellKeys, index: LocalAiIndex, contentsFor: Array<CellContent?>? = null): CellMap {
+    /**
+     * Costruisce la mappa (sotto `index.lock` in lettura). Wave 2C: [job] annullato (una lettera nuova) la ferma a meta' con `CancellationException`
+     * ([CancelCheck]): una mappa a meta' non si tiene mai.
+     */
+    fun build(snapshot: TimelineSnapshot, keys: CellKeys, index: LocalAiIndex, contentsFor: Array<CellContent?>? = null, job: Job? = null): CellMap {
       // Le versioni si leggono prima del contenuto: se cambiano durante la costruzione, la mappa risulta vecchia e si rifa'.
       val keysVersion = keys.version
       val indexVersion = index.version.value
       val n = snapshot.size
-      val contents = contentsFor ?: Array(n) { keys[snapshot.idAt(it)] }
+      val contents = contentsFor ?: Array(n) {
+        CancelCheck.every(job, it)
+        keys[snapshot.idAt(it)]
+      }
       val start = IntArray(n + 1)
       var slots = IntArray(n + n / 4)
       var member = IntArray(slots.size)
       var count = 0
       for (i in 0 until n) {
+        CancelCheck.every(job, i)
         start[i] = count
         val c = contents[i] ?: continue
         var ordinal = 0

@@ -492,6 +492,45 @@ private class GalleryGridCellElement(
   }
 }
 
+/** Cantiere 5B: che cosa deve rifare una cella dopo un `update` del suo modificatore. */
+internal enum class GridCellDrawChange {
+  /** Niente: la cella si disegna come prima. */
+  NONE,
+
+  /** Solo il disegno (cio' che `onDrawBehind` legge al momento: l'interazione). */
+  REDRAW,
+
+  /** La cache del disegno (la foto mostrata, il segnaposto, i segni, lo stile), e quindi anche il disegno. */
+  REBUILD,
+}
+
+/**
+ * Cantiere 5B: che cosa cambia nel disegno di una cella con un `update`. La cache (`buildDraw`) contiene la foto mostrata (la miniatura o, se
+ * non c'e' ancora, il ripiego), il segnaposto, i segni e lo stile: si rifa' solo se uno di questi cambia davvero (per identita' le bitmap e lo
+ * stile, per valore i segni). Un ripiego che cambia mentre la miniatura c'e' gia' ([showsBitmap]) non si vede: niente da rifare. Un'interazione
+ * diversa (letta al momento del disegno) chiede solo di ridisegnare. Un'altra cella ([newItem]) rifa' sempre tutto. Pura: provata senza Compose.
+ */
+internal fun gridCellDrawChange(
+  newItem: Boolean,
+  showsBitmap: Boolean,
+  oldFallback: Any?,
+  newFallback: Any?,
+  oldPlaceholder: Any?,
+  newPlaceholder: Any?,
+  oldBadges: Any,
+  newBadges: Any,
+  oldStyle: Any,
+  newStyle: Any,
+  oldInteraction: Any,
+  newInteraction: Any,
+): GridCellDrawChange = when {
+  newItem -> GridCellDrawChange.REBUILD
+  oldStyle !== newStyle || oldPlaceholder !== newPlaceholder || oldBadges != newBadges -> GridCellDrawChange.REBUILD
+  !showsBitmap && oldFallback !== newFallback -> GridCellDrawChange.REBUILD
+  oldInteraction !== newInteraction -> GridCellDrawChange.REDRAW
+  else -> GridCellDrawChange.NONE
+}
+
 private class GalleryGridCellNode(
   var key: Any,
   var image: State<ImageBitmap?>,
@@ -543,6 +582,18 @@ private class GalleryGridCellNode(
     // c'e': per il resto (la stessa cella che si ridisegna) la semantica non si invalida. Ogni invalidazione costa una chiamata al sistema se un servizio di
     // accessibilita' (o UiAutomation) e' acceso: sul Tab S9 erano ~0,13 ms a cella, 98 celle in un cambio di livello.
     val semanticsChanged = newItem || badges != this.badges || (fallback == null) != (this.fallback == null)
+    // Cantiere 5B: la cache del disegno si rifa' solo se cambia cio' che `buildDraw` mette dentro (la foto mostrata, il segnaposto, i segni, lo
+    // stile) e il disegno si ripete solo se cambia cio' che legge al momento (l'interazione). Prima ogni `update` (un ripiego che se ne va dopo
+    // l'arrivo della miniatura, delle azioni nuove, una riga ricomposta per il flag di un'altra cella) rifaceva tutto.
+    val drawChange = gridCellDrawChange(
+      newItem = newItem,
+      showsBitmap = bitmap != null,
+      oldFallback = this.fallback, newFallback = fallback,
+      oldPlaceholder = this.placeholder, newPlaceholder = placeholder,
+      oldBadges = this.badges, newBadges = badges,
+      oldStyle = this.style, newStyle = style,
+      oldInteraction = this.interaction, newInteraction = interaction,
+    )
     this.key = key
     this.image = image
     this.fallback = fallback
@@ -558,7 +609,11 @@ private class GalleryGridCellNode(
       isSelected = false
     }
     if (isAttached) observe(initial = newItem)
-    cache.invalidateDrawCache()
+    when (drawChange) {
+      GridCellDrawChange.REBUILD -> cache.invalidateDrawCache()
+      GridCellDrawChange.REDRAW -> cache.invalidateDraw()
+      GridCellDrawChange.NONE -> Unit
+    }
     if (semanticsChanged) invalidateSemantics()
   }
 

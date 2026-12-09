@@ -29,12 +29,21 @@ import javax.inject.Inject
 class AddToAlbumViewModel @Inject constructor(private val ports: AlbumDependencies) : ViewModel() {
   private var current: Pair<AddToAlbumRequest, AddToAlbumController>? = null
 
-  /** Il controllore della richiesta: la stessa richiesta ritrova lo stesso (la rotazione dello schermo non lo rifa). */
+  /**
+   * Il controllore della richiesta: la stessa richiesta ritrova lo stesso (la rotazione dello schermo non lo rifa). Wave 2C: una richiesta nuova chiude
+   * l'elenco e gli ascolti del controllore di prima (prima restavano vivi fino alla fine del ViewModel); le sue scritture gia' partite finiscono.
+   */
   fun controllerFor(request: AddToAlbumRequest): AddToAlbumController {
     current?.let { (known, controller) -> if (known === request) return controller }
+    current?.second?.close()
     val controller = AddToAlbumController(request, ports.albums, ports.shared, ports.visible, ports.runner, ports.clock, viewModelScope)
     current = request to controller
     return controller
+  }
+
+  override fun onCleared() {
+    current?.second?.close()
+    current = null
   }
 }
 

@@ -76,6 +76,8 @@
   <!-- Fase 7 (P10, P13): "Aggiungi ad album" sulla selezione della Libreria (D35). -->
   <string name="library_action_add_to_album">Aggiungi ad album</string>
   <string name="library_action_find_similar">Trova simili</string>
+  <!-- Cantiere 7 (Wave 2D): una copia nella galleria del telefono dei media scelti che sono solo sul NAS. -->
+  <string name="library_action_make_available">Rendi disponibile sul telefono</string>
   <!-- Fase 7 (P13): il selettore dei media degli album ("Aggiungi foto", foto d'esempio di un album smart). -->
   <string name="picker_choose">Scegli</string>
   <string name="picker_empty_title">Nessuna foto da scegliere</string>

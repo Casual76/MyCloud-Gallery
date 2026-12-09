@@ -38,6 +38,7 @@ import dev.pampa.mycloudgallery.feature.onboarding.OnboardingGraphRoute
 import dev.pampa.mycloudgallery.feature.onboarding.OnboardingResumeRoute
 import dev.pampa.mycloudgallery.feature.settings.SettingsDevicesRoute
 import dev.pampa.mycloudgallery.feature.settings.SettingsGraphRoute
+import dev.pampa.mycloudgallery.integrations.SearchShortcut
 import dev.pampa.mycloudgallery.notify.OpenMemoriesRequests
 import dev.pampa.mycloudgallery.notify.ServeOpenMemoriesRequests
 import dev.pampa.mycloudgallery.root.RootDestination
@@ -220,6 +221,31 @@ class EntryHardeningTest {
     }
     assertThat(MainActivity.entryOf(app, null).opensMemories).isFalse()
     assertThat(MainActivity.entryOf(app, MainActivity.launcherIntent(app)).opensMemories).isFalse()
+  }
+
+  /**
+   * Cantiere 7 (Wave 2D): la scorciatoia «Cerca foto» si riconosce **per uguaglianza esatta** dell'azione e l'intent resta pulito (anche quello ostile di un'altra app:
+   * al piu' apre Cerca, dietro il blocco). Le azioni parenti non aprono niente.
+   */
+  @Test
+  fun laScorciatoiaCercaFotoSiRiconosceSoloPerUguaglianzaEdIntentRestaPulito() {
+    for (incoming in listOf(SearchShortcut.intent(app), hostile(SearchShortcut.ACTION_SEARCH_PHOTOS))) {
+      val entry = MainActivity.entryOf(app, incoming)
+      assertThat(entry.opensSearch).isTrue()
+      assertThat(entry.opensMemories).isFalse()
+      assertThat(entry.widgetTap).isNull()
+      assertThat(entry.mediaLink).isNull()
+      assertThat(entry.needsPrimaryWindow).isTrue()
+      assertThat(entry.clean.action).isEqualTo(Intent.ACTION_MAIN)
+      assertThat(entry.clean.extras).isNull()
+      assertThat(entry.clean.data).isNull()
+      assertThat(entry.clean.flags).isEqualTo(0)
+    }
+    val relatives = listOf(
+      null, SearchShortcut.ACTION_SEARCH_PHOTOS + " ", SearchShortcut.ACTION_SEARCH_PHOTOS.lowercase(), SearchShortcut.ACTION_SEARCH_PHOTOS + ".x",
+      "com.altra.app.action.SEARCH_PHOTOS", NotifyRules.OPEN_ACTION,
+    )
+    for (action in relatives) assertThat(MainActivity.entryOf(app, hostile(action)).opensSearch).isFalse()
   }
 
   /**

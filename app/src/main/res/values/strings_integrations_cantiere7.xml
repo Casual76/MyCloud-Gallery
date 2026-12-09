@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Cantiere 7 (Wave 2D): la scorciatoia dinamica «Cerca foto» (tenendo premuta l'icona dell'app). Nessun dato dell'utente. -->
+  <string name="integrations_shortcut_search_short">Cerca foto</string>
+  <string name="integrations_shortcut_search_long">Cerca nelle tue foto</string>
+  <string name="integrations_shortcut_search_disabled">Apri MyCloud Gallery per cercare</string>
+  <!-- «Rendi disponibile sul telefono» dalla selezione della Libreria: l'avviso all'inizio (l'esito lo dice feature-integrations). -->
+  <plurals name="integrations_local_started">
+    <item quantity="one">Salvo %1$d elemento sul telefono…</item>
+    <item quantity="other">Salvo %1$d elementi sul telefono…</item>
+  </plurals>
+  <string name="integrations_local_already_running">Sto già salvando sul telefono: aspetta che finisca.</string>
+</resources>

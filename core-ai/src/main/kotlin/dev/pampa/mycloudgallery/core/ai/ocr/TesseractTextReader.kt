@@ -237,6 +237,9 @@ class TesseractTextReader internal constructor(
     fun configureLiveTextAtStartup(context: Context, scope: CoroutineScope, dispatcher: CoroutineDispatcher = Dispatchers.IO): Job {
       disableAutomaticLiveText()
       val app = context.applicationContext ?: context
+      // R36 (MG-08): sotto pressione di memoria si chiude anche il motore nativo di Tesseract (uno per processo, dopo la lettura in corso, mai a
+      // meta'); la lettura dopo lo ricarica da se'. Costruire il riconoscitore non carica niente.
+      if (nativeRelease == null) nativeRelease = { FluidTesseractRecognizer(app).release() }
       return scope.launch(dispatcher) {
         try {
           ensureLiveTextConfigured(app)
@@ -268,15 +271,15 @@ class TesseractTextReader internal constructor(
     const val TRIM_LEVEL: Int = 10
 
     /**
-     * Cantiere 5B: il rilascio del motore nativo di Tesseract quando arrivera' nell'engine (R36, `release()` del riconoscitore): `:app` o un
-     * engine nuovo lo mettono qui; finche' e' null sotto pressione si svuota solo la cache dei testi.
+     * Cantiere 5B, R36 (MG-08): il rilascio del motore nativo di Tesseract (`FluidTesseractRecognizer.release()`), legato da
+     * [configureLiveTextAtStartup]; finche' e' null (prove, avvio non ancora fatto) sotto pressione si svuota solo la cache dei testi.
      */
     @Volatile
     var nativeRelease: (() -> Unit)? = null
 
     /**
      * Cantiere 5B: la memoria e' scarsa (`onTrimMemory` da [TRIM_LEVEL] in su, `onLowMemory`): si svuota la cache statica di Live Text (testi
-     * riconosciuti e loro riquadri) e, quando l'engine lo permette ([nativeRelease], R36), si chiude il motore nativo. Una lettura in corso
+     * riconosciuti e loro riquadri) e si chiude il motore nativo ([nativeRelease], R36 MG-08). Una lettura in corso
      * finisce comunque (svuota la cache anche lei, in `finally`); la prossima riapre cio' che serve. Leggero: gira sul thread principale.
      */
     fun onTrimMemory(level: Int) {

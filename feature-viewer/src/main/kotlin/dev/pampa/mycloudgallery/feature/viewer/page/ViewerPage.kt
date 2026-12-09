@@ -518,8 +518,8 @@ internal fun ViewerPage(
                 quality = if (best != null) FilterQuality.High else FilterQuality.Low,
               )
             }
-            // TODO(R36, MG-07): montare `FluidDeliveryThumbnailEffect(state = deliveryEffect, photo = best ?: placeholder, placeholder = ...)`
-            // appena R36 corregge il ciclo `withFrameNanos` di `FluidDeliveryClock` (`FluidDeliveryLook.kt:242`) per l'idling dei test Compose.
+            // TODO(Wave 3, MG-07): R36 ha corretto l'orologio della consegna per le prove Compose: montare qui l'effetto della consegna animata
+            // (`FluidDeliveryThumbnail`, engine-media) mentre l'originale arriva dal NAS, con la grafica del Cantiere 8.
           }
         }
       }

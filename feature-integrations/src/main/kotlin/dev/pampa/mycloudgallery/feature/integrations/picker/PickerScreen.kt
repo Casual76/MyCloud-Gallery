@@ -643,8 +643,8 @@ private fun coverKey(id: MediaId): ThumbKey = ThumbKey(id, DEFAULT_VERSION_KEY, 
 
 private const val ALBUM_COVERS_OWNER = "picker-albums"
 
-// TODO(R36, MG-04): passare `PickerGrid` su `FluidPreviewGrid` non appena R36 porta
-// `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp (in R35 `FluidPreviewGrid` monta `FluidFastScroller` a 24 dp
+// TODO(Wave 3, MG-04): R36 porta `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp: passare `PickerGrid` su `FluidPreviewGrid` con la pulizia
+// della griglia del Cantiere 8 (in R35 `FluidPreviewGrid` monta `FluidFastScroller` a 24 dp
 // sopra 30 elementi, violando ATF / `A11yRule.TARGET`). Nel frattempo adottiamo direttamente i primitivi pubblici R35:
 // `Modifier.fluidDragSelection`, `FluidSelectionMark` ordinato numerato (`selectionNumber`), anteprima long-press e `FluidDeliveryThumbnailEffect`.
 @Composable
@@ -998,7 +998,7 @@ private fun PickerBusy(ui: PickerUi, env: PickerEnv, onCancel: () -> Unit) {
         previewPhoto?.let {
           Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        // TODO(R36, MG-07): riattivare `FluidDeliveryThumbnailEffect(state = deliveryState, photo = previewPhoto, placeholder = ...)`
+        // TODO(Wave 3, MG-07): R36 ha corretto l'orologio della consegna: riattivare `FluidDeliveryThumbnailEffect(state = deliveryState, photo = previewPhoto, placeholder = ...)`
         // non appena R36 rende `FluidDeliveryClock` (`FluidDeliveryLook.kt:242`) compatibile con l'idling dei test Compose (`withInfiniteAnimationFrameNanos`).
         Box(
           modifier = Modifier

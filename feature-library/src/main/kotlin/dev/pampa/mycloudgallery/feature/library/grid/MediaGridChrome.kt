@@ -161,8 +161,8 @@ internal fun rememberMediaGridFastScrollTarget(state: MediaGridState): FluidFast
  * tutto schermo solo per loro. Il [modifier] dice dove corre: chi lo posa gli lascia sopra la chrome e sotto la pillola,
  * cosi' la maniglia non arriva mai sotto un altro controllo.
  *
- * TODO(R36, MG-04): passare a `FluidFastScroller(target = rememberMediaGridFastScrollTarget(state), ...)` non appena
- * Fluid Engine R36 allarghera' `FluidFastScrollerDefaults.AccessibilityStrip` da 24 dp a 48 dp (requisito D27 / ATF).
+ * TODO(Wave 3, MG-04): R36 ha portato `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp (D27 / ATF): passare a
+ * `FluidFastScroller(target = rememberMediaGridFastScrollTarget(state), ...)` con la pulizia della griglia del Cantiere 8.
  */
 @Composable
 fun MediaGridScrubber(

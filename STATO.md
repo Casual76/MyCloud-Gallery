@@ -2,9 +2,9 @@
 
 **Ultimo aggiornamento:** 2026-12-09
 **Ramo:** `t3/fluid-engine-r35-migration`
-**Submodule `engine/`:** aggiornato al commit R35 `5616b73c29e1872aaee6a30436ce9ab4d1bf52db` (`origin/t3/liquid-glass-engine`).
+**Submodule `engine/`:** aggiornato al commit **R36** `9ef28de445ab9ddf9c867226cbbfad3e2a9e6981` (`origin/t3/liquid-glass-engine`, 9/12; prima R35 `5616b73c`).
 **`gradlew`:** verificato e normalizzato LF (`chmod +x`); `.gitattributes` contiene già `gradlew text eol=lf`.
-**`engine.properties`:** allineato a `4.0.0-dev` (`engine.commit=5616b73c29e1872aaee6a30436ce9ab4d1bf52db`, `engine.updatedAt=2026-12-07`).
+**`engine.properties`:** allineato a `4.0.0-dev` (`engine.commit=9ef28de445ab9ddf9c867226cbbfad3e2a9e6981`, `engine.updatedAt=2026-12-09`).
 
 ---
 
@@ -21,7 +21,8 @@
 | **Fase 5** | OCR locale `engine-viewer-ocr` (`ita+eng`) & ponte PampAI / Aria (`engine-ai-bridge` + `engine-search` + «Chiedi ad Aria» anche su foto) | **Completata** | Claude Opus 5.5 (`xhigh`) + Gemini 4 Neon (`xhigh`) | Codex GPT-6.2 Sol (`xhigh`) + Claude Opus 5.5 (`xhigh`) — **Approvato** | Tesseract 5 `ita+eng` + `SheetReading`, ML Kit/DataTransport azzerati (`MLKIT=0`, `DATATRANSPORT=0`), 4 tool PampAI (`cerca_in_pampa`, `vettori_del_testo`, `dettagli_media`, `guarda_foto`), `IntegrationFileProvider` fail-closed, deep link `mycloudgallery://media/<id>`, «Chiedi ad Aria» (`FluidAskAria`), recupero OCR pre-R35, `16KB_BAD=0`, `SECRET_HITS=0`; `MG-01`/`MG-08`/`MG-09` in R36 |
 | **Wave 1** | Cantieri 1–4 + Feedback Alessio (Fast-path MediaStore, Pull-to-Refresh, Multi-Device/Zero Doppioni, Backup fascia bassa/video grandi, Libera spazio istantaneo/`MANAGE_MEDIA`, Zero spam `BackupLost`, Freeze anti-falsi-allarmi & Sblocco 1-tocco) | **Completata** | Claude Opus 5.5 (`xhigh`) + Gemini 4 Neon (`xhigh`) | Gemini 4 Neon (`xhigh`) + Claude Opus 5.5 (`xhigh`) — **Approvato** | 14 moduli core+feature + `:app:testDebugUnitTest` (2.064 test) + `:app:verifyReleaseManifest` verdi; chiusi tutti i 4 bloccanti e 4 migliorabili di review; Room v8 invariato, `SECRET_HITS=0` |
 | **Wave 2** | Cantieri 5A/5B/6/7 (Viewer zero-spinner/Media3, Prestazioni fascia bassa 3–4 GB, Ricerca cross-device live, Picker/SAF/Clipboard app terze) | **Completata** | Claude Opus 5.5 (`xhigh`, 4 cantieri + raccordi del coordinatore) | Claude Opus 5.5 (`xhigh`), scelta di Alessio — **Approvato con osservazioni** (0 bloccanti; M2–M8 chiusi, M1 deciso da Alessio) | Tutte le suite dei moduli toccati + `:app:testDebugUnitTest` (2.083) + `:app:verifyReleaseManifest` verdi; `SECRET_HITS=0` |
-| **Wave 3 + Fase 6** | Cantiere 8 (Salto grafico `FluidIcons` 1.405 icone, pulizia griglia, hero, Aspetto OLED) + Ecosistema Fase 6 (Account Pampa `F10.8`, Live Updates `engine-notify`, `engine-feedback`, `FluidLockedContent`) + Bump `engine/` R36 (`MG-01..09`) | Da iniziare | — | — | — |
+| **Bump R36** | `engine/` a R36 `9ef28de4` (0 breaking): MG-08 (rilascio di Tesseract sotto pressione), MG-06 (`FluidStories onFinished`), MG-02 (prova ripristinata), MG-03 (automatico) | **Completato** | Claude Opus 5.5 (`xhigh`) | — (nessun codice nuovo di rilievo: adozione di API dell'engine) | `galleryTest` (48 moduli) + `:app:assembleRelease` + `verifyReleaseManifest` + `lintVitalRelease` verdi, `16KB_BAD=0`, `SECRET_HITS=0`; MG-04/05/07 alla Wave 3, MG-01 con la R37 (decisione di Alessio) |
+| **Wave 3 + Fase 6** | Cantiere 8 (Salto grafico `FluidIcons` 1.405 icone, pulizia griglia con `FluidFastScroller` 48 dp e `FluidPreviewGrid` (MG-04), consegna animata (MG-07), hero, Aspetto OLED, invio rapido sotto «Condividi») + Ecosistema Fase 6 (Account Pampa `F10.8`, Live Updates `engine-notify`, `engine-feedback`, `FluidLockedContent`) | Da iniziare | — | — | — |
 | **Fase 7** | Verifica finale completa, collaudo Tab S9 (`R52X50DKRBW`) via PC locale (Claude Opus/Sonnet 5.5 `xhigh`), video README, chiusura | Da iniziare | — | — | Richiede prenotazione Tab S9 su thread `Fluid engine v4` |
 
 ---
@@ -159,4 +160,10 @@
   - Note aperte per dopo: N1 riverifica periodica completa dei modelli, N2 HDR delle foto solo-NAS solo riaprendo, N4 scadenza degli appunti legata al blocco app, N7 miniature SAF via pipe, N8 conteggi di anni/mesi/album prima del filtro finale.
 - **Verifica delle correzioni** (`mg-w2-revfix`): `core-ai` 389, `feature-integrations` 758, `feature-viewer` 1.236, `:app` mirati 48 (registro e sonde dei Nascosti compresi), tutti verdi; `SECRET_HITS=0`.
 - **Prossimo passo:** bump di `engine/` a R36 (`9ef28de4`) e chiusura dei `TODO(R36, MG-0x)`.
+
+### 2026-12-09 — Bump Fluid Engine 4.0 R36 (Completato)
+- `engine/` da R35 `5616b73c` a **R36 `9ef28de4`** (0 voci BREAKING); `engine.properties` aggiornato.
+- **Adottato:** MG-08 (`TesseractTextReader.nativeRelease` legato a `FluidTesseractRecognizer.release()` in `configureLiveTextAtStartup`: sotto pressione di memoria si libera anche il motore nativo, la lettura dopo lo ricarica); MG-06 (Ricordi: «Chiudi» esce, la fine dell'ultima foto arriva su `onFinished` e apre sempre la scheda finale; con TalkBack niente Pausa/Riproduci, prova aggiornata); MG-02 (ritorno con `performScrollToNode` ripristinato in `FacesActivationScreenTest`); MG-03 (`ui-test-manifest` solo nei test dell'engine).
+- **Rimandato:** MG-04 (`FluidFastScroller` 48 dp in griglia e `FluidPreviewGrid` nel selettore), MG-05 (pulizia della regola del sottotitolo, R36 fa gia' lo stesso), MG-07 (consegna animata nel viewer, nel selettore e nella condivisione della Libreria) → Wave 3 con il Cantiere 8; **MG-01** (foto come `AiAssistFile` in «Chiedi ad Aria») → con la R37 insieme a «Modifica con Aria» (decisione di Alessio del 9/12). I segni nel codice sono `TODO(Wave 3, MG-0x)` e `TODO(R37, MG-01)`.
+- **Verifiche (`gradle-slots`):** `mg-r36-full` (`galleryTest` su tutti i moduli: 3 fallimenti, 1 vero in `MemoriesFluidStoriesTest` per MG-06 corretto, 2 dovuti al carico) + `mg-r36-release` (`:app:assembleRelease`, `verifyReleaseManifest`, `lintVitalRelease` con `-Dorg.gradle.jvmargs=-Xmx6144m`, le tre prove ripassate) verdi; `zipalign -P 16`: `16KB_BAD=0` sulle 15 `.so` `arm64-v8a`; `SECRET_HITS=0`. Nota: con i 3 GB di serie di `gradle-slots` R8 e lint vanno in `OutOfMemoryError`, serve `-Dorg.gradle.jvmargs=-Xmx6144m`.
 

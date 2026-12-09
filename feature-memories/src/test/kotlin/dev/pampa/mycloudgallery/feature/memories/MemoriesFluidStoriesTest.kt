@@ -376,8 +376,12 @@ internal class MemoriesFluidStoriesTest : MemoriesScreenTest() {
     assertThat((controller.ui.value.state as PlayerState.Playing).index).isEqualTo(1)
   }
 
+  /**
+   * Con TalkBack l'avanzamento e' solo manuale. Da Fluid Engine R36 (MG-06) `FluidStories` non offre piu' il tasto Pausa/Riproduci ne' l'azione
+   * accessibile, e lo stato annunciato e' la posizione, mai la pausa: niente che possa far ripartire le foto da solo.
+   */
   @Test
-  fun conTalkBackRiproduciNonAlteraStatoAnnunciato() {
+  fun conTalkBackNonCiSonoPausaNeRiproduci_EloStatoNonELaPausa() {
     val app = ApplicationProvider.getApplicationContext<Application>()
     val manager = app.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
     shadowOf(manager).setTouchExplorationEnabled(true)
@@ -392,22 +396,14 @@ internal class MemoriesFluidStoriesTest : MemoriesScreenTest() {
         PlayerScreen(scenes.playerTalkBack, images.thumbnails, NoPlayerImages, NoPlayerClipSurface, handlers)
       }
       settle(100L)
-      // Clic sul tasto Pausa/Riproduci nella barra di FluidStories -> deve restare in pausa e non chiamare onPlay().
-      composeRule.onNodeWithTag(FluidStoriesTags.Pause).performClick()
+      assertThat(composeRule.onAllNodesWithTag(FluidStoriesTags.Pause).fetchSemanticsNodes()).isEmpty()
+      val story = composeRule.onNodeWithTag(FluidStoriesTags.Story).fetchSemanticsNode()
+      val labels = story.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+      assertThat(labels).containsNoneOf("Riproduci", "Pausa")
+      val state = story.config.getOrNull(SemanticsProperties.StateDescription)
+      assertThat(state).isNotEqualTo("Pausa")
+      assertThat(state).isNotEqualTo("In pausa")
       settle(150L)
-      val stateAfterButton = composeRule.onNodeWithTag(FluidStoriesTags.Story).fetchSemanticsNode()
-        .config.getOrNull(SemanticsProperties.StateDescription)
-      assertThat(stateAfterButton).isEqualTo("Pausa")
-      assertThat(playCalls).isEqualTo(0)
-
-      // Anche l'azione accessibilità Riproduci/Pausa sul nodo Story mantiene lo stato annunciato in pausa.
-      val pauseAction = composeRule.onNodeWithTag(FluidStoriesTags.Story).fetchSemanticsNode()
-        .config.getOrNull(SemanticsActions.CustomActions)?.firstOrNull { it.label == "Riproduci" || it.label == "Pausa" }
-      checkNotNull(pauseAction).action()
-      settle(150L)
-      val stateAfterAction = composeRule.onNodeWithTag(FluidStoriesTags.Story).fetchSemanticsNode()
-        .config.getOrNull(SemanticsProperties.StateDescription)
-      assertThat(stateAfterAction).isEqualTo("Pausa")
       assertThat(playCalls).isEqualTo(0)
     } finally {
       shadowOf(manager).setTouchExplorationEnabled(false)

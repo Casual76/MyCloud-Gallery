@@ -67,8 +67,9 @@ import kotlinx.coroutines.launch
 //   dei Nascosti (`AppGalleryAiHost.describe`, che fallisce chiuso). Mai percorsi, share, nomi di file o coordinate.
 // - **Come si chiede**: protocollo 3 con `tools = caller_only` (Aria usa solo i tool di MyCloud Gallery: `dettagli_media` e `guarda_foto` per vedere le
 //   foto) e `untrusted = true` (la pagina porta testo letto nelle foto: niente azioni, niente strumenti di altre app, niente rete per PampAI).
-//   TODO(R36, MG-01): passare direttamente `AiAssistFile` (la foto aperta) quando l'ambito `file` sara' abilitato per dev.pampa.mycloudgallery in R36;
-//   oggi Aria la guarda con `guarda_foto`.
+//   TODO(R37, MG-01): R36 abilita l'ambito `file` per dev.pampa.mycloudgallery (`Answering + ScopeFile`). Decisione di Alessio (9/12): la foto aperta
+//   come `AiAssistFile` arriva insieme a «Modifica con Aria» (R37, `assist_image_edit`), con un solo provider `<app>.ai.attach` e la stessa copia
+//   dritta senza posizione. Fino ad allora Aria la guarda con `guarda_foto`.
 // - **Il primo si'**: se PampAI chiede il consenso, si apre il suo foglio (`AiAssistClient.consentIntent`) e la domanda riparte da sola dopo il si'.
 // - **Niente nei log**, e «Copia» passa sempre dagli appunti sensibili (`SensitiveClipboard`). Il blocco dell'app, un azzeramento o la galleria che si
 //   ferma chiudono Aria e dimenticano la domanda ([GalleryAskAria.close]).

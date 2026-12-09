@@ -191,13 +191,17 @@ class FacesActivationScreenTest {
       assertThat(rule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.height / density).isAtLeast(47.5f)
     }
     // Ritorno fondo -> testo di consenso con gesto tattile reale sulla lista (genera onPostFling e azzera FluidEdgeOverscrollState).
-    // TODO(R36, MG-02): ripristinare anche il ritorno con `performScrollToNode` appena Fluid Engine R36 chiude `MG-02`.
     repeat(3) {
       rule.onNode(hasScrollToNodeAction()).performTouchInput {
         swipeDown(startY = top + height * 0.25f, endY = bottom - height * 0.1f)
       }
       rule.waitForIdle()
     }
+    rule.onNodeWithText("Nessuna foto e nessun volto escono da casa.", substring = true).assertIsDisplayed()
+    // R36 (MG-02): anche il ritorno senza lancio (`performScrollToNode`, come TalkBack) riporta a zero il bordo elastico: il testo resta raggiungibile.
+    node("Attiva").assertIsDisplayed()
+    rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Nessuna foto e nessun volto escono da casa.", substring = true))
+    rule.waitForIdle()
     rule.onNodeWithText("Nessuna foto e nessun volto escono da casa.", substring = true).assertIsDisplayed()
   }
 

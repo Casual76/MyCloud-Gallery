@@ -272,18 +272,13 @@ internal fun PlayerScreen(
       FluidStories(
         visible = storiesVisible,
         stories = activeStories,
-        onDismissRequest = {
-          // TODO(R36, MG-06): in R35 `FluidStories` lega `state.onEnd` e chiusura allo stesso callback `onDismissRequest`;
-          // appena R36 espone `onFinished`, instradare `onFinished` direttamente a `currentHandlers.onNext()` così anche
-          // tap a destra / TalkBack «Foto successiva» sull'ultima foto aprono sempre `EndCard`.
-          val reachedAutoEnd = storiesState.progress >= 1f &&
-            activeStories.isNotEmpty() &&
-            storiesState.index == activeStories.lastIndex
-          if (reachedAutoEnd) currentHandlers.onNext() else currentHandlers.onExit()
-        },
+        // R36 (MG-06): la chiusura e la fine sono due cose. «Chiudi» (e Indietro) esce; la fine dell'ultima foto, anche con un tocco a destra o con
+        // «Foto successiva» di TalkBack, arriva una volta sola su `onFinished` e apre sempre la scheda finale (`EndCard`).
+        onDismissRequest = { currentHandlers.onExit() },
         state = storiesState,
         title = if (ui.intro == null) memoryTitle else null,
         paneTitle = memoryTitle ?: fallbackPaneTitle,
+        onFinished = { currentHandlers.onNext() },
         labels = labels,
       )
 
@@ -321,8 +316,8 @@ internal fun PlayerScreen(
             }
             if (signal.paused != bridge.syncedPaused) {
               if (currentTalkBack && !signal.paused) {
-                // TODO(R36, MG-06): con TalkBack l'avanzamento è solo manuale; ripristina subito la pausa così lo stato
-                // annunciato da `FluidStories` resta coerente finché R36 non nasconde Pausa/Riproduci in modalità TalkBack.
+                // Con TalkBack l'avanzamento è solo manuale. Da R36 (MG-06) `FluidStories` non offre più Pausa/Riproduci con TalkBack: questa
+                // difesa resta per una ripresa arrivata da un'altra strada, cosi' lo stato annunciato resta coerente.
                 storiesState.pause()
                 bridge.syncedPaused = true
               } else {

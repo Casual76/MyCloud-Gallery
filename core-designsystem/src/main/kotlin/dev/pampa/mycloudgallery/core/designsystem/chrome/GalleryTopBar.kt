@@ -287,7 +287,8 @@ private fun NavigationButton(onNavigate: () -> Unit, icon: GalleryNavigationIcon
 }
 
 /**
- * TODO(R36, MG-05): in Fluid Engine 4.0 R35 (`FluidScreen.kt:1690, 3086, 3133`), una `FluidScreen` con
+ * MG-05 (chiuso in R36: oltre `fontScale` 1,25 `FluidScreen` tiene da se' il solo titolo nella barra compatta; questa regola resta coerente e
+ * si puo' togliere con il Cantiere 8). In Fluid Engine 4.0 R35 (`FluidScreen.kt:1690, 3086, 3133`), una `FluidScreen` con
  * `toolbar != null` e `subtitle != null` sottrae `FluidToolbarSubtitleLift = 16.dp` dalla barra fissa
  * `ControlRowHeight`, tagliando verticalmente il titolo agganciato a `fontScale = 2.0f`. Oltre
  * [GalleryToolbarSubtitleMaxScale] lasciamo il sottotitolo nel corpo della lista ([galleryLargeFontSubtitleItem]).

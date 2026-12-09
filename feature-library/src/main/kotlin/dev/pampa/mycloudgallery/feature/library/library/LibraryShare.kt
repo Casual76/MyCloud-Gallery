@@ -83,7 +83,7 @@ internal fun LibraryShareNotice(share: LibraryShare.Preparing, backdrop: GlassBa
           modifier = Modifier.size(ShareGlyphSize),
           tint = scheme.onPrimaryContainer,
         )
-        // TODO(R36, MG-07): montare `FluidDeliveryThumbnailEffect(state = delivery, photo = null, placeholder = scheme.primaryContainer)`
+        // TODO(Wave 3, MG-07): R36 ha corretto l'orologio della consegna: montare `FluidDeliveryThumbnailEffect(state = delivery, photo = null, placeholder = scheme.primaryContainer)`
         // appena R36 rende `FluidDeliveryClock` (`FluidDeliveryLook.kt:242`) compatibile con l'idling dei test Compose.
       }
     },

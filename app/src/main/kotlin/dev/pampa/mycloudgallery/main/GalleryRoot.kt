@@ -212,7 +212,7 @@ fun GalleryRoot(content: @Composable () -> Unit) {
           // dentro), in un RenderThread gia' oltre il budget di memoria: sull'S25 le miniature si ricaricavano a ogni
           // fotogramma. Il pop-up si compone un fotogramma dopo l'apertura (il portale scrive `visible` in un SideEffect):
           // nello stesso fotogramma questa radice si ricompone con il fondale, che si registra prima che il vetro lo legga.
-          // TODO(R36): esporre `isOnScreen` su `FluidNotificationHostState` per estendere `rootSource` anche alle notifiche
+          // TODO(engine, dopo R36): esporre `isOnScreen` su `FluidNotificationHostState` per estendere `rootSource` anche alle notifiche
           // senza modale aperto mantenendo zero layer a riposo; finche' `modal.isOnScreen` e' falso, `backdrop = null` usa
           // la superficie dipinta senza campionare un fondale non registrato.
           // Fase 5B (R35): «Chiedi ad Aria» (sopra la galleria e il viewer) usa lo stesso fondale mentre la sua superficie e' aperta.

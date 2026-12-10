@@ -1,5 +1,6 @@
 package dev.pampa.mycloudgallery.core.designsystem.a11y
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.view.View
 import androidx.compose.runtime.Composable
@@ -61,6 +62,9 @@ private data object GalleryAccessibilityDataSensitiveElement : ModifierNodeEleme
 private class GalleryAccessibilityDataSensitiveNode : Modifier.Node(), CompositionLocalConsumerModifierNode {
   private var markedView: View? = null
 
+  // La vista che ospita la composizione non cambia mentre il nodo e' attaccato (se la composizione passa a un'altra vista il nodo si stacca e si
+  // riattacca, e qui la si rilegge): basta leggerla all'attacco.
+  @SuppressLint("SuspiciousCompositionLocalModifierRead")
   override fun onAttach() {
     if (!AccessibilityDataSensitiveSupported) return
     val view = currentValueOf(LocalView)

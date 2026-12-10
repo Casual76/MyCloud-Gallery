@@ -49,7 +49,8 @@ fun AppearanceScreen(
       settings = state.shown,
       onSettingsChange = onChange,
       brand = GalleryAccent.Amethyst,
-      presets = GalleryAccent.presets,
+      // Il marchio e' gia' il primo pallino: qui solo gli altri (con `presets` l'Ametista compariva due volte).
+      presets = GalleryAccent.pickerPresets,
       strings = AppearanceWords,
       glass = true,
       title = null,

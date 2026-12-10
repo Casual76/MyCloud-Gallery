@@ -7,8 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -23,10 +26,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.antigravity.fluidengine.foundation.AccentMode
 import dev.antigravity.fluidengine.foundation.EngineAppearanceItem
 import dev.antigravity.fluidengine.foundation.EngineAppearanceOrigin
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAccent
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import org.junit.Rule
 import org.junit.Test
@@ -142,6 +147,26 @@ class AppearanceScreenTest {
     scrollTo(words.followShared).performClick()
     rule.waitForIdle()
     assertThat(follows).isEqualTo(1)
+  }
+
+  /**
+   * Collaudo Fase 7 sul Tab S9: l'Ametista compariva due volte fra i pallini (il marchio e di nuovo come preset), una spuntata e l'altra no. Ora c'e'
+   * un pallino solo, ed e' quello spuntato sia col marchio di serie sia con un "amethyst" salvato come preset (da una versione di prima o dallo Store).
+   */
+  @Test
+  fun lAmetistaEUnPallinoSolo_spuntatoAncheSeSalvataComePreset() {
+    val amethystDot = hasContentDescription(GalleryAccent.Amethyst.label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+    val update = show(AppearanceState())
+    scrollTo(words.accent)
+    rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(amethystDot)
+    rule.waitForIdle()
+    rule.onAllNodes(amethystDot).assertCountEquals(1)
+    rule.onNode(amethystDot).assertIsSelected()
+
+    update(AppearanceState(EngineSettings(accentMode = AccentMode.CUSTOM_PRESET, customAccentName = GalleryAccent.AMETHYST_NAME)))
+    rule.waitForIdle()
+    rule.onAllNodes(amethystDot).assertCountEquals(1)
+    rule.onNode(amethystDot).assertIsSelected()
   }
 
   @Test

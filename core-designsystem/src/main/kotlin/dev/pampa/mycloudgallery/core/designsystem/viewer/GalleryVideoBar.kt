@@ -21,7 +21,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -123,11 +123,12 @@ fun GalleryVideoBar(
   val timeText = GalleryVideoTime.format(shownMs)
   val durationText = GalleryVideoTime.format(duration)
   val timeDescription = stringResource(R.string.videobar_time_description, timeText, durationText)
-  val context = LocalContext.current
+  // Le risorse dalla composizione (`LocalResources`, non `LocalContext`): cambiano con la configurazione e la frase si rifa'.
+  val resources = LocalResources.current
   // Il valore a voce del cursore ("0:07 di 2:14"), dal valore che la maniglia mostra: le stesse parole del tempo qui accanto.
-  val spoken: FluidScrubberFormat = remember(context) {
+  val spoken: FluidScrubberFormat = remember(resources) {
     { shown, range ->
-      context.getString(
+      resources.getString(
         R.string.videobar_time_description,
         GalleryVideoTime.format(shown.toLong()),
         GalleryVideoTime.format(range.endInclusive.toLong()),

@@ -30,7 +30,14 @@ import dev.pampa.mycloudgallery.core.security.device.ScreenLockStatus
 import dev.pampa.mycloudgallery.core.security.lock.AppLockSettings
 import dev.pampa.mycloudgallery.core.security.lock.AppLockTimeout
 import dev.pampa.mycloudgallery.core.family.contract.OldAdminFate
+import dev.antigravity.fluidengine.foundation.AccentMode
+import dev.antigravity.fluidengine.foundation.EngineAppearanceItem
+import dev.antigravity.fluidengine.foundation.EngineAppearanceOrigin
+import dev.antigravity.fluidengine.foundation.EngineSettings
+import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.pampa.mycloudgallery.feature.settings.SettingsScreen
+import dev.pampa.mycloudgallery.feature.settings.appearance.AppearanceScreen
+import dev.pampa.mycloudgallery.feature.settings.appearance.AppearanceState
 import dev.pampa.mycloudgallery.feature.settings.SettingsUiState
 import dev.pampa.mycloudgallery.feature.settings.about.AboutScreen
 import dev.pampa.mycloudgallery.feature.settings.account.AccountUi
@@ -628,10 +635,31 @@ internal object ShotCatalog {
     Shot("informazioni-licenze", large = true) {
       AboutScreen(versionName = "1.0.0", onBack = {})
     },
+
+    // --- Aspetto (Fase 6A, D-R35-4; Cantiere 8, punto 4) --------------------------------------------------------------------------------
+    Shot("aspetto-di-serie", large = true) {
+      AppearanceScreen(AppearanceState(), onBack = {}, onChange = {}, onFollowShared = {})
+    },
+    Shot("aspetto-nero-assoluto") {
+      AppearanceScreen(AppearanceState(EngineSettings(themeMode = ThemeMode.DARK, amoledEnabled = true, glassPreference = 0f)), onBack = {}, onChange = {}, onFollowShared = {})
+    },
+    Shot("aspetto-pampa-store") {
+      AppearanceScreen(
+        AppearanceState(
+          EngineSettings(themeMode = ThemeMode.LIGHT, accentMode = AccentMode.CUSTOM_PRESET, customAccentName = "#0a84ff"),
+          origin = EngineAppearanceOrigin(
+            shared = setOf(EngineAppearanceItem.Theme, EngineAppearanceItem.Accent, EngineAppearanceItem.Glass),
+            local = setOf(EngineAppearanceItem.Theme),
+          ),
+        ),
+        onBack = {}, onChange = {}, onFollowShared = {},
+      )
+    },
   )
 
   /** Gli stati secondari: si fotografano solo sul telefono (il tablet ha la schermata rappresentativa). */
   val phoneOnly: Set<String> = setOf(
+    "aspetto-nero-assoluto", "aspetto-pampa-store",
     "home-registro-vecchio", "dispositivi-sosia", "dispositivi-registro-vecchio", "dispositivi-nessuna-famiglia",
     "dispositivo-questo", "dispositivo-sosia", "dispositivo-non-trovato", "dismetti-conferma", "perso-guida-passo-3",
     "perso-guida-proprietario", "approvazione-codice-errato", "approvazione-scansione-altro-dispositivo",

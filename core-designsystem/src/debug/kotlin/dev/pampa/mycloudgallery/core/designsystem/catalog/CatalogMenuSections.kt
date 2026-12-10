@@ -2,20 +2,6 @@ package dev.pampa.mycloudgallery.core.designsystem.catalog
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.EditCalendar
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.RotateRight
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +15,20 @@ import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuPanel
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuSurface
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryNavigationIcon
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryTopBar
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.DriveFileMove
+import dev.antigravity.fluidengine.ui.fluid.icons.Edit
+import dev.antigravity.fluidengine.ui.fluid.icons.EditCalendar
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.antigravity.fluidengine.ui.fluid.icons.Palette
+import dev.antigravity.fluidengine.ui.fluid.icons.RotateRight
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.DriveFileRenameOutline
 
 /** Il menu ⋮: quello del viewer (completo, tre gruppi e la voce che cancella) e uno breve. */
 internal fun menuSections(): List<CatalogSection> = listOf(
@@ -39,27 +39,27 @@ internal fun menuSections(): List<CatalogSection> = listOf(
 /** Le voci del menu ⋮ del viewer (piano, 3.4), in gruppi: correggere, spostare, e infine eliminare. */
 @Composable
 internal fun sampleViewerMenu(): List<GalleryMenuEntry> = listOf(
-  GalleryMenuEntry.Item(stringResource(R.string.menu_view_original), {}, Icons.Rounded.History),
-  GalleryMenuEntry.Item(stringResource(R.string.menu_fix_date), {}, Icons.Rounded.EditCalendar),
-  GalleryMenuEntry.Item(stringResource(R.string.menu_rotate), {}, Icons.Rounded.RotateRight),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_view_original), {}, FluidIcons.History),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_fix_date), {}, FluidIcons.EditCalendar),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_rotate), {}, FluidIcons.RotateRight),
   GalleryMenuEntry.GroupBreak,
-  GalleryMenuEntry.Item(stringResource(R.string.menu_download), {}, Icons.Rounded.Download),
-  GalleryMenuEntry.Item(stringResource(R.string.menu_share), {}, Icons.Rounded.IosShare),
-  GalleryMenuEntry.Item(stringResource(R.string.menu_edit_with), {}, Icons.Rounded.Edit),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_download), {}, FluidIcons.Download),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_share), {}, FluidIcons.IosShare),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_edit_with), {}, FluidIcons.Edit),
   GalleryMenuEntry.GroupBreak,
-  GalleryMenuEntry.Item(stringResource(R.string.menu_move), {}, Icons.AutoMirrored.Rounded.DriveFileMove),
-  GalleryMenuEntry.Item(stringResource(R.string.menu_rename), {}, Icons.Rounded.DriveFileRenameOutline),
-  GalleryMenuEntry.Item(stringResource(R.string.menu_hide), {}, Icons.Rounded.VisibilityOff),
-  GalleryMenuEntry.Item(stringResource(R.string.menu_details), {}, Icons.Rounded.Info),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_move), {}, FluidIcons.DriveFileMove),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_rename), {}, FluidIcons.DriveFileRenameOutline),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_hide), {}, FluidIcons.VisibilityOff),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_details), {}, FluidIcons.Info),
   GalleryMenuEntry.GroupBreak,
-  GalleryMenuEntry.Item(stringResource(R.string.menu_delete), {}, Icons.Rounded.Delete, destructive = true),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_delete), {}, FluidIcons.Delete, destructive = true),
 )
 
 /** Il menu ⋮ della Libreria: poche voci. */
 @Composable
 internal fun sampleLibraryMenu(): List<GalleryMenuEntry> = listOf(
-  GalleryMenuEntry.Item(stringResource(R.string.menu_library_size), {}, Icons.Rounded.Palette),
-  GalleryMenuEntry.Item(stringResource(R.string.menu_library_settings), {}, Icons.Rounded.Settings),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_library_size), {}, FluidIcons.Palette),
+  GalleryMenuEntry.Item(stringResource(R.string.menu_library_settings), {}, FluidIcons.Settings),
 )
 
 @Composable
@@ -75,7 +75,7 @@ private fun ViewerMenu() {
       navigationIcon = GalleryNavigationIcon.Back,
       actions = {
         GalleryBarButton(
-          icon = Icons.Rounded.Info,
+          icon = FluidIcons.Info,
           contentDescription = stringResource(R.string.bar_action_info),
           onClick = {},
         )
@@ -105,15 +105,15 @@ private fun ShortMenu() {
       GalleryMenuSurface(backdrop = backdrop) {
         GalleryMenuPanel(
           entries = listOf(
-            GalleryMenuEntry.Item(stringResource(R.string.menu_share), {}, Icons.Rounded.IosShare),
+            GalleryMenuEntry.Item(stringResource(R.string.menu_share), {}, FluidIcons.IosShare),
             GalleryMenuEntry.Item(
               label = stringResource(R.string.menu_download),
               onClick = {},
-              icon = Icons.Rounded.Download,
+              icon = FluidIcons.Download,
               enabled = false,
             ),
             GalleryMenuEntry.GroupBreak,
-            GalleryMenuEntry.Item(stringResource(R.string.menu_delete), {}, Icons.Rounded.Delete, destructive = true),
+            GalleryMenuEntry.Item(stringResource(R.string.menu_delete), {}, FluidIcons.Delete, destructive = true),
           ),
         )
       }

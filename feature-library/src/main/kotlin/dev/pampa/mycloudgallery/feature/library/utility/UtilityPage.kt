@@ -2,10 +2,6 @@ package dev.pampa.mycloudgallery.feature.library.utility
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.BurstMode
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -21,6 +17,10 @@ import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionItemsSource
 import kotlinx.coroutines.flow.Flow
 import dev.pampa.mycloudgallery.feature.library.countText
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.AutoFixHigh
+import dev.pampa.mycloudgallery.core.designsystem.icons.BurstMode
 
 // Fase 7, P8 (D24, docs/fase7-progetto.md §2.1 "Utility"): le PAGINE DELL'UTILITY come dati. Modificate, Doppioni ed Eliminati di recente.
 // H5 (fase H, 11/11): Screenshot, Video e WhatsApp sono usciti, erano doppioni della scheda Album (Screenshot, Video, Messaggistica: lo stesso filtro, o
@@ -69,9 +69,9 @@ internal val UtilityPage.titleRes: Int
 /** H5: icone che dicono che cosa c'e' dentro (la bacchetta per le foto ritoccate, la raffica per gli scatti quasi uguali), non un comando ("modifica", "copia"). */
 internal val UtilityPage.icon: ImageVector
   get() = when (this) {
-    UtilityPage.EDITED -> Icons.Rounded.AutoFixHigh
-    UtilityPage.DUPLICATES -> Icons.Rounded.BurstMode
-    UtilityPage.RECENTLY_DELETED -> Icons.Rounded.Delete
+    UtilityPage.EDITED -> FluidIcons.AutoFixHigh
+    UtilityPage.DUPLICATES -> FluidIcons.BurstMode
+    UtilityPage.RECENTLY_DELETED -> FluidIcons.Delete
   }
 
 /** Il tono della piastrella dell'icona (mai quello della riga: regola 2 del design system). */

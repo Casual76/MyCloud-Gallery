@@ -1,12 +1,12 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ImageSearch
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.viewer.R
 import kotlinx.coroutines.flow.Flow
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
 
 // "Analizza adesso" del viewer (Pacchetto X, 12/11/2026): la foto o il video aperti passano davanti nella coda dell'analisi. Il viewer
 // non vede core-ai ne' core-search (Phase6ArchitectureTest): chiede a questa porta lo stato del media e, al tocco, la precedenza; chi
@@ -96,7 +96,7 @@ interface ViewerAnalysis {
 /** La voce "Analizza adesso" del menu: c'e' solo quando il media e' in coda (gia' pronto o gia' chiesto: nessun tasto inutile). */
 internal fun analysisMenuEntries(resources: Resources, media: MediaAnalysis, onAnalyze: () -> Unit): List<GalleryMenuEntry> =
   if (media.kind == MediaAnalysisKind.QUEUED) {
-    listOf(GalleryMenuEntry.Item(resources.getString(R.string.analysis_now), onAnalyze, Icons.Rounded.ImageSearch))
+    listOf(GalleryMenuEntry.Item(resources.getString(R.string.analysis_now), onAnalyze, FluidIcons.ImageSearch))
   } else {
     emptyList()
   }

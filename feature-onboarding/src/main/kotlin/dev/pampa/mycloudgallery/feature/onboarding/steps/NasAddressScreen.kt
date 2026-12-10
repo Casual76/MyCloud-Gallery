@@ -6,12 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Lan
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +49,12 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.ProblemPanel
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Home
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.Lan
+import dev.pampa.mycloudgallery.core.designsystem.icons.WifiFind
 
 /** Cio' che si sta scrivendo al passo 2. Vive nella pagina (e non nel ViewModel): sparisce con lei. */
 @Stable
@@ -132,7 +132,7 @@ internal fun NasAddressScreen(
       item(key = "checking") {
         NoticeCard(
           tone = NoticeTone.Info,
-          icon = Icons.Rounded.Dns,
+          icon = FluidIcons.Dns,
           title = stringResource(R.string.address_checking_title),
           bodyBehindInfo = true,
           family = GalleryIconFamily.Network,
@@ -165,7 +165,7 @@ internal fun HomeSection(
         title = stringResource(R.string.address_home_looking),
         subtitle = "",
         tone = FluidTone.Primary,
-        leading = { GalleryIconTile(icon = Icons.Rounded.WifiFind, family = GalleryIconFamily.Network) },
+        leading = { GalleryIconTile(icon = FluidIcons.WifiFind, family = GalleryIconFamily.Network) },
         leadingTile = false,
         modifier = Modifier.semantics { stateDescription = homeLookingDetail },
         badge = { FluidSpinner() },
@@ -183,7 +183,7 @@ internal fun HomeSection(
         title = stringResource(R.string.address_home_confirmed),
         subtitle = home.candidate.describe(),
         tone = FluidTone.Success,
-        leading = { GalleryIconTile(icon = Icons.Rounded.Home, family = GalleryIconFamily.Network, status = GalleryIconStatus.Done) },
+        leading = { GalleryIconTile(icon = FluidIcons.Home, family = GalleryIconFamily.Network, status = GalleryIconStatus.Done) },
         leadingTile = false,
         disclosure = false,
       )
@@ -207,7 +207,7 @@ private fun AskHome(
         title = stringResource(R.string.address_home_ask),
         subtitle = candidate.describe(),
         tone = FluidTone.Primary,
-        leading = { GalleryIconTile(icon = Icons.Rounded.Wifi, family = GalleryIconFamily.Network) },
+        leading = { GalleryIconTile(icon = FluidIcons.Wifi, family = GalleryIconFamily.Network) },
         leadingTile = false,
         disclosure = false,
       )
@@ -258,7 +258,7 @@ private fun FoundSection(ui: AddressUi, form: AddressForm) {
         title = stringResource(if (ui.discovering) R.string.address_found_looking else R.string.address_found_none),
         subtitle = stringResource(if (ui.discovering) R.string.address_found_looking_detail else R.string.address_found_none_detail),
         tone = FluidTone.Neutral,
-        leading = { GalleryIconTile(icon = Icons.Rounded.Lan, family = GalleryIconFamily.Network) },
+        leading = { GalleryIconTile(icon = FluidIcons.Lan, family = GalleryIconFamily.Network) },
         leadingTile = false,
         badge = if (ui.discovering) ({ FluidSpinner() }) else null,
         disclosure = false,
@@ -275,7 +275,7 @@ private fun FoundSection(ui: AddressUi, form: AddressForm) {
             form.ip = nas.ip
             form.name = nas.name
           },
-          icon = Icons.Rounded.Dns,
+          icon = FluidIcons.Dns,
           family = GalleryIconFamily.Network,
         )
       }

@@ -1,9 +1,5 @@
 package dev.pampa.mycloudgallery.feature.library
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.ReportProblem
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +18,10 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 
 /**
  * Un'azione dell'utente che non e' riuscita o non e' partita, e che la schermata **deve dire** (revisione di sicurezza, R8
@@ -199,9 +199,9 @@ internal fun ActionNoticeCard(notice: ActionNotice, backdrop: GlassBackdropState
   GalleryGridNotice(
     // E-H2 non e' un errore: nascondere e' riuscito. L'icona della famiglia, non il triangolo dei guasti.
     icon = when (notice) {
-      is ActionNotice.FamilyStillSees -> Icons.Rounded.Groups
-      is ActionNotice.Hidden -> Icons.Rounded.VisibilityOff
-      else -> Icons.Rounded.ReportProblem
+      is ActionNotice.FamilyStillSees -> FluidIcons.Group
+      is ActionNotice.Hidden -> FluidIcons.VisibilityOff
+      else -> FluidIcons.Warning
     },
     title = title,
     message = message,

@@ -38,8 +38,12 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * I dischi di presenza disegnati dalla riga ([GalleryGridRowPresence]) sono **gli stessi pixel** di quando li disegnava ogni cella: prima i fondi,
- * poi i fili, poi i glifi, ma i dischi non si toccano e stanno sopra la stessa foto. Si confrontano i pixel di una riga di tre celle (un disco intero,
- * uno piccolo, uno piu' intero) disegnata nei due modi, a riposo e con una cella premuta (il disco rimpicciolisce con lei).
+ * poi i fili, poi i glifi, ma i dischi non si toccano e stanno sopra la stessa foto. Si confrontano i pixel di una riga di tre celle disegnata nei
+ * due modi, a riposo e con una cella premuta (il disco rimpicciolisce con lei).
+ *
+ * Wave 3 (Cantiere 8, la griglia senza «cruscotto tecnico», [GalleryPresence.shownIn]): «sul telefono e sul NAS» e «al sicuro» non hanno piu' un
+ * disco; «solo sul NAS» e «solo sul telefono» solo in selezione o con un filtro; «da verificare» e «problema» sempre. Le due vie (la cella e la
+ * riga) seguono la stessa regola: i loro pixel restano uguali in ogni stato.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -78,7 +82,8 @@ class GalleryRowPresenceTest {
     override val longClickLabel: String = "Seleziona"
   }
 
-  private val kinds = arrayOf(GalleryPresence.NasOnly, GalleryPresence.Both, GalleryPresence.PhoneOnly)
+  /** Un disco che dipende da selezione e filtro, uno che non si vede mai, uno che si vede sempre. */
+  private var kinds = arrayOf(GalleryPresence.NasOnly, GalleryPresence.Both, GalleryPresence.ToVerify)
   private val keys = arrayOf<Any>("a", "b", "c")
   private val interaction = GalleryGridInteractionState()
   private val rowDrawn = mutableStateOf(false)
@@ -143,9 +148,18 @@ class GalleryRowPresenceTest {
     assertWithMessage("Pixel diversi fra i dischi della cella e quelli della riga").that(different).isEqualTo(0)
   }
 
+  /** Il punto (x, 34) cade nel fondo del disco intero della cella che comincia a [cellLeft] (44 px, a 12 px dall'angolo in alto a destra). */
+  private fun discPoint(cellLeft: Int): Int = 34 * RowWidth + cellLeft + 110
+
+  /** Un punto del segnaposto della stessa cella, lontano da ogni segno. */
+  private fun placeholderPoint(cellLeft: Int): Int = 100 * RowWidth + cellLeft + 20
+
+  private fun hasDisc(pixels: IntArray, cellLeft: Int): Boolean = pixels[discPoint(cellLeft)] != pixels[placeholderPoint(cellLeft)]
+
   @Test
   fun laCellaNascostaNonSiDisegnaNeLeiNeIlSuoDisco_eLeAltreRestanoUguali() {
     // CU-1: la cella da cui esce (e in cui rientra) la foto del viewer resta vuota, con il suo disco di presenza; le vicine non cambiano.
+    interaction.filterActive = true
     stage()
     val before = capture(byRow = true)
     composeRule.runOnIdle { interaction.hiddenKey = "b" }
@@ -167,19 +181,23 @@ class GalleryRowPresenceTest {
   }
 
   @Test
-  fun aRiposoISegniSonoGliStessiPixelDiQuandoLiDisegnavaLaCella() {
+  fun conUnFiltroISegniSonoGliStessiPixelDiQuandoLiDisegnavaLaCella() {
+    interaction.filterActive = true
     stage()
     val byCell = capture(byRow = false)
     val byRow = capture(byRow = true)
-    // Il confronto vale solo se i dischi si vedono davvero: un punto del fondo del primo disco (intero, 44 px, a 12 px dall'angolo) non e' il segnaposto della cella.
-    assertThat(byCell[34 * RowWidth + 110]).isNotEqualTo(byCell[100 * RowWidth + 20])
+    // Il confronto vale solo se i dischi si vedono davvero: «solo sul NAS» (col filtro) e «da verificare» si', «sul telefono e sul NAS» no.
+    assertThat(hasDisc(byCell, 0)).isTrue()
+    assertThat(hasDisc(byCell, 160)).isFalse()
+    assertThat(hasDisc(byCell, 320)).isTrue()
     assertSamePixels(byCell, byRow)
   }
 
   @Test
   fun conUnaCellaPremutaIlSuoDiscoRimpicciolisceConLei() {
+    interaction.filterActive = true
     stage()
-    composeRule.runOnIdle { runBlocking { interaction.press("b", reducedMotion = true) } }
+    composeRule.runOnIdle { runBlocking { interaction.press("c", reducedMotion = true) } }
     composeRule.waitForIdle()
     val byCell = capture(byRow = false)
     val byRow = capture(byRow = true)
@@ -188,11 +206,67 @@ class GalleryRowPresenceTest {
   }
 
   @Test
+  fun aRiposoNiente_SoloSulNasNe_SulTelefonoESulNas_daVerificareSi() {
+    // Wave 3: a riposo (niente selezione, niente filtro) la griglia non e' un cruscotto: resta solo il disco che chiede attenzione.
+    stage()
+    for (byRow in listOf(false, true)) {
+      val pixels = capture(byRow)
+      assertWithMessage("solo sul NAS a riposo (riga: $byRow)").that(hasDisc(pixels, 0)).isFalse()
+      assertWithMessage("sul telefono e sul NAS (riga: $byRow)").that(hasDisc(pixels, 160)).isFalse()
+      assertWithMessage("da verificare (riga: $byRow)").that(hasDisc(pixels, 320)).isTrue()
+    }
+  }
+
+  @Test
+  fun inSelezioneSoloSulNasESoloSulTelefonoSiVedono_alSicuroMai() {
+    kinds = arrayOf(GalleryPresence.NasOnly, GalleryPresence.Safe, GalleryPresence.PhoneOnly)
+    stage()
+    val atRest = capture(byRow = true)
+    assertThat(hasDisc(atRest, 0)).isFalse()
+    assertThat(hasDisc(atRest, 320)).isFalse()
+    // La modalita' selezione senza l'animazione dei cerchi (stanno in alto a sinistra e non toccano i dischi): i dischi entrano subito.
+    composeRule.runOnIdle { interaction.selectionMode = true }
+    composeRule.waitForIdle()
+    val byCell = capture(byRow = false)
+    val byRow = capture(byRow = true)
+    assertThat(hasDisc(byRow, 0)).isTrue()
+    assertThat(hasDisc(byRow, 160)).isFalse()
+    assertThat(hasDisc(byRow, 320)).isTrue()
+    assertSamePixels(byCell, byRow)
+    // Fuori dalla selezione tornano via.
+    composeRule.runOnIdle { interaction.selectionMode = false }
+    composeRule.waitForIdle()
+    assertSamePixels(atRest, capture(byRow = true))
+  }
+
+  @Test
+  fun ilFiltroAccendeESpegneIDischiSoloSulNasESoloSulTelefono() {
+    kinds = arrayOf(GalleryPresence.PhoneOnly, GalleryPresence.Both, GalleryPresence.NasOnly)
+    stage()
+    val atRest = capture(byRow = false)
+    assertThat(hasDisc(atRest, 0)).isFalse()
+    composeRule.runOnIdle { interaction.filterActive = true }
+    composeRule.waitForIdle()
+    val filtered = capture(byRow = false)
+    assertThat(hasDisc(filtered, 0)).isTrue()
+    assertThat(hasDisc(filtered, 160)).isFalse()
+    assertThat(hasDisc(filtered, 320)).isTrue()
+    assertSamePixels(filtered, capture(byRow = true))
+    composeRule.runOnIdle { interaction.filterActive = false }
+    composeRule.waitForIdle()
+    assertSamePixels(atRest, capture(byRow = false))
+  }
+
+  @Test
   fun lePresenzeSiConfrontanoPerContenuto() {
     fun row(kind: GalleryPresence?) = GalleryRowPresence(arrayOf(kind), intArrayOf(0), intArrayOf(160), 160, arrayOf<Any>("a"))
-    assertThat(row(GalleryPresence.Safe)).isEqualTo(row(GalleryPresence.Safe))
-    assertThat(row(GalleryPresence.Safe)).isNotEqualTo(row(GalleryPresence.Both))
+    assertThat(row(GalleryPresence.NasOnly)).isEqualTo(row(GalleryPresence.NasOnly))
+    assertThat(row(GalleryPresence.NasOnly)).isNotEqualTo(row(GalleryPresence.PhoneOnly))
     assertThat(row(null).any).isFalse()
-    assertThat(row(GalleryPresence.Both).any).isTrue()
+    assertThat(row(GalleryPresence.ToVerify).any).isTrue()
+    // Wave 3: «sul telefono e sul NAS» e «al sicuro» non si disegnano mai: valgono nessun disco (niente nodo, niente ridisegno se cambiano fra loro).
+    assertThat(row(GalleryPresence.Both).any).isFalse()
+    assertThat(row(GalleryPresence.Safe)).isEqualTo(row(GalleryPresence.Both))
+    assertThat(row(GalleryPresence.Safe)).isEqualTo(row(null))
   }
 }

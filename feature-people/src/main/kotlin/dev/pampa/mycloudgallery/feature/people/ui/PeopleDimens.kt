@@ -35,8 +35,11 @@ internal object PeopleDimens {
   /** I1: il margine del segno della scelta in alto. */
   val CardInset: Dp = 10.dp
 
-  /** Il lato dell'avatar grande in testa alla pagina di una persona. */
+  /** Il lato dell'avatar grande delle griglie dei volti e del foglio della copertina (il ritaglio chiesto). */
   val AvatarHeader: Dp = 112.dp
+
+  /** Wave 3 (Cantiere 8): il volto grande in testa alla pagina di una persona (e di una persona nascosta), come le aperture di Foto. */
+  val AvatarHero: Dp = 168.dp
 
   /** Il lato dell'avatar in una riga di un gruppo lista (proposte, persone nascoste, "Forse e' anche…"). */
   val AvatarRow: Dp = 44.dp

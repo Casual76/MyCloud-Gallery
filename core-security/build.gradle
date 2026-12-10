@@ -6,7 +6,11 @@
 // Dipendenze di produzione, tutte dichiarate e verificate (docs/sicurezza.md, 4-bis e §8):
 //   - androidx.biometric: BiometricPrompt con la credenziale di sistema (unica aggiunta della 1.5);
 //   - Compose, tramite engine-ui (solo Compose, non il design system): per il gate e gli helper delle finestre;
-//   - DataStore Preferences: dove stanno le credenziali CIFRATE e le impostazioni del blocco.
+//   - DataStore Preferences: dove stanno le credenziali CIFRATE e le impostazioni del blocco;
+//   - (Fase 6D, D-R35-6) engine-security, per il SOLO aspetto della porta chiusa (`FluidLockedContent`, in `lock/LockedLook.kt`): il comportamento del
+//     blocco (`AppLockController`, `AppLockGate`, `BiometricPrompt`, niente PIN dell'app: E-S4) resta tutto qui, identico. engine-security porta
+//     engine-vault (gia' nel build) e dichiara USE_BIOMETRIC (gia' ammesso) e USE_FINGERPRINT fino ad Android 9, che il manifest di questo modulo
+//     toglie gia' dal manifest fuso (`tools:node="remove"`, come per androidx.biometric: minSdk 29).
 plugins {
   id 'com.android.library'
   id 'org.jetbrains.kotlin.android'
@@ -33,6 +37,7 @@ dependencies {
   // Compose (runtime, ui, foundation, lifecycle-runtime-compose) arriva da engine-ui: stessa versione di
   // tutta l'app e nessun artefatto in piu' da verificare. NON si usa il suo design system, solo Compose.
   implementation project(':engine-ui')
+  implementation project(':engine-security')
   implementation appDeps.datastorePreferences
   // api: FragmentActivity (tipo richiesto da BiometricPrompt) compare nelle firme pubbliche del modulo.
   api appDeps.biometric

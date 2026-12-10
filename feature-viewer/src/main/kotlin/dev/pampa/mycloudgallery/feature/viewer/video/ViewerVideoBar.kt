@@ -14,6 +14,9 @@ import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryVideoBar
  * (`Media3ViewerPlayer`, ogni 250 ms mentre il video va) ricompone solo questa barra, non l'overlay del viewer che la contiene (barre, note, menu ⋮,
  * pannello informazioni). L'overlay legge del lettore solo cio' che gli serve ([collectChromeFacts]).
  *
+ * **Il caricato (Wave 3, Cantiere 8).** La pista mostra fin dove il lettore ha gia' il video ([PlayerUiState.bufferedFraction]): un video del NAS
+ * che arriva a pezzi si vede arrivare, e si sa fin dove si puo' scorrere senza attese. Un video del telefono e' tutto li': nessuna parte caricata.
+ *
  * **Scorrere.** Mentre il dito trascina, il video si ferma e cerca il fotogramma chiave piu' vicino; al rilascio cerca quello esatto e, se andava,
  * riparte (come in Foto).
  */
@@ -44,5 +47,7 @@ internal fun ViewerVideoBar(playback: ViewerPlayback, backdrop: GlassBackdropSta
     modifier = modifier,
     muted = if (ui.hasAudio) ui.muted else null,
     onToggleMute = { player?.setMuted(!ui.muted) },
+    // Wave 3 (Cantiere 8): la parte del video gia' caricata dal lettore Media3 (`Player.bufferedPosition`), disegnata sulla pista.
+    buffered = ui.bufferedFraction,
   )
 }

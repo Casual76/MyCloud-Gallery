@@ -5,11 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +25,11 @@ import dev.pampa.mycloudgallery.feature.albums.R
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
 import dev.pampa.mycloudgallery.feature.albums.ui.OptionRow
 import dev.pampa.mycloudgallery.feature.albums.ui.SectionNote
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.PersonAdd
+import dev.pampa.mycloudgallery.core.designsystem.icons.PersonOff
 
 // LA SEZIONE "PERSONE" DELL'EDITOR (Fase 8, P10; docs/fase8-progetto.md §2.7 "Album smart", D27, E-F23, E-F27, E-F28, E-F37). Come le altre sezioni e' un gruppo lista con la
 // sua intestazione e dice con le parole cosa vale: le persone della regola per nome (una riga ciascuna, che si tocca per toglierla), "tutte" o "una qualunque" quando sono
@@ -48,7 +48,7 @@ internal fun PeopleSection(ui: SmartEditorUi, rule: PeopleRule?, handlers: Smart
       if (rule == null) {
         FluidListRow(
           title = stringResource(R.string.editor_people_none), subtitle = stringResource(R.string.editor_people_none_detail), disclosure = false,
-          leading = { Icon(Icons.Rounded.Person, contentDescription = null) },
+          leading = { Icon(FluidIcons.Person, contentDescription = null) },
         )
       } else {
         rule.ids.forEachIndexed { index, id ->
@@ -83,7 +83,7 @@ internal fun PeopleSection(ui: SmartEditorUi, rule: PeopleRule?, handlers: Smart
         if (rule != null) FluidListDivider()
         FluidListRow(
           title = stringResource(R.string.editor_people_off), subtitle = stringResource(R.string.editor_people_off_detail), disclosure = false, tone = FluidTone.Warning,
-          leading = { Icon(Icons.Rounded.PersonOff, contentDescription = null) },
+          leading = { Icon(FluidIcons.PersonOff, contentDescription = null) },
         )
       } else {
         FluidListDivider()
@@ -92,7 +92,7 @@ internal fun PeopleSection(ui: SmartEditorUi, rule: PeopleRule?, handlers: Smart
         } else {
           FluidListRow(
             title = stringResource(R.string.editor_people_add), subtitle = "", tone = FluidTone.Primary, onClick = onPick,
-            leading = { Icon(Icons.Rounded.PersonAdd, contentDescription = null) },
+            leading = { Icon(FluidIcons.PersonAdd, contentDescription = null) },
           )
         }
       }
@@ -100,7 +100,7 @@ internal fun PeopleSection(ui: SmartEditorUi, rule: PeopleRule?, handlers: Smart
         FluidListDivider()
         FluidListRow(
           title = stringResource(R.string.editor_people_remove_all), subtitle = "", tone = FluidTone.Danger, disclosure = false, onClick = handlers::onRemovePeople,
-          leading = { Icon(Icons.Rounded.Close, contentDescription = null) },
+          leading = { Icon(FluidIcons.Close, contentDescription = null) },
         )
       }
     }
@@ -124,8 +124,8 @@ private fun PersonRow(id: PersonId, ui: SmartEditorUi, handlers: SmartEditorHand
   }
   FluidListRow(
     title = title, subtitle = detail, disclosure = false, tone = if (lost) FluidTone.Warning else FluidTone.Neutral,
-    leading = { Icon(Icons.Rounded.Person, contentDescription = null) },
-    badge = { Icon(Icons.Rounded.Close, contentDescription = null) },
+    leading = { Icon(FluidIcons.Person, contentDescription = null) },
+    badge = { Icon(FluidIcons.Close, contentDescription = null) },
     modifier = Modifier
       .fillMaxWidth()
       .clickable(onClickLabel = stringResource(R.string.editor_people_remove, title), role = Role.Button) { handlers.onRemovePerson(id) },

@@ -2,17 +2,6 @@ package dev.pampa.mycloudgallery.feature.viewer
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.NetworkCell
-import androidx.compose.material.icons.rounded.ReportProblem
-import androidx.compose.material.icons.rounded.SdCardAlert
-import androidx.compose.material.icons.rounded.VideocamOff
-import androidx.compose.material.icons.rounded.VpnKeyOff
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -24,6 +13,17 @@ import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryViewerNotice
 import dev.pampa.mycloudgallery.core.imaging.contract.ImageFailure
 import dev.pampa.mycloudgallery.core.imaging.contract.UnavailableReason
 import dev.pampa.mycloudgallery.feature.viewer.video.PlaybackProblem
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudDownload
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.NetworkCell
+import dev.pampa.mycloudgallery.core.designsystem.icons.SdCardAlert
+import dev.pampa.mycloudgallery.core.designsystem.icons.VideocamOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.VpnKeyOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.WifiOff
 
 /**
  * Perche' la pagina corrente non mostra l'originale, in forma di dato. Il viewer non resta mai muto: una sorgente lenta
@@ -139,13 +139,13 @@ internal fun BoxScope.PageNotice(
   var onAction: (() -> Unit)? = null
   when (kind) {
     is PageNoticeKind.Loading -> {
-      icon = Icons.Rounded.CloudDownload
+      icon = FluidIcons.CloudDownload
       title = stringResource(R.string.viewer_notice_loading_title)
       detail = stringResource(R.string.viewer_notice_loading_detail)
       progress = kind.progress?.let { GalleryNoticeProgress.Determinate(it) } ?: GalleryNoticeProgress.Indeterminate
     }
     PageNoticeKind.NasUnreachable -> {
-      icon = Icons.Rounded.CloudOff
+      icon = FluidIcons.CloudOff
       title = stringResource(R.string.viewer_notice_nas_title)
       detail = stringResource(R.string.viewer_notice_nas_detail)
       if (onRetry != null) {
@@ -154,12 +154,12 @@ internal fun BoxScope.PageNotice(
       }
     }
     PageNoticeKind.NotAllowedHere -> {
-      icon = Icons.Rounded.WifiOff
+      icon = FluidIcons.WifiOff
       title = stringResource(R.string.viewer_notice_not_allowed_title)
       detail = stringResource(R.string.viewer_notice_not_allowed_detail)
     }
     PageNoticeKind.VpnOffAway -> {
-      icon = Icons.Rounded.VpnKeyOff
+      icon = FluidIcons.VpnKeyOff
       title = stringResource(R.string.viewer_notice_vpn_title)
       detail = stringResource(R.string.viewer_notice_vpn_detail)
       if (onRetry != null) {
@@ -168,7 +168,7 @@ internal fun BoxScope.PageNotice(
       }
     }
     PageNoticeKind.Offline -> {
-      icon = Icons.Rounded.WifiOff
+      icon = FluidIcons.WifiOff
       title = stringResource(R.string.viewer_notice_offline_title)
       detail = stringResource(R.string.viewer_notice_offline_detail)
       if (onRetry != null) {
@@ -177,7 +177,7 @@ internal fun BoxScope.PageNotice(
       }
     }
     is PageNoticeKind.MobileData -> {
-      icon = Icons.Rounded.NetworkCell
+      icon = FluidIcons.NetworkCell
       title = stringResource(R.string.viewer_notice_mobile_title)
       detail = if (kind.sizeBytes != null) {
         stringResource(
@@ -203,12 +203,12 @@ internal fun BoxScope.PageNotice(
       }
     }
     PageNoticeKind.VolumeUnmounted -> {
-      icon = Icons.Rounded.SdCardAlert
+      icon = FluidIcons.SdCardAlert
       title = stringResource(R.string.viewer_notice_volume_title)
       detail = stringResource(R.string.viewer_notice_volume_detail)
     }
     is PageNoticeKind.ImageFailed -> {
-      icon = Icons.Rounded.ReportProblem
+      icon = FluidIcons.Warning
       title = stringResource(R.string.viewer_notice_failed_title)
       detail = stringResource(
         when (kind.code) {
@@ -221,7 +221,7 @@ internal fun BoxScope.PageNotice(
       )
     }
     is PageNoticeKind.VideoProblem -> {
-      icon = Icons.Rounded.VideocamOff
+      icon = FluidIcons.VideocamOff
       title = stringResource(
         when (kind.problem) {
           PlaybackProblem.UNSUPPORTED -> R.string.viewer_notice_video_unsupported_title
@@ -242,13 +242,13 @@ internal fun BoxScope.PageNotice(
       }
     }
     PageNoticeKind.VideoLoading -> {
-      icon = Icons.Rounded.CloudDownload
+      icon = FluidIcons.CloudDownload
       title = stringResource(R.string.viewer_notice_video_loading_title)
       detail = stringResource(R.string.viewer_notice_video_loading_detail)
       progress = GalleryNoticeProgress.Indeterminate
     }
     is PageNoticeKind.Downloading -> {
-      icon = Icons.Rounded.CloudDownload
+      icon = FluidIcons.CloudDownload
       title = stringResource(R.string.viewer_notice_download_title)
       detail = stringResource(if (kind.queued) R.string.viewer_notice_download_queued else R.string.viewer_notice_download_detail)
       progress = kind.progress?.let { GalleryNoticeProgress.Determinate(it) } ?: GalleryNoticeProgress.Indeterminate
@@ -285,14 +285,14 @@ internal fun MessageNotice(
     icon = when (message) {
       ViewerMessage.Copied, ViewerMessage.TextCopied, ViewerMessage.Hidden, ViewerMessage.Unhidden, ViewerMessage.Downloaded,
       ViewerMessage.CutoutCopied, ViewerMessage.CutoutSaved, ViewerMessage.Trashed, ViewerMessage.Restored,
-      -> Icons.Rounded.CheckCircle
-      ViewerMessage.TrashedNotOnNas -> Icons.Rounded.ReportProblem
+      -> FluidIcons.Filled.CheckCircle
+      ViewerMessage.TrashedNotOnNas -> FluidIcons.Warning
       ViewerMessage.ActionFailed, ViewerMessage.HideFailed, ViewerMessage.UnhideFailed, ViewerMessage.FavoriteFailed,
       ViewerMessage.DownloadFailed, ViewerMessage.DownloadNasUnreachable, ViewerMessage.DownloadPhoneFull,
       ViewerMessage.DownloadIntegrity, ViewerMessage.CutoutFailed, ViewerMessage.CutoutSaveFailed,
       ViewerMessage.CutoutLowMemory, ViewerMessage.CutoutNoSpace,
-      -> Icons.Rounded.ReportProblem
-      else -> Icons.Rounded.Info
+      -> FluidIcons.Warning
+      else -> FluidIcons.Info
     },
     title = stringResource(message.title),
     detail = message.detail?.let { stringResource(it) },
@@ -310,7 +310,7 @@ internal fun MessageNotice(
 @Composable
 internal fun NasNoticeView(notice: dev.pampa.mycloudgallery.feature.viewer.menu.NasActionNotice, backdrop: GlassBackdropState, modifier: Modifier = Modifier) {
   GalleryViewerNotice(
-    icon = if (notice.started) Icons.Rounded.CheckCircle else Icons.Rounded.ReportProblem,
+    icon = if (notice.started) FluidIcons.Filled.CheckCircle else FluidIcons.Warning,
     title = stringResource(notice.text),
     backdrop = backdrop,
     modifier = modifier,

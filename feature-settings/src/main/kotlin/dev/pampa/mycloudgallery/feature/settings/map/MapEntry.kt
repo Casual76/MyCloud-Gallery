@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.settings.map
 
 import android.content.Context
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -22,6 +20,8 @@ import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
 
 // LA VOCE "MAPPA" DELLE IMPOSTAZIONI (Fase 9, P4, docs/fase9-progetto.md §2.8, D24, §1.5 `MapPrivacyState`, **Q1 (c)**; riga P4 del §4.4): una riga con lo stato della mappa dettagliata di questo dispositivo in una frase e un tocco che
 // porta alla pagina Impostazioni -> Mappa (interruttore, nota su cosa esce, "Solo sul Wi-Fi", "Zone senza Internet"). La pagina e' di feature-map, che le Impostazioni non conoscono (i feature non si conoscono): il tocco e'
@@ -75,7 +75,7 @@ internal fun MapEntryRow(summary: MapEntrySummary?, onClick: () -> Unit) {
     subtitle = "",
     badge = { RowValue(MapEntryTexts.subtitleOf(LocalContext.current, summary)) },
     tone = mapEntryTone(summary),
-    leading = { RowTile(Icons.Rounded.Map, status = toneMark(mapEntryTone(summary))) },
+    leading = { RowTile(FluidIcons.Map, status = toneMark(mapEntryTone(summary))) },
     leadingTile = false,
     onClick = onClick,
   )

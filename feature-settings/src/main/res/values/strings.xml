@@ -14,8 +14,9 @@
   <!-- Pagina principale -->
   <string name="settings_title">Impostazioni</string>
   <string name="settings_hero_review">Rivedi le richieste</string>
-  <!-- I3 (fase I): pochi gruppi, ognuno con la sua famiglia di colori; cio' che serve di rado in «Avanzate». -->
-  <string name="settings_section_backup">Backup e NAS</string>
+  <!-- I3 (fase I): pochi gruppi, ognuno con la sua famiglia di colori; cio' che serve di rado in «Avanzate». Wave 3: il NAS ha la sua sezione
+       (settings_section_nas, in strings_appearance.xml con «Aspetto»), quindi il primo gruppo e' solo il backup. -->
+  <string name="settings_section_backup">Backup</string>
   <string name="settings_section_photos">Foto</string>
   <string name="settings_section_privacy">Privacy</string>
   <string name="settings_section_advanced">Avanzate</string>

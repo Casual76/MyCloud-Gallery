@@ -15,7 +15,12 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import dev.antigravity.fluidengine.foundation.EngineSettings
+import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
 import dev.pampa.mycloudgallery.feature.integrations.contract.IntegrationPorts
 import dev.pampa.mycloudgallery.feature.integrations.picker.testing.FakeEntryUnlock
@@ -28,6 +33,10 @@ import dev.pampa.mycloudgallery.feature.integrations.provider.NasReach
 import dev.pampa.mycloudgallery.feature.integrations.provider.NasUnreachableReason
 import dev.pampa.mycloudgallery.feature.integrations.provider.testing.FakeIntegrationLibrary
 import dev.pampa.mycloudgallery.feature.integrations.testing.FakeEntryGate
+import dev.pampa.mycloudgallery.feature.integrations.theme.FixedAppearance
+import dev.pampa.mycloudgallery.feature.integrations.theme.IntegrationsAppearance
+import dev.pampa.mycloudgallery.feature.integrations.theme.backgroundSamples
+import dev.pampa.mycloudgallery.feature.integrations.theme.isPureBlack
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -92,6 +101,36 @@ class PickerActivityTest {
   private fun launch(intent: Intent): ActivityScenario<PickerActivity> = ActivityScenario.launchActivityForResult<PickerActivity>(intent).also { compose.waitForIdle() }
 
   private fun cells() = compose.onAllNodesWithContentDescription("Foto", substring = true).fetchSemanticsNodes()
+
+  // --- Aspetto (revisione della Wave 3, M1) ---------------------------------------------------------------------------------
+
+  /**
+   * Il selettore aperto da un'altra app dipinge con l'aspetto scelto in Impostazioni › Aspetto (qui «Scuro» con «Nero assoluto», con il telefono in tema
+   * chiaro), come la `MainActivity`, e chiede di rileggere il tema comune di Pampa Store quando torna davanti. Senza Hilt (le prove) il tema di serie.
+   */
+  @Test
+  fun dipingeConLAspettoSceltoNelleImpostazioni() {
+    assertThat(IntegrationsAppearance.of(context)).isNull()
+    val chosen = FixedAppearance(EngineSettings(themeMode = ThemeMode.DARK, amoledEnabled = true))
+    IntegrationsAppearance.forTests = chosen
+    try {
+      val scenario = launch(intent())
+      compose.onNodeWithText("Prima configura MyCloud Gallery").assertExists()
+      var samples = emptyList<Color>()
+      scenario.onActivity { samples = it.backgroundSamples() }
+      assertWithMessage("fondo del selettore: $samples").that(samples.all { it.isPureBlack() }).isTrue()
+      assertThat(chosen.refreshes).isAtLeast(1)
+      scenario.close()
+
+      IntegrationsAppearance.forTests = FixedAppearance(EngineSettings(themeMode = ThemeMode.LIGHT))
+      val light = launch(intent())
+      light.onActivity { samples = it.backgroundSamples() }
+      assertWithMessage("fondo del selettore chiaro: $samples").that(samples.all { it.luminance() > 0.5f }).isTrue()
+      light.close()
+    } finally {
+      IntegrationsAppearance.forTests = null
+    }
+  }
 
   // --- Intenti ostili -----------------------------------------------------------------------------------------------------
 

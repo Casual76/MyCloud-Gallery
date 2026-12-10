@@ -1,40 +1,40 @@
 package dev.pampa.mycloudgallery.feature.library.collections.testing
 
 import android.content.res.Resources
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Flight
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Place
 import dev.pampa.mycloudgallery.core.model.FaceLocator
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.library.utility.UtilityPage
 import dev.pampa.mycloudgallery.feature.library.utility.utilityEntryGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.BurstMode
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderDelete
-import androidx.compose.material.icons.rounded.Luggage
-import androidx.compose.material.icons.rounded.PhotoAlbum
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.WbSunny
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionEntry
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionEntryGroup
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionSections
 import dev.pampa.mycloudgallery.feature.library.collections.EntryShape
 import dev.pampa.mycloudgallery.feature.library.collections.FixedCollectionsSection
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.CalendarMonth
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.Event
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
+import dev.antigravity.fluidengine.ui.fluid.icons.WbSunny
+import dev.pampa.mycloudgallery.core.designsystem.icons.AutoFixHigh
+import dev.pampa.mycloudgallery.core.designsystem.icons.BurstMode
+import dev.pampa.mycloudgallery.core.designsystem.icons.Flight
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderDelete
+import dev.pampa.mycloudgallery.core.designsystem.icons.LocationOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.Luggage
 
 // Le sezioni degli altri pacchetti "come se ci fossero" (D33): per i test, gli screenshot e per chi sviluppa una sezione senza aspettare
 // le altre. Dati inventati (nessun titolo, luogo o nome vero), in `src/main` come gli altri fake del modulo e mai nella release
@@ -50,10 +50,10 @@ object CollectionsSectionSamples {
       title = "Album",
       hideable = false,
       entries = listOf(
-        CollectionEntry("albums/new", "Nuovo album", "Manuale o intelligente", Icons.Rounded.PhotoAlbum, FluidTone.Primary),
-        CollectionEntry("albums/a1", "Estate in famiglia", "Di Giulia · 214 elementi", Icons.Rounded.PhotoAlbum, FluidTone.Info, trailing = "Condiviso"),
-        CollectionEntry("albums/a2", "Casa nuova", "48 elementi", Icons.Rounded.PhotoAlbum, FluidTone.Neutral),
-        CollectionEntry("albums/all", "Tutti gli album", "12 album", Icons.Rounded.PhotoAlbum, FluidTone.Neutral),
+        CollectionEntry("albums/new", "Nuovo album", "Manuale o intelligente", FluidIcons.PhotoAlbum, FluidTone.Primary),
+        CollectionEntry("albums/a1", "Estate in famiglia", "Di Giulia · 214 elementi", FluidIcons.PhotoAlbum, FluidTone.Info, trailing = "Condiviso"),
+        CollectionEntry("albums/a2", "Casa nuova", "48 elementi", FluidIcons.PhotoAlbum, FluidTone.Neutral),
+        CollectionEntry("albums/all", "Tutti gli album", "12 album", FluidIcons.PhotoAlbum, FluidTone.Neutral),
       ),
     ),
   )
@@ -64,8 +64,8 @@ object CollectionsSectionSamples {
     CollectionEntryGroup(
       title = "Album smart",
       entries = listOf(
-        CollectionEntry("smart/s1", "Oslo 2026", "marzo 2026, Oslo · 312 elementi", Icons.Rounded.AutoAwesome, FluidTone.Primary, badge = 7),
-        CollectionEntry("smart/s2", "Estati al mare", "ogni estate, mare · 1.204 elementi", Icons.Rounded.WbSunny, FluidTone.Warning),
+        CollectionEntry("smart/s1", "Oslo 2026", "marzo 2026, Oslo · 312 elementi", FluidIcons.AutoAwesome, FluidTone.Primary, badge = 7),
+        CollectionEntry("smart/s2", "Estati al mare", "ogni estate, mare · 1.204 elementi", FluidIcons.WbSunny, FluidTone.Warning),
       ),
     ),
   )
@@ -76,8 +76,8 @@ object CollectionsSectionSamples {
     CollectionEntryGroup(
       title = "Viaggi",
       entries = listOf(
-        CollectionEntry("trips/t1", "Toscana, agosto 2025", "9 giorni · 640 elementi", Icons.Rounded.Luggage, FluidTone.Info),
-        CollectionEntry("trips/t2", "Sabato 12 aprile 2025", "Una giornata · 96 elementi", Icons.Rounded.Luggage, FluidTone.Success),
+        CollectionEntry("trips/t1", "Toscana, agosto 2025", "9 giorni · 640 elementi", FluidIcons.Luggage, FluidTone.Info),
+        CollectionEntry("trips/t2", "Sabato 12 aprile 2025", "Una giornata · 96 elementi", FluidIcons.Luggage, FluidTone.Success),
       ),
     ),
   )
@@ -95,12 +95,12 @@ object CollectionsSectionSamples {
     CollectionEntryGroup(
       title = "Persone",
       entries = if (recognitionOn) {
-        listOf(CollectionEntry("people/p1", "Persone", "3 persone riconosciute", Icons.Rounded.Face, FluidTone.Primary))
+        listOf(CollectionEntry("people/p1", "Persone", "3 persone riconosciute", FluidIcons.Face, FluidTone.Primary))
       } else {
         listOf(
           CollectionEntry(
             "people/enable", "Attiva riconoscimento dei volti", "Raggruppa le foto per persona",
-            Icons.Rounded.Face, FluidTone.Primary, shape = EntryShape.Notice,
+            FluidIcons.Face, FluidTone.Primary, shape = EntryShape.Notice,
           ),
         )
       },
@@ -113,12 +113,12 @@ object CollectionsSectionSamples {
     CollectionEntryGroup(
       title = "Cartelle NAS",
       entries = listOf(
-        CollectionEntry("nas/folders", "Cartelle NAS", "Sfoglia, crea, rinomina, sposta ed elimina", Icons.Rounded.Folder, FluidTone.Primary),
-        CollectionEntry("nas/space", "Spazio NAS", "Spazio libero, quota e file più grandi", Icons.Rounded.Storage, FluidTone.Info),
+        CollectionEntry("nas/folders", "Cartelle NAS", "Sfoglia, crea, rinomina, sposta ed elimina", FluidIcons.Folder, FluidTone.Primary),
+        CollectionEntry("nas/space", "Spazio NAS", "Spazio libero, quota e file più grandi", FluidIcons.Dns, FluidTone.Info),
         CollectionEntry(
           "nas/operations", "Operazioni in corso",
           if (operations > 0) "$operations in corso adesso" else "Quello che sta facendo il NAS per te",
-          Icons.Rounded.Sync, FluidTone.Success, badge = operations,
+          FluidIcons.Sync, FluidTone.Success, badge = operations,
         ),
       ),
     ),
@@ -130,10 +130,10 @@ object CollectionsSectionSamples {
     CollectionEntryGroup(
       title = "Utility",
       entries = listOf(
-        CollectionEntry("utility/edited", "Modificate", "37 elementi", Icons.Rounded.AutoFixHigh, FluidTone.Warning),
-        CollectionEntry("utility/duplicates", "Doppioni", "Copie e scatti quasi uguali", Icons.Rounded.BurstMode, FluidTone.Neutral),
-        CollectionEntry("utility/recently_deleted", "Eliminati di recente", "Telefono e NAS", Icons.Rounded.Delete, FluidTone.Warning),
-        CollectionEntry("backup/free-space", "Libera spazio", "Già al sicuro sul NAS", Icons.Rounded.CleaningServices, FluidTone.Primary),
+        CollectionEntry("utility/edited", "Modificate", "37 elementi", FluidIcons.AutoFixHigh, FluidTone.Warning),
+        CollectionEntry("utility/duplicates", "Doppioni", "Copie e scatti quasi uguali", FluidIcons.BurstMode, FluidTone.Neutral),
+        CollectionEntry("utility/recently_deleted", "Eliminati di recente", "Telefono e NAS", FluidIcons.Delete, FluidTone.Warning),
+        CollectionEntry("backup/free-space", "Libera spazio", "Già al sicuro sul NAS", FluidIcons.CleaningServices, FluidTone.Primary),
       ),
     ),
   )
@@ -165,10 +165,10 @@ object CollectionsSectionSamples {
         code = CollectionSections.TRIPS,
         entries = listOf(
           // I1: come le consegna `:app` (`toTripsGroup`): schede larghe con "Viaggio" o "Evento", e "Tutti i viaggi" come "tutti".
-          CollectionEntry("trip/t1", "Toscana, agosto 2025", "Viaggio · 640 elementi", Icons.Rounded.Flight, FluidTone.Info, cover = photo(3), shape = EntryShape.Card, caption = "Viaggio"),
-          CollectionEntry("trip/t2", "Sabato 12 aprile 2025", "Evento · 96 elementi", Icons.Rounded.Event, FluidTone.Info, cover = photo(11), shape = EntryShape.Card, caption = "Evento"),
-          CollectionEntry("trip/t3", "Lisbona, maggio 2025", "Viaggio · 212 elementi", Icons.Rounded.Flight, FluidTone.Info, cover = photo(29), shape = EntryShape.Card, caption = "Viaggio"),
-          CollectionEntry("trips/all", "Tutti i viaggi", "", Icons.Rounded.PhotoLibrary, FluidTone.Neutral, shape = EntryShape.More),
+          CollectionEntry("trip/t1", "Toscana, agosto 2025", "Viaggio · 640 elementi", FluidIcons.Flight, FluidTone.Info, cover = photo(3), shape = EntryShape.Card, caption = "Viaggio"),
+          CollectionEntry("trip/t2", "Sabato 12 aprile 2025", "Evento · 96 elementi", FluidIcons.Event, FluidTone.Info, cover = photo(11), shape = EntryShape.Card, caption = "Evento"),
+          CollectionEntry("trip/t3", "Lisbona, maggio 2025", "Viaggio · 212 elementi", FluidIcons.Flight, FluidTone.Info, cover = photo(29), shape = EntryShape.Card, caption = "Viaggio"),
+          CollectionEntry("trips/all", "Tutti i viaggi", "", FluidIcons.PhotoLibrary, FluidTone.Neutral, shape = EntryShape.More),
         ),
       ),
     )
@@ -183,13 +183,13 @@ object CollectionsSectionSamples {
           // I1: come le consegna `:app` (`FacesScreenPorts.toGroup`): una scheda con il volto per persona (senza nome: solo il volto), "Tutte le
           // persone" come "tutti", "Altri volti" come segno sotto il carosello.
           entries = listOf(
-            CollectionEntry("people/person/p1", "Giulia", "212 foto", Icons.Rounded.Person, FluidTone.Primary, faces = face(0), shape = EntryShape.Card),
-            CollectionEntry("people/person/p2", "Marco", "148 foto", Icons.Rounded.Person, FluidTone.Primary, faces = face(1), shape = EntryShape.Card),
-            CollectionEntry("people/person/p3", "Anna", "96 foto", Icons.Rounded.Person, FluidTone.Primary, faces = face(2), shape = EntryShape.Card),
-            CollectionEntry("people/person/p4", "Persona senza nome", "41 foto", Icons.Rounded.Person, FluidTone.Neutral, faces = face(3), shape = EntryShape.Card, showTitle = false),
-            CollectionEntry("people/person/p5", "Luca", "33 foto", Icons.Rounded.Person, FluidTone.Primary, faces = face(4), shape = EntryShape.Card),
-            CollectionEntry("people/all", "Tutte le persone", "7 persone", Icons.Rounded.Group, FluidTone.Neutral, faces = faces.take(3), shape = EntryShape.More),
-            CollectionEntry("people/others", "Altri volti (3)", "Dai un nome a chi riconosci, o falli dimenticare", Icons.Rounded.Face, FluidTone.Info, shape = EntryShape.Notice),
+            CollectionEntry("people/person/p1", "Giulia", "212 foto", FluidIcons.Person, FluidTone.Primary, faces = face(0), shape = EntryShape.Card),
+            CollectionEntry("people/person/p2", "Marco", "148 foto", FluidIcons.Person, FluidTone.Primary, faces = face(1), shape = EntryShape.Card),
+            CollectionEntry("people/person/p3", "Anna", "96 foto", FluidIcons.Person, FluidTone.Primary, faces = face(2), shape = EntryShape.Card),
+            CollectionEntry("people/person/p4", "Persona senza nome", "41 foto", FluidIcons.Person, FluidTone.Neutral, faces = face(3), shape = EntryShape.Card, showTitle = false),
+            CollectionEntry("people/person/p5", "Luca", "33 foto", FluidIcons.Person, FluidTone.Primary, faces = face(4), shape = EntryShape.Card),
+            CollectionEntry("people/all", "Tutte le persone", "7 persone", FluidIcons.Group, FluidTone.Neutral, faces = faces.take(3), shape = EntryShape.More),
+            CollectionEntry("people/others", "Altri volti (3)", "Dai un nome a chi riconosci, o falli dimenticare", FluidIcons.Face, FluidTone.Info, shape = EntryShape.Notice),
           ),
         ),
       )
@@ -200,14 +200,14 @@ object CollectionsSectionSamples {
         title = "Ricordi",
         code = CollectionSections.MEMORIES,
         entries = if (fresh) {
-          listOf(CollectionEntry("memories/empty", "Ancora nessun ricordo", "Arrivano quando ci sono abbastanza foto", Icons.Rounded.AutoAwesome, FluidTone.Neutral, shape = EntryShape.Notice))
+          listOf(CollectionEntry("memories/empty", "Ancora nessun ricordo", "Arrivano quando ci sono abbastanza foto", FluidIcons.AutoAwesome, FluidTone.Neutral, shape = EntryShape.Notice))
         } else {
           // I1: come le consegna `:app` (`MemoriesScreenPorts.toGroup`): schede larghe con il mese, "Tutti i ricordi" come "tutti".
           listOf(
-            CollectionEntry("m_1", "Un anno fa", "18 foto · ottobre 2025", Icons.Rounded.History, FluidTone.Primary, trailing = "Nuovo", cover = photo(5), shape = EntryShape.Card, caption = "ottobre 2025"),
-            CollectionEntry("m_2", "Estate al mare", "42 foto · agosto 2025", Icons.Rounded.Flight, FluidTone.Neutral, cover = photo(17), shape = EntryShape.Card, caption = "agosto 2025"),
-            CollectionEntry("m_3", "Il meglio di ottobre 2026", "60 foto", Icons.Rounded.CalendarMonth, FluidTone.Neutral, cover = photo(23), shape = EntryShape.Card),
-            CollectionEntry("memories/all", "Tutti i ricordi", "3 ricordi", Icons.Rounded.PhotoLibrary, FluidTone.Neutral, shape = EntryShape.More),
+            CollectionEntry("m_1", "Un anno fa", "18 foto · ottobre 2025", FluidIcons.History, FluidTone.Primary, trailing = "Nuovo", cover = photo(5), shape = EntryShape.Card, caption = "ottobre 2025"),
+            CollectionEntry("m_2", "Estate al mare", "42 foto · agosto 2025", FluidIcons.Flight, FluidTone.Neutral, cover = photo(17), shape = EntryShape.Card, caption = "agosto 2025"),
+            CollectionEntry("m_3", "Il meglio di ottobre 2026", "60 foto", FluidIcons.CalendarMonth, FluidTone.Neutral, cover = photo(23), shape = EntryShape.Card),
+            CollectionEntry("memories/all", "Tutti i ricordi", "3 ricordi", FluidIcons.PhotoLibrary, FluidTone.Neutral, shape = EntryShape.More),
           )
         },
       ),
@@ -219,15 +219,15 @@ object CollectionsSectionSamples {
         code = CollectionSections.PLACES,
         entries = if (fresh) {
           listOf(
-            CollectionEntry("map", "Mappa", "Nessuna foto con la posizione", Icons.Rounded.Map, FluidTone.Info, shape = EntryShape.Map),
-            CollectionEntry("places_nogps", "2.310 senza posizione", "Foto senza posizione", Icons.Rounded.LocationOff, FluidTone.Neutral, shape = EntryShape.Notice),
+            CollectionEntry("map", "Mappa", "Nessuna foto con la posizione", FluidIcons.Map, FluidTone.Info, shape = EntryShape.Map),
+            CollectionEntry("places_nogps", "2.310 senza posizione", "Foto senza posizione", FluidIcons.LocationOff, FluidTone.Neutral, shape = EntryShape.Notice),
           )
         } else {
           // I1: come le consegna `:app` (`MapScreenPorts.toGroup`): la mappa in anteprima, una scheda per luogo, i senza posizione come segno.
-          listOf(CollectionEntry("map", "Mappa", "1.240 foto con la posizione", Icons.Rounded.Map, FluidTone.Info, coverPlaces = PRODUCTION_PLACES.take(4).map { it.first }, shape = EntryShape.Map)) +
+          listOf(CollectionEntry("map", "Mappa", "1.240 foto con la posizione", FluidIcons.Map, FluidTone.Info, coverPlaces = PRODUCTION_PLACES.take(4).map { it.first }, shape = EntryShape.Map)) +
             PRODUCTION_PLACES.mapIndexed { i, (id, name) ->
-              CollectionEntry("place_$id", name, listOf("320 foto", "88 foto", "61 foto", "24 foto")[i], Icons.Rounded.Place, FluidTone.Neutral, coverPlace = id, shape = EntryShape.Card)
-            } + CollectionEntry("places_nogps", "312 senza posizione", "Foto senza posizione", Icons.Rounded.LocationOff, FluidTone.Neutral, shape = EntryShape.Notice)
+              CollectionEntry("place_$id", name, listOf("320 foto", "88 foto", "61 foto", "24 foto")[i], FluidIcons.LocationOn, FluidTone.Neutral, coverPlace = id, shape = EntryShape.Card)
+            } + CollectionEntry("places_nogps", "312 senza posizione", "Foto senza posizione", FluidIcons.LocationOff, FluidTone.Neutral, shape = EntryShape.Notice)
         },
       ),
     )
@@ -237,15 +237,15 @@ object CollectionsSectionSamples {
         title = "Cartelle NAS",
         code = CollectionSections.NAS,
         entries = listOf(
-          CollectionEntry("nas/folders", "Cartelle NAS", "Sfoglia, crea, rinomina, sposta ed elimina", Icons.Rounded.Folder, FluidTone.Primary),
-          CollectionEntry("nas/space", "Spazio NAS", "Spazio libero, quota e file più grandi", Icons.Rounded.Storage, FluidTone.Info),
-          CollectionEntry("nas/trash", "Cestino del NAS", "Il cestino del NAS: 30 giorni per ripensarci", Icons.Rounded.FolderDelete, FluidTone.Danger),
-          CollectionEntry("nas/operations", "Operazioni in corso", "Quello che sta facendo il NAS per te", Icons.Rounded.Sync, FluidTone.Success),
+          CollectionEntry("nas/folders", "Cartelle NAS", "Sfoglia, crea, rinomina, sposta ed elimina", FluidIcons.Folder, FluidTone.Primary),
+          CollectionEntry("nas/space", "Spazio NAS", "Spazio libero, quota e file più grandi", FluidIcons.Dns, FluidTone.Info),
+          CollectionEntry("nas/trash", "Cestino del NAS", "Il cestino del NAS: 30 giorni per ripensarci", FluidIcons.FolderDelete, FluidTone.Danger),
+          CollectionEntry("nas/operations", "Operazioni in corso", "Quello che sta facendo il NAS per te", FluidIcons.Sync, FluidTone.Success),
         ),
       ),
     )
     val freeSpace = CollectionEntry(
-      "backup/free-space", "Libera spazio", "Già al sicuro sul NAS", Icons.Rounded.CleaningServices, FluidTone.Primary,
+      "backup/free-space", "Libera spazio", "Già al sicuro sul NAS", FluidIcons.CleaningServices, FluidTone.Primary,
     )
     val utility = FixedCollectionsSection(
       CollectionSections.UTILITY,

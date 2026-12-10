@@ -1,11 +1,6 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.Lock
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
@@ -13,6 +8,11 @@ import dev.pampa.mycloudgallery.core.nasops.contract.NasItem
 import dev.pampa.mycloudgallery.core.nasops.contract.NasOperations
 import dev.pampa.mycloudgallery.core.trust.nas.SharePath
 import dev.pampa.mycloudgallery.feature.viewer.R
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.DriveFileMove
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.pampa.mycloudgallery.core.designsystem.icons.DriveFileRenameOutline
 
 // Le voci del menu del viewer per un media del NAS (Fase 4B, P14; docs/fase4-progetto.md §1.3 "menu a capacita'", D24, E-D1, E-D2,
 // E-D11, E-N9): "Sposta", "Rinomina" ed "Elimina…" con la scelta del luogo ("Solo dal telefono" / "Ovunque").
@@ -190,16 +190,16 @@ internal fun nasMenuEntries(resources: Resources, capabilities: NasActionCapabil
   val actions = buildList {
     if (capabilities.readOnly) {
       // La spiegazione resta **leggibile** (una voce spenta si disegna al 38%, e non si leggerebbe): toccarla chiude solo il menu.
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_nas_action_read_only), onClick = {}, icon = Icons.Rounded.Lock))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_nas_action_read_only), onClick = {}, icon = FluidIcons.Lock))
     } else if (capabilities.albumLocked) {
       // Revisione B (R3): perche' le voci sono spente su un elemento di un album condiviso.
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_nas_action_album_locked), onClick = {}, icon = Icons.Rounded.Lock))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_nas_action_album_locked), onClick = {}, icon = FluidIcons.Lock))
     }
     if (capabilities.move || capabilities.locked) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_nas_action_move), handlers.onMove, Icons.AutoMirrored.Rounded.DriveFileMove, enabled = enabled))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_nas_action_move), handlers.onMove, FluidIcons.DriveFileMove, enabled = enabled))
     }
     if (capabilities.rename || capabilities.locked) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_nas_action_rename), handlers.onRename, Icons.Rounded.DriveFileRenameOutline, enabled = enabled))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_nas_action_rename), handlers.onRename, FluidIcons.DriveFileRenameOutline, enabled = enabled))
     }
   }
   val delete = buildList {
@@ -208,7 +208,7 @@ internal fun nasMenuEntries(resources: Resources, capabilities: NasActionCapabil
         GalleryMenuEntry.Item(
           label = resources.getString(R.string.viewer_nas_action_delete),
           onClick = handlers.onDelete,
-          icon = Icons.Rounded.DeleteForever,
+          icon = FluidIcons.DeleteForever,
           destructive = true,
           enabled = enabled,
         ),

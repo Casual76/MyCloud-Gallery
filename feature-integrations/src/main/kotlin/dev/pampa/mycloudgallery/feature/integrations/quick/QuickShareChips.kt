@@ -60,8 +60,11 @@ object QuickShareChoices {
   /**
    * Le scorciatoie per un invio di [mime]: prima [recent] (che si possono ancora avviare e di cui il sistema dice il nome), poi le app note visibili, al piu'
    * [max]. Legge il `PackageManager`: mai sul thread principale in un elenco lungo (qui sono al piu' una decina di letture).
+   *
+   * Wave 3: con [known] falso solo le app scelte dall'utente (il foglio dell'invio rapido sotto «Condividi» propone le ultime scelte, mai app che l'utente
+   * non ha usato da qui).
    */
-  fun resolve(context: Context, recent: List<ShareTarget>, mime: String = "image/*", max: Int = 3): List<QuickShareChoice> {
+  fun resolve(context: Context, recent: List<ShareTarget>, mime: String = "image/*", max: Int = 3, known: Boolean = true): List<QuickShareChoice> {
     val pm = context.packageManager
     val out = ArrayList<QuickShareChoice>(max)
     val seen = HashSet<String>()
@@ -71,7 +74,7 @@ object QuickShareChoices {
       choiceOf(pm, target)?.let(out::add)
     }
     for (pkg in KNOWN_PACKAGES) {
-      if (out.size >= max) break
+      if (!known || out.size >= max) break
       if (pkg in seen) continue
       val activity = try {
         pm.queryIntentActivities(Intent(Intent.ACTION_SEND).setType(mime).setPackage(pkg), 0).firstOrNull()?.activityInfo
@@ -83,6 +86,55 @@ object QuickShareChoices {
       choiceOf(pm, target)?.let(out::add)
     }
     return out
+  }
+
+  /**
+   * Revisione della Wave 3 (M4): il foglio dell'invio rapido sotto «Condividi». Solo le ultime app scelte dall'utente ([recent], mai app suggerite) che
+   * accettano **questo** invio ([send]: la sua azione, `ACTION_SEND` o `ACTION_SEND_MULTIPLE`, e il suo tipo): un editor che prende una foto sola non
+   * compare per tre video. Una scorciatoia per app, al piu' [max]. Legge il `PackageManager`: mai sul thread principale.
+   */
+  fun forSend(context: Context, recent: List<ShareTarget>, send: Intent, max: Int = RecentShareTargets.MAX): List<QuickShareChoice> {
+    val pm = context.packageManager
+    val out = ArrayList<QuickShareChoice>(max)
+    val seen = HashSet<String>()
+    for (target in recent) {
+      if (out.size >= max) break
+      if (target.packageName == context.packageName || target.packageName in seen) continue
+      if (!accepts(pm, target, send)) continue
+      val choice = choiceOf(pm, target) ?: continue
+      seen += target.packageName
+      out += choice
+    }
+    return out
+  }
+
+  /**
+   * Vero se l'activity di [target] dichiara di accettare [send] (azione e tipo, come li guarda Android 14+ per un intento esplicito verso un'activity
+   * esportata). Una lettura che non riesce vale «no»: l'app non compare nel foglio.
+   */
+  internal fun accepts(pm: PackageManager, target: ShareTarget, send: Intent): Boolean {
+    val action = send.action ?: return false
+    val probe = Intent(action).setPackage(target.packageName)
+    send.type?.let(probe::setType)
+    return try {
+      pm.queryIntentActivities(probe, 0).any { it.activityInfo?.name == target.className }
+    } catch (_: RuntimeException) {
+      false
+    }
+  }
+
+  /**
+   * Revisione della Wave 3 (M4): vero se [target] non si puo' piu' avviare (l'app non c'e' piu', o l'activity e' spenta o non esportata). Solo allora un
+   * lancio fallito la toglie dalle app recenti: un'app che c'e' ma ha rifiutato un invio (un tipo che non prende) resta. Legge il `PackageManager`.
+   */
+  fun isGone(context: Context, target: ShareTarget): Boolean = try {
+    @Suppress("DEPRECATION")
+    val info = context.packageManager.getActivityInfo(target.component, 0)
+    !info.enabled || !info.exported
+  } catch (_: PackageManager.NameNotFoundException) {
+    true
+  } catch (_: RuntimeException) {
+    false
   }
 
   private fun choiceOf(pm: PackageManager, target: ShareTarget): QuickShareChoice? = try {

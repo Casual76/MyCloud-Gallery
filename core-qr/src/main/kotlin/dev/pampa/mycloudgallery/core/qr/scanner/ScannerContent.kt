@@ -17,16 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FlashlightOff
-import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.NoPhotography
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,6 +59,16 @@ import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 import dev.pampa.mycloudgallery.core.qr.R
 import dev.pampa.mycloudgallery.core.qr.contract.ScanRejection
 import dev.pampa.mycloudgallery.core.security.input.SecureInput
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FlashlightOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FlashlightOn
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Keyboard
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
+import dev.antigravity.fluidengine.ui.fluid.icons.QrCodeScanner
+import dev.pampa.mycloudgallery.core.designsystem.icons.NoPhotography
+import dev.pampa.mycloudgallery.core.designsystem.icons.VideocamOff
 
 /**
  * La schermata dello scanner, pagina per pagina, a partire da un [ScannerUi]. Non sa niente di fotocamera,
@@ -110,7 +110,7 @@ internal fun ScannerContent(
 @Composable
 private fun AskPage(actions: ScannerActions) {
   PageHeader(
-    icon = Icons.Rounded.QrCodeScanner,
+    icon = FluidIcons.QrCodeScanner,
     tone = GalleryIllustrationTone.Brand,
     title = R.string.qr_perm_ask_title,
     detail = R.string.qr_perm_ask_detail,
@@ -138,7 +138,7 @@ private fun ViewfinderPage(ui: ScannerUi, actions: ScannerActions, feed: @Compos
   ) {
     if (ui.read) {
       Icon(
-        imageVector = Icons.Rounded.CheckCircle,
+        imageVector = FluidIcons.Filled.CheckCircle,
         contentDescription = null,
         modifier = Modifier
           .align(Alignment.Center)
@@ -218,7 +218,7 @@ private fun TorchButton(torch: TorchUi, onToggle: () -> Unit, modifier: Modifier
     contentAlignment = Alignment.Center,
   ) {
     Icon(
-      imageVector = if (torch.on) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+      imageVector = if (torch.on) FluidIcons.FlashlightOn else FluidIcons.FlashlightOff,
       contentDescription = null,
       modifier = Modifier.size(TorchGlyph),
       tint = GalleryOnPhoto.Content,
@@ -232,25 +232,25 @@ private fun TorchButton(torch: TorchUi, onToggle: () -> Unit, modifier: Modifier
 private fun ManualPage(ui: ScannerUi, actions: ScannerActions) {
   val header = when (ui.access) {
     CameraAccess.Denied -> Header(
-      Icons.Rounded.CameraAlt,
+      FluidIcons.PhotoCamera,
       GalleryIllustrationTone.Caution,
       R.string.qr_perm_denied_title,
       R.string.qr_perm_denied_detail,
     )
     CameraAccess.DeniedPermanently -> Header(
-      Icons.Rounded.NoPhotography,
+      FluidIcons.NoPhotography,
       GalleryIllustrationTone.Danger,
       R.string.qr_perm_blocked_title,
       R.string.qr_perm_blocked_detail,
     )
     CameraAccess.NoCamera -> Header(
-      Icons.Rounded.VideocamOff,
+      FluidIcons.VideocamOff,
       GalleryIllustrationTone.Caution,
       R.string.qr_no_camera_title,
       R.string.qr_no_camera_detail,
     )
     CameraAccess.Granted, CameraAccess.NotAsked -> Header(
-      Icons.Rounded.Keyboard,
+      FluidIcons.Keyboard,
       GalleryIllustrationTone.Brand,
       R.string.qr_manual_title,
       R.string.qr_manual_detail,
@@ -379,7 +379,7 @@ private fun StatusLine(ui: ScannerUi, idle: String?) {
   ) {
     if (isRejection) {
       Icon(
-        imageVector = Icons.Rounded.ErrorOutline,
+        imageVector = FluidIcons.Error,
         contentDescription = null,
         modifier = Modifier.size(StatusGlyph),
         tint = scheme.error,

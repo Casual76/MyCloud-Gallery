@@ -61,4 +61,15 @@ internal object MemoriesDimens {
 
   /** Il lato del glifo "video" sopra un fotogramma. */
   val VideoGlyph: Dp = 48.dp
+
+  // --- L'apertura della pagina del ricordo (Wave 3, Cantiere 8) ------------------------------------------------------------------------
+
+  /** La copertina a tutto schermo e' alta piu' che larga (4:5, come le aperture dei Ricordi di Foto)... */
+  const val HeroRatio: Float = 4f / 5f
+
+  /** ...ma non piu' di cosi': in orizzontale e sul tablet la griglia resta in vista sotto la copertina. */
+  val HeroMaxHeight: Dp = 560.dp
+
+  /** Il tasto Riproduci di vetro sta a questa distanza dal fondo della copertina. */
+  val HeroInset: Dp = 24.dp
 }

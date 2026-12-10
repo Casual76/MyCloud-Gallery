@@ -11,15 +11,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -47,10 +38,19 @@ import dev.pampa.mycloudgallery.feature.map.ui.MapControlButton
 import dev.pampa.mycloudgallery.feature.map.ui.MapCredit
 import dev.pampa.mycloudgallery.feature.map.ui.MapDimens
 import dev.pampa.mycloudgallery.feature.map.ui.MapText
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.WrongLocation
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
 import dev.pampa.mycloudgallery.feature.map.ui.MapFigureState
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBack
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudDownload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Layers
+import dev.antigravity.fluidengine.ui.fluid.icons.OpenInNew
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.LocationOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.WifiOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.WrongLocation
 
 // LA PAGINA DELLA MAPPA (Fase 9, P4; docs/fase9-progetto.md §1.5 `MapScreenState`, §2.10 "La schermata", D24, D28, D29, L430; "Avvio e pagine istantanei"). La carta (MapLibre o la
 // finta degli screenshot) a tutto schermo, le bolle sopra, in alto "indietro", il titolo e le Impostazioni della mappa, sotto la riga discreta dell'avviso (mai un dialogo) e in basso il
@@ -119,7 +119,7 @@ internal fun MapScreen(
     ) {
       TopRow(handlers)
       NoticeRow(ui.screen, handlers)
-      ui.download?.let { percent -> MapChip(stringResource(R.string.mappa_download, percent), modifier = Modifier.widthIn(max = MapDimens.PageWidth), icon = Icons.Rounded.CloudDownload) }
+      ui.download?.let { percent -> MapChip(stringResource(R.string.mappa_download, percent), modifier = Modifier.widthIn(max = MapDimens.PageWidth), icon = FluidIcons.CloudDownload) }
     }
     Column(
       modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(MapDimens.Inset).fillMaxWidth(),
@@ -135,14 +135,14 @@ internal fun MapScreen(
 @Composable
 private fun TopRow(handlers: MapHandlers) {
   Row(horizontalArrangement = Arrangement.spacedBy(MapDimens.TightGap), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-    MapControlButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.mappa_back), handlers::onBack)
+    MapControlButton(FluidIcons.ArrowBack, stringResource(R.string.mappa_back), handlers::onBack)
     MapChip(stringResource(R.string.mappa_title), modifier = Modifier.weight(1f), maxLines = 1)
     // Fase 10 (P5, D16): da finestra estesa (o in DeX) la mappa si apre anche in una finestra nuova, un controllo da 48 dp accanto alle Impostazioni.
     val newWindow = LocalNewWindow.current
     if (newWindow != null && newWindow.isOffered(rememberAppWindow())) {
-      MapControlButton(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.mappa_open_new_window), newWindow::openMap)
+      MapControlButton(FluidIcons.OpenInNew, stringResource(R.string.mappa_open_new_window), newWindow::openMap)
     }
-    MapControlButton(Icons.Rounded.Settings, stringResource(R.string.mappa_settings), handlers::onSettings)
+    MapControlButton(FluidIcons.Settings, stringResource(R.string.mappa_settings), handlers::onSettings)
   }
 }
 
@@ -151,9 +151,9 @@ private fun TopRow(handlers: MapHandlers) {
 private fun NoticeRow(screen: MapScreenState, handlers: MapHandlers) {
   val notice = (screen as? MapScreenState.Ready)?.notice ?: return
   val (text, icon) = when (notice) {
-    MapNotice.BASE_ONLY -> stringResource(R.string.mappa_notice_base) to Icons.Rounded.Layers
-    MapNotice.WIFI_ONLY -> stringResource(R.string.mappa_notice_wifi) to Icons.Rounded.Wifi
-    MapNotice.OFFLINE -> stringResource(R.string.mappa_notice_offline) to Icons.Rounded.WifiOff
+    MapNotice.BASE_ONLY -> stringResource(R.string.mappa_notice_base) to FluidIcons.Layers
+    MapNotice.WIFI_ONLY -> stringResource(R.string.mappa_notice_wifi) to FluidIcons.Wifi
+    MapNotice.OFFLINE -> stringResource(R.string.mappa_notice_offline) to FluidIcons.WifiOff
   }
   // Solo "Carta semplice" porta da qualche parte (Impostazioni -> Mappa): le altre dicono come stanno le cose.
   val onClick = if (notice == MapNotice.BASE_ONLY || notice == MapNotice.WIFI_ONLY) handlers::onNotice else null
@@ -165,7 +165,7 @@ private fun NoticeRow(screen: MapScreenState, handlers: MapHandlers) {
 private fun StateRow(screen: MapScreenState, handlers: MapHandlers) {
   val resources = LocalContext.current.resources
   when (screen) {
-    MapScreenState.Loading -> MapChip(stringResource(R.string.mappa_loading), icon = Icons.Rounded.PhotoLibrary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    MapScreenState.Loading -> MapChip(stringResource(R.string.mappa_loading), icon = FluidIcons.PhotoLibrary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     is MapScreenState.Empty -> Column(
       modifier = Modifier
         .fillMaxWidth()
@@ -176,7 +176,7 @@ private fun StateRow(screen: MapScreenState, handlers: MapHandlers) {
     ) {
       // Giro 2 (CS-17): la forma unica degli stati vuoti; quante foto sono senza posizione (o dove compaiono) dietro la «i».
       MapFigureState(
-        icon = Icons.Rounded.LocationOff,
+        icon = FluidIcons.LocationOff,
         title = stringResource(R.string.mappa_empty_title),
         why = if (screen.withoutPosition > 0) MapText.withoutPosition(resources, screen.withoutPosition) else stringResource(R.string.mappa_empty_detail),
       )
@@ -192,7 +192,7 @@ private fun StateRow(screen: MapScreenState, handlers: MapHandlers) {
       verticalArrangement = Arrangement.spacedBy(MapDimens.BlockGap),
     ) {
       MapFigureState(
-        icon = Icons.Rounded.WrongLocation,
+        icon = FluidIcons.WrongLocation,
         title = stringResource(R.string.mappa_failed_title),
         why = stringResource(R.string.mappa_failed_detail),
         tone = GalleryIllustrationTone.Caution,

@@ -4,12 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.GppBad
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -33,9 +27,15 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.OnboardingDimens
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.rounded.CameraAlt
 import dev.pampa.mycloudgallery.core.family.contract.OnboardingStep
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
+import dev.antigravity.fluidengine.ui.fluid.icons.QrCodeScanner
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.Block
+import dev.pampa.mycloudgallery.core.designsystem.icons.GppBad
+import dev.pampa.mycloudgallery.core.designsystem.icons.Timer
 
 /** Cosa si sta scansionando: l'invito dell'admin, oppure lo "stato della famiglia" (M7). */
 internal enum class ScanMode { Invite, FamilyState }
@@ -48,11 +48,11 @@ internal enum class ScanMode { Invite, FamilyState }
 internal typealias ScannerSlot = @Composable (accept: (String) -> ScanVerdict, onCancel: () -> Unit, modifier: Modifier) -> Unit
 
 private fun ScanRejection.icon(): ImageVector = when (this) {
-  ScanRejection.NOT_OURS -> Icons.Rounded.QrCodeScanner
-  ScanRejection.WIREGUARD_SECRET -> Icons.Rounded.Warning
-  ScanRejection.OTHER_FAMILY -> Icons.Rounded.GppBad
-  ScanRejection.EXPIRED -> Icons.Rounded.Timer
-  ScanRejection.MALFORMED -> Icons.Rounded.Block
+  ScanRejection.NOT_OURS -> FluidIcons.QrCodeScanner
+  ScanRejection.WIREGUARD_SECRET -> FluidIcons.Warning
+  ScanRejection.OTHER_FAMILY -> FluidIcons.GppBad
+  ScanRejection.EXPIRED -> FluidIcons.Timer
+  ScanRejection.MALFORMED -> FluidIcons.Block
 }
 
 private fun ScanRejection.title(): Int = when (this) {
@@ -135,7 +135,7 @@ internal fun ScanPage(
           title = stringResource(R.string.scan_tip_title),
           subtitle = stringResource(if (mode == ScanMode.Invite) R.string.scan_tip_invite else R.string.scan_tip_state),
           tone = FluidTone.Info,
-          leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
+          leading = { Icon(FluidIcons.PhotoCamera, contentDescription = null) },
           disclosure = false,
         )
       }

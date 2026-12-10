@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performTextInput
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.pampa.mycloudgallery.core.designsystem.testing.A11yAssertions
-import dev.pampa.mycloudgallery.core.designsystem.testing.A11yConfig
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationAlbum
 import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationAlbumKey
@@ -110,7 +109,8 @@ class PickerSearchScreenTest : PickerComposeBase() {
       for (scale in listOf(1f, 2f)) {
         fontScale.value = scale
         composeRule.waitForIdle()
-        val found = A11yAssertions.check(composeRule.onRoot().fetchSemanticsNode(), A11yConfig(density = composeRule.density))
+        // Le celle di `FluidPreviewGrid` (MG-04) non hanno un ruolo dall'engine: la stessa eccezione di `PickerAccessibilityTest` (pickerA11yConfig).
+        val found = A11yAssertions.check(composeRule.onRoot().fetchSemanticsNode(), pickerA11yConfig(composeRule.density))
         assertWithMessage("$name a testo $scale: " + found.joinToString(" | ")).that(found).isEmpty()
       }
     }

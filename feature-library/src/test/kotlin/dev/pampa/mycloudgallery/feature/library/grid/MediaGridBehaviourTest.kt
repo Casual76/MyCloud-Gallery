@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -339,6 +340,7 @@ class MediaGridBehaviourTest {
 
   @Test
   fun loScrubberPerTalkBackEUnCursoreCheSalta() {
+    // MG-04 (Wave 3): e' il FluidFastScroller dell'engine sulle righe della griglia, con lo stesso nome e lo stesso mese come stato.
     val (state, _) = syntheticGrid(count = 3_000)
     show(state, withBackdrop = true)
     val scrubber = composeRule.onNodeWithContentDescription("Scorri la timeline")
@@ -350,6 +352,46 @@ class MediaGridBehaviourTest {
     val label = scrubber.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
     val first = state.layout!!.sections.first().firstMonth
     assertThat(label).isEqualTo(GridText.month(first))
+    // Il salto e' passato dalla griglia (`MediaGridFastScrollTarget`): la griglia non si riporta piu' in fondo da sola, e finito il salto
+    // non e' piu' «in movimento».
+    assertThat(state.userScrolled).isTrue()
+    assertThat(state.fastScrollRequests).isAtLeast(1)
+    composeRule.mainClock.advanceTimeBy(FastScrollQuietMillis + 100)
+    composeRule.waitUntil(2_000L) { !state.fastScrolling }
+    assertThat(state.inMotion).isFalse()
+  }
+
+  @Test
+  fun loScorrimentoRapidoHaLaStrisciaDa48dpPerTalkBackEIlDito() {
+    // MG-04 (R36, D27 / ATF): la striscia dello scorrimento rapido e' larga 48 dp (era 24 nell'engine, la maniglia della galleria 36).
+    val (state, _) = syntheticGrid(count = 3_000)
+    show(state, withBackdrop = true)
+    composeRule.onNodeWithContentDescription("Scorri la timeline").assertWidthIsAtLeast(48.dp)
+  }
+
+  @Test
+  fun loScorrimentoRapidoPortaInFondoEDiceIlMeseDellUltimaRiga() {
+    val (state, _) = syntheticGrid(count = 3_000)
+    show(state, withBackdrop = true)
+    val scrubber = composeRule.onNodeWithContentDescription("Scorri la timeline")
+    scrubber.performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+    composeRule.waitForIdle()
+    scrubber.performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+    composeRule.waitForIdle()
+    // In fondo: le ultime righe sullo schermo (F7.22, la richiesta in fondo va all'ultima riga).
+    val l = state.layout!!
+    val lastVisible = state.listState.layoutInfo.visibleItemsInfo.filter { it.key != FooterKey }.maxOf { it.index }
+    assertThat(lastVisible).isEqualTo(l.rowCount - 1)
+    val info = scrubber.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+    assertThat(info.current).isWithin(0.01f).of(1f)
+  }
+
+  @Test
+  fun unaGrigliaCortaNonHaLoScorrimentoRapido() {
+    // Sotto le tre schermate la maniglia sarebbe arredamento: non c'e', nemmeno per TalkBack.
+    val (state, _) = syntheticGrid(count = 12)
+    show(state, withBackdrop = true)
+    composeRule.onNodeWithContentDescription("Scorri la timeline").assertDoesNotExist()
   }
 
   /**

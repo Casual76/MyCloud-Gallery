@@ -1,7 +1,6 @@
 package dev.pampa.mycloudgallery.feature.settings.rules
 
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
-import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,10 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.Power
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -28,12 +23,6 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.feature.settings.ui.ChoiceCard
 import dev.pampa.mycloudgallery.feature.settings.ui.Condition
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
-import androidx.compose.material.icons.rounded.AllInclusive
-import androidx.compose.material.icons.rounded.Balance
-import androidx.compose.material.icons.rounded.BatterySaver
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Nightlight
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,6 +39,17 @@ import dev.pampa.mycloudgallery.core.rules.Preset
 import dev.pampa.mycloudgallery.core.rules.PresetCatalog
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Home
+import dev.antigravity.fluidengine.ui.fluid.icons.Language
+import dev.antigravity.fluidengine.ui.fluid.icons.Nightlight
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.AllInclusive
+import dev.pampa.mycloudgallery.core.designsystem.icons.Balance
+import dev.pampa.mycloudgallery.core.designsystem.icons.BatteryFull
+import dev.pampa.mycloudgallery.core.designsystem.icons.BatterySaver
+import dev.pampa.mycloudgallery.core.designsystem.icons.Power
+import dev.pampa.mycloudgallery.core.designsystem.icons.SignalCellularAlt
 
 internal class RulesActions(
   val onBack: () -> Unit,
@@ -105,7 +105,7 @@ internal fun RulesScreen(state: RulesUiState?, actions: RulesActions) {
       FluidListGroup {
         SwitchRow(
           title = stringResource(R.string.rules_roaming),
-          icon = Icons.Rounded.Language,
+          icon = FluidIcons.Language,
           on = state.allowRoaming,
           onToggle = { actions.onRoaming(!state.allowRoaming) },
         )
@@ -119,7 +119,7 @@ internal fun RulesScreen(state: RulesUiState?, actions: RulesActions) {
       FluidListGroup {
         SwitchRow(
           title = stringResource(R.string.rules_power_saver),
-          icon = Icons.Rounded.BatterySaver,
+          icon = FluidIcons.BatterySaver,
           on = state.pauseOnPowerSaver,
           onToggle = { actions.onPauseOnPowerSaver(!state.pauseOnPowerSaver) },
         )
@@ -174,13 +174,13 @@ private fun PresetGrid(selected: Preset, onPreset: (Preset) -> Unit) {
 /** Le condizioni di un preset, in glifi (e a voce per TalkBack): quando parte, con quale alimentazione, su quale rete. */
 @Composable
 private fun Preset.conditions(): List<Condition> {
-  val night = Condition(Icons.Rounded.Nightlight, stringResource(R.string.rules_condition_night))
-  val plugged = Condition(Icons.Rounded.Power, stringResource(R.string.rules_condition_plugged))
-  val battery = Condition(Icons.Rounded.BatteryStd, stringResource(R.string.rules_condition_battery))
-  val wifi = Condition(Icons.Rounded.Wifi, stringResource(R.string.rules_condition_wifi))
-  val mobile = Condition(Icons.Rounded.SignalCellularAlt, stringResource(R.string.rules_condition_mobile))
-  val heavyPlugged = Condition(Icons.Rounded.Power, stringResource(R.string.rules_condition_heavy_plugged))
-  val heavyHome = Condition(Icons.Rounded.Home, stringResource(R.string.rules_condition_heavy_home))
+  val night = Condition(FluidIcons.Nightlight, stringResource(R.string.rules_condition_night))
+  val plugged = Condition(FluidIcons.Power, stringResource(R.string.rules_condition_plugged))
+  val battery = Condition(FluidIcons.BatteryFull, stringResource(R.string.rules_condition_battery))
+  val wifi = Condition(FluidIcons.Wifi, stringResource(R.string.rules_condition_wifi))
+  val mobile = Condition(FluidIcons.SignalCellularAlt, stringResource(R.string.rules_condition_mobile))
+  val heavyPlugged = Condition(FluidIcons.Power, stringResource(R.string.rules_condition_heavy_plugged))
+  val heavyHome = Condition(FluidIcons.Home, stringResource(R.string.rules_condition_heavy_home))
   return when (this) {
     Preset.NIGHT -> listOf(night, plugged, wifi)
     Preset.BALANCED -> listOf(wifi, battery, heavyPlugged)
@@ -221,9 +221,9 @@ private fun CapChips(state: RulesUiState, onCap: (CapChoice) -> Unit) {
 }
 
 private fun Preset.icon(): ImageVector = when (this) {
-  Preset.NIGHT -> Icons.Rounded.Nightlight
-  Preset.BALANCED -> Icons.Rounded.Balance
-  Preset.WIFI_ALWAYS -> Icons.Rounded.Wifi
-  Preset.MAXIMUM -> Icons.Rounded.AllInclusive
-  Preset.CUSTOM -> Icons.Rounded.Balance
+  Preset.NIGHT -> FluidIcons.Nightlight
+  Preset.BALANCED -> FluidIcons.Balance
+  Preset.WIFI_ALWAYS -> FluidIcons.Wifi
+  Preset.MAXIMUM -> FluidIcons.AllInclusive
+  Preset.CUSTOM -> FluidIcons.Balance
 }

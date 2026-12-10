@@ -11,34 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.BrokenImage
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FamilyRestroom
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.MonitorHeart
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.automirrored.rounded.Rule
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.Timelapse
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.WifiOff
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,7 +38,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.pampa.mycloudgallery.core.library.contract.LibraryAnalysisStatus
@@ -107,6 +78,30 @@ import dev.pampa.mycloudgallery.feature.search.contract.IndexerState
 import dev.pampa.mycloudgallery.feature.search.contract.SearchSettingsState
 import dev.pampa.mycloudgallery.feature.search.sizeText
 import dev.pampa.mycloudgallery.feature.search.ui.SearchDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.Bedtime
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Memory
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.icons.Refresh
+import dev.antigravity.fluidengine.ui.fluid.icons.Speed
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.BrokenImage
+import dev.pampa.mycloudgallery.core.designsystem.icons.FamilyRestroom
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.MonitorHeart
+import dev.pampa.mycloudgallery.core.designsystem.icons.PowerSettingsNew
+import dev.pampa.mycloudgallery.core.designsystem.icons.Rule
+import dev.pampa.mycloudgallery.core.designsystem.icons.TextFields
+import dev.pampa.mycloudgallery.core.designsystem.icons.Thermostat
 
 // LA PAGINA IMPOSTAZIONI → RICERCA E MODELLI (Fase 6, P8, docs/fase6-progetto.md §2.6; D15, D20, D31, D41; Q3, Q13). I2 della fase I («parla troppo»): era
 // una pagina di frasi; adesso **si capisce guardandola**:
@@ -200,13 +195,13 @@ private fun CoverageHero(coverage: SearchCoverage, explainIndexer: Boolean, anal
     is SearchCoverage.ModelMissing -> 0f to searchHue
   }
   val (glyph, headline, detail) = when (coverage) {
-    SearchCoverage.Complete -> Triple(Icons.Rounded.PhotoLibrary, stringResource(R.string.models_coverage_all), null)
+    SearchCoverage.Complete -> Triple(FluidIcons.PhotoLibrary, stringResource(R.string.models_coverage_all), null)
     is SearchCoverage.Partial -> Triple(
-      Icons.Rounded.PhotoLibrary,
+      FluidIcons.PhotoLibrary,
       GalleryNumbers.format(coverage.covered),
       stringResource(R.string.models_count_of_total, GalleryNumbers.format(coverage.total)),
     )
-    is SearchCoverage.Updating -> Triple(Icons.Rounded.Sync, stringResource(R.string.models_coverage_updating_short), null)
+    is SearchCoverage.Updating -> Triple(FluidIcons.Sync, stringResource(R.string.models_coverage_updating_short), null)
     // La freccia e' gia' nell'anello: qui niente segno, per non dirla due volte.
     is SearchCoverage.ModelMissing -> Triple(null, stringResource(R.string.models_coverage_missing_short), sizeText(coverage.sizeBytes))
   }
@@ -242,8 +237,8 @@ private fun CoverageHero(coverage: SearchCoverage, explainIndexer: Boolean, anal
           modifier = Modifier.size(GalleryProgressRingDefaults.Hero).clearAndSetSemantics { contentDescription = "$sentence $subtitle" },
         ) {
           when (coverage) {
-            SearchCoverage.Complete -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = doneHue, modifier = Modifier.size(SearchDimens.HeroGlyph))
-            is SearchCoverage.ModelMissing -> Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(SearchDimens.HeroGlyph))
+            SearchCoverage.Complete -> Icon(FluidIcons.Filled.CheckCircle, contentDescription = null, tint = doneHue, modifier = Modifier.size(SearchDimens.HeroGlyph))
+            is SearchCoverage.ModelMissing -> Icon(FluidIcons.Download, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(SearchDimens.HeroGlyph))
             else -> GalleryRingPercent(fraction, MaterialTheme.typography.headlineMedium)
           }
         }
@@ -296,20 +291,20 @@ private fun coverageRing(coverage: SearchCoverage, fraction: Float, description:
   )
   SearchCoverage.Complete -> AnalysisRing(1f, false, analysisPercent(1, 1), null, null, AnalysisGlyph, done = true, description = description)
   is SearchCoverage.Updating -> AnalysisRing(fraction, false, coverage.percent, null, null, AnalysisGlyph, done = false, description = description)
-  is SearchCoverage.ModelMissing -> AnalysisRing(0f, false, null, null, null, Icons.Rounded.Download, done = false, description = description)
+  is SearchCoverage.ModelMissing -> AnalysisRing(0f, false, null, null, null, FluidIcons.Download, done = false, description = description)
 }
 
 /** Un motivo di cio' che la ricerca non conosce ancora: il suo segno, due parole, il numero. TalkBack dice la frase intera. */
 @Composable
 private fun ReasonRow(reason: CoverageReason, count: Int, resources: Resources) {
   val (glyph, family, label) = when (reason) {
-    CoverageReason.PREPARATION -> Triple(Icons.Rounded.HourglassTop, GalleryIconFamily.Photos, R.string.models_reason_preparation_short)
-    CoverageReason.INDEXER_RULES -> Triple(Icons.AutoMirrored.Rounded.Rule, GalleryIconFamily.Backup, R.string.models_reason_indexer_rules_short)
-    CoverageReason.NO_INDEXER_FOR_AREA -> Triple(Icons.Rounded.Groups, GalleryIconFamily.People, R.string.models_reason_no_indexer_short)
-    CoverageReason.MODEL_MISSING -> Triple(Icons.Rounded.Download, GalleryIconFamily.Search, R.string.models_reason_model_missing_short)
-    CoverageReason.PHONE_ONLY_NOT_INDEXER -> Triple(Icons.Rounded.PhoneAndroid, GalleryIconFamily.System, R.string.models_reason_phone_only_short)
-    CoverageReason.UNSUPPORTED -> Triple(Icons.Rounded.BrokenImage, GalleryIconFamily.System, R.string.models_reason_unsupported_short)
-    CoverageReason.TEXT_READING_OFF -> Triple(Icons.Rounded.TextFields, GalleryIconFamily.Search, R.string.models_reason_text_reading_off_short)
+    CoverageReason.PREPARATION -> Triple(FluidIcons.HourglassTop, GalleryIconFamily.Photos, R.string.models_reason_preparation_short)
+    CoverageReason.INDEXER_RULES -> Triple(FluidIcons.Rule, GalleryIconFamily.Backup, R.string.models_reason_indexer_rules_short)
+    CoverageReason.NO_INDEXER_FOR_AREA -> Triple(FluidIcons.Group, GalleryIconFamily.People, R.string.models_reason_no_indexer_short)
+    CoverageReason.MODEL_MISSING -> Triple(FluidIcons.Download, GalleryIconFamily.Search, R.string.models_reason_model_missing_short)
+    CoverageReason.PHONE_ONLY_NOT_INDEXER -> Triple(FluidIcons.PhoneAndroid, GalleryIconFamily.System, R.string.models_reason_phone_only_short)
+    CoverageReason.UNSUPPORTED -> Triple(FluidIcons.BrokenImage, GalleryIconFamily.System, R.string.models_reason_unsupported_short)
+    CoverageReason.TEXT_READING_OFF -> Triple(FluidIcons.TextFields, GalleryIconFamily.Search, R.string.models_reason_text_reading_off_short)
   }
   val sentence = reasonText(resources, reason, count)
   FluidListRow(
@@ -376,7 +371,7 @@ private fun AreaTile(area: AreaKind, uncovered: Boolean, modifier: Modifier) {
       verticalAlignment = Alignment.CenterVertically,
     ) {
       GalleryIconTile(
-        icon = if (common) Icons.Rounded.FamilyRestroom else Icons.Rounded.Lock,
+        icon = if (common) FluidIcons.FamilyRestroom else FluidIcons.Lock,
         family = if (common) GalleryIconFamily.People else GalleryIconFamily.Security,
         size = GalleryIconTileDefaults.Medium,
         status = if (uncovered) GalleryIconStatus.Attention else GalleryIconStatus.Done,
@@ -426,7 +421,7 @@ private fun IndexerBlock(state: SearchSettingsState, measuring: Boolean, handler
       title = title,
       subtitle = "",
       // Il segno dello stato e' uno solo, sulla riga dello stato qui sotto: la piastrella dell'interruttore non lo ripete.
-      leading = { GalleryIconTile(icon = Icons.Rounded.Memory, family = GalleryIconFamily.Search) },
+      leading = { GalleryIconTile(icon = FluidIcons.Memory, family = GalleryIconFamily.Search) },
       leadingTile = false,
       disclosure = false,
       // Tre parole intere anche a testo grande (a 1,3x vanno su tre righe accanto all'interruttore, mai con i puntini).
@@ -475,8 +470,8 @@ private fun IndexerAction.label(): String = when (this) {
 
 private fun IndexerAction.icon(): ImageVector = when (this) {
   is IndexerAction.Code -> codeActionIcon(action)
-  IndexerAction.RetryProbe -> Icons.Rounded.Refresh
-  IndexerAction.IndexNow -> Icons.Rounded.PlayArrow
+  IndexerAction.RetryProbe -> FluidIcons.Refresh
+  IndexerAction.IndexNow -> FluidIcons.Filled.PlayArrow
 }
 
 private fun IndexerAction.run(handlers: SearchSettingsHandlers) = when (this) {
@@ -487,11 +482,11 @@ private fun IndexerAction.run(handlers: SearchSettingsHandlers) = when (this) {
 
 /** L'icona del tasto di un'azione dei codici (CU-19: ogni tasto ha la sua). */
 internal fun codeActionIcon(action: CodeAction): ImageVector = when (action) {
-  CodeAction.DIAGNOSTICS -> Icons.Rounded.MonitorHeart
-  CodeAction.FREE_SPACE -> Icons.Rounded.CleaningServices
-  CodeAction.ENABLE_INDEXER -> Icons.Rounded.PowerSettingsNew
-  CodeAction.DOWNLOAD_NOW -> Icons.Rounded.Download
-  CodeAction.RETRY -> Icons.Rounded.Refresh
+  CodeAction.DIAGNOSTICS -> FluidIcons.MonitorHeart
+  CodeAction.FREE_SPACE -> FluidIcons.CleaningServices
+  CodeAction.ENABLE_INDEXER -> FluidIcons.PowerSettingsNew
+  CodeAction.DOWNLOAD_NOW -> FluidIcons.Download
+  CodeAction.RETRY -> FluidIcons.Refresh
 }
 
 
@@ -525,12 +520,12 @@ private fun MeasureRow(indexer: IndexerState, measuring: Boolean, probeFailed: B
     null
   }
   val (glyph, mark) = when {
-    measuring -> Icons.Rounded.Speed to GalleryIconStatus.Running
-    probeHot -> Icons.Rounded.Thermostat to GalleryIconStatus.Paused
-    probeBusy -> Icons.Rounded.HourglassTop to null
-    probeFailed -> Icons.Rounded.Speed to GalleryIconStatus.Problem
-    indexer.toAnalyze <= 0 -> Icons.Rounded.CheckCircle to null
-    else -> Icons.Rounded.Bedtime to null
+    measuring -> FluidIcons.Speed to GalleryIconStatus.Running
+    probeHot -> FluidIcons.Thermostat to GalleryIconStatus.Paused
+    probeBusy -> FluidIcons.HourglassTop to null
+    probeFailed -> FluidIcons.Speed to GalleryIconStatus.Problem
+    indexer.toAnalyze <= 0 -> FluidIcons.Filled.CheckCircle to null
+    else -> FluidIcons.Bedtime to null
   }
   FluidListRow(
     title = title,
@@ -550,7 +545,7 @@ private fun RemoveIndexModelSheet(handlers: SearchSettingsHandlers) {
   val title = stringResource(R.string.models_index_off_title)
   GalleryConfirmSheet(visible = true, onDismissRequest = handlers::onKeepIndexModel, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.Warning,
+      icon = FluidIcons.Warning,
       tone = GallerySheetTone.Caution,
       title = title,
       message = stringResource(R.string.models_index_off_message),
@@ -610,7 +605,7 @@ private fun HistoryBlock(count: Int, handlers: SearchSettingsHandlers) {
       subtitle = "",
       // CU-19: senza ricerche recenti nessun numero (un «0» accanto a un tasto spento non dice niente).
       meta = if (count > 0) GalleryNumbers.format(count) else null,
-      leading = { GalleryIconTile(icon = Icons.Rounded.History, family = GalleryIconFamily.Search) },
+      leading = { GalleryIconTile(icon = FluidIcons.History, family = GalleryIconFamily.Search) },
       leadingTile = false,
       disclosure = false,
       titleMaxLines = 2,

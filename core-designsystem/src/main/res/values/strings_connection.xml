@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Wave 3 (Cantiere 8): le parole della capsula della connessione nelle Raccolte (`GalleryConnectionCapsule`, sopra la
+  `FluidConnectionCapsule` dell'engine). Un file proprio: i cantieri paralleli non si contendono strings.xml.
+-->
+<resources>
+  <!-- La capsula -->
+  <string name="connection_back_online">NAS collegato</string>
+  <string name="connection_resuming">riprendo il backup</string>
+  <string name="connection_pending">%d in attesa di backup</string>
+
+  <!-- Il pannello che nasce dalla capsula -->
+  <string name="connection_panel_online">Collegato al NAS</string>
+  <string name="connection_panel_unreachable">Il NAS non è raggiungibile</string>
+  <string name="connection_last">Ultimo collegamento al NAS</string>
+  <string name="connection_last_unknown">non disponibile</string>
+  <string name="connection_waiting">In attesa di backup</string>
+  <string name="connection_nothing_waiting">Niente</string>
+  <plurals name="connection_items">
+    <item quantity="one">Un elemento</item>
+    <item quantity="other">%d elementi</item>
+  </plurals>
+  <string name="connection_offline_detail">Le foto sul telefono restano tutte qui. Quelle solo sul NAS e il backup tornano quando c\'è di nuovo la rete.</string>
+  <string name="connection_unreachable_detail">Le foto sul telefono restano tutte qui. Quelle solo sul NAS e il backup tornano quando il NAS risponde.</string>
+  <string name="connection_online_detail">Il backup parte da solo.</string>
+  <string name="connection_retry">Riprova</string>
+  <string name="connection_retrying">Riprovo…</string>
+  <string name="connection_retry_done">Collegato</string>
+  <string name="connection_retry_failed">Non riuscito</string>
+</resources>

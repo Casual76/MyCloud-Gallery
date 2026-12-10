@@ -1,13 +1,5 @@
 package dev.pampa.mycloudgallery.feature.viewer.info
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -25,6 +17,14 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.viewer.R
 import dev.pampa.mycloudgallery.feature.viewer.details.ViewerFormat
 import kotlinx.coroutines.flow.Flow
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.CloudDone
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
 
 // Fase 5A (docs/fase5-progetto.md §1.5 `MediaBackupState`, §2.6, D15, D16; riga P5 del §4.4): la riga "Backup" del pannello informazioni
 // del viewer. "In coda", "in caricamento" e "in verifica" stanno solo qui e nella pagina Backup, mai nei bit della cella (D15: un segno che
@@ -74,11 +74,11 @@ internal fun backupNote(format: ViewerFormat, state: MediaBackupState, onPhone: 
     return GalleryFooterNote(tone = tone, label = text, glyph = glyph, detail = detail, progress = progress, busy = busy, description = spoken)
   }
   return when (state) {
-    MediaBackupState.NotMine -> note(GalleryFooterTone.Waiting, R.string.viewer_info_badge_not_mine, Icons.Rounded.Group)
+    MediaBackupState.NotMine -> note(GalleryFooterTone.Waiting, R.string.viewer_info_badge_not_mine, FluidIcons.Group)
     is MediaBackupState.NotOnNas -> note(
       GalleryFooterTone.Attention,
       R.string.viewer_info_badge_phone_only,
-      Icons.Rounded.PhoneAndroid,
+      FluidIcons.PhoneAndroid,
       detail = res.getString(
         when (state.reason) {
           NotOnNasReason.SOURCE_OFF -> R.string.viewer_backup_not_on_nas_source_off
@@ -87,37 +87,37 @@ internal fun backupNote(format: ViewerFormat, state: MediaBackupState, onPhone: 
         },
       ),
     )
-    is MediaBackupState.Queued -> note(GalleryFooterTone.Waiting, R.string.viewer_info_badge_queued, Icons.Rounded.Schedule, detail = res.getString(queuedReasonRes(state.reason)))
+    is MediaBackupState.Queued -> note(GalleryFooterTone.Waiting, R.string.viewer_info_badge_queued, FluidIcons.Schedule, detail = res.getString(queuedReasonRes(state.reason)))
     is MediaBackupState.Uploading -> note(
       GalleryFooterTone.Working,
       R.string.viewer_info_badge_uploading,
-      Icons.Rounded.CloudUpload,
+      FluidIcons.CloudUpload,
       detail = progressCaption(format, state.bytesDone, state.bytesTotal),
       progress = fraction(state.bytesDone, state.bytesTotal),
     )
-    is MediaBackupState.Verifying -> note(GalleryFooterTone.Working, R.string.viewer_info_badge_verifying, Icons.Rounded.HourglassTop, busy = true)
+    is MediaBackupState.Verifying -> note(GalleryFooterTone.Working, R.string.viewer_info_badge_verifying, FluidIcons.HourglassTop, busy = true)
     is MediaBackupState.Safe -> note(
       GalleryFooterTone.Calm,
       if (onPhone) R.string.viewer_info_badge_both else R.string.viewer_info_badge_nas,
-      Icons.Rounded.CloudDone,
+      FluidIcons.CloudDone,
     )
     MediaBackupState.OnlyCommonCopy -> note(
       GalleryFooterTone.Attention,
       R.string.viewer_info_badge_common,
-      Icons.Rounded.Group,
+      FluidIcons.Group,
       detail = res.getString(R.string.viewer_info_badge_common_detail),
     )
     MediaBackupState.Unverified -> note(
       GalleryFooterTone.Waiting,
       R.string.viewer_info_badge_unverified,
-      Icons.Rounded.HourglassTop,
+      FluidIcons.HourglassTop,
       detail = res.getString(R.string.viewer_info_badge_unverified_detail),
     )
-    is MediaBackupState.Problem -> note(GalleryFooterTone.Alarm, R.string.viewer_info_badge_problem, Icons.Rounded.Warning, detail = res.getString(problemCaptionRes(state.code)))
+    is MediaBackupState.Problem -> note(GalleryFooterTone.Alarm, R.string.viewer_info_badge_problem, FluidIcons.Warning, detail = res.getString(problemCaptionRes(state.code)))
     MediaBackupState.LostBeforeBackup -> note(
       GalleryFooterTone.Alarm,
       R.string.viewer_info_badge_lost,
-      Icons.Rounded.Warning,
+      FluidIcons.Warning,
       detail = res.getString(R.string.viewer_backup_lost_caption),
     )
   }

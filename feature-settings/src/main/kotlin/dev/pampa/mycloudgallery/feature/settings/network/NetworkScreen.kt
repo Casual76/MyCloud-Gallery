@@ -4,19 +4,6 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CellTower
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Lan
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.SignalWifiOff
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VpnKey
-import androidx.compose.material.icons.rounded.VpnLock
-import androidx.compose.material.icons.rounded.Wifi
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -73,7 +60,6 @@ import dev.antigravity.fluidengine.ui.theme.FluidCard
 import java.text.DateFormat
 import java.util.Date
 import androidx.compose.runtime.getValue
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -84,6 +70,19 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import dev.antigravity.fluidengine.ui.fluid.FluidSwitch
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsStatusHeader
+import dev.antigravity.fluidengine.ui.fluid.icons.Fingerprint
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Home
+import dev.antigravity.fluidengine.ui.fluid.icons.Language
+import dev.antigravity.fluidengine.ui.fluid.icons.OpenInNew
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.CellTower
+import dev.pampa.mycloudgallery.core.designsystem.icons.Lan
+import dev.pampa.mycloudgallery.core.designsystem.icons.SignalWifiOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.VpnKey
+import dev.pampa.mycloudgallery.core.designsystem.icons.VpnLock
 
 internal class NetworkActions(
   val onBack: () -> Unit,
@@ -224,7 +223,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
           tone = if (fingerprint == null) FluidTone.Warning else FluidTone.Primary,
           leading = {
             RowTile(
-              Icons.Rounded.Fingerprint,
+              FluidIcons.Fingerprint,
               status = if (fingerprint == null) GalleryIconStatus.Attention else GalleryIconStatus.Done,
               family = GalleryIconFamily.Network,
             )
@@ -239,7 +238,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
           title = stringResource(R.string.network_ipv6),
           subtitle = "",
           tone = FluidTone.Neutral,
-          leading = { RowTile(Icons.Rounded.Public) },
+          leading = { RowTile(FluidIcons.Language) },
           leadingTile = false,
           disclosure = false,
           badge = { RowValue(stringResource(if (state.snapshot.ipv6Global) R.string.value_yes else R.string.value_no)) },
@@ -249,7 +248,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
           title = stringResource(R.string.network_recapture),
           subtitle = "",
           tone = FluidTone.Info,
-          leading = { RowTile(Icons.Rounded.Sync) },
+          leading = { RowTile(FluidIcons.Sync) },
           leadingTile = false,
           onClick = actions.onCapture,
         )
@@ -271,7 +270,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
           title = wgTitle,
           subtitle = "",
           tone = if (ready) FluidTone.Success else FluidTone.Warning,
-          leading = { RowTile(Icons.Rounded.VpnKey, status = if (ready) GalleryIconStatus.Done else GalleryIconStatus.Attention) },
+          leading = { RowTile(FluidIcons.VpnKey, status = if (ready) GalleryIconStatus.Done else GalleryIconStatus.Attention) },
           leadingTile = false,
           disclosure = false,
           badge = { RowValue(wgValue) },
@@ -290,7 +289,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
             state.automation == VpnAutomationStatus.Off -> FluidTone.Neutral
             else -> FluidTone.Info
           },
-          leading = { RowTile(Icons.Rounded.Tune, status = if (suspended) GalleryIconStatus.Attention else null, family = GalleryIconFamily.Network) },
+          leading = { RowTile(FluidIcons.Tune, status = if (suspended) GalleryIconStatus.Attention else null, family = GalleryIconFamily.Network) },
           leadingTile = false,
           disclosure = false,
           badge = { RowValue(autoValue) },
@@ -321,7 +320,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
           style = FluidButtonStyle.Filled,
           size = FluidButtonSize.Large,
           fillWidth = true,
-          leading = { Icon(Icons.Rounded.Sync, contentDescription = null) },
+          leading = { Icon(FluidIcons.Sync, contentDescription = null) },
         )
       }
     }
@@ -340,7 +339,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
           },
           size = FluidButtonSize.Large,
           fillWidth = true,
-          leading = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
+          leading = { Icon(FluidIcons.OpenInNew, contentDescription = null) },
         )
       }
     }
@@ -352,7 +351,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
           style = FluidButtonStyle.Tinted,
           size = FluidButtonSize.Large,
           fillWidth = true,
-          leading = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+          leading = { Icon(FluidIcons.Tune, contentDescription = null) },
         )
       }
     }
@@ -361,7 +360,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
   ConfirmSheet(
     visible = state.capture is CaptureUi.Ready,
     onDismiss = actions.onCancelCapture,
-    icon = Icons.Rounded.Home,
+    icon = FluidIcons.Home,
     tone = GallerySheetTone.Caution,
     title = stringResource(R.string.capture_sheet_title),
     message = stringResource(R.string.capture_sheet_message),
@@ -391,7 +390,7 @@ private fun VpnSwitchRow(state: NetworkUiState, onTunnel: (Boolean) -> Unit) {
       on -> FluidTone.Primary
       else -> FluidTone.Neutral
     },
-    leading = { RowTile(Icons.Rounded.VpnLock, status = if (foreign) GalleryIconStatus.Problem else null) },
+    leading = { RowTile(FluidIcons.VpnLock, status = if (foreign) GalleryIconStatus.Problem else null) },
     leadingTile = false,
     disclosure = false,
     badge = { if (usable) FluidSwitch(checked = on, onCheckedChange = null) else RowValue(value) },
@@ -457,16 +456,16 @@ private fun placeHero(state: NetworkUiState): PlaceHero {
     }
   }
   if (state.snapshot.vpn == VpnObservation.FOREIGN_VPN) {
-    return PlaceHero(FluidHeroTone.Alert, Icons.Rounded.VpnLock, R.string.place_foreign_value, detail)
+    return PlaceHero(FluidHeroTone.Alert, FluidIcons.VpnLock, R.string.place_foreign_value, detail)
   }
   return when (state.snapshot.place) {
-    NetPlace.HOME -> PlaceHero(FluidHeroTone.PrimaryToSecondary, Icons.Rounded.Home, R.string.place_home_value, detail)
-    NetPlace.AWAY_VPN_WIFI -> PlaceHero(FluidHeroTone.Secondary, Icons.Rounded.Wifi, R.string.place_away_value, detail)
-    NetPlace.AWAY_VPN_MOBILE -> PlaceHero(FluidHeroTone.Secondary, Icons.Rounded.CellTower, R.string.place_away_value, detail)
-    NetPlace.ROAMING -> PlaceHero(FluidHeroTone.Tertiary, Icons.Rounded.Language, R.string.place_roaming_value, detail)
-    NetPlace.VPN_OFF -> PlaceHero(FluidHeroTone.Tertiary, Icons.Rounded.VpnLock, R.string.place_vpn_off_value, detail)
-    NetPlace.UNTRUSTED -> PlaceHero(FluidHeroTone.Alert, Icons.Rounded.Lan, R.string.place_untrusted_value, detail)
-    NetPlace.OFFLINE -> PlaceHero(FluidHeroTone.Secondary, Icons.Rounded.SignalWifiOff, R.string.place_offline_value, detail)
+    NetPlace.HOME -> PlaceHero(FluidHeroTone.PrimaryToSecondary, FluidIcons.Home, R.string.place_home_value, detail)
+    NetPlace.AWAY_VPN_WIFI -> PlaceHero(FluidHeroTone.Secondary, FluidIcons.Wifi, R.string.place_away_value, detail)
+    NetPlace.AWAY_VPN_MOBILE -> PlaceHero(FluidHeroTone.Secondary, FluidIcons.CellTower, R.string.place_away_value, detail)
+    NetPlace.ROAMING -> PlaceHero(FluidHeroTone.Tertiary, FluidIcons.Language, R.string.place_roaming_value, detail)
+    NetPlace.VPN_OFF -> PlaceHero(FluidHeroTone.Tertiary, FluidIcons.VpnLock, R.string.place_vpn_off_value, detail)
+    NetPlace.UNTRUSTED -> PlaceHero(FluidHeroTone.Alert, FluidIcons.Lan, R.string.place_untrusted_value, detail)
+    NetPlace.OFFLINE -> PlaceHero(FluidHeroTone.Secondary, FluidIcons.SignalWifiOff, R.string.place_offline_value, detail)
   }
 }
 

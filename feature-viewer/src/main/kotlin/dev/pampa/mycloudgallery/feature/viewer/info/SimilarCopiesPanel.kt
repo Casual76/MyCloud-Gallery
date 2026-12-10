@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.viewer.info
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +20,8 @@ import dev.pampa.mycloudgallery.core.library.similar.SimilarCopies
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.viewer.R
 import dev.pampa.mycloudgallery.feature.viewer.details.ViewerFormat
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.CallSplit
 
 // Fase 5A, P15 (docs/fase5-progetto.md §2.12; riga P15 del §4.4): il PUNTO D'INGRESSO della sezione "N copie". Il file del pannello
 // (`InfoPanel.kt`, `InfoBuilder.kt`) e il costruttore dei servizi (`ViewerServices.kt`) li modifica P5: questa sezione NON e' agganciata.
@@ -105,7 +105,7 @@ internal fun SeparateCopySheet(visible: Boolean, onConfirm: () -> Unit, onCancel
   val title = stringResource(R.string.viewer_similar_separate_title)
   GalleryConfirmSheet(visible = visible, onDismissRequest = onCancel, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.CallSplit,
+      icon = FluidIcons.CallSplit,
       tone = GallerySheetTone.Caution,
       title = title,
       message = stringResource(R.string.viewer_similar_separate_message),

@@ -147,11 +147,10 @@ internal abstract class LibraryScreenshotBase(private val dark: Boolean, private
   @Test
   fun proporzioni() = shoot("libreria-proporzioni", syntheticLibraryState(style = GridStyle.JUSTIFIED))
 
+  // MG-04 (Wave 3): lo scorrimento rapido e' quello dell'engine, che compare solo mentre la griglia scorre: lo scatto a griglia ferma non ha
+  // piu' la maniglia (prima la si faceva comparire a mano con `scrubberState.show`).
   @Test
-  fun scorsa() = shoot("libreria-scorsa", syntheticLibraryState()) { state ->
-    scrollTo(state, 0.62f)
-    composeRule.runOnIdle { scope!!.launch { state.grid.scrubberState.show(reducedMotion = true) } }
-  }
+  fun scorsa() = shoot("libreria-scorsa", syntheticLibraryState()) { state -> scrollTo(state, 0.62f) }
 
   @Test
   fun scorsaTestoGrande() = shoot("libreria-scorsa", syntheticLibraryState(), fontScale = LARGE_TEXT) { state -> scrollTo(state, 0.62f) }

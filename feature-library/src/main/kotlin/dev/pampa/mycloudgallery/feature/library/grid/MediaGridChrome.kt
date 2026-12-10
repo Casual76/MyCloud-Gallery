@@ -2,10 +2,12 @@ package dev.pampa.mycloudgallery.feature.library.grid
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -14,17 +16,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScroll
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScrollTarget
+import dev.antigravity.fluidengine.ui.fluid.FluidFastScroller
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
-import dev.antigravity.fluidengine.ui.fluid.GlassTint
-import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.pampa.mycloudgallery.core.designsystem.design.ContentRange
-import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryScrubber
 import dev.pampa.mycloudgallery.core.library.contract.GridLayout
 import dev.pampa.mycloudgallery.core.library.contract.GridLevel
 import dev.pampa.mycloudgallery.core.library.contract.RowKind
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.max
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 // La griglia vista dalla chrome che le sta sopra (G1, G2, docs/grafica-progetto.md): quale sezione e' sotto la linea della
 // chrome, lo scrubber disegnato fuori dalla griglia, e che cosa passa sotto un rettangolo di chrome (per il vetro adattivo).
@@ -111,8 +113,8 @@ private fun sectionKeyAt(state: MediaGridState, linePx: Int): SectionKey? {
 
 /**
  * Adattatore [FluidFastScrollTarget] (`F7.25`) sopra [MediaGridState]: espone righe totali, righe visibili,
- * indice frazionario continuo e salto immediato su `listState`, pronto per `FluidFastScroller` appena R36
- * portera' `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp (`MG-04`).
+ * indice frazionario continuo e salto immediato su `listState`: e' la lista che [MediaGridScrubber] da' a
+ * `FluidFastScroller` (MG-04, Wave 3). Gli indici sono le righe del layout (intestazioni comprese), il piede escluso.
  */
 @Stable
 internal class MediaGridFastScrollTarget(private val state: MediaGridState) : FluidFastScrollTarget {
@@ -146,6 +148,8 @@ internal class MediaGridFastScrollTarget(private val state: MediaGridState) : Fl
     val count = totalItems
     if (count <= 0) return
     state.userScrolled = true
+    // MG-04: la griglia si muove per lo scorrimento rapido (il dito sulla maniglia o TalkBack): lo dice `inMotion`, come prima la maniglia trascinata.
+    state.fastScrollRequests++
     state.listState.scrollToItem(index.coerceIn(0, count - 1))
   }
 }
@@ -156,39 +160,53 @@ internal fun rememberMediaGridFastScrollTarget(state: MediaGridState): FluidFast
   remember(state) { MediaGridFastScrollTarget(state) }
 
 /**
- * Lo **scrubber** della griglia disegnato da chi la ospita, **fuori** dal fondale della pagina (G1, G2): cosi' maniglia e
- * bolla rifrangono il fondale della pagina senza esserci dentro, e la griglia non deve registrare un secondo fondale a
- * tutto schermo solo per loro. Il [modifier] dice dove corre: chi lo posa gli lascia sopra la chrome e sotto la pillola,
- * cosi' la maniglia non arriva mai sotto un altro controllo.
+ * Lo **scorrimento rapido** della griglia disegnato da chi la ospita, **fuori** dal fondale della pagina (G1, G2): cosi' la maniglia
+ * rifrange il fondale della pagina senza esserci dentro, e la griglia non deve registrare un secondo fondale a tutto schermo solo per
+ * lei. Il [modifier] dice dove corre: chi lo posa gli lascia sopra la chrome e sotto la pillola, cosi' la maniglia non arriva mai sotto
+ * un altro controllo.
  *
- * TODO(Wave 3, MG-04): R36 ha portato `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp (D27 / ATF): passare a
- * `FluidFastScroller(target = rememberMediaGridFastScrollTarget(state), ...)` con la pulizia della griglia del Cantiere 8.
+ * MG-04 (Wave 3, R36): e' il `FluidFastScroller` dell'engine sulle righe della griglia ([rememberMediaGridFastScrollTarget]), con la
+ * striscia per TalkBack e la presa del dito da **48 dp** (`FluidFastScrollerDefaults.AccessibilityStrip`, D27 / ATF) al posto della
+ * maniglia della galleria (`GalleryScrubber`, la striscia c'era ma la presa era la sola maniglia da 36 dp). La bolla dice il mese della
+ * riga ("Marzo 2024"), un tick per ogni mese attraversato; per TalkBack e' un cursore con il mese come stato ("Scorri la timeline").
+ * Compare quando la griglia scorre e sparisce in quiete (le regole dell'engine); serve solo a una Libreria lunga, almeno tre schermate.
+ * Mentre la maniglia porta la griglia, [MediaGridState.inMotion] e' vero (l'etichetta in alto non anima la larghezza, P2).
  */
 @Composable
 fun MediaGridScrubber(
   state: MediaGridState,
   backdrop: GlassBackdropState,
   modifier: Modifier = Modifier,
-  tint: GlassTint? = null,
-  ink: Color? = null,
 ) {
   val shown = state.layout ?: return
   if (shown.rowCount == 0 || shown.totalHeight <= state.viewport.contentHeight * ScrubberScreens) return
   val strings = rememberGridStrings()
-  val month by remember(state, shown) { derivedStateOf { state.scrubber.label(shown, state.rowAtCenter(shown)) } }
-  GalleryScrubber(
-    state = state.scrubberState,
-    fraction = { state.scrollFraction() },
-    label = GridText.month(month),
-    contentDescription = strings.scrubber,
-    onScrub = { state.scrubTo(it) },
-    backdrop = backdrop,
+  val target = rememberMediaGridFastScrollTarget(state)
+  // Il mese di una riga, per la bolla e per TalkBack: letto dal layout di adesso, solo quando l'engine lo chiede.
+  val label = remember(state) {
+    { row: Int -> state.layout?.takeIf { it.rowCount > 0 }?.let { l -> GridText.month(state.scrubber.label(l, row.coerceIn(0, l.rowCount - 1))) } }
+  }
+  FluidFastScroller(
+    target = target,
+    label = label,
     modifier = modifier,
-    reducedMotion = LocalFluidMotionPolicy.current.reducedMotion,
-    onScrubStarted = { state.userScrolled = true },
-    tint = tint,
-    ink = ink,
+    backdrop = backdrop,
+    // La soglia e' la nostra (tre schermate, sopra): per l'engine basta che la griglia scorra.
+    minItems = 1,
+    contentDescription = strings.scrubber,
   )
+  // MG-04: «si muove per lo scorrimento rapido» finche' arrivano salti, e per un momento dopo l'ultimo (il dito fermo sulla maniglia non muove niente).
+  LaunchedEffect(state) {
+    snapshotFlow { state.fastScrollRequests }.collectLatest { requests ->
+      if (requests == 0) return@collectLatest
+      state.fastScrolling = true
+      try {
+        delay(FastScrollQuietMillis)
+      } finally {
+        state.fastScrolling = false
+      }
+    }
+  }
 }
 
 /**
@@ -285,5 +303,8 @@ private fun lpq(l: Float, p: Float, q: Float): Color {
 private val UnknownDark = Color(red = 0f, green = 0f, blue = 0f)
 private val UnknownLight = Color(red = 1f, green = 1f, blue = 1f)
 
-/** Lo scrubber serve solo a una Libreria lunga: almeno tre schermate. */
+/** Lo scorrimento rapido serve solo a una Libreria lunga: almeno tre schermate. */
 private const val ScrubberScreens = 3
+
+/** MG-04: quanto la griglia resta «in movimento» dopo l'ultimo salto dello scorrimento rapido. */
+internal const val FastScrollQuietMillis: Long = 250L

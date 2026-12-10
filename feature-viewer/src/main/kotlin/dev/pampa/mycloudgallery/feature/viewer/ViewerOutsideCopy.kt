@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +28,8 @@ import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.feature.viewer.page.PageSpec
 import dev.pampa.mycloudgallery.feature.viewer.page.ViewerPage
 import dev.pampa.mycloudgallery.feature.viewer.video.ViewerPlayback
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // Fase 5A, P7 (docs/fase5-progetto.md §2.12, D36): "tocco su una riga" della sezione "N copie" per una copia che NON sta nell'indice. Le copie
 // simili sono unite in una cella: l'indice ha solo la copertina, le altre copie stanno nel catalogo e non nel pager. Il viewer le mostra a
@@ -104,7 +104,7 @@ internal fun OutsideCopyLayer(id: MediaId, services: ViewerServices, playback: V
     }
     Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp)) {
       GalleryChromeIconButton(
-        icon = Icons.Rounded.Close,
+        icon = FluidIcons.Close,
         contentDescription = stringResource(R.string.viewer_outside_copy_close),
         onClick = onClose,
       )

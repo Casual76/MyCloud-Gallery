@@ -7,30 +7,29 @@ import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
 import android.os.PersistableBundle
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.VerticalSplit
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.MotionPhotosOn
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarAction
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.model.GeoPoint
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.security.input.SensitiveClipboard
 import java.util.Locale
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.ContentCopy
+import dev.antigravity.fluidengine.ui.fluid.icons.ContentCut
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.Draw
+import dev.pampa.mycloudgallery.core.designsystem.icons.Fullscreen
+import dev.pampa.mycloudgallery.core.designsystem.icons.MotionPhotosOn
+import dev.pampa.mycloudgallery.core.designsystem.icons.TextFields
+import dev.pampa.mycloudgallery.core.designsystem.icons.VerticalSplit
 
 /**
  * Cosa il viewer puo' fare con un media, in questo momento (D13, menu a capacita'): **solo cio' che funziona**. Una voce
@@ -155,7 +154,7 @@ internal fun viewerMenuEntries(
         GalleryMenuEntry.Item(
           label = resources.getString(if (isFavorite) R.string.viewer_action_unfavorite else R.string.viewer_action_favorite),
           onClick = handlers.onToggleFavorite,
-          icon = if (isFavorite) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite,
+          icon = if (isFavorite) FluidIcons.Favorite else FluidIcons.Filled.Favorite,
         ),
       )
     }
@@ -164,46 +163,46 @@ internal fun viewerMenuEntries(
         GalleryMenuEntry.Item(
           label = resources.getString(if (secure) R.string.viewer_action_unhide else R.string.viewer_action_hide),
           onClick = handlers.onToggleHidden,
-          icon = if (secure) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+          icon = if (secure) FluidIcons.Visibility else FluidIcons.VisibilityOff,
         ),
       )
     }
   })
   groups.add(buildList<GalleryMenuEntry> {
     if (onPlayMotion != null) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.motion_play), onPlayMotion, Icons.Rounded.MotionPhotosOn))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.motion_play), onPlayMotion, FluidIcons.MotionPhotosOn))
     }
     if (onText != null) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.livetext_action), onText, Icons.Rounded.TextFields))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.livetext_action), onText, FluidIcons.TextFields))
     }
     if (onCutout != null) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.cutout_action), onCutout, Icons.Rounded.ContentCut))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.cutout_action), onCutout, FluidIcons.ContentCut))
     }
     if (capabilities.edit) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_markup), handlers.onMarkup, Icons.Rounded.Draw))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_markup), handlers.onMarkup, FluidIcons.Draw))
     }
     // Fase 5B (R35): «Chiedi ad Aria» sulla foto aperta. Mai dai Nascosti (D22): la foto di un'area protetta non esce verso PampAI.
     if (onAskAria != null && !secure) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_ask_aria), onAskAria, Icons.Rounded.AutoAwesome))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_ask_aria), onAskAria, FluidIcons.AutoAwesome))
     }
     if (capabilities.share) {
       val shareLabel = if (shareWithoutLocation) R.string.viewer_backup_action_share_no_location else R.string.viewer_action_share
-      add(GalleryMenuEntry.Item(resources.getString(shareLabel), handlers.onShare, Icons.Rounded.IosShare))
+      add(GalleryMenuEntry.Item(resources.getString(shareLabel), handlers.onShare, FluidIcons.IosShare))
     }
     if (capabilities.copy) {
       // Con "Rimuovi la posizione" acceso la voce c'e' solo se la copia passa dagli appunti delle integrazioni, che la tolgono: lo dice.
       val copyLabel = if (shareWithoutLocation) R.string.viewer_action_copy_no_location else R.string.viewer_action_copy
-      add(GalleryMenuEntry.Item(resources.getString(copyLabel), handlers.onCopy, Icons.Rounded.ContentCopy))
+      add(GalleryMenuEntry.Item(resources.getString(copyLabel), handlers.onCopy, FluidIcons.ContentCopy))
     }
     if (capabilities.download) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_download), handlers.onDownload, Icons.Rounded.Download))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_download), handlers.onDownload, FluidIcons.Download))
     }
     addAll(nasActions)
     addAll(backupActions)
     addAll(similarActions)
     addAll(analysisActions)
     addAll(albumActions)
-    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_info), handlers.onInfo, Icons.Rounded.Info))
+    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_action_info), handlers.onInfo, FluidIcons.Info))
   })
   groups.add(buildList<GalleryMenuEntry> {
     if (capabilities.trash) {
@@ -211,7 +210,7 @@ internal fun viewerMenuEntries(
         GalleryMenuEntry.Item(
           label = resources.getString(R.string.viewer_action_delete),
           onClick = handlers.onDelete,
-          icon = Icons.Rounded.DeleteForever,
+          icon = FluidIcons.DeleteForever,
           destructive = true,
         ),
       )
@@ -223,7 +222,7 @@ internal fun viewerMenuEntries(
     val entry = GalleryMenuEntry.Item(
       label = resources.getString(if (dock.docked) R.string.viewer_action_undock else R.string.viewer_action_dock),
       onClick = dock.onToggle,
-      icon = if (dock.docked) Icons.Rounded.Fullscreen else Icons.Rounded.VerticalSplit,
+      icon = if (dock.docked) FluidIcons.Fullscreen else FluidIcons.VerticalSplit,
     )
     groups.add(groups.size - 1, listOf(entry))
   }
@@ -244,26 +243,26 @@ internal fun viewerBarActions(
   onText: (() -> Unit)? = null,
 ): List<GalleryBarAction> = buildList {
   if (onText != null) {
-    add(GalleryBarAction(Icons.Rounded.TextFields, resources.getString(R.string.livetext_action), onText))
+    add(GalleryBarAction(FluidIcons.TextFields, resources.getString(R.string.livetext_action), onText))
   }
   if (capabilities.share) {
-    add(GalleryBarAction(Icons.Rounded.IosShare, resources.getString(R.string.viewer_action_share), handlers.onShare))
+    add(GalleryBarAction(FluidIcons.IosShare, resources.getString(R.string.viewer_action_share), handlers.onShare))
   }
   if (capabilities.edit) {
-    add(GalleryBarAction(Icons.Rounded.Tune, resources.getString(R.string.viewer_action_edit), handlers.onEdit))
+    add(GalleryBarAction(FluidIcons.Tune, resources.getString(R.string.viewer_action_edit), handlers.onEdit))
   }
   if (capabilities.favorite) {
     add(
       GalleryBarAction(
-        icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+        icon = if (isFavorite) FluidIcons.Filled.Favorite else FluidIcons.Favorite,
         contentDescription = resources.getString(if (isFavorite) R.string.viewer_action_unfavorite else R.string.viewer_action_favorite),
         onClick = handlers.onToggleFavorite,
       ),
     )
   }
-  add(GalleryBarAction(Icons.Rounded.Info, resources.getString(R.string.viewer_action_info), handlers.onInfo))
+  add(GalleryBarAction(FluidIcons.Info, resources.getString(R.string.viewer_action_info), handlers.onInfo))
   if (capabilities.trash) {
-    add(GalleryBarAction(Icons.Rounded.DeleteForever, resources.getString(R.string.viewer_action_delete), handlers.onDelete, destructive = true))
+    add(GalleryBarAction(FluidIcons.DeleteForever, resources.getString(R.string.viewer_action_delete), handlers.onDelete, destructive = true))
   }
 }
 

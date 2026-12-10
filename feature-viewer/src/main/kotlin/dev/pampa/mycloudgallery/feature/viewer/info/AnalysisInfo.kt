@@ -8,14 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +40,14 @@ import dev.pampa.mycloudgallery.feature.viewer.details.ViewerFormat
 import dev.pampa.mycloudgallery.feature.viewer.menu.MediaAnalysis
 import dev.pampa.mycloudgallery.feature.viewer.menu.MediaAnalysisHold
 import dev.pampa.mycloudgallery.feature.viewer.menu.MediaAnalysisKind
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.Remove
 
 // Pacchetto X (12/11/2026), grafica XU: lo stato dell'analisi del media aperto nel pannello informazioni. Una capsula sola, con **la piastrella
 // dell'analisi** (la foto con la lente, nella tinta della ricerca: la stessa icona della pagina "Analisi delle foto" e della nuvola) e **il segno di
@@ -89,22 +89,22 @@ internal fun analysisNote(format: ViewerFormat, media: MediaAnalysis, video: Boo
     MediaAnalysisKind.READY -> note(
       GalleryFooterTone.Calm,
       if (video) R.string.analysis_badge_ready_video else R.string.analysis_badge_ready_photo,
-      Icons.Rounded.Check,
+      FluidIcons.Check,
     )
-    MediaAnalysisKind.QUEUED -> note(GalleryFooterTone.Waiting, R.string.analysis_badge_queued, Icons.Rounded.HourglassTop)
+    MediaAnalysisKind.QUEUED -> note(GalleryFooterTone.Waiting, R.string.analysis_badge_queued, FluidIcons.HourglassTop)
     MediaAnalysisKind.FIRST -> note(
       GalleryFooterTone.Working,
       if (video) R.string.analysis_badge_first_video else R.string.analysis_badge_first_photo,
-      Icons.Rounded.HourglassTop,
+      FluidIcons.HourglassTop,
     )
-    MediaAnalysisKind.ANALYZING -> note(GalleryFooterTone.Working, R.string.analysis_badge_analyzing, Icons.Rounded.Sync, busy = true)
+    MediaAnalysisKind.ANALYZING -> note(GalleryFooterTone.Working, R.string.analysis_badge_analyzing, FluidIcons.Sync, busy = true)
     // Giro 2 (XU-13): il perche' in una riga.
-    MediaAnalysisKind.UNSUPPORTED -> note(GalleryFooterTone.Waiting, R.string.analysis_badge_unsupported, Icons.Rounded.Remove, why = R.string.analysis_unsupported_why)
-    MediaAnalysisKind.MODEL_MISSING -> note(GalleryFooterTone.Attention, R.string.analysis_badge_model_missing, Icons.Rounded.Download)
+    MediaAnalysisKind.UNSUPPORTED -> note(GalleryFooterTone.Waiting, R.string.analysis_badge_unsupported, FluidIcons.Remove, why = R.string.analysis_unsupported_why)
+    MediaAnalysisKind.MODEL_MISSING -> note(GalleryFooterTone.Attention, R.string.analysis_badge_model_missing, FluidIcons.Download)
     MediaAnalysisKind.NOT_HERE -> note(
       GalleryFooterTone.Waiting,
       if (video) R.string.analysis_badge_not_here_video else R.string.analysis_badge_not_here,
-      Icons.Rounded.Remove,
+      FluidIcons.Remove,
     )
   }
 }
@@ -159,7 +159,7 @@ internal fun AnalysisCapsule(badge: AnalysisBadge, onClick: (() -> Unit)?, actio
       horizontalArrangement = Arrangement.spacedBy(AnalysisCapsuleDimens.Gap),
     ) {
       GalleryIconTile(
-        icon = Icons.Rounded.ImageSearch,
+        icon = FluidIcons.ImageSearch,
         family = GalleryIconFamily.Search,
         size = AnalysisCapsuleDimens.Tile,
         status = badge.mark,
@@ -182,7 +182,7 @@ internal fun AnalysisCapsule(badge: AnalysisBadge, onClick: (() -> Unit)?, actio
           modifier = Modifier.weight(1f, fill = false),
         )
         if (onClick != null) {
-          Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null, tint = ink, modifier = Modifier.size(AnalysisCapsuleDimens.Action))
+          Icon(imageVector = FluidIcons.Filled.PlayArrow, contentDescription = null, tint = ink, modifier = Modifier.size(AnalysisCapsuleDimens.Action))
         }
       }
     }

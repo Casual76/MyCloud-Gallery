@@ -152,6 +152,10 @@ data class GalleryGridCellBadges(
  * (non e' ancora sul NAS, e' solo sul NAS, e' da verificare) e prendono il disco intero dei badge (22 dp, glifo 14);
  * gli altri sono lo stato di tutti i giorni (sul telefono e sul NAS, al sicuro) e prendono un disco piu' piccolo (18 dp,
  * glifo 12), cosi' una Libreria tutta al sicuro non e' una pioggia di segni.
+ *
+ * Wave 3 (Cantiere 8, la griglia senza «cruscotto tecnico»): **quando** un disco si vede lo dice [shownIn]. Lo stato di tutti
+ * i giorni ([Both], [Safe]) non si disegna piu'; [PhoneOnly] e [NasOnly] solo mentre si seleziona o con un filtro attivo (e' li'
+ * che serve sapere dove sta un media); [ToVerify] e [Problem] chiedono attenzione e restano sempre.
  */
 enum class GalleryPresence(val prominent: Boolean) {
   /** Solo sul telefono: non e' ancora sul NAS. */
@@ -175,7 +179,31 @@ enum class GalleryPresence(val prominent: Boolean) {
    * per posizione.
    */
   Problem(prominent = true),
+  ;
+
+  /**
+   * Wave 3 (Cantiere 8): se il disco si vede, con la griglia in selezione ([selecting]) o con un filtro attivo ([filtered]). Sul
+   * telefono e sul NAS, al sicuro: mai (era il «cruscotto tecnico» sopra ogni foto). Solo sul telefono, solo sul NAS: solo in
+   * selezione o con un filtro. Da verificare, problema del backup: sempre. Pura.
+   */
+  fun shownIn(selecting: Boolean, filtered: Boolean): Boolean = when (this) {
+    Both, Safe -> false
+    PhoneOnly, NasOnly -> selecting || filtered
+    ToVerify, Problem -> true
+  }
 }
+
+/** Wave 3: un disco che non si vede mai ([GalleryPresence.Both], [GalleryPresence.Safe]): le righe e le celle lo trattano come nessun disco. */
+internal val GalleryPresence.everShown: Boolean
+  get() = this != GalleryPresence.Both && this != GalleryPresence.Safe
+
+/** Wave 3: un disco che si vede solo in selezione o con un filtro: chi lo disegna deve leggere quei due stati, gli altri no. */
+internal val GalleryPresence.contextual: Boolean
+  get() = this == GalleryPresence.PhoneOnly || this == GalleryPresence.NasOnly
+
+/** Wave 3: la presenza da disegnare adesso, o null ([GalleryPresence.shownIn]). */
+internal fun GalleryPresence?.shownOrNull(selecting: Boolean, filtered: Boolean): GalleryPresence? =
+  this?.takeIf { it.shownIn(selecting, filtered) }
 
 /**
  * Cio' che la griglia condivide con tutte le sue celle: chi e' premuto, se si sta selezionando e cosa. Le celle lo
@@ -200,6 +228,13 @@ class GalleryGridInteractionState {
 
   /** Le chiavi selezionate. */
   var selectedKeys: Set<Any> by mutableStateOf(emptySet())
+
+  /**
+   * Wave 3 (Cantiere 8): la griglia mostra una vista **filtrata** (un filtro attivo). Con un filtro, come in selezione, le celle dicono se
+   * un media e' solo sul telefono o solo sul NAS ([GalleryPresence.shownIn]); fuori no. Falso di serie: una griglia che non lo imposta
+   * mostra quei due dischi solo in selezione. Lo leggono solo le celle (e le righe) con uno di quei due dischi.
+   */
+  var filterActive: Boolean by mutableStateOf(false)
 
   /**
    * La cella che non si disegna, o null (CU-1): quella da cui esce e in cui rientra la foto del viewer, che vola al suo posto. La cella resta
@@ -551,6 +586,9 @@ private class GalleryGridCellNode(
   private var inSelectionMode = false
   private var isHidden = false
 
+  /** Wave 3: il disco di presenza che la cella disegna adesso ([GalleryPresence.shownIn]); null = nessuno. E' dentro la cache del disegno. */
+  private var shownPresence: GalleryPresence? = null
+
   /** La dissolvenza della miniatura che arriva mentre la cella e' sullo schermo. */
   private val imageAlpha = Animatable(1f)
 
@@ -623,14 +661,26 @@ private class GalleryGridCellNode(
     var newMode = false
     var newSelected = false
     var newHidden = false
+    var newFiltered = false
+    val presence = badges.presence
     observeReads {
       newBitmap = image.value
       newPressed = interaction.pressedKey == key
       newMode = interaction.selectionMode
       newSelected = newMode && key in interaction.selectedKeys
       newHidden = interaction.hiddenKey == key
+      // Wave 3: il filtro si legge (e si osserva) solo se il disco di questa cella dipende da lui: un filtro che cambia non tocca le altre.
+      if (presence?.contextual == true) newFiltered = interaction.filterActive
     }
     val reduced = currentValueOf(LocalFluidMotionPolicy).reducedMotion
+
+    // Wave 3 (Cantiere 8): il disco di presenza e' nella cache del disegno; la si rifa' solo se il disco che si vede cambia davvero (entrare
+    // in selezione con un «solo sul NAS», un filtro che si accende), non per ogni cella a ogni cambio di modo.
+    val newShown = presence.shownOrNull(selecting = newMode, filtered = newFiltered)
+    if (newShown != shownPresence) {
+      shownPresence = newShown
+      cache.invalidateDrawCache()
+    }
 
     if (newBitmap !== bitmap) {
       val arriving = bitmap == null && newBitmap != null && !initial && !reduced
@@ -711,7 +761,7 @@ private class GalleryGridCellNode(
     val photo = bitmap ?: fallback
     val photoBrush = photo?.let { cropBrush(it, size) }
     val placeholderBrush = placeholder?.let { cropBrush(it, size) }
-    val badgeLayout = if (min(size.width, size.height) >= s.badgesMinSide) layoutBadges(s, badges, size) else null
+    val badgeLayout = if (min(size.width, size.height) >= s.badgesMinSide) layoutBadges(s, badges, shownPresence, size) else null
     val indicatorCenter = Offset(s.badgeInset + s.indicator / 2f, s.badgeInset + s.indicator / 2f)
 
     return onDrawBehind {
@@ -947,13 +997,15 @@ private fun startPadding(m: BadgeMetrics, copiesTextWidth: Float?): Float = if (
 /** Il numero delle copie come si scrive nella cella: da 2 a 99, poi "99+". */
 private fun copiesLabel(copies: Int): String = if (copies > MaxCopiesShown) "$MaxCopiesShown+" else copies.toString()
 
-/** I segni della cella, misurati e messi al loro posto da [badgeSlots]. */
-private fun CacheDrawScope.layoutBadges(s: GalleryGridCellStyle, badges: GalleryGridCellBadges, size: Size): BadgeLayout? {
+/**
+ * I segni della cella, misurati e messi al loro posto da [badgeSlots]. [presence] e' il disco che si vede adesso (Wave 3: quello dei segni,
+ * filtrato da [GalleryPresence.shownIn]), non quello dei segni cosi' com'e'.
+ */
+private fun CacheDrawScope.layoutBadges(s: GalleryGridCellStyle, badges: GalleryGridCellBadges, presence: GalleryPresence?, size: Size): BadgeLayout? {
   val glyphs = buildList {
     if (badges.favorite) add(s.favorite)
     if (badges.edited) add(s.edited)
   }
-  val presence = badges.presence
   val showCopies = badges.copies > 1
   if (glyphs.isEmpty() && badges.duration == null && presence == null && !showCopies) return null
   val text = badges.duration?.let { s.textMeasurer.measure(it, s.badgeText, maxLines = 1) }

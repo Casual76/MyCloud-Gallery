@@ -1,11 +1,6 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
 import android.app.Application
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +26,11 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
 
 /**
  * Le voci in piu' di Raccolte (`CollectionEntries`, solo dati) e la loro riga: le funzioni pure, e un'anteprima dell'integrazione
@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 class CollectionEntriesTest {
 
-  private fun entry(code: String, badge: Int = 0) = CollectionEntry(code, "Titolo $code", "Frase", Icons.Rounded.Folder, FluidTone.Primary, badge)
+  private fun entry(code: String, badge: Int = 0) = CollectionEntry(code, "Titolo $code", "Frase", FluidIcons.Folder, FluidTone.Primary, badge)
 
   @Test
   fun unaVoceSiTrovaPerCodiceEUnCodiceSconosciutoNonEUnaVoce() {
@@ -96,13 +96,13 @@ abstract class CollectionEntriesPreviewBase(private val dark: Boolean, private v
   private fun nasGroup(operations: Int) = CollectionEntryGroup(
     "Sul NAS",
     listOf(
-      CollectionEntry("nas/folders", "Cartelle NAS", "Sfoglia, crea, rinomina, sposta ed elimina", Icons.Rounded.Folder, FluidTone.Primary),
-      CollectionEntry("nas/space", "Spazio NAS", "Spazio libero, quota e file più grandi", Icons.Rounded.Storage, FluidTone.Info),
-      CollectionEntry("nas/trash", "Eliminati di recente del NAS", "Il cestino del NAS: 30 giorni per ripensarci", Icons.Rounded.Delete, FluidTone.Danger),
+      CollectionEntry("nas/folders", "Cartelle NAS", "Sfoglia, crea, rinomina, sposta ed elimina", FluidIcons.Folder, FluidTone.Primary),
+      CollectionEntry("nas/space", "Spazio NAS", "Spazio libero, quota e file più grandi", FluidIcons.Dns, FluidTone.Info),
+      CollectionEntry("nas/trash", "Eliminati di recente del NAS", "Il cestino del NAS: 30 giorni per ripensarci", FluidIcons.Delete, FluidTone.Danger),
       CollectionEntry(
         "nas/operations", "Operazioni in corso",
         if (operations > 0) "$operations in corso adesso" else "Quello che sta facendo il NAS per te",
-        Icons.Rounded.Sync, FluidTone.Success, badge = operations,
+        FluidIcons.Sync, FluidTone.Success, badge = operations,
       ),
     ),
   )

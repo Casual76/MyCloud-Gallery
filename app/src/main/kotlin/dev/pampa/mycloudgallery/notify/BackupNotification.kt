@@ -63,13 +63,17 @@ object BackupNotification {
   fun stopAction(context: Context, incoming: Boolean = false): String =
     context.packageName + if (incoming) ACTION_INCOMING_STOP_SUFFIX else ACTION_STOP_SUFFIX
 
-  fun build(context: Context, progress: BackupProgress, stopping: Boolean = false): Notification {
+  /**
+   * Il testo della notifica (solo numeri e frasi fisse): lo stesso per la notifica classica e per il Live Update (Wave 3, `LiveJobUpdates`).
+   * Con [live] la pausa non si ripete: il Live Update la dice da se' («In pausa · …»).
+   */
+  fun text(context: Context, progress: BackupProgress, stopping: Boolean = false, live: Boolean = false): String {
     val app = context.applicationContext ?: context
-    if (progress.incoming) return buildIncoming(app, progress, stopping)
-    val text = when {
+    if (progress.incoming) return incomingText(app, progress, stopping)
+    return when {
       stopping -> app.getString(R.string.notify_backup_stopping)
-      progress.userPaused -> app.getString(R.string.notify_backup_user_paused)
-      progress.paused -> app.getString(R.string.notify_backup_paused)
+      progress.userPaused -> app.getString(if (live) R.string.notify_live_backup_user_paused else R.string.notify_backup_user_paused)
+      progress.paused -> app.getString(if (live) R.string.notify_live_backup_paused else R.string.notify_backup_paused)
       !progress.running -> app.getString(R.string.notify_backup_starting)
       else -> app.resources.getQuantityString(
         R.plurals.notify_backup_progress,
@@ -78,6 +82,12 @@ object BackupNotification {
         GalleryNumbers.format(progress.total),
       )
     }
+  }
+
+  fun build(context: Context, progress: BackupProgress, stopping: Boolean = false): Notification {
+    val app = context.applicationContext ?: context
+    if (progress.incoming) return buildIncoming(app, progress, stopping)
+    val text = text(app, progress, stopping)
     val publicVersion = NotificationCompat.Builder(app, AppNotifications.CHANNEL_BACKUP)
       .setSmallIcon(R.drawable.ic_stat_gallery)
       .setContentTitle(app.getString(R.string.notify_backup_title))
@@ -103,7 +113,7 @@ object BackupNotification {
   }
 
   /** IN-7: la notifica dei file ricevuti: "N di M", solo numeri, e un "Ferma" che ferma solo loro. */
-  private fun buildIncoming(app: Context, progress: BackupProgress, stopping: Boolean): Notification {
+  private fun incomingText(app: Context, progress: BackupProgress, stopping: Boolean): String {
     val base = when {
       stopping -> app.getString(R.string.notify_incoming_stopping)
       !progress.running -> app.getString(R.string.notify_incoming_starting)
@@ -115,11 +125,15 @@ object BackupNotification {
       )
     }
     // IN-7: un file che non si e' caricato non e' "fatto": la notifica lo dice (solo il numero), e il tocco apre l'app, che porta a "Ricevuti in coda".
-    val text = if (progress.problems > 0 && !stopping) {
+    return if (progress.problems > 0 && !stopping) {
       base + " · " + app.resources.getQuantityString(R.plurals.notify_incoming_problems, progress.problems, GalleryNumbers.format(progress.problems))
     } else {
       base
     }
+  }
+
+  private fun buildIncoming(app: Context, progress: BackupProgress, stopping: Boolean): Notification {
+    val text = incomingText(app, progress, stopping)
     val publicVersion = NotificationCompat.Builder(app, AppNotifications.CHANNEL_BACKUP)
       .setSmallIcon(R.drawable.ic_stat_gallery)
       .setContentTitle(app.getString(R.string.notify_incoming_title))

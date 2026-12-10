@@ -6,12 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Compare
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,6 +32,12 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.OnboardingDimens
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Inbox
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Refresh
+import dev.pampa.mycloudgallery.core.designsystem.icons.Compare
+import dev.pampa.mycloudgallery.core.designsystem.icons.TaskAlt
 
 /**
  * In attesa dell'approvazione (§2.2, E-S14): il **codice** da far confrontare all'admin, grande, e il **QR della
@@ -116,7 +116,7 @@ fun AwaitingApprovalScreen(
           title = stringResource(R.string.awaiting_step_request),
           subtitle = stringResource(R.string.awaiting_step_request_detail),
           tone = FluidTone.Primary,
-          leading = { Icon(Icons.Rounded.Inbox, contentDescription = null) },
+          leading = { Icon(FluidIcons.Inbox, contentDescription = null) },
           disclosure = false,
         )
         FluidListDivider()
@@ -124,7 +124,7 @@ fun AwaitingApprovalScreen(
           title = stringResource(R.string.awaiting_step_compare),
           subtitle = stringResource(R.string.awaiting_step_compare_detail),
           tone = FluidTone.Primary,
-          leading = { Icon(Icons.Rounded.Compare, contentDescription = null) },
+          leading = { Icon(FluidIcons.Compare, contentDescription = null) },
           disclosure = false,
         )
         FluidListDivider()
@@ -132,7 +132,7 @@ fun AwaitingApprovalScreen(
           title = stringResource(R.string.awaiting_step_approve),
           subtitle = stringResource(R.string.awaiting_step_approve_detail),
           tone = FluidTone.Primary,
-          leading = { Icon(Icons.Rounded.TaskAlt, contentDescription = null) },
+          leading = { Icon(FluidIcons.TaskAlt, contentDescription = null) },
           disclosure = false,
         )
       }
@@ -143,7 +143,7 @@ fun AwaitingApprovalScreen(
           title = stringResource(R.string.awaiting_waiting),
           subtitle = stringResource(R.string.awaiting_waiting_detail),
           tone = FluidTone.Neutral,
-          leading = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+          leading = { Icon(FluidIcons.Lock, contentDescription = null) },
           badge = { FluidSpinner() },
           disclosure = false,
         )
@@ -153,7 +153,7 @@ fun AwaitingApprovalScreen(
       item(key = "renew") {
         NoticeCard(
           tone = NoticeTone.Info,
-          icon = Icons.Rounded.Refresh,
+          icon = FluidIcons.Refresh,
           title = stringResource(R.string.awaiting_renew_title),
           body = stringResource(R.string.awaiting_renew_detail),
         ) {

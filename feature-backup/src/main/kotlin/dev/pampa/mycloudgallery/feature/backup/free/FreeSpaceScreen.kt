@@ -1,5 +1,14 @@
 package dev.pampa.mycloudgallery.feature.backup.free
 
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.glyph
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
@@ -8,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.pampa.mycloudgallery.feature.backup.ui.LocalBackupCovers
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.rounded.DeleteForever
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import androidx.compose.foundation.layout.Box
@@ -19,14 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -222,41 +222,33 @@ internal fun FreeSpaceScreen(
       onBack = onBack,
       backdropOut = backdropOut,
       hostPadding = hostPadding,
-    ) { insets ->
-      Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-          modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
-          contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
-          verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
-        ) {
-          when (state) {
-            FreeSpaceUi.Idle -> item(key = "idle") {
-              BackupCard(
-                tone = BackupTone.Working,
-                glyph = Icons.Rounded.CleaningServices,
-                title = stringResource(R.string.backup_free_idle_title),
-                detail = stringResource(R.string.backup_free_idle_detail),
-                busy = true,
-              )
-            }
-            is FreeSpaceUi.Summary -> summary(state, actions, manageMediaOffer)
-            is FreeSpaceUi.Guarding -> progress(state.done, state.total, bytes = null, actions = actions, waitingForBackup = state.waitingForBackup)
-            is FreeSpaceUi.Verifying -> progress(state.done, state.total, bytes = state.bytes, actions = actions)
-            is FreeSpaceUi.Ready -> ready(state, nowMs, actions)
-            is FreeSpaceUi.Confirming -> item(key = "confirming") {
-              BackupCard(
-                tone = BackupTone.Working,
-                // I6 (CU-33): aspetto la risposta al dialogo del telefono: l'attesa e' la clessidra comune.
-                glyph = GalleryIconStatus.Waiting.glyph(),
-                title = stringResource(R.string.backup_free_confirming_title),
-                detail = stringResource(R.string.backup_free_confirming_detail, state.batch, state.of),
-                busy = true,
-              )
-            }
-            is FreeSpaceUi.Done -> done(state, actions)
-            is FreeSpaceUi.Blocked -> blocked(state, actions)
-          }
+    ) {
+      when (state) {
+        FreeSpaceUi.Idle -> item(key = "idle") {
+          BackupCard(
+            tone = BackupTone.Working,
+            glyph = FluidIcons.CleaningServices,
+            title = stringResource(R.string.backup_free_idle_title),
+            detail = stringResource(R.string.backup_free_idle_detail),
+            busy = true,
+          )
         }
+        is FreeSpaceUi.Summary -> summary(state, actions, manageMediaOffer)
+        is FreeSpaceUi.Guarding -> progress(state.done, state.total, bytes = null, actions = actions, waitingForBackup = state.waitingForBackup)
+        is FreeSpaceUi.Verifying -> progress(state.done, state.total, bytes = state.bytes, actions = actions)
+        is FreeSpaceUi.Ready -> ready(state, nowMs, actions)
+        is FreeSpaceUi.Confirming -> item(key = "confirming") {
+          BackupCard(
+            tone = BackupTone.Working,
+            // I6 (CU-33): aspetto la risposta al dialogo del telefono: l'attesa e' la clessidra comune.
+            glyph = GalleryIconStatus.Waiting.glyph(),
+            title = stringResource(R.string.backup_free_confirming_title),
+            detail = stringResource(R.string.backup_free_confirming_detail, state.batch, state.of),
+            busy = true,
+          )
+        }
+        is FreeSpaceUi.Done -> done(state, actions)
+        is FreeSpaceUi.Blocked -> blocked(state, actions)
       }
     }
     val doneState = celebrate
@@ -286,14 +278,14 @@ internal fun StrongWarning(permanent: Boolean, modifier: Modifier = Modifier) {
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap)) {
     BackupCard(
       tone = BackupTone.Alarm,
-      glyph = Icons.Rounded.Warning,
+      glyph = FluidIcons.Warning,
       title = stringResource(R.string.backup_free_warning_title),
       detail = stringResource(R.string.backup_free_warning_detail),
     )
     if (permanent) {
       BackupCard(
         tone = BackupTone.Alarm,
-        glyph = Icons.Rounded.ErrorOutline,
+        glyph = FluidIcons.Error,
         title = stringResource(R.string.backup_free_permanent_title),
         detail = stringResource(R.string.backup_free_permanent_detail),
       )
@@ -332,7 +324,7 @@ private fun LazyListScope.summary(state: FreeSpaceUi.Summary, actions: FreeSpace
         size = FluidButtonSize.Large,
         fillWidth = true,
         enabled = plan.itemCount > 0,
-        leading = { Icon(imageVector = Icons.Rounded.CleaningServices, contentDescription = null) },
+        leading = { Icon(imageVector = FluidIcons.CleaningServices, contentDescription = null) },
       )
       FluidButton(
         text = stringResource(R.string.backup_free_action_now),
@@ -341,7 +333,7 @@ private fun LazyListScope.summary(state: FreeSpaceUi.Summary, actions: FreeSpace
         size = FluidButtonSize.Large,
         fillWidth = true,
         enabled = plan.itemCount > 0,
-        leading = { Icon(imageVector = Icons.Rounded.DeleteForever, contentDescription = null) },
+        leading = { Icon(imageVector = FluidIcons.DeleteForever, contentDescription = null) },
       )
     }
   }
@@ -350,7 +342,7 @@ private fun LazyListScope.summary(state: FreeSpaceUi.Summary, actions: FreeSpace
     item(key = "manage-media") {
       BackupCard(
         tone = BackupTone.Calm,
-        glyph = Icons.Rounded.Shield,
+        glyph = FluidIcons.Shield,
         title = stringResource(R.string.backup_free_manage_media_title),
         detail = stringResource(R.string.backup_free_manage_media_detail),
         actions = {
@@ -414,7 +406,7 @@ private fun LazyListScope.progress(done: Int, total: Int, bytes: Long?, actions:
   item(key = "progress") {
     BackupCard(
       tone = BackupTone.Working,
-      glyph = Icons.Rounded.Shield,
+      glyph = FluidIcons.Shield,
       title = stringResource(if (bytes == null) R.string.backup_free_guarding_title else R.string.backup_free_verifying_title),
       detail = if (bytes == null) {
         val counts = stringResource(R.string.backup_free_guarding_detail, BackupText.count(done), BackupText.count(total))
@@ -438,7 +430,7 @@ private fun LazyListScope.ready(state: FreeSpaceUi.Ready, nowMs: Long, actions: 
     val moreBatches = state.batchesDone > 0
     BackupCard(
       tone = if (state.permanent) BackupTone.Alarm else BackupTone.Calm,
-      glyph = Icons.Rounded.CleaningServices,
+      glyph = FluidIcons.CleaningServices,
       title = pluralStringResource(R.plurals.backup_free_ready_title, state.items, BackupText.count(state.items), BackupText.size(state.bytes)),
       detail = buildString {
         append(stringResource(if (state.permanent) R.string.backup_free_ready_detail_now else R.string.backup_free_ready_detail_trash))
@@ -469,7 +461,7 @@ private fun LazyListScope.done(state: FreeSpaceUi.Done, actions: FreeSpaceAction
     val nothing = state.items == 0
     BackupCard(
       tone = if (nothing) BackupTone.Waiting else BackupTone.Calm,
-      glyph = if (nothing) Icons.Rounded.Shield else Icons.Rounded.CheckCircle,
+      glyph = if (nothing) FluidIcons.Shield else FluidIcons.Filled.CheckCircle,
       title = when {
         // LS-7: "non e' cambiato niente" solo se davvero niente e' stato tolto; dopo un primo lotto liberato si dice quanto.
         state.cancelled && nothing -> stringResource(R.string.backup_free_done_cancelled_title)
@@ -557,15 +549,15 @@ private class BlockedText(
 
 private fun blockedText(reason: FreeSpaceBlockedBy): BlockedText = when (reason) {
   FreeSpaceBlockedBy.AREA_FROZEN -> BlockedText(
-    BackupTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_free_blocked_frozen_title, R.string.backup_free_blocked_frozen_detail,
+    BackupTone.Alarm, FluidIcons.Error, R.string.backup_free_blocked_frozen_title, R.string.backup_free_blocked_frozen_detail,
     R.string.backup_free_blocked_frozen_action to { actions -> actions.perform(BackupAction.DIAGNOSTICS) },
   )
   FreeSpaceBlockedBy.NAS_UNREACHABLE -> BlockedText(
-    BackupTone.Attention, Icons.Rounded.CloudOff, R.string.backup_free_blocked_nas_title, R.string.backup_free_blocked_nas_detail,
+    BackupTone.Attention, FluidIcons.CloudOff, R.string.backup_free_blocked_nas_title, R.string.backup_free_blocked_nas_detail,
     R.string.backup_free_blocked_retry to { actions -> actions.reload() },
   )
   FreeSpaceBlockedBy.CONFIRMATION_REJECTED -> BlockedText(
-    BackupTone.Attention, Icons.Rounded.Warning, R.string.backup_free_blocked_rejected_title, R.string.backup_free_blocked_rejected_detail,
+    BackupTone.Attention, FluidIcons.Warning, R.string.backup_free_blocked_rejected_title, R.string.backup_free_blocked_rejected_detail,
     R.string.backup_free_blocked_retry to { actions -> actions.reload() },
   )
   // I6 (CU-33): le due attese (il backup non ancora pronto, il telefono che non puo') con la clessidra comune; la verifica scaduta resta l'orologio
@@ -577,7 +569,7 @@ private fun blockedText(reason: FreeSpaceBlockedBy): BlockedText = when (reason)
     BackupTone.Waiting, GalleryIconStatus.Waiting.glyph(), R.string.backup_free_blocked_dialog_title, R.string.backup_free_blocked_dialog_detail,
   )
   FreeSpaceBlockedBy.EXPIRED -> BlockedText(
-    BackupTone.Attention, Icons.Rounded.Schedule, R.string.backup_free_blocked_expired_title, R.string.backup_free_blocked_expired_detail,
+    BackupTone.Attention, FluidIcons.Schedule, R.string.backup_free_blocked_expired_title, R.string.backup_free_blocked_expired_detail,
     R.string.backup_free_blocked_restart to { actions -> actions.reload() },
   )
 }

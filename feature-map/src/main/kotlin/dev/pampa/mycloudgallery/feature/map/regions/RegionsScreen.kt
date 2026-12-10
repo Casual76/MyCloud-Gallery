@@ -6,12 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.LocationSearching
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -39,10 +33,14 @@ import dev.pampa.mycloudgallery.core.map.contract.RegionState
 import dev.pampa.mycloudgallery.core.map.contract.RegionStatus
 import dev.pampa.mycloudgallery.feature.map.R
 import dev.pampa.mycloudgallery.feature.map.ui.MapDimens
-import androidx.compose.material.icons.rounded.TravelExplore
 import dev.pampa.mycloudgallery.feature.map.ui.MapFigureState
-import androidx.compose.material.icons.rounded.HourglassTop
 import dev.pampa.mycloudgallery.core.map.contract.RegionStop
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudDownload
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.TravelExplore
+import dev.pampa.mycloudgallery.core.designsystem.icons.Update
 
 // ZONE SENZA INTERNET: LA PAGINA (Fase 9, P5; docs/fase9-progetto.md §2.9, D26; decisione dell'utente del 31/10). Righe raggruppate di Fluid (come Impostazioni -> Mappa, regola 2 del design system: il tono
 // sulla piastrella, mai sulla riga): le zone scaricate (con l'avanzamento), le 20 regioni italiane, i paesi vicini e "La zona attorno a un luogo" (ricerca per nome, raggio di 15, 30 o 60 km). Ogni riga
@@ -130,7 +128,7 @@ private fun LazyListScope.catalogPage(ui: RegionsUi, handlers: RegionsHandlers) 
         title = stringResource(R.string.regions_around_row),
         subtitle = stringResource(R.string.regions_around_detail),
         tone = FluidTone.Info,
-        leading = { Icon(imageVector = Icons.Rounded.LocationSearching, contentDescription = null) },
+        leading = { Icon(imageVector = FluidIcons.LocationSearching, contentDescription = null) },
         onClick = handlers::onOpenAround,
       )
     }
@@ -156,7 +154,7 @@ private fun MessageRow(message: RegionMessage, handlers: RegionsHandlers) {
       title = text,
       subtitle = stringResource(R.string.regions_msg_dismiss),
       tone = FluidTone.Warning,
-      leading = { Icon(imageVector = Icons.Rounded.Pause, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Filled.Pause, contentDescription = null) },
       onClick = handlers::onDismissMessage,
       disclosure = false,
     )
@@ -201,12 +199,12 @@ private fun DownloadedRow(state: RegionState, handlers: RegionsHandlers) {
 
 private fun downloadedText(resources: Resources, state: RegionState) = when (state.status) {
   RegionStatus.READY ->
-    resources.getString(R.string.regions_row_ready, RegionText.size(resources, state.bytes), RegionText.detail(resources, state.maxZoom)) to Icons.Rounded.CheckCircle
-  RegionStatus.NEEDS_UPDATE -> resources.getString(R.string.regions_row_needs_update, RegionText.size(resources, state.bytes)) to Icons.Rounded.Update
-  RegionStatus.DOWNLOADING -> resources.getString(R.string.regions_row_downloading, state.percent) to Icons.Rounded.CloudDownload
+    resources.getString(R.string.regions_row_ready, RegionText.size(resources, state.bytes), RegionText.detail(resources, state.maxZoom)) to FluidIcons.Filled.CheckCircle
+  RegionStatus.NEEDS_UPDATE -> resources.getString(R.string.regions_row_needs_update, RegionText.size(resources, state.bytes)) to FluidIcons.Update
+  RegionStatus.DOWNLOADING -> resources.getString(R.string.regions_row_downloading, state.percent) to FluidIcons.CloudDownload
   // Giro 3: una zona che riprende da sola (all'apertura, quando torna il Wi-Fi) aspetta: la clessidra; quella che vuole un tocco e' in pausa: le barre.
   RegionStatus.PARTIAL -> resources.getString(R.string.regions_row_partial, state.percent, RegionText.stop(resources, state.stop)) to
-    if (state.stop == null || state.stop == RegionStop.INTERRUPTED || state.stop == RegionStop.NETWORK) Icons.Rounded.HourglassTop else Icons.Rounded.Pause
+    if (state.stop == null || state.stop == RegionStop.INTERRUPTED || state.stop == RegionStop.NETWORK) FluidIcons.HourglassTop else FluidIcons.Filled.Pause
 }
 
 @Composable
@@ -219,7 +217,7 @@ private fun OfferGroup(offers: List<RegionOffer>, handlers: RegionsHandlers) {
         title = RegionText.title(resources, offer.spec),
         subtitle = offerSubtitle(resources, offer),
         tone = if (offer.present != null) FluidTone.Success else FluidTone.Neutral,
-        leading = { Icon(imageVector = if (offer.present != null) Icons.Rounded.CheckCircle else Icons.Rounded.CloudDownload, contentDescription = null) },
+        leading = { Icon(imageVector = if (offer.present != null) FluidIcons.Filled.CheckCircle else FluidIcons.CloudDownload, contentDescription = null) },
         onClick = { handlers.onCatalog(offer.spec) },
       )
     }
@@ -242,7 +240,7 @@ private fun LazyListScope.aroundPage(around: AroundState, handlers: RegionsHandl
   item(key = "message") { FluidSectionFootnote(text = stringResource(R.string.regions_around_note)) }
   if (!around.available) {
     // Giro 2 (CS-17): la forma unica degli stati vuoti. Il titolo dice lo stato (quello della pagina e' gia' sopra): nessuna frase.
-    item(key = "unavailable") { MapFigureState(icon = Icons.Rounded.TravelExplore, title = stringResource(R.string.regions_around_unavailable_title)) }
+    item(key = "unavailable") { MapFigureState(icon = FluidIcons.TravelExplore, title = stringResource(R.string.regions_around_unavailable_title)) }
     return
   }
   if (around.picked == null) {
@@ -280,7 +278,7 @@ private fun LazyListScope.aroundPage(around: AroundState, handlers: RegionsHandl
           title = picked.name,
           subtitle = stringResource(R.string.regions_around_change),
           tone = FluidTone.Info,
-          leading = { Icon(imageVector = Icons.Rounded.LocationSearching, contentDescription = null) },
+          leading = { Icon(imageVector = FluidIcons.LocationSearching, contentDescription = null) },
           onClick = handlers::onChangePlace,
         )
       }
@@ -301,7 +299,7 @@ private fun LazyListScope.aroundPage(around: AroundState, handlers: RegionsHandl
               else -> resources.getString(R.string.regions_row_offer, RegionText.approx(resources, estimate.bytes), RegionText.detail(resources, estimate.maxZoom))
             },
             tone = if (offer.present != null) FluidTone.Success else FluidTone.Neutral,
-            leading = { Icon(imageVector = Icons.Rounded.CloudDownload, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.CloudDownload, contentDescription = null) },
             onClick = { handlers.onRadius(offer) },
           )
         }

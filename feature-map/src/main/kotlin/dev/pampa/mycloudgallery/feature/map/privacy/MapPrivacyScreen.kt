@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.map.privacy
 
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -27,6 +25,8 @@ import dev.pampa.mycloudgallery.feature.map.contract.MapPrivacyState
 import dev.pampa.mycloudgallery.feature.map.ui.MapDimens
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
 import dev.pampa.mycloudgallery.feature.map.ui.MapFigureState
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudDownload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // IMPOSTAZIONI -> MAPPA (Fase 9, P4; docs/fase9-progetto.md §1.5 `MapPrivacyState`, §2.8, D24, Q1 (c)). Righe raggruppate di Fluid (regola 2 del design system: il tono sulla piastrella, mai sulla riga): l'interruttore
 // della mappa dettagliata con la nota breve sotto (cosa esce, a chi, come evitarlo), "Solo sul Wi-Fi" con l'avviso sul consumo di dati quando e' spento, "Zone senza Internet". Ogni controllo e' da almeno 48 dp e
@@ -120,7 +120,7 @@ private fun LazyListScope.shown(state: MapPrivacyState.Shown, handlers: MapPriva
         title = stringResource(R.string.mappa_settings_zones),
         subtitle = zonesDetail(state.regions),
         tone = FluidTone.Info,
-        leading = { Icon(imageVector = Icons.Rounded.CloudDownload, contentDescription = null) },
+        leading = { Icon(imageVector = FluidIcons.CloudDownload, contentDescription = null) },
         onClick = handlers::onOpenRegions,
       )
     }

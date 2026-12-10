@@ -1,12 +1,5 @@
 package dev.pampa.mycloudgallery.feature.backup.versions
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Photo
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +16,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.Layers
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -35,6 +33,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.VersionArea
 import dev.pampa.mycloudgallery.core.backup.contract.VersionEntry
 import dev.pampa.mycloudgallery.core.backup.contract.VersionPlace
 import dev.pampa.mycloudgallery.core.backup.contract.VersionRole
+import dev.pampa.mycloudgallery.core.designsystem.icons.Photo
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
@@ -152,7 +151,7 @@ internal fun VersionsSheet(
 internal fun VersionsSheetContent(state: VersionsUi, taps: ConfirmTaps?, actions: VersionsSheetActions, modifier: Modifier = Modifier) {
   when (state) {
     VersionsUi.Loading -> BusySheet(
-      icon = Icons.Rounded.History,
+      icon = FluidIcons.History,
       title = stringResource(R.string.backup_versions_loading_title),
       detail = stringResource(R.string.backup_versions_loading_detail),
       onClose = actions.close,
@@ -167,14 +166,14 @@ internal fun VersionsSheetContent(state: VersionsUi, taps: ConfirmTaps?, actions
     is VersionsUi.Listing -> ListingContent(state, actions, modifier)
     is VersionsUi.ConfirmRestore -> ConfirmContent(state, taps, actions, modifier)
     is VersionsUi.AwaitingSystemDialog -> BusySheet(
-      icon = Icons.Rounded.Restore,
+      icon = FluidIcons.History,
       title = stringResource(R.string.backup_versions_waiting_title),
       detail = stringResource(R.string.backup_versions_waiting_detail),
       onClose = null,
       modifier = modifier,
     )
     is VersionsUi.Restoring -> BusySheet(
-      icon = Icons.Rounded.Restore,
+      icon = FluidIcons.History,
       title = stringResource(R.string.backup_versions_restoring_title),
       detail = stringResource(R.string.backup_versions_restoring_detail),
       onClose = null,
@@ -191,7 +190,7 @@ private fun ListingContent(state: VersionsUi.Listing, actions: VersionsSheetActi
   val plan = state.plan
   val shown = plan.shownOrder()
   GallerySheetScaffold(
-    icon = Icons.Rounded.History,
+    icon = FluidIcons.History,
     tone = GallerySheetTone.Brand,
     title = stringResource(R.string.backup_versions_title),
     message = stringResource(R.string.backup_versions_message),
@@ -204,7 +203,7 @@ private fun ListingContent(state: VersionsUi.Listing, actions: VersionsSheetActi
             title = stringResource(R.string.backup_versions_empty_title),
             subtitle = stringResource(R.string.backup_versions_empty_detail),
             tone = FluidTone.Neutral,
-            leading = { Icon(imageVector = Icons.Rounded.Layers, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.Layers, contentDescription = null) },
             disclosure = false,
           )
         }
@@ -225,7 +224,7 @@ private fun ListingContent(state: VersionsUi.Listing, actions: VersionsSheetActi
             title = stringResource(R.string.backup_versions_intermediates_note),
             subtitle = "",
             tone = FluidTone.Neutral,
-            leading = { Icon(imageVector = Icons.Rounded.Layers, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.Layers, contentDescription = null) },
             disclosure = false,
           )
         }
@@ -290,9 +289,9 @@ private fun roleRes(entry: VersionEntry): Int = when {
 }
 
 private fun roleIcon(entry: VersionEntry) = when {
-  entry.role == VersionRole.ORIGINAL -> Icons.Rounded.History
-  entry.isCurrent -> Icons.Rounded.Photo
-  else -> Icons.Rounded.Layers
+  entry.role == VersionRole.ORIGINAL -> FluidIcons.History
+  entry.isCurrent -> FluidIcons.Photo
+  else -> FluidIcons.Layers
 }
 
 /** "sul telefono e sul NAS", "nella cartella Versioni": dove sta una versione, in una frase. */
@@ -320,7 +319,7 @@ private fun AreaNote(area: VersionArea) {
         title = stringResource(R.string.backup_versions_area_common_title),
         subtitle = stringResource(R.string.backup_versions_area_common_detail),
         tone = FluidTone.Info,
-        leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+        leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
         disclosure = false,
       )
     }
@@ -329,7 +328,7 @@ private fun AreaNote(area: VersionArea) {
         title = stringResource(R.string.backup_versions_area_read_only_title),
         subtitle = stringResource(R.string.backup_versions_area_read_only_detail),
         tone = FluidTone.Warning,
-        leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+        leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
         disclosure = false,
       )
     }
@@ -359,7 +358,7 @@ private fun RestoreReason(restore: RestoreAvailability) {
       title = stringResource(reason),
       subtitle = "",
       tone = if (restore == RestoreAvailability.ALREADY_ORIGINAL) FluidTone.Neutral else FluidTone.Warning,
-      leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
       disclosure = false,
     )
   }
@@ -380,7 +379,7 @@ private fun MessageGroup(message: VersionsMessage) {
       title = stringResource(text),
       subtitle = "",
       tone = FluidTone.Warning,
-      leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
       disclosure = false,
     )
   }
@@ -392,7 +391,7 @@ private fun MessageGroup(message: VersionsMessage) {
 private fun ConfirmContent(state: VersionsUi.ConfirmRestore, taps: ConfirmTaps?, actions: VersionsSheetActions, modifier: Modifier) {
   val plan = state.plan
   GallerySheetScaffold(
-    icon = Icons.Rounded.Restore,
+    icon = FluidIcons.History,
     tone = GallerySheetTone.Caution,
     title = stringResource(R.string.backup_versions_confirm_title),
     message = stringResource(R.string.backup_versions_confirm_message),
@@ -415,7 +414,7 @@ private fun ConfirmContent(state: VersionsUi.ConfirmRestore, taps: ConfirmTaps?,
             title = stringResource(R.string.backup_versions_confirm_phone_title),
             subtitle = stringResource(R.string.backup_versions_confirm_phone_detail),
             tone = FluidTone.Info,
-            leading = { Icon(imageVector = Icons.Rounded.Photo, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.Photo, contentDescription = null) },
             titleMaxLines = 2,
             disclosure = false,
           )
@@ -460,7 +459,7 @@ private fun ConfirmRow(titleRes: Int, entry: VersionEntry) {
 private fun RestoredContent(state: VersionsUi.Restored, actions: VersionsSheetActions, modifier: Modifier) {
   val swapPending = state.kept == PhoneKeptReason.SWAP_NOT_FINISHED
   GallerySheetScaffold(
-    icon = Icons.Rounded.CheckCircle,
+    icon = FluidIcons.Filled.CheckCircle,
     tone = GallerySheetTone.Brand,
     title = stringResource(if (swapPending) R.string.backup_versions_started_title else R.string.backup_versions_done_title),
     message = stringResource(if (swapPending) R.string.backup_versions_started_detail else R.string.backup_versions_done_detail),
@@ -472,7 +471,7 @@ private fun RestoredContent(state: VersionsUi.Restored, actions: VersionsSheetAc
             title = stringResource(keptRes(reason)),
             subtitle = "",
             tone = FluidTone.Info,
-            leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
             disclosure = false,
           )
         }
@@ -521,7 +520,7 @@ private fun BusySheet(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 @Composable
 private fun NoticeSheet(title: String, detail: String, onClose: () -> Unit, modifier: Modifier) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.History,
+    icon = FluidIcons.History,
     tone = GallerySheetTone.Brand,
     title = stringResource(R.string.backup_versions_title),
     message = null,
@@ -532,7 +531,7 @@ private fun NoticeSheet(title: String, detail: String, onClose: () -> Unit, modi
           title = title,
           subtitle = detail,
           tone = FluidTone.Neutral,
-          leading = { Icon(imageVector = Icons.Rounded.Layers, contentDescription = null) },
+          leading = { Icon(imageVector = FluidIcons.Layers, contentDescription = null) },
           disclosure = false,
         )
       }

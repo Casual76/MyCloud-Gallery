@@ -6,19 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.NetworkCell
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +32,19 @@ import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryNoticeProgress
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryVideoBar
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryViewerChrome
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryViewerNotice
+import dev.antigravity.fluidengine.ui.fluid.icons.CalendarMonth
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.NetworkCell
 
 /**
  * Il gruppo **Viewer** del catalogo (Fase 3, P8): il chrome sulla foto, la barra del video, il pannello informazioni e
@@ -77,17 +77,17 @@ private fun ChromeStage(scene: SampleScene) {
       onClose = {},
       topActions = {
         GalleryBarButton(
-          icon = Icons.Rounded.Info,
+          icon = FluidIcons.Info,
           contentDescription = stringResource(R.string.bar_action_info),
           onClick = {},
         )
         GalleryMenuButton(entries = sampleViewerMenu(), backdrop = backdrop)
       },
       bottomActions = listOf(
-        GalleryBarAction(Icons.Rounded.IosShare, stringResource(R.string.bar_action_share), onClick = {}),
-        GalleryBarAction(Icons.Rounded.Favorite, stringResource(R.string.bar_action_favorite), onClick = {}),
-        GalleryBarAction(Icons.Rounded.Info, stringResource(R.string.bar_action_info), onClick = {}),
-        GalleryBarAction(Icons.Rounded.DeleteForever, stringResource(R.string.bar_action_delete), onClick = {}, destructive = true),
+        GalleryBarAction(FluidIcons.IosShare, stringResource(R.string.bar_action_share), onClick = {}),
+        GalleryBarAction(FluidIcons.Filled.Favorite, stringResource(R.string.bar_action_favorite), onClick = {}),
+        GalleryBarAction(FluidIcons.Info, stringResource(R.string.bar_action_info), onClick = {}),
+        GalleryBarAction(FluidIcons.DeleteForever, stringResource(R.string.bar_action_delete), onClick = {}, destructive = true),
       ),
     )
   }
@@ -144,12 +144,12 @@ private fun InfoDemo() {
           GalleryInfoRow(
             title = stringResource(R.string.sample_info_date),
             caption = stringResource(R.string.sample_info_zone),
-            icon = Icons.Rounded.CalendarMonth,
+            icon = FluidIcons.CalendarMonth,
           ),
           GalleryInfoRow(
             title = stringResource(R.string.sample_info_date_estimated),
             caption = stringResource(R.string.sample_info_zone_unknown),
-            icon = Icons.Rounded.CalendarMonth,
+            icon = FluidIcons.CalendarMonth,
             pill = stringResource(R.string.sample_info_estimated),
           ),
         ),
@@ -160,7 +160,7 @@ private fun InfoDemo() {
           GalleryInfoRow(
             title = stringResource(R.string.sample_info_place),
             caption = stringResource(R.string.sample_info_place_detail),
-            icon = Icons.Rounded.Place,
+            icon = FluidIcons.LocationOn,
             tone = FluidTone.Primary,
             onClick = {},
           ),
@@ -172,17 +172,17 @@ private fun InfoDemo() {
           GalleryInfoRow(
             title = stringResource(R.string.sample_info_camera),
             caption = stringResource(R.string.sample_info_camera_detail),
-            icon = Icons.Rounded.CameraAlt,
+            icon = FluidIcons.PhotoCamera,
           ),
           GalleryInfoRow(
             title = stringResource(R.string.sample_info_file),
             caption = stringResource(R.string.sample_info_file_detail),
-            icon = Icons.Rounded.Image,
+            icon = FluidIcons.Image,
           ),
           GalleryInfoRow(
             title = stringResource(R.string.sample_info_folder),
             caption = stringResource(R.string.sample_info_folder_detail),
-            icon = Icons.Rounded.Folder,
+            icon = FluidIcons.Folder,
           ),
         ),
       )
@@ -195,7 +195,7 @@ private fun NoticesDemo() {
   Column(verticalArrangement = Arrangement.spacedBy(StageGap)) {
     NoticeStage { backdrop ->
       GalleryViewerNotice(
-        icon = Icons.Rounded.CloudOff,
+        icon = FluidIcons.CloudOff,
         title = stringResource(R.string.sample_notice_nas_title),
         detail = stringResource(R.string.sample_notice_nas_detail),
         backdrop = backdrop,
@@ -205,7 +205,7 @@ private fun NoticesDemo() {
     }
     NoticeStage { backdrop ->
       GalleryViewerNotice(
-        icon = Icons.Rounded.NetworkCell,
+        icon = FluidIcons.NetworkCell,
         title = stringResource(R.string.sample_notice_mobile_title),
         detail = stringResource(R.string.sample_notice_mobile_detail),
         backdrop = backdrop,
@@ -216,7 +216,7 @@ private fun NoticesDemo() {
     }
     NoticeStage { backdrop ->
       GalleryViewerNotice(
-        icon = Icons.Rounded.ReportProblem,
+        icon = FluidIcons.Warning,
         title = stringResource(R.string.sample_notice_failed_title),
         detail = stringResource(R.string.sample_notice_failed_detail),
         backdrop = backdrop,

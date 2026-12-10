@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -21,8 +18,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.Checklist
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.pampa.mycloudgallery.core.backup.contract.PendingTask
 import dev.pampa.mycloudgallery.core.backup.contract.PendingTaskKind
+import dev.pampa.mycloudgallery.core.designsystem.icons.Videocam
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.library.text.GalleryDates
 import dev.pampa.mycloudgallery.feature.backup.BackupDimens
@@ -88,29 +88,21 @@ internal fun PendingTasksScreen(
     onBack = onBack,
     backdropOut = backdropOut,
     hostPadding = hostPadding,
-  ) { insets ->
-    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-      LazyColumn(
-        modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
-        contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
-        verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
-      ) {
-        if (state.tasks.isEmpty()) {
-          item(key = "empty") {
-            BackupCard(
-              tone = BackupTone.Waiting,
-              glyph = Icons.Rounded.Checklist,
-              title = stringResource(R.string.backup_tasks_empty_title),
-              detail = stringResource(R.string.backup_tasks_empty_detail),
-            )
-          }
-        } else {
-          state.tasks.forEach { task ->
-            item(key = "task-${task.id.value}") { PendingTaskCard(task, state.canDeleteOriginal, actions) }
-          }
-          item(key = "note") { BackupNote(stringResource(R.string.backup_tasks_note)) }
-        }
+  ) {
+    if (state.tasks.isEmpty()) {
+      item(key = "empty") {
+        BackupCard(
+          tone = BackupTone.Waiting,
+          glyph = FluidIcons.Checklist,
+          title = stringResource(R.string.backup_tasks_empty_title),
+          detail = stringResource(R.string.backup_tasks_empty_detail),
+        )
       }
+    } else {
+      state.tasks.forEach { task ->
+        item(key = "task-${task.id.value}") { PendingTaskCard(task, state.canDeleteOriginal, actions) }
+      }
+      item(key = "note") { BackupNote(stringResource(R.string.backup_tasks_note)) }
     }
   }
 }
@@ -121,7 +113,7 @@ private fun PendingTaskCard(task: PendingTask, canDeleteOriginal: Boolean, actio
   when (task.kind) {
     PendingTaskKind.EDITED_VIDEO_ORIGINAL -> BackupCard(
       tone = BackupTone.Attention,
-      glyph = Icons.Rounded.Videocam,
+      glyph = FluidIcons.Videocam,
       title = stringResource(R.string.backup_tasks_video_title),
       detail = stringResource(R.string.backup_tasks_video_detail, BackupText.size(task.bytes), sinceText(task.createdAtNasMillis)),
       actions = {

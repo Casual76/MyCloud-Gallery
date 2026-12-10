@@ -4,13 +4,10 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +45,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.QrCode2
 
 /** Cosa mostra la pagina "Stato della famiglia". */
 internal sealed interface FamilyStateUi {
@@ -137,7 +137,7 @@ internal fun FamilyStateScreen(state: FamilyStateUi, onBack: () -> Unit) {
       FamilyStateUi.Unavailable -> item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.CloudOff,
+          icon = FluidIcons.CloudOff,
           title = stringResource(R.string.state_unavailable_title),
           tone = GalleryIllustrationTone.Caution,
           fill = false,
@@ -153,7 +153,7 @@ internal fun FamilyStateScreen(state: FamilyStateUi, onBack: () -> Unit) {
             value = stringResource(R.string.state_version, state.registryVersion),
             title = stringResource(R.string.state_hero_title),
             description = stringResource(R.string.state_hero_detail),
-            icon = Icons.Rounded.QrCode2,
+            icon = FluidIcons.QrCode2,
           )
         }
         item {

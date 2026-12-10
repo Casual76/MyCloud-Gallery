@@ -2,16 +2,16 @@ package dev.pampa.mycloudgallery.feature.library.library
 
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryFooterTone
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.glyph
 import dev.pampa.mycloudgallery.feature.library.R
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
 
 // Fase 5A (docs/fase5-progetto.md §2.6, D16): cosa dice il piede di ogni problema del backup. La Libreria non vede core-backup (§1.1):
 // il problema le arriva come **codice stabile** (`LibraryBackupStatus.Problem.code`, il `code` di `BackupProblemCode`) e qui diventa
@@ -43,52 +43,52 @@ internal object BackupFooterProblems {
    * se si riprende da solo (riavvio, profilo, prova). Sono i toni di `GalleryFooterStatusTest`: ogni accento, chiaro e scuro.
    */
   val all: List<FooterProblem> = listOf(
-    problem("nas_unreachable", GalleryFooterTone.Attention, Icons.Rounded.CloudOff, R.string.backup_footer_nas_unreachable_label, R.string.backup_footer_nas_unreachable_detail),
-    problem("nas_full", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_nas_full_label, R.string.backup_footer_nas_full_detail),
-    problem("quota", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_quota_label, R.string.backup_footer_quota_detail),
-    problem("auth", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_auth_label, R.string.backup_footer_auth_detail),
-    problem("read_only_area", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_read_only_area_label, R.string.backup_footer_read_only_area_detail),
-    problem("no_private_area", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_no_private_area_label, R.string.backup_footer_no_private_area_detail),
-    problem("media_permission", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_media_permission_label, R.string.backup_footer_media_permission_detail),
-    problem("media_location", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_media_location_label, R.string.backup_footer_media_location_detail),
-    problem("partial_access", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_partial_access_label, R.string.backup_footer_partial_access_detail),
-    problem("cap_reached", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_cap_reached_label, R.string.backup_footer_cap_reached_detail),
-    problem("frozen", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_frozen_label, R.string.backup_footer_frozen_detail),
-    problem("writes_stopped", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_writes_stopped_label, R.string.backup_footer_writes_stopped_detail),
+    problem("nas_unreachable", GalleryFooterTone.Attention, FluidIcons.CloudOff, R.string.backup_footer_nas_unreachable_label, R.string.backup_footer_nas_unreachable_detail),
+    problem("nas_full", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_nas_full_label, R.string.backup_footer_nas_full_detail),
+    problem("quota", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_quota_label, R.string.backup_footer_quota_detail),
+    problem("auth", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_auth_label, R.string.backup_footer_auth_detail),
+    problem("read_only_area", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_read_only_area_label, R.string.backup_footer_read_only_area_detail),
+    problem("no_private_area", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_no_private_area_label, R.string.backup_footer_no_private_area_detail),
+    problem("media_permission", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_media_permission_label, R.string.backup_footer_media_permission_detail),
+    problem("media_location", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_media_location_label, R.string.backup_footer_media_location_detail),
+    problem("partial_access", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_partial_access_label, R.string.backup_footer_partial_access_detail),
+    problem("cap_reached", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_cap_reached_label, R.string.backup_footer_cap_reached_detail),
+    problem("frozen", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_frozen_label, R.string.backup_footer_frozen_detail),
+    problem("writes_stopped", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_writes_stopped_label, R.string.backup_footer_writes_stopped_detail),
     // CS-4: la pausa ha le due barre ovunque (la clessidra e' solo l'attesa).
     problem("test_only", GalleryFooterTone.Waiting, GalleryIconStatus.Paused.glyph(), R.string.backup_footer_test_only_label, R.string.backup_footer_test_only_detail),
     problem(
-      "lost_before_backup", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_lost_before_backup_label,
+      "lost_before_backup", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_lost_before_backup_label,
       R.string.backup_footer_lost_before_backup_detail, R.plurals.backup_footer_lost_before_backup_label_count,
     ),
     problem(
-      "verify_failed", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_verify_failed_label,
+      "verify_failed", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_verify_failed_label,
       R.string.backup_footer_verify_failed_detail, R.plurals.backup_footer_verify_failed_label_count,
     ),
     problem(
-      "common_copy_lost", GalleryFooterTone.Alarm, Icons.Rounded.ErrorOutline, R.string.backup_footer_common_copy_lost_label,
+      "common_copy_lost", GalleryFooterTone.Alarm, FluidIcons.Error, R.string.backup_footer_common_copy_lost_label,
       R.string.backup_footer_common_copy_lost_detail, R.plurals.backup_footer_common_copy_lost_label_count,
     ),
     problem(
-      "unreadable", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_unreadable_label,
+      "unreadable", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_unreadable_label,
       R.string.backup_footer_unreadable_detail, R.plurals.backup_footer_unreadable_label_count,
     ),
     problem(
-      "unexpected", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_unexpected_label,
+      "unexpected", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_unexpected_label,
       R.string.backup_footer_unexpected_detail, R.plurals.backup_footer_unexpected_label_count,
     ),
     // CS-25 (fase I): le attese che ripartono da sole hanno la clessidra.
     // P14 (5B, D17, E-E6): il PC ha cambiato il file mentre una versione aspettava; niente si sposta, riparte da sola.
-    problem("source_changed", GalleryFooterTone.Waiting, Icons.Rounded.HourglassTop, R.string.backup_footer_source_changed_label, R.string.backup_footer_source_changed_detail),
-    problem("phone_storage_low", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_phone_storage_low_label, R.string.backup_footer_phone_storage_low_detail),
-    problem("stale", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_stale_label, R.string.backup_footer_stale_detail),
-    problem("waiting_unlock", GalleryFooterTone.Waiting, Icons.Rounded.HourglassTop, R.string.backup_footer_waiting_unlock_label, R.string.backup_footer_waiting_unlock_detail),
-    problem("profile_inactive", GalleryFooterTone.Waiting, Icons.Rounded.HourglassTop, R.string.backup_footer_profile_inactive_label, R.string.backup_footer_profile_inactive_detail),
+    problem("source_changed", GalleryFooterTone.Waiting, FluidIcons.HourglassTop, R.string.backup_footer_source_changed_label, R.string.backup_footer_source_changed_detail),
+    problem("phone_storage_low", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_phone_storage_low_label, R.string.backup_footer_phone_storage_low_detail),
+    problem("stale", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_stale_label, R.string.backup_footer_stale_detail),
+    problem("waiting_unlock", GalleryFooterTone.Waiting, FluidIcons.HourglassTop, R.string.backup_footer_waiting_unlock_label, R.string.backup_footer_waiting_unlock_detail),
+    problem("profile_inactive", GalleryFooterTone.Waiting, FluidIcons.HourglassTop, R.string.backup_footer_profile_inactive_label, R.string.backup_footer_profile_inactive_detail),
     // Correzioni 5B (IN-7): i file che un'altra app ha condiviso e che non si sono salvati sul NAS. Non e' un `BackupProblemCode` (non riguarda le foto del
     // telefono): lo compone `:app` (`BackupStatusReducers.INCOMING_FAILED_CODE`) solo quando il backup non ha niente di piu' urgente da dire. Il tocco porta alla
     // pagina Backup, dove sta "Ricevuti in coda" con "Riprova" e "Scarta".
     problem(
-      "incoming_failed", GalleryFooterTone.Attention, Icons.Rounded.Warning, R.string.backup_footer_incoming_failed_label,
+      "incoming_failed", GalleryFooterTone.Attention, FluidIcons.Warning, R.string.backup_footer_incoming_failed_label,
       R.string.backup_footer_incoming_failed_detail, R.plurals.backup_footer_incoming_failed_label_count,
     ),
   )
@@ -99,7 +99,7 @@ internal object BackupFooterProblems {
   val generic: FooterProblem = FooterProblem(
     code = "generic",
     tone = GalleryFooterTone.Attention,
-    glyph = Icons.Rounded.Warning,
+    glyph = FluidIcons.Warning,
     label = R.string.backup_footer_problem_generic,
     detail = R.string.backup_footer_problem_generic_detail,
   )
@@ -114,7 +114,7 @@ internal object BackupFooterProblems {
   val releaseReadOnly: FooterProblem = FooterProblem(
     code = WRITES_STOPPED,
     tone = GalleryFooterTone.Attention,
-    glyph = Icons.Rounded.Warning,
+    glyph = FluidIcons.Warning,
     label = R.string.backup_footer_release_read_only,
     detail = R.string.backup_footer_release_read_only_hint,
   )

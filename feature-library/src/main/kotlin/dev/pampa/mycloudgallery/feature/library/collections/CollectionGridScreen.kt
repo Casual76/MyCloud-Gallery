@@ -1,10 +1,6 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,6 +15,9 @@ import dev.pampa.mycloudgallery.core.library.contract.ViewerRequest
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.library.ActionNotice
 import dev.pampa.mycloudgallery.feature.library.R
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 
 /**
  * La pagina di una raccolta-filtro (Preferiti, Video, Screenshot, WhatsApp): la griglia della Libreria con quel filtro,
@@ -109,9 +108,9 @@ internal fun collectionSelectionActions(
 ): List<SelectionAction> {
   val allFavorite = selected.isNotEmpty() && selected.all { isFavorite(view, it) }
   val favorite = if (allFavorite) {
-    SelectionAction(Icons.Rounded.FavoriteBorder, R.string.selection_unfavorite) { onFavorite(it, false) }
+    SelectionAction(FluidIcons.Favorite, R.string.selection_unfavorite) { onFavorite(it, false) }
   } else {
-    SelectionAction(Icons.Rounded.Favorite, R.string.selection_favorite) { onFavorite(it, true) }
+    SelectionAction(FluidIcons.Filled.Favorite, R.string.selection_favorite) { onFavorite(it, true) }
   }
-  return listOf(favorite, SelectionAction(Icons.Rounded.VisibilityOff, R.string.selection_hide) { onHide(it) })
+  return listOf(favorite, SelectionAction(FluidIcons.VisibilityOff, R.string.selection_hide) { onHide(it) })
 }

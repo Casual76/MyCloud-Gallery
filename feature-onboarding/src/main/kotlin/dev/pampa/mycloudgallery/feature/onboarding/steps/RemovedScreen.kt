@@ -1,10 +1,5 @@
 package dev.pampa.mycloudgallery.feature.onboarding.steps
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -29,6 +24,11 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.OnboardingSheetHost
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StartOverSheet
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.QrCodeScanner
+import dev.pampa.mycloudgallery.core.designsystem.icons.Block
 
 /**
  * Il dispositivo non fa piu' parte della famiglia (verifica funzionale, ON-4): l'admin l'ha revocato o dismesso, oppure
@@ -91,7 +91,7 @@ private fun RemovedContent(
     item(key = "why") {
       NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.Block,
+        icon = FluidIcons.Block,
         title = stringResource(R.string.removed_why_title),
         body = stringResource(
           when (ui.reason) {
@@ -109,7 +109,7 @@ private fun RemovedContent(
           title = stringResource(R.string.removed_again_forget),
           subtitle = stringResource(R.string.removed_again_forget_detail),
           tone = FluidTone.Warning,
-          leading = { Icon(Icons.Rounded.Key, contentDescription = null) },
+          leading = { Icon(FluidIcons.Key, contentDescription = null) },
           disclosure = false,
         )
         FluidListDivider()
@@ -117,7 +117,7 @@ private fun RemovedContent(
           title = stringResource(R.string.removed_again_join),
           subtitle = stringResource(R.string.removed_again_join_detail),
           tone = FluidTone.Primary,
-          leading = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null) },
+          leading = { Icon(FluidIcons.QrCodeScanner, contentDescription = null) },
           disclosure = false,
         )
         FluidListDivider()
@@ -125,7 +125,7 @@ private fun RemovedContent(
           title = stringResource(R.string.removed_again_keep),
           subtitle = stringResource(R.string.removed_again_keep_detail),
           tone = FluidTone.Success,
-          leading = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null) },
+          leading = { Icon(FluidIcons.PhotoLibrary, contentDescription = null) },
           disclosure = false,
         )
       }

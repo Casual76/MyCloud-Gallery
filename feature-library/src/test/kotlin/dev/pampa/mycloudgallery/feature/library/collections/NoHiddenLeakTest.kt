@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
@@ -47,6 +45,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.History
 
 /**
  * **E-H1: i nascosti non si trovano mai** in nessuna superficie della Fase 3 di questo modulo, e si vedono solo dopo lo
@@ -358,8 +358,8 @@ class NoHiddenLeakTest : ComposeScreenTest() {
       title = "Ricordi",
       code = CollectionSections.MEMORIES,
       entries = listOf(
-        CollectionEntry("m_nascosto", "Un ricordo", "3 foto", Icons.Rounded.History, dev.antigravity.fluidengine.ui.theme.FluidTone.Neutral, cover = hiddenCover),
-        CollectionEntry("m_visibile", "Un altro ricordo", "5 foto", Icons.Rounded.History, dev.antigravity.fluidengine.ui.theme.FluidTone.Neutral, cover = visibleCover),
+        CollectionEntry("m_nascosto", "Un ricordo", "3 foto", FluidIcons.History, dev.antigravity.fluidengine.ui.theme.FluidTone.Neutral, cover = hiddenCover),
+        CollectionEntry("m_visibile", "Un altro ricordo", "5 foto", FluidIcons.History, dev.antigravity.fluidengine.ui.theme.FluidTone.Neutral, cover = visibleCover),
       ),
     )
     show {

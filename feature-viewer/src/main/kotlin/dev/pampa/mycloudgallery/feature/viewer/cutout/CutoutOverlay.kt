@@ -20,11 +20,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +74,11 @@ import dev.pampa.mycloudgallery.feature.viewer.livetext.ContentMapping
 import dev.pampa.mycloudgallery.feature.viewer.page.ZoomableMediaState
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.ContentCopy
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
 
 /**
  * Il ritaglio del soggetto disegnato sopra la foto della pagina corrente (D44, §2.10): il **velo che pulsa** mentre MagicTouch lavora, poi
@@ -234,12 +234,12 @@ private fun CutoutBar(controller: CutoutController) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        BarAction(Icons.Rounded.ContentCopy, copy, enabled = !busy, onClick = controller::copy)
-        BarAction(Icons.Rounded.IosShare, share, enabled = !busy, onClick = controller::share)
+        BarAction(FluidIcons.ContentCopy, copy, enabled = !busy, onClick = controller::copy)
+        BarAction(FluidIcons.IosShare, share, enabled = !busy, onClick = controller::share)
         when {
           saving -> BarProgress(stringResource(R.string.cutout_saving))
-          saved -> BarAction(Icons.Rounded.CheckCircle, stringResource(R.string.cutout_saved), enabled = false, onClick = {})
-          else -> BarAction(Icons.Rounded.SaveAlt, save, enabled = !busy, wide = true, onClick = controller::save)
+          saved -> BarAction(FluidIcons.Filled.CheckCircle, stringResource(R.string.cutout_saved), enabled = false, onClick = {})
+          else -> BarAction(FluidIcons.Download, save, enabled = !busy, wide = true, onClick = controller::save)
         }
       }
     }
@@ -269,7 +269,7 @@ private fun OutlineSwitch(on: Boolean, enabled: Boolean, onToggle: () -> Unit) {
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    if (on) Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp), tint = content)
+    if (on) Icon(FluidIcons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp), tint = content)
     Text(label, color = content, style = MaterialTheme.typography.labelLarge)
   }
 }

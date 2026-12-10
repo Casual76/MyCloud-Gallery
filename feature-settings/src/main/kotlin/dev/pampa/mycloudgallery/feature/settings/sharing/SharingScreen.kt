@@ -1,12 +1,8 @@
 package dev.pampa.mycloudgallery.feature.settings.sharing
 
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -45,13 +41,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowForward
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.pampa.mycloudgallery.core.designsystem.icons.LocationOff
 
 // Fase 5B (P12, docs/fase5-progetto.md §1.3, §2.7, D26, E-X5, C18, L41): la pagina "Condivisioni" delle Impostazioni, con l'interruttore "Rimuovi la
 // posizione" e, accanto, cosa succede davvero (la copia si controlla; se la posizione non si toglie la condivisione si ferma e lo dice; i formati che
@@ -89,7 +89,7 @@ fun SharingScreen(removeLocation: Boolean, onBack: () -> Unit, onToggle: (Boolea
           // Giro 1 della fase I (CU-5): la frase la sente TalkBack; in pagina la dice la figura qui sotto.
           subtitle = "",
           tone = if (removeLocation) FluidTone.Success else FluidTone.Neutral,
-          leading = { RowTile(Icons.Rounded.LocationOff) },
+          leading = { RowTile(FluidIcons.LocationOff) },
           leadingTile = false,
           disclosure = false,
           titleMaxLines = 3,
@@ -130,10 +130,10 @@ private fun LocationFigure(on: Boolean) {
     horizontalArrangement = Arrangement.SpaceEvenly,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    FigureEnd(icon = Icons.Rounded.LocationOn, label = stringResource(R.string.sharing_figure_here), status = null, ring = container)
-    Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    FigureEnd(icon = FluidIcons.LocationOn, label = stringResource(R.string.sharing_figure_here), status = null, ring = container)
+    Icon(imageVector = FluidIcons.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     FigureEnd(
-      icon = if (on) Icons.Rounded.LocationOff else Icons.Rounded.LocationOn,
+      icon = if (on) FluidIcons.LocationOff else FluidIcons.LocationOn,
       label = stringResource(R.string.sharing_figure_out),
       status = if (on) GalleryIconStatus.Done else null,
       ring = container,
@@ -158,13 +158,13 @@ internal fun SharingEntryRow(removeLocation: Boolean, onClick: () -> Unit) {
     subtitle = "",
     badge = {
       Icon(
-        imageVector = if (removeLocation) Icons.Rounded.LocationOff else Icons.Rounded.LocationOn,
+        imageVector = if (removeLocation) FluidIcons.LocationOff else FluidIcons.LocationOn,
         contentDescription = stringResource(if (removeLocation) R.string.sharing_entry_on else R.string.sharing_entry_off),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     },
     tone = if (removeLocation) FluidTone.Success else FluidTone.Neutral,
-    leading = { RowTile(Icons.Rounded.IosShare, status = toneMark(if (removeLocation) FluidTone.Success else FluidTone.Neutral)) },
+    leading = { RowTile(FluidIcons.IosShare, status = toneMark(if (removeLocation) FluidTone.Success else FluidTone.Neutral)) },
     leadingTile = false,
     onClick = onClick,
   )

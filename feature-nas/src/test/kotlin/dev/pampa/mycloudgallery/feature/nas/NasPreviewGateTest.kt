@@ -1,10 +1,10 @@
 package dev.pampa.mycloudgallery.feature.nas
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.ui.test.hasTestTag
 import com.google.common.truth.Truth.assertThat
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
@@ -57,7 +57,7 @@ class NasPreviewGateTest : ComposeNasTest() {
   fun unaFotoNascostaSmetteDiDisegnarsiPrimaDiOgniRilettura() {
     shown += media(1)
     val previews = NasFolderPreviews(files = mapOf(file.path to media(1)))
-    show { NasEntryArt(file, Icons.Rounded.Image, GalleryIconFamily.Photos, previews, thumbnails) }
+    show { NasEntryArt(file, FluidIcons.Image, GalleryIconFamily.Photos, previews, thumbnails) }
     assertThat(drawn()).isEqualTo(1)
 
     hide(media(1))
@@ -68,7 +68,7 @@ class NasPreviewGateTest : ComposeNasTest() {
   fun ilMosaicoTieneSoloCioCheEAncoraVisibile() {
     shown += (1..4).map(::media)
     val previews = NasFolderPreviews(folders = mapOf(folder.path to (1..4).map(::media)))
-    show { NasEntryArt(folder, Icons.Rounded.Folder, GalleryIconFamily.Network, previews, thumbnails) }
+    show { NasEntryArt(folder, FluidIcons.Folder, GalleryIconFamily.Network, previews, thumbnails) }
     assertThat(drawn()).isEqualTo(4)
 
     // Una delle quattro nascosta: niente mosaico con un buco (ne' con la nascosta), la copertina e' una delle visibili finche' la rilettura arriva.
@@ -80,7 +80,7 @@ class NasPreviewGateTest : ComposeNasTest() {
   fun unaCartellaConLUnicaFotoVisibileAppenaNascostaTornaAllaPiastrella() {
     shown += media(9)
     val previews = NasFolderPreviews(folders = mapOf(folder.path to listOf(media(9))))
-    show { NasEntryArt(folder, Icons.Rounded.Folder, GalleryIconFamily.Network, previews, thumbnails) }
+    show { NasEntryArt(folder, FluidIcons.Folder, GalleryIconFamily.Network, previews, thumbnails) }
     assertThat(drawn()).isEqualTo(1)
 
     hide(media(9))
@@ -91,7 +91,7 @@ class NasPreviewGateTest : ComposeNasTest() {
   fun unMediaMaiVisibileNonHaRichiesta() {
     // CS-11: il rifiuto della porta: un media che la Libreria visibile non contiene non arriva mai alla cache.
     val previews = NasFolderPreviews(files = mapOf(file.path to media(5)))
-    show { NasEntryArt(file, Icons.Rounded.Image, GalleryIconFamily.Photos, previews, thumbnails) }
+    show { NasEntryArt(file, FluidIcons.Image, GalleryIconFamily.Photos, previews, thumbnails) }
     assertThat(drawn()).isEqualTo(0)
   }
 }

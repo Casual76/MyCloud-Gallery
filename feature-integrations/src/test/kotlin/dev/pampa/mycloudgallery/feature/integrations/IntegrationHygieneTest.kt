@@ -120,4 +120,17 @@ class IntegrationHygieneTest {
     val forbidden = Regex("""\b(HiddenLibrary|hiddenRows|HiddenAccessGate|PhoneMediaRewriter|createWriteRequest|createDeleteRequest|createTrashRequest|PhoneConfirmation\w*|MANAGE_MEDIA)\b""")
     assertThat(violations(forbidden, "il selettore tocca i nascosti o scrive sul telefono")).isEmpty()
   }
+
+  @Test
+  fun nessunaIconaMaterial_SoloFluidIcons() {
+    // Wave 3 (Cantiere 8): in tutto il modulo le icone sono FluidIcons (core-designsystem/icons/corrispondenza-galleria.csv), mai quelle Material.
+    val material = Regex("""\bimport androidx\.compose\.material\.icons\b|(?<![A-Za-z])Icons\.(Rounded|Filled|Outlined|Sharp|TwoTone|AutoMirrored|Default)\b""")
+    val all = File("src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    assertThat(all).isNotEmpty()
+    val found = all.flatMap { file ->
+      stripComments(file.readText()).lineSequence().withIndex().filter { material.containsMatchIn(it.value) }
+        .map { "${file.name}:${it.index + 1}: icona Material (usa FluidIcons)" }.toList()
+    }
+    assertThat(found).isEmpty()
+  }
 }

@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -20,7 +17,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
 import dev.pampa.mycloudgallery.core.backup.contract.DeviceFolder
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderOff
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.feature.backup.BackupDimens
 import dev.pampa.mycloudgallery.feature.backup.R
@@ -77,17 +77,9 @@ internal fun DeviceFolderScreen(
     onBack = onBack,
     backdropOut = backdropOut,
     hostPadding = hostPadding,
-  ) { insets ->
-    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-      LazyColumn(
-        modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
-        contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
-        verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
-      ) {
-        item(key = "folder") { FolderCard(state, actions) }
-        item(key = "note") { BackupNote(stringResource(R.string.backup_folder_note)) }
-      }
-    }
+  ) {
+    item(key = "folder") { FolderCard(state, actions) }
+    item(key = "note") { BackupNote(stringResource(R.string.backup_folder_note)) }
   }
 }
 
@@ -96,20 +88,20 @@ private fun FolderCard(state: FolderUi, actions: FolderActions) {
   when (state) {
     FolderUi.Loading -> BackupCard(
       tone = BackupTone.Working,
-      glyph = Icons.Rounded.Folder,
+      glyph = FluidIcons.Folder,
       title = stringResource(R.string.backup_folder_loading),
       busy = true,
     )
     FolderUi.Unavailable -> BackupCard(
       tone = BackupTone.Attention,
-      glyph = Icons.Rounded.FolderOff,
+      glyph = FluidIcons.FolderOff,
       title = stringResource(R.string.backup_folder_unavailable_title),
       detail = stringResource(R.string.backup_folder_unavailable_detail),
       actions = { BackupButton(label = stringResource(R.string.backup_action_retry), onClick = actions.reload, style = FluidButtonStyle.Tinted) },
     )
     is FolderUi.Chosen -> BackupCard(
       tone = BackupTone.Calm,
-      glyph = Icons.Rounded.Folder,
+      glyph = FluidIcons.Folder,
       title = stringResource(R.string.backup_folder_chosen_title, state.folder.name),
       detail = stringResource(R.string.backup_folder_chosen_detail),
     )
@@ -118,7 +110,7 @@ private fun FolderCard(state: FolderUi, actions: FolderActions) {
       if (existing == null) {
         BackupCard(
           tone = BackupTone.Attention,
-          glyph = Icons.Rounded.Folder,
+          glyph = FluidIcons.Folder,
           title = stringResource(R.string.backup_folder_new_title, state.suggested.name),
           detail = stringResource(R.string.backup_folder_new_detail),
           actions = { BackupButton(label = stringResource(R.string.backup_folder_use), onClick = { actions.choose(state.suggested) }) },
@@ -127,7 +119,7 @@ private fun FolderCard(state: FolderUi, actions: FolderActions) {
         // E-B6, E-B16: "Backup/S25 di Mario" c'e' gia' con 1.234 file: "Continua li'" o "Nuova cartella".
         BackupCard(
           tone = BackupTone.Attention,
-          glyph = Icons.Rounded.Folder,
+          glyph = FluidIcons.Folder,
           title = stringResource(R.string.backup_folder_exists_title, state.suggested.name),
           detail = pluralStringResource(R.plurals.backup_folder_exists_detail, existing.files, BackupText.count(existing.files)),
           actions = {

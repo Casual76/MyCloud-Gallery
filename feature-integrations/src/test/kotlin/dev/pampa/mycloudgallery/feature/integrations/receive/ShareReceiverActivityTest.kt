@@ -18,6 +18,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import dev.antigravity.fluidengine.foundation.EngineSettings
+import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.pampa.mycloudgallery.core.backup.testing.FakeBackupClock
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
 import dev.pampa.mycloudgallery.feature.integrations.contract.IntegrationPorts
@@ -26,6 +29,10 @@ import dev.pampa.mycloudgallery.feature.integrations.receive.testing.FakeIncomin
 import dev.pampa.mycloudgallery.feature.integrations.share.FlowCounters
 import dev.pampa.mycloudgallery.feature.integrations.share.ReceiveCounter
 import dev.pampa.mycloudgallery.feature.integrations.testing.FakeEntryGate
+import dev.pampa.mycloudgallery.feature.integrations.theme.FixedAppearance
+import dev.pampa.mycloudgallery.feature.integrations.theme.IntegrationsAppearance
+import dev.pampa.mycloudgallery.feature.integrations.theme.backgroundSamples
+import dev.pampa.mycloudgallery.feature.integrations.theme.isPureBlack
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
@@ -206,6 +213,25 @@ class ShareReceiverActivityTest {
   }
 
   // --- Porte non installate e app bloccata -------------------------------------------------------------------------------------------------------
+
+  /**
+   * Revisione della Wave 3 (M1): la ricezione delle condivisioni dipinge con l'aspetto scelto in Impostazioni › Aspetto (qui «Scuro» con «Nero assoluto»,
+   * con il telefono in tema chiaro), come la `MainActivity`.
+   */
+  @Test
+  fun dipingeConLAspettoSceltoNelleImpostazioni() {
+    IntegrationsAppearance.forTests = FixedAppearance(EngineSettings(themeMode = ThemeMode.DARK, amoledEnabled = true))
+    try {
+      val scenario = launch(send(shared("a.jpg", ReceiveSamples.jpeg())))
+      waitForText("Prima configura MyCloud Gallery")
+      var samples = emptyList<androidx.compose.ui.graphics.Color>()
+      scenario.onActivity { samples = it.backgroundSamples() }
+      assertWithMessage("fondo della ricezione: $samples").that(samples.all { it.isPureBlack() }).isTrue()
+      scenario.close()
+    } finally {
+      IntegrationsAppearance.forTests = null
+    }
+  }
 
   @Test
   fun senzaLePorteInstallateNonSiCopiaNienteENonSiSalvaNiente() {

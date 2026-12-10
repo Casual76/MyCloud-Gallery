@@ -2,12 +2,19 @@ package dev.pampa.mycloudgallery.feature.integrations.picker
 
 import android.app.Application
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.pampa.mycloudgallery.core.designsystem.testing.A11yAssertions
 import dev.pampa.mycloudgallery.core.designsystem.testing.A11yConfig
+import dev.pampa.mycloudgallery.core.designsystem.testing.A11yRule
 import dev.pampa.mycloudgallery.feature.integrations.provider.NasUnreachableReason
 import com.github.takahirom.roborazzi.checkRoboAccessibility
 import org.junit.Test
@@ -21,6 +28,25 @@ import org.robolectric.annotation.GraphicsMode
  * catalogo (griglia a scelta multipla e a un tocco, avvisi, bloccata, non pronta, in consegna), a testo 1,0 e 2,0: nome e ruolo per ogni elemento
  * attivo, bersagli da 48 dp misurati, nessun id o nome di file, testo non tagliato.
  */
+/**
+ * Le regole di TalkBack del selettore (anche in `PickerSearchScreenTest`). MG-04 (Wave 3): le celle sono quelle di `FluidPreviewGrid` dell'engine, un
+ * `clickable` senza ruolo (il ruolo dei figli non si fonde nel nodo che si tocca). TalkBack legge la cella intera («Foto, solo sul NAS, Selezionato,
+ * numero 2») e il suo stato scelto: solo per loro la regola del ruolo non vale (raccordo per il Fluid Engine: `Role.Checkbox` sulle celle in modo
+ * selezione). Ogni altro elemento il ruolo lo deve avere.
+ *
+ * Revisione della Wave 3 (M10): l'eccezione vale solo per una cella della griglia ([isPreviewGridCell]: dice il suo stato scelto e sta dentro la griglia
+ * che scorre), mai per nome: la scheda «Video», che si chiama come una cella di un video, il ruolo lo deve avere.
+ */
+internal fun pickerA11yConfig(density: Density) = A11yConfig(
+  density = density,
+  exempt = { rule, node -> rule == A11yRule.ROLE && isPreviewGridCell(node) },
+)
+
+/** Una cella di `FluidPreviewGrid`: con lo stato scelto (`Selected`) definito e dentro una griglia pigra (un antenato che scorre a un indice). */
+internal fun isPreviewGridCell(node: SemanticsNode): Boolean =
+  node.config.getOrNull(SemanticsProperties.Selected) != null &&
+    generateSequence(node.parent) { it.parent }.any { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, qualifiers = PHONE_QUALIFIERS)
@@ -33,7 +59,7 @@ class PickerAccessibilityTest : PickerComposeBase() {
 
   private fun root(): SemanticsNode = composeRule.onRoot().fetchSemanticsNode()
 
-  private fun config() = A11yConfig(density = composeRule.density)
+  private fun config() = pickerA11yConfig(composeRule.density)
 
   @Composable
   private fun Screen(ui: PickerUi, request: PickerRequest = multi) = PickerScreen(ui = ui, request = request, env = env, actions = PickerActions())
@@ -50,6 +76,19 @@ class PickerAccessibilityTest : PickerComposeBase() {
   }
 
   @Test fun treScelti() = clean("tre scelti") { Screen(PickerSamples.grid(library, multi, selected = 3)) }
+
+  /** Revisione della Wave 3 (M10): l'eccezione del ruolo prende le celle della griglia, non le schede che si chiamano come loro. */
+  @Test
+  fun lEccezioneDelRuoloEsoloPerLeCelle() {
+    show { Screen(PickerSamples.grid(library, multi, selected = 1)) }
+    val tabs = composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
+    assertThat(tabs.map { A11yAssertions.name(it) }).containsAtLeast("Recenti", "Video")
+    for (tab in tabs) assertWithMessage("scheda ${A11yAssertions.name(tab)}").that(isPreviewGridCell(tab)).isFalse()
+    val cells = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+      .fetchSemanticsNodes().filter { it.config.getOrNull(SemanticsProperties.Role) == null }
+    assertThat(cells).isNotEmpty()
+    for (cell in cells) assertWithMessage("cella ${A11yAssertions.name(cell)}").that(isPreviewGridCell(cell)).isTrue()
+  }
 
   @Test fun nessunoScelto() = clean("nessuno scelto") { Screen(PickerSamples.grid(library, multi)) }
 

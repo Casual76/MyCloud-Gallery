@@ -26,6 +26,11 @@
 //     Play services non ci sono piu' (l'OCR e' Tesseract 5 offline, `:engine-viewer-ocr`): l'elenco chiuso non ammette piu' nessun loro
 //     componente, e i prefissi e `MlKitInitProvider` restano vietati come difesa in profondita' (non possono rientrare in silenzio);
 //   - (Migrazione R35, Fase 0/5) una voce `<queries>` (pacchetto, provider o intent) che non e' nei tre elenchi chiusi `allowedQuery*`.
+//   - (Migrazione R35, Fase 6, D-R35-4) il ricevitore dell'avviso di Pampa Store (`pampaAccountReceiverPolicy`): l'unico componente di una libreria
+//     ammesso ESPORTATO, per nome e per forma (un solo filtro con la sola azione `dev.pampa.account.CHANGED`, niente categorie ne' dati; nessun altro
+//     componente con quell'azione). Non sta in `allowedExported`: lo ammette solo questa regola, come gli alias del launcher.
+//   - (Migrazione R35, Fase 6, D-R35-5) un componente di `disabledByDefault` che nel manifest e' acceso: il ricevitore del ripristino dei promemoria di
+//     `engine-notify` resta spento finche' non serve (l'app non si sveglia a ogni accensione del telefono per niente).
 //
 //   - (Fase 10, P4, D14-D17) la `MainActivity` non ha le impostazioni delle finestre (`mainActivityPolicy`): `launchMode`
 //     (`singleInstancePerTask`, o il piano B `singleTask` dichiarato in docs/decisioni.md), i `configChanges` di D14 (rotazione, ridimensionamento,
@@ -152,6 +157,11 @@ ext.releaseManifestPolicy = [
     // WorkManager in primo piano per il backup (W1-C): su Android 14+ il servizio in primo piano dichiara il tipo dataSync
     // (`SystemForegroundService`, non esportato). Normale, nessuna richiesta all'utente.
     'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
+
+    // --- Migrazione R35, Fase 6 (D-R35-5, decisione di Alessio; docs/sicurezza.md 4-bis). ------------------------------------------------------------
+    // engine-notify: chiedere che una notifica di avanzamento (backup, operazioni sul NAS, Libera spazio) diventi un Live Update di Android 16 (il chip
+    // nella barra di stato). Permesso **normale** (nessuna richiesta; l'utente li spegne nelle impostazioni di Android); i titoli sono solo numeri.
+    'android.permission.POST_PROMOTED_NOTIFICATIONS',
   ],
   // Permessi che l'app ha deciso di NON chiedere mai (il motivo e' nel messaggio): nessuna libreria deve portarli in silenzio. Gia' fuori
   // dall'elenco qui sopra; qui il rifiuto ha un nome e una ragione (Fase 5B, P0-B, D19 e docs/sicurezza.md §4-bis "Non richiesti").
@@ -237,6 +247,15 @@ ext.releaseManifestPolicy = [
     // Migrazione Fluid Engine 4.0 R35 (Fase 0; F8.10): FileProvider **non esportato** di `engine-ui` (`android:exported="false"`,
     // `android:grantUriPermissions="true"`, sola lettura per `cacheDir/fluid-share/`), usato dalle uscite del foglio di condivisione e da `engine-feedback`.
     'dev.antigravity.fluidengine.ui.fluid.share.FluidShareFileProvider',
+    // Migrazione R35, Fase 6 (D-R35-4): l'avviso di Pampa Store (`engine-account`). E' l'UNICO di quest'elenco esportato: lo ammette per nome e per forma
+    // `pampaAccountReceiverPolicy` (qui sotto). Lo Store manda un broadcast esplicito senza permesso; l'app non si fida del contenuto e rilegge dal
+    // provider firmato dello Store (al piu' una rilettura al secondo). Il controllo del mittente di Android 14 vale solo per chi si dichiara: chiunque
+    // puo' avviare a freddo il processo, senza nessuna fuga di dati (docs/sicurezza.md 4-bis).
+    'dev.antigravity.fluidengine.account.PampaAccountChangedReceiver',
+    // Migrazione R35, Fase 6 (D-R35-5): `engine-notify`, i tocchi sulle notifiche (azioni, chiusure) e il ripristino dei promemoria dopo un riavvio.
+    // Entrambi **non esportati**; il secondo e' spento di serie (`disabledByDefault`) e lo accende solo un promemoria (la galleria non ne ha).
+    'dev.antigravity.fluidengine.notify.FluidNotifyReceiver',
+    'dev.antigravity.fluidengine.notify.FluidNotifyRestoreReceiver',
   ],
   // Fase 10 (P3, D10, D40; docs/sicurezza.md 4-bis): i componenti che una libreria dichiara e che l'app NON vuole, tolti dal manifest fuso di ogni variante da
   // `filter<Variante>NativeLibraries` (sotto) prima di `verifyReleaseManifest`. Glance 1.1.1 dichiara **un** componente esportato, `GlanceRemoteViewsService` (con
@@ -269,6 +288,10 @@ ext.releaseManifestPolicy = [
     'dev.pampa.mycloudgallery',
     'com.p2r3.convert',
     'dev.pampa.fluidify',
+    // Migrazione R35, Fase 6 (D-R35-5): `engine-feedback` («Segnala un problema») mette «WhatsApp» in cima al foglio Condividi del file della
+    // segnalazione quando c'e'. Solo visibilita' per nome (mai QUERY_ALL_PACKAGES), nessun permesso, nessun dato: il file lo manda l'utente.
+    'com.whatsapp',
+    'com.whatsapp.w4b',
   ],
   allowedQueryProviders: [],
   allowedQueryIntents: [
@@ -292,6 +315,20 @@ ext.releaseManifestPolicy = [
     'target'           : 'dev.pampa.mycloudgallery.MainActivity',
     // L'icona che segue il tema: l'unico ingresso abilitato nel manifest (chi installa l'app la vede cosi').
     'enabledByDefault' : 'dev.pampa.mycloudgallery.LauncherAuto',
+  ],
+  // Migrazione R35, Fase 6 (D-R35-4, deroga mirata a D32 come per il ponte con PampAI; docs/sicurezza.md 4-bis): il ricevitore dell'avviso di Pampa Store
+  // (`engine-account`, F8.72). Esportato **senza permesso** per costruzione dell'engine (lo Store installato manda l'avviso cosi': un permesso lo
+  // zittirebbe), quindi chiunque puo' mandarlo: costa l'avvio a freddo del processo e al piu' una rilettura dallo Store al secondo, il contenuto non si
+  // legge, e cio' che si rilegge viene dal provider dello Store firmato come l'app (critica M1). Ammesso solo con questa forma: un filtro, la sola azione,
+  // niente categorie ne' dati. La stessa regola la controllano sull'APK `tools/check.ps1` e `tools/release/release.ps1` (`release-lib-account.ps1`).
+  pampaAccountReceiverPolicy: [
+    'receiver' : 'dev.antigravity.fluidengine.account.PampaAccountChangedReceiver',
+    'action'   : 'dev.pampa.account.CHANGED',
+  ],
+  // Migrazione R35, Fase 6 (D-R35-5): i componenti che devono essere spenti nel manifest (`android:enabled="false"`): il ricevitore del ripristino di
+  // `engine-notify` ascolta l'accensione del telefono, il cambio d'ora e l'aggiornamento dell'app, e serve solo con un promemoria in attesa.
+  disabledByDefault: [
+    'dev.antigravity.fluidengine.notify.FluidNotifyRestoreReceiver',
   ],
   // Fase 10 (P4, D14-D17, docs/sicurezza.md C434, L546): le finestre della `MainActivity`. I valori sono stringhe; gli elenchi si separano con `|` (come `configChanges`).
   mainActivityPolicy: [
@@ -441,6 +478,14 @@ abstract class VerifyReleaseManifest extends DefaultTask {
   @Input
   abstract MapProperty<String, String> getLauncherAliasPolicy()
 
+  // Migrazione R35, Fase 6 (D-R35-4): il ricevitore dell'avviso di Pampa Store, ammesso esportato per nome e per forma.
+  @Input
+  abstract MapProperty<String, String> getPampaAccountReceiverPolicy()
+
+  // Migrazione R35, Fase 6 (D-R35-5): i componenti spenti di serie.
+  @Input
+  abstract ListProperty<String> getDisabledByDefault()
+
   // Fase 10 (P3): la politica del widget e i suoi file `appwidget-provider` (il sorgente: `widgetCategory` non e' nel manifest, e' nel file a cui il ricevitore rimanda).
   @Input
   abstract MapProperty<String, String> getWidgetPolicy()
@@ -571,6 +616,41 @@ abstract class VerifyReleaseManifest extends DefaultTask {
     return problems
   }
 
+  // Migrazione R35, Fase 6 (D-R35-4): il ricevitore dell'avviso di Pampa Store. Uno solo con quel nome; se e' esportato, un solo filtro con la sola azione
+  // dell'avviso e niente categorie ne' dati (un filtro piu' largo sveglierebbe l'app per altro); nessun altro componente ascolta quell'azione. Statico e
+  // puro: lo prova `PampaManifestTest` di `:app` sul manifest unito, e `assembleRelease` su quello di release.
+  static List<String> verifyPampaAccountReceiver(Object application, Map<String, String> policy) {
+    def problems = []
+    String name = policy['receiver']
+    String action = policy['action']
+    def receivers = application.receiver.findAll { attr(it, 'name') == name }
+    if (receivers.size() != 1) {
+      problems << "il ricevitore dell'avviso di Pampa Store ${name} deve esserci una volta sola (trovati ${receivers.size()})".toString()
+      return problems
+    }
+    def receiver = receivers[0]
+    def filters = receiver.'intent-filter'
+    if (attr(receiver, 'exported') == 'true') {
+      if (filters.size() != 1) {
+        problems << "${name}: esportato, deve avere un solo intent-filter (trovati ${filters.size()})".toString()
+      } else {
+        def filter = filters[0]
+        def actions = filter.action.collect { attr(it, 'name') }
+        if (actions != [action]) problems << "${name}: il filtro deve avere la sola azione ${action} (trovate ${actions})".toString()
+        def others = filter.children().findAll { it.name() != 'action' }.collect { it.name() }
+        if (!others.isEmpty()) problems << "${name}: il filtro non deve avere categorie ne' dati (trovati ${others})".toString()
+      }
+    }
+    ['activity', 'activity-alias', 'service', 'receiver', 'provider'].each { kind ->
+      application."${kind}".each { component ->
+        String other = attr(component, 'name')
+        boolean listens = component.'intent-filter'.any { filter -> filter.action.any { attr(it, 'name') == action } }
+        if (listens && other != name) problems << "<${kind}> ${other} ascolta ${action}: solo ${name} puo'".toString()
+      }
+    }
+    return problems
+  }
+
   // Fase 10 (P3, D6, D8, D10, Q4 (a), C432): il widget "MyCloud Gallery". Il ricevitore e' uno solo fra quelli che dichiarano `android.appwidget.provider`, non esportato; i file
   // `appwidget-provider` dichiarano solo la Home e nessuna sveglia. Statico e puro: lo prova `WidgetManifestTest` di `:feature-widget` sui sorgenti e `assembleRelease` sul manifest fuso.
   static List<String> verifyWidget(Object application, Map<String, String> policy, List<String> providerTexts) {
@@ -626,12 +706,16 @@ abstract class VerifyReleaseManifest extends DefaultTask {
 
       // I5: gli alias del launcher sono ammessi per nome qui e per forma da `verifyLauncherAliases` (sotto); solo come <activity-alias>.
       def launcherAliases = launcherAliasPolicy.get()['aliases'].split('[|]') as List
+      // Migrazione R35, Fase 6 (D-R35-4): il ricevitore dell'avviso di Pampa Store e' ammesso solo come <receiver>, e la sua forma la controlla
+      // `verifyPampaAccountReceiver` (sotto).
+      String pampaReceiver = pampaAccountReceiverPolicy.get()['receiver']
       ['activity', 'activity-alias', 'service', 'receiver', 'provider'].each { kind ->
         application."${kind}".each { component ->
           String name = attr(component, 'name')
           String exported = attr(component, 'exported')
           boolean hasFilter = component.'intent-filter'.size() > 0
-          boolean admitted = name in allowedExported.get() || (kind == 'activity-alias' && name in launcherAliases)
+          boolean admitted = name in allowedExported.get() || (kind == 'activity-alias' && name in launcherAliases) ||
+            (kind == 'receiver' && name == pampaReceiver)
           if (exported == 'true' && !admitted) {
             problems << "componente ESPORTATO non ammesso: <${kind}> ${name}".toString()
           } else if (exported == null && hasFilter && !admitted) {
@@ -639,6 +723,10 @@ abstract class VerifyReleaseManifest extends DefaultTask {
           }
           if (name in forbiddenComponents.get()) {
             problems << "componente VIETATO in release: <${kind}> ${name}".toString()
+          }
+          // Migrazione R35, Fase 6 (D-R35-5): spento di serie (lo accende l'app solo quando serve).
+          if (name in disabledByDefault.get() && attr(component, 'enabled') != 'false') {
+            problems << "<${kind}> ${name} deve essere spento nel manifest (android:enabled=\"false\")".toString()
           }
           // Fase 4B (D29): ogni JobService e' legato solo dal sistema (JobScheduler), quindi deve richiedere BIND_JOB_SERVICE.
           if (kind == 'service' && name != null && name.endsWith('JobService') &&
@@ -654,7 +742,7 @@ abstract class VerifyReleaseManifest extends DefaultTask {
           if (name != null && thirdPartyComponentPrefixes.get().any { name.startsWith(it) }) {
             if (!(name in allowedThirdPartyComponents.get())) {
               problems << "componente di una libreria (Google, Glance o Fluid Engine) NON nell'elenco chiuso: <${kind}> ${name} (potrebbe avviarsi da solo: docs/sicurezza.md 4-bis)".toString()
-            } else if (exported == 'true') {
+            } else if (exported == 'true' && !(kind == 'receiver' && name == pampaReceiver)) {
               problems << "<${kind}> ${name} e' nell'elenco chiuso ma e' ESPORTATO".toString()
             }
           }
@@ -666,6 +754,9 @@ abstract class VerifyReleaseManifest extends DefaultTask {
 
       // I5: gli ingressi del launcher (uno per icona), per nome e per forma.
       problems.addAll(verifyLauncherAliases(application, launcherAliasPolicy.get()))
+
+      // Migrazione R35, Fase 6 (D-R35-4): il ricevitore dell'avviso di Pampa Store, per nome e per forma.
+      problems.addAll(verifyPampaAccountReceiver(application, pampaAccountReceiverPolicy.get()))
 
       // Fase 10 (P3, D6, D8, D10): il widget, solo Home, e il suo ricevitore non esportato.
       problems.addAll(verifyWidget(application, widgetPolicy.get(), widgetProviderFiles.files.collect { it.getText('UTF-8') }))
@@ -757,6 +848,8 @@ ext.registerVerifyReleaseManifest = { variant, mergedManifestArtifact ->
     allowedThirdPartyComponents.set(releaseManifestPolicy.allowedThirdPartyComponents)
     mainActivityPolicy.set(releaseManifestPolicy.mainActivityPolicy)
     launcherAliasPolicy.set(releaseManifestPolicy.launcherAliasPolicy)
+    pampaAccountReceiverPolicy.set(releaseManifestPolicy.pampaAccountReceiverPolicy)
+    disabledByDefault.set(releaseManifestPolicy.disabledByDefault)
     widgetPolicy.set(releaseManifestPolicy.widgetPolicy)
     widgetProviderFiles.from(releaseManifestPolicy.widgetPolicy['providerFiles'].split('[|]').collect { rootProject.file(it) })
     allowedQueryPackages.set(releaseManifestPolicy.allowedQueryPackages)

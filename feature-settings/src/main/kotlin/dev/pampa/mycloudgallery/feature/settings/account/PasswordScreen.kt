@@ -6,14 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -50,6 +42,14 @@ import dev.pampa.mycloudgallery.feature.settings.ui.Note
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
 import dev.pampa.mycloudgallery.feature.settings.ui.messageRes
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.Remove
 
 internal class PasswordActions(
   val onBack: () -> Unit,
@@ -101,7 +101,7 @@ internal fun PasswordScreen(state: PasswordUiState, actions: PasswordActions) {
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.CloudOff,
+          icon = FluidIcons.CloudOff,
           title = stringResource(R.string.account_unavailable_title),
           tone = GalleryIllustrationTone.Caution,
           fill = false,
@@ -120,7 +120,7 @@ internal fun PasswordScreen(state: PasswordUiState, actions: PasswordActions) {
           value = stringResource(R.string.password_done_value),
           title = stringResource(R.string.password_done_title),
           description = stringResource(R.string.password_done_detail),
-          icon = Icons.Rounded.Check,
+          icon = FluidIcons.Check,
         )
       }
       item { StageResults(state.stages) }
@@ -144,7 +144,7 @@ internal fun PasswordScreen(state: PasswordUiState, actions: PasswordActions) {
         value = stringResource(if (blocked != null) R.string.password_value_blocked else R.string.password_value),
         title = stringResource(if (blocked != null) R.string.password_hero_title_blocked else R.string.password_hero_title),
         description = stringResource(blocked?.messageRes() ?: R.string.password_hero_detail),
-        icon = Icons.Rounded.Key,
+        icon = FluidIcons.Key,
       )
     }
 
@@ -170,7 +170,7 @@ internal fun PasswordScreen(state: PasswordUiState, actions: PasswordActions) {
           trailing = {
             IconButton(onClick = actions.onToggleVisible) {
               Icon(
-                imageVector = if (state.visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                imageVector = if (state.visible) FluidIcons.VisibilityOff else FluidIcons.Visibility,
                 contentDescription = stringResource(if (state.visible) R.string.password_hide else R.string.password_show),
               )
             }
@@ -222,9 +222,9 @@ private fun StageResults(stages: List<StageResult>) {
     stages.forEachIndexed { index, stage ->
       if (index > 0) FluidListDivider()
       val (tone, icon, label) = when (stage.outcome) {
-        StageOutcome.PASSED -> Triple(FluidTone.Success, Icons.Rounded.Check, R.string.stage_passed)
-        StageOutcome.FAILED -> Triple(FluidTone.Danger, Icons.Rounded.Close, R.string.stage_failed)
-        StageOutcome.SKIPPED, StageOutcome.NOT_RUN -> Triple(FluidTone.Neutral, Icons.Rounded.Remove, R.string.stage_not_run)
+        StageOutcome.PASSED -> Triple(FluidTone.Success, FluidIcons.Check, R.string.stage_passed)
+        StageOutcome.FAILED -> Triple(FluidTone.Danger, FluidIcons.Close, R.string.stage_failed)
+        StageOutcome.SKIPPED, StageOutcome.NOT_RUN -> Triple(FluidTone.Neutral, FluidIcons.Remove, R.string.stage_not_run)
       }
       FluidListRow(
         title = stringResource(stage.stage.labelRes()),

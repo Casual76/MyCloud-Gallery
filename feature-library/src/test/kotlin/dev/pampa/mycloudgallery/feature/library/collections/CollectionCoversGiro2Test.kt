@@ -2,9 +2,6 @@ package dev.pampa.mycloudgallery.feature.library.collections
 
 import android.app.Application
 import android.graphics.Bitmap
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Map
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -30,6 +27,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
 
 /**
  * H5, giri di correzione 2 e 3: le copertine delle Raccolte.
@@ -57,9 +57,9 @@ class CollectionCoversGiro2Test {
   private val unrelated = ids[1]
   private val unrelated2 = ids[2]
   private val face = FaceLocator(ContentKey("%064x".format(1)), 0, FaceBox(10, 10, 90, 90))
-  private val person = CollectionEntry("person/1", "Anna", "320 foto", Icons.Rounded.Face, FluidTone.Info, faces = listOf(face))
+  private val person = CollectionEntry("person/1", "Anna", "320 foto", FluidIcons.Face, FluidTone.Info, faces = listOf(face))
   private val places = CollectionsSectionSamples.PRODUCTION_PLACES.map { it.first }
-  private val mapRow = CollectionEntry("map", "Mappa", "1.240 foto con la posizione", Icons.Rounded.Map, FluidTone.Info, coverPlaces = places)
+  private val mapRow = CollectionEntry("map", "Mappa", "1.240 foto con la posizione", FluidIcons.Map, FluidTone.Info, coverPlaces = places)
 
   private fun permit(from: MediaId = origin) = CollectionFaceCrop(Bitmap.createBitmap(PX, PX, Bitmap.Config.ARGB_8888), setOf(from))
 

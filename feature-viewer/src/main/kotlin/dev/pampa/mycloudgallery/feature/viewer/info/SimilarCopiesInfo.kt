@@ -1,15 +1,5 @@
 package dev.pampa.mycloudgallery.feature.viewer.info
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.CallSplit
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Videocam
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryInfoRow
 import dev.pampa.mycloudgallery.core.library.similar.CopyPlace
@@ -19,6 +9,16 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.feature.viewer.R
 import dev.pampa.mycloudgallery.feature.viewer.details.ViewerFormat
+import dev.antigravity.fluidengine.ui.fluid.icons.ContentCopy
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.Star
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.CallSplit
+import dev.pampa.mycloudgallery.core.designsystem.icons.Videocam
 
 // Fase 5A, P15 (docs/fase5-progetto.md §2.12, D36, E-L10...E-L13; riga P15 del §4.4): la sezione "N copie" del pannello informazioni.
 // Una riga per copia (dove sta, risoluzione, dimensione, formato; si tocca per guardarla), poi le due azioni "Mostra questa come
@@ -59,14 +59,14 @@ internal fun similarCopiesInfoSection(
     rows += GalleryInfoRow(
       title = res.getString(R.string.viewer_similar_hidden),
       caption = res.getString(R.string.viewer_similar_hidden_caption),
-      icon = Icons.Rounded.VisibilityOff,
+      icon = FluidIcons.VisibilityOff,
     )
   }
   if (group.cover != viewing && group.copies.any { it.mediaId == viewing }) {
     rows += GalleryInfoRow(
       title = res.getString(R.string.viewer_similar_make_main),
       caption = res.getString(R.string.viewer_similar_make_main_caption),
-      icon = Icons.Rounded.Star,
+      icon = FluidIcons.Filled.Star,
       onClick = actions.onMakeMain.takeUnless { busy },
     )
   }
@@ -74,7 +74,7 @@ internal fun similarCopiesInfoSection(
     rows += GalleryInfoRow(
       title = res.getString(R.string.viewer_similar_separate),
       caption = res.getString(R.string.viewer_similar_separate_caption),
-      icon = Icons.Rounded.CallSplit,
+      icon = FluidIcons.CallSplit,
       tone = FluidTone.Warning,
       onClick = actions.onSeparate.takeUnless { busy },
     )
@@ -82,7 +82,7 @@ internal fun similarCopiesInfoSection(
   return InfoSectionModel(
     header = res.getQuantityString(R.plurals.viewer_similar_header, group.copies.size, group.copies.size),
     rows = rows,
-    icon = Icons.Rounded.ContentCopy,
+    icon = FluidIcons.ContentCopy,
   )
 }
 
@@ -145,9 +145,9 @@ internal fun placesText(format: ViewerFormat, places: Set<CopyPlace>): String {
 }
 
 private fun iconOf(copy: SimilarCopy) = when {
-  CopyPlace.PHONE in copy.places -> Icons.Rounded.PhoneAndroid
-  CopyPlace.NAS_PRIVATE in copy.places -> Icons.Rounded.Storage
-  CopyPlace.NAS_COMMON in copy.places -> Icons.Rounded.Group
-  copy.kind == MediaKind.VIDEO -> Icons.Rounded.Videocam
-  else -> Icons.Rounded.Image
+  CopyPlace.PHONE in copy.places -> FluidIcons.PhoneAndroid
+  CopyPlace.NAS_PRIVATE in copy.places -> FluidIcons.Dns
+  CopyPlace.NAS_COMMON in copy.places -> FluidIcons.Group
+  copy.kind == MediaKind.VIDEO -> FluidIcons.Videocam
+  else -> FluidIcons.Image
 }

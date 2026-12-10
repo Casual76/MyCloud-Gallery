@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +52,8 @@ import dev.pampa.mycloudgallery.core.library.contract.LibraryAnalysisStatus
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.feature.search.R
 import dev.pampa.mycloudgallery.feature.search.ui.SearchDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.KeyboardArrowRight
 
 // LA TESTATA DELL'ANALISI (grafica XU, 12/11/2026). Sorella di quella del Backup (`BackupHero`), che all'utente piace: la stessa grammatica, nello
 // stesso ordine e con le stesse misure — l'anello grande della galleria con il percento grande e «pronte / totale» piccolo dentro, il segno di stato
@@ -265,7 +265,7 @@ private fun HeroTexts(label: String, line: AnalysisLine?, sentence: String, onOp
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SearchDimens.AnalysisLineGap)) {
         if (line?.glyph != null) Icon(imageVector = line.glyph, contentDescription = null, tint = ink, modifier = Modifier.size(SearchDimens.InlineGlyph))
         Text(text = text, style = MaterialTheme.typography.bodyMedium, color = ink, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
-        if (onOpen != null) Icon(imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = ink, modifier = Modifier.size(SearchDimens.InlineGlyph))
+        if (onOpen != null) Icon(imageVector = FluidIcons.KeyboardArrowRight, contentDescription = null, tint = ink, modifier = Modifier.size(SearchDimens.InlineGlyph))
       }
     }
   }

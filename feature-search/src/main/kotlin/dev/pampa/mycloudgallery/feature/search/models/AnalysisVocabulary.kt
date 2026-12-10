@@ -1,23 +1,6 @@
 package dev.pampa.mycloudgallery.feature.search.models
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Rule
-import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.DataUsage
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.EnergySavingsLeaf
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,6 +13,23 @@ import dev.pampa.mycloudgallery.core.library.contract.LibraryAnalysisStatus
 import dev.pampa.mycloudgallery.core.library.contract.LibraryAnalysisWait
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.feature.search.R
+import dev.antigravity.fluidengine.ui.fluid.icons.Bedtime
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.BatteryAlert
+import dev.pampa.mycloudgallery.core.designsystem.icons.BatteryChargingFull
+import dev.pampa.mycloudgallery.core.designsystem.icons.DataUsage
+import dev.pampa.mycloudgallery.core.designsystem.icons.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icons.EnergySavingsLeaf
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.PowerSettingsNew
+import dev.pampa.mycloudgallery.core.designsystem.icons.Rule
+import dev.pampa.mycloudgallery.core.designsystem.icons.SdCard
+import dev.pampa.mycloudgallery.core.designsystem.icons.Thermostat
+import dev.pampa.mycloudgallery.core.designsystem.icons.WifiOff
 
 // IL VOCABOLARIO DELL'ANALISI (Pacchetto X; grafica XU, 12/11/2026). Come si **dice** lo stato ridotto (`LibraryAnalysisStatus`, uno solo per tutti i
 // posti) con le parole, le icone e i segni della galleria. Un solo vocabolario di segni, lo stesso della testata, del nastro, della nuvola e del
@@ -43,7 +43,7 @@ import dev.pampa.mycloudgallery.feature.search.R
 internal class AnalysisSign(val mark: GalleryIconStatus?, val glyph: ImageVector, val family: GalleryIconFamily)
 
 /** L'icona dell'analisi delle foto: la foto con la lente. */
-internal val AnalysisGlyph: ImageVector get() = Icons.Rounded.ImageSearch
+internal val AnalysisGlyph: ImageVector get() = FluidIcons.ImageSearch
 
 internal fun analysisSign(status: LibraryAnalysisStatus): AnalysisSign = when (status) {
   is LibraryAnalysisStatus.Running -> AnalysisSign(GalleryIconStatus.Running, AnalysisGlyph, GalleryIconFamily.Search)
@@ -56,9 +56,9 @@ internal fun analysisSign(status: LibraryAnalysisStatus): AnalysisSign = when (s
     AnalysisSign(GalleryIconStatus.Paused, waitGlyph(status.reason), waitFamily(status.reason))
   }
   LibraryAnalysisStatus.AllReady -> AnalysisSign(GalleryIconStatus.Done, AnalysisGlyph, GalleryIconFamily.Search)
-  LibraryAnalysisStatus.ModelMissing -> AnalysisSign(GalleryIconStatus.Attention, Icons.Rounded.Download, GalleryIconFamily.Search)
-  LibraryAnalysisStatus.Disabled -> AnalysisSign(GalleryIconStatus.Stopped, Icons.Rounded.PowerSettingsNew, GalleryIconFamily.System)
-  is LibraryAnalysisStatus.NotHere -> AnalysisSign(GalleryIconStatus.Stopped, Icons.Rounded.Devices, GalleryIconFamily.System)
+  LibraryAnalysisStatus.ModelMissing -> AnalysisSign(GalleryIconStatus.Attention, FluidIcons.Download, GalleryIconFamily.Search)
+  LibraryAnalysisStatus.Disabled -> AnalysisSign(GalleryIconStatus.Stopped, FluidIcons.PowerSettingsNew, GalleryIconFamily.System)
+  is LibraryAnalysisStatus.NotHere -> AnalysisSign(GalleryIconStatus.Stopped, FluidIcons.Devices, GalleryIconFamily.System)
   // XU-6: nel mirino l'icona del perche' (la memoria, il modello), non un triangolo generico.
   is LibraryAnalysisStatus.Problem -> AnalysisSign(GalleryIconStatus.Problem, problemGlyph(status.code), GalleryIconFamily.Danger)
   LibraryAnalysisStatus.Idle -> AnalysisSign(null, AnalysisGlyph, GalleryIconFamily.Search)
@@ -69,9 +69,9 @@ private val StorageCodes = setOf("AI_STORAGE_LOW", "AI_MODEL_NO_SPACE", "AI_KILL
 private val ModelCodes = setOf("AI_MODEL_FETCH_FAILED", "AI_MODEL_MISMATCH", "AI_MODEL_MISSING")
 
 private fun problemGlyph(code: String): ImageVector = when (code) {
-  in StorageCodes -> Icons.Rounded.SdStorage
-  in ModelCodes -> Icons.Rounded.Download
-  else -> Icons.Rounded.Warning
+  in StorageCodes -> FluidIcons.SdCard
+  in ModelCodes -> FluidIcons.Download
+  else -> FluidIcons.Warning
 }
 
 /** Il perche' corto di un problema per la riga della testata (XU-6): due o tre parole, o la frase del catalogo. */
@@ -84,16 +84,16 @@ private fun problemLine(code: String): String = when (code) {
 
 /** L'icona del perche' di una pausa: il termometro, la batteria, la luna, il Wi-Fi spento... */
 internal fun waitGlyph(reason: LibraryAnalysisWait): ImageVector = when (reason) {
-  LibraryAnalysisWait.THERMAL -> Icons.Rounded.Thermostat
-  LibraryAnalysisWait.CHARGING -> Icons.Rounded.BatteryChargingFull
-  LibraryAnalysisWait.BATTERY -> Icons.Rounded.BatteryAlert
-  LibraryAnalysisWait.POWER_SAVER -> Icons.Rounded.EnergySavingsLeaf
-  LibraryAnalysisWait.NIGHT_WINDOW -> Icons.Rounded.Bedtime
-  LibraryAnalysisWait.WIFI, LibraryAnalysisWait.HOME_WIFI -> Icons.Rounded.WifiOff
-  LibraryAnalysisWait.NAS -> Icons.Rounded.CloudOff
-  LibraryAnalysisWait.DATA_CAP -> Icons.Rounded.DataUsage
-  LibraryAnalysisWait.PREPARATION -> Icons.Rounded.HourglassTop
-  LibraryAnalysisWait.ANDROID_LIMIT, LibraryAnalysisWait.PROFILE, LibraryAnalysisWait.OTHER -> Icons.AutoMirrored.Rounded.Rule
+  LibraryAnalysisWait.THERMAL -> FluidIcons.Thermostat
+  LibraryAnalysisWait.CHARGING -> FluidIcons.BatteryChargingFull
+  LibraryAnalysisWait.BATTERY -> FluidIcons.BatteryAlert
+  LibraryAnalysisWait.POWER_SAVER -> FluidIcons.EnergySavingsLeaf
+  LibraryAnalysisWait.NIGHT_WINDOW -> FluidIcons.Bedtime
+  LibraryAnalysisWait.WIFI, LibraryAnalysisWait.HOME_WIFI -> FluidIcons.WifiOff
+  LibraryAnalysisWait.NAS -> FluidIcons.CloudOff
+  LibraryAnalysisWait.DATA_CAP -> FluidIcons.DataUsage
+  LibraryAnalysisWait.PREPARATION -> FluidIcons.HourglassTop
+  LibraryAnalysisWait.ANDROID_LIMIT, LibraryAnalysisWait.PROFILE, LibraryAnalysisWait.OTHER -> FluidIcons.Rule
 }
 
 private fun waitFamily(reason: LibraryAnalysisWait): GalleryIconFamily = when (reason) {

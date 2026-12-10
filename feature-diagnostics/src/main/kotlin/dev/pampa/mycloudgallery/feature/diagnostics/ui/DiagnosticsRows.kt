@@ -1,31 +1,6 @@
 package dev.pampa.mycloudgallery.feature.diagnostics.ui
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DataUsage
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.NetworkCheck
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.PhotoAlbum
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,6 +20,30 @@ import dev.pampa.mycloudgallery.feature.diagnostics.actions.DiagnosticsActions
 import dev.pampa.mycloudgallery.feature.diagnostics.catalog.DiagCatalog
 import dev.pampa.mycloudgallery.feature.diagnostics.catalog.DiagCodes
 import dev.pampa.mycloudgallery.feature.diagnostics.contributors.RecentEventsContributor
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
+import dev.antigravity.fluidengine.ui.fluid.icons.OpenInNew
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.antigravity.fluidengine.ui.fluid.icons.Search
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.antigravity.fluidengine.ui.fluid.icons.Widgets
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.Backup
+import dev.pampa.mycloudgallery.core.designsystem.icons.DataUsage
+import dev.pampa.mycloudgallery.core.designsystem.icons.NetworkCheck
+import dev.pampa.mycloudgallery.core.designsystem.icons.NewReleases
+import dev.pampa.mycloudgallery.core.designsystem.icons.VerifiedUser
 
 /** La chiave con cui una fase del test porta il suo tempo (`ConnectionTestRunner.toItems`). */
 internal const val ELAPSED_KEY = "elapsed"
@@ -70,32 +69,32 @@ internal fun DiagSeverity.tone(): FluidTone = when (this) {
 }
 
 internal fun DiagSeverity.icon(): ImageVector = when (this) {
-  DiagSeverity.OK -> Icons.Rounded.CheckCircle
-  DiagSeverity.INFO -> Icons.Rounded.Info
-  DiagSeverity.WARNING -> Icons.Rounded.Warning
-  DiagSeverity.ERROR -> Icons.Rounded.ErrorOutline
+  DiagSeverity.OK -> FluidIcons.Filled.CheckCircle
+  DiagSeverity.INFO -> FluidIcons.Info
+  DiagSeverity.WARNING -> FluidIcons.Warning
+  DiagSeverity.ERROR -> FluidIcons.Error
 }
 
 internal fun DiagSection.icon(): ImageVector = when (this) {
-  DiagSection.NETWORK_AND_NAS -> Icons.Rounded.Wifi
-  DiagSection.CONNECTION_TEST -> Icons.Rounded.NetworkCheck
-  DiagSection.ACTIVITIES -> Icons.Rounded.Schedule
-  DiagSection.RECENT_EVENTS -> Icons.Rounded.History
-  DiagSection.PHONE_LIBRARY -> Icons.Rounded.PhotoLibrary
-  DiagSection.NAS_LIBRARY -> Icons.Rounded.Dns
-  DiagSection.BACKUP -> Icons.Rounded.Backup
-  DiagSection.SEARCH -> Icons.Rounded.Search
-  DiagSection.ALBUMS -> Icons.Rounded.PhotoAlbum
-  DiagSection.PEOPLE -> Icons.Rounded.Face
-  DiagSection.MEMORIES -> Icons.Rounded.AutoAwesome
-  DiagSection.MAP -> Icons.Rounded.Map
-  DiagSection.WIDGET -> Icons.Rounded.Widgets
-  DiagSection.RELEASE -> Icons.Rounded.NewReleases
-  DiagSection.STORAGE -> Icons.Rounded.Storage
-  DiagSection.MONTHLY_TRAFFIC -> Icons.Rounded.DataUsage
-  DiagSection.ANDROID_WARNINGS -> Icons.Rounded.PhoneAndroid
-  DiagSection.TRUST -> Icons.Rounded.VerifiedUser
-  DiagSection.PROFILES -> Icons.Rounded.Group
+  DiagSection.NETWORK_AND_NAS -> FluidIcons.Wifi
+  DiagSection.CONNECTION_TEST -> FluidIcons.NetworkCheck
+  DiagSection.ACTIVITIES -> FluidIcons.Schedule
+  DiagSection.RECENT_EVENTS -> FluidIcons.History
+  DiagSection.PHONE_LIBRARY -> FluidIcons.PhotoLibrary
+  DiagSection.NAS_LIBRARY -> FluidIcons.Dns
+  DiagSection.BACKUP -> FluidIcons.Backup
+  DiagSection.SEARCH -> FluidIcons.Search
+  DiagSection.ALBUMS -> FluidIcons.PhotoAlbum
+  DiagSection.PEOPLE -> FluidIcons.Face
+  DiagSection.MEMORIES -> FluidIcons.AutoAwesome
+  DiagSection.MAP -> FluidIcons.Map
+  DiagSection.WIDGET -> FluidIcons.Widgets
+  DiagSection.RELEASE -> FluidIcons.NewReleases
+  DiagSection.STORAGE -> FluidIcons.Dns
+  DiagSection.MONTHLY_TRAFFIC -> FluidIcons.DataUsage
+  DiagSection.ANDROID_WARNINGS -> FluidIcons.PhoneAndroid
+  DiagSection.TRUST -> FluidIcons.VerifiedUser
+  DiagSection.PROFILES -> FluidIcons.Group
 }
 
 internal fun DiagSection.titleRes(): Int = when (this) {
@@ -261,7 +260,7 @@ private fun ColumnScope.DiagItemRow(item: DiagItem, actions: DiagActionPolicy, o
       // Fase 10 P8: l'azione che ferma o fa ripartire il lavoro sul NAS dice la sua conseguenza (e TalkBack la legge insieme al nome).
       subtitle = DiagnosticsActions.consequenceRes(action).let { if (it != 0) stringResource(it) else "" },
       tone = FluidTone.Primary,
-      leading = { Icon(imageVector = Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.OpenInNew, contentDescription = null) },
       onClick = { onAction(action) },
     )
   }

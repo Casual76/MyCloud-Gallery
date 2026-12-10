@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.viewer.cutout
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
@@ -11,6 +9,8 @@ import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
 import dev.pampa.mycloudgallery.feature.viewer.R
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * Il foglio di "Salva come nuova foto" **dai Nascosti** (I6, docs/review/6-fase6.md): il ritaglio nel telefono e' una foto pubblica, la vedono Galleria di
@@ -27,7 +27,7 @@ internal fun CutoutHiddenSaveSheet(
   val title = stringResource(R.string.cutout_hidden_sheet_title)
   GalleryConfirmSheet(visible = visible, onDismissRequest = onCancel, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.SaveAlt,
+      icon = FluidIcons.Download,
       tone = GallerySheetTone.Caution,
       title = title,
       message = stringResource(R.string.cutout_hidden_sheet_message),

@@ -4,16 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +41,15 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.SuccessMark
 import dev.pampa.mycloudgallery.feature.onboarding.ui.ToggleRow
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Language
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.Block
+import dev.pampa.mycloudgallery.core.designsystem.icons.GppMaybe
 
 // I passi 13 e 14: l'avviso sul backup esterno e sul FRITZ!Box, e il riepilogo.
 
@@ -73,11 +72,11 @@ internal class SecurityNoticeForm(externalBackup: Boolean = false, router: Set<R
 }
 
 private fun RouterCheck.icon(): ImageVector = when (this) {
-  RouterCheck.NO_PORT_FORWARDING -> Icons.Rounded.Block
-  RouterCheck.REMOTE_ACCESS_OFF -> Icons.Rounded.Public
-  RouterCheck.DHCP_RESERVATION -> Icons.Rounded.Dns
-  RouterCheck.GUEST_NETWORK -> Icons.Rounded.Wifi
-  RouterCheck.WIFI_SECURITY -> Icons.Rounded.Lock
+  RouterCheck.NO_PORT_FORWARDING -> FluidIcons.Block
+  RouterCheck.REMOTE_ACCESS_OFF -> FluidIcons.Language
+  RouterCheck.DHCP_RESERVATION -> FluidIcons.Dns
+  RouterCheck.GUEST_NETWORK -> FluidIcons.Wifi
+  RouterCheck.WIFI_SECURITY -> FluidIcons.Lock
 }
 
 private fun RouterCheck.title(): Int = when (this) {
@@ -129,7 +128,7 @@ internal fun SecurityNoticeScreen(
     item(key = "raid") {
       NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.GppMaybe,
+        icon = FluidIcons.GppMaybe,
         title = stringResource(R.string.notice_raid_title),
         body = stringResource(R.string.notice_raid_detail),
       )
@@ -140,7 +139,7 @@ internal fun SecurityNoticeScreen(
         ToggleRow(
           title = stringResource(R.string.notice_backup_done),
           subtitle = stringResource(R.string.notice_backup_done_detail),
-          icon = Icons.Rounded.Storage,
+          icon = FluidIcons.Dns,
           checked = form.externalBackup,
           onCheckedChange = { form.externalBackup = it },
         )
@@ -255,7 +254,7 @@ internal fun SummaryScreen(
               title = stringResource(step.titleRes()),
               subtitle = "",
               tone = FluidTone.Success,
-              leading = { Icon(Icons.Rounded.CheckCircle, contentDescription = null) },
+              leading = { Icon(FluidIcons.Filled.CheckCircle, contentDescription = null) },
               disclosure = false,
             )
           }
@@ -277,7 +276,7 @@ internal fun SummaryScreen(
               title = stringResource(step.titleRes()),
               subtitle = stringResource(R.string.summary_pending_row),
               tone = FluidTone.Warning,
-              leading = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
+              leading = { Icon(FluidIcons.Schedule, contentDescription = null) },
               disclosure = false,
             )
           }

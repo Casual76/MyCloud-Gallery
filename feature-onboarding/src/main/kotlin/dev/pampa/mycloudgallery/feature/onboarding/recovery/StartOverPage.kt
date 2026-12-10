@@ -4,13 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +26,13 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.OnboardingDimens
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderOpen
 
 /**
  * "Ricominciare da zero" (verifica funzionale, ON-6; scelta dell'utente del 19/10: "via dal PC"). L'admin ha perso il
@@ -63,7 +63,7 @@ internal fun RecoveryStartOverPage(
     item(key = "loss") {
       NoticeCard(
         tone = NoticeTone.Danger,
-        icon = Icons.Rounded.Warning,
+        icon = FluidIcons.Warning,
         title = stringResource(R.string.startover_loss_title),
         body = stringResource(R.string.startover_loss_detail),
       )
@@ -71,7 +71,7 @@ internal fun RecoveryStartOverPage(
     item(key = "why") {
       NoticeCard(
         tone = NoticeTone.Info,
-        icon = Icons.Rounded.Info,
+        icon = FluidIcons.Info,
         title = stringResource(R.string.startover_why_title),
         body = stringResource(R.string.startover_why_detail),
         compact = true,
@@ -95,7 +95,7 @@ internal fun RecoveryStartOverPage(
           title = stringResource(R.string.startover_step_hidden),
           subtitle = stringResource(R.string.startover_step_hidden_detail),
           tone = FluidTone.Neutral,
-          leading = { Icon(Icons.Rounded.Visibility, contentDescription = null) },
+          leading = { Icon(FluidIcons.Visibility, contentDescription = null) },
           disclosure = false,
         )
         FluidListDivider()
@@ -104,7 +104,7 @@ internal fun RecoveryStartOverPage(
           subtitle = familyFolder?.let { stringResource(R.string.startover_step_delete_detail, it) }
             ?: stringResource(R.string.startover_step_delete_detail_unknown),
           tone = FluidTone.Danger,
-          leading = { Icon(Icons.Rounded.DeleteForever, contentDescription = null) },
+          leading = { Icon(FluidIcons.DeleteForever, contentDescription = null) },
           disclosure = false,
         )
         FluidListDivider()
@@ -112,7 +112,7 @@ internal fun RecoveryStartOverPage(
           title = stringResource(R.string.startover_step_found),
           subtitle = stringResource(R.string.startover_step_found_detail),
           tone = FluidTone.Primary,
-          leading = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+          leading = { Icon(FluidIcons.FolderOpen, contentDescription = null) },
           disclosure = false,
         )
         FluidListDivider()
@@ -120,7 +120,7 @@ internal fun RecoveryStartOverPage(
           title = stringResource(R.string.startover_step_others),
           subtitle = stringResource(R.string.startover_step_others_detail),
           tone = FluidTone.Neutral,
-          leading = { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null) },
+          leading = { Icon(FluidIcons.PhoneAndroid, contentDescription = null) },
           disclosure = false,
         )
       }

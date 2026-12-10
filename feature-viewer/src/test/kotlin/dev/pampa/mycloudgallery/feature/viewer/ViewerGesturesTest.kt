@@ -31,6 +31,7 @@ import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.library.contract.ViewerRequest
 import dev.pampa.mycloudgallery.core.library.testing.FakeViewerAnchor
 import dev.pampa.mycloudgallery.core.model.MediaKind
+import dev.pampa.mycloudgallery.feature.viewer.testing.FakeViewerPlayer
 import dev.pampa.mycloudgallery.feature.viewer.testing.PlayerCall
 import org.junit.Test
 
@@ -186,7 +187,8 @@ class ViewerGesturesTest : ViewerTestBase() {
 
     // ... e mentre si scorre la barra del tempo.
     val slider = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-    slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.4f) }
+    // Wave 3: l'intervallo del FluidScrubber e' la durata in millisecondi.
+    slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.4f * FakeViewerPlayer.DEFAULT_DURATION_MS) }
     composeRule.waitForIdle()
     assertThat(player.seeks).isNotEmpty()
     assertThat(isZoomed()).isTrue()

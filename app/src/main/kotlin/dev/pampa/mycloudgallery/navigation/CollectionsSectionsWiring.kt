@@ -1,19 +1,19 @@
 package dev.pampa.mycloudgallery.navigation
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Flight
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderDelete
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Sync
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.Event
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.R
 import dev.pampa.mycloudgallery.core.albums.contract.Albums
 import dev.pampa.mycloudgallery.core.albums.contract.Trips
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
+import dev.pampa.mycloudgallery.core.designsystem.icons.Flight
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderDelete
 import dev.pampa.mycloudgallery.core.designsystem.state.PhoneTrash
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.core.personal.contract.PersonalStore
@@ -127,8 +127,8 @@ class AppCollectionsSections(
 
   /** I1: "Viaggio" o "Evento", dall'icona della voce (quella che feature-albums da' ai due tipi). */
   private fun tripKind(entry: CollectionEntry): String? = when (entry.icon) {
-    Icons.Rounded.Flight -> resources.getString(AlbumsR.string.trips_kind_trip)
-    Icons.Rounded.Event -> resources.getString(AlbumsR.string.trips_kind_event)
+    FluidIcons.Flight -> resources.getString(AlbumsR.string.trips_kind_trip)
+    FluidIcons.Event -> resources.getString(AlbumsR.string.trips_kind_event)
     else -> null
   }
 
@@ -152,25 +152,25 @@ class AppCollectionsSections(
   private fun freeSpaceEntries(): List<CollectionEntry> = if (!freeSpace) emptyList() else listOf(
     CollectionEntry(
       BackupScreen.FREE_SPACE.route, resources.getString(R.string.fiveb_free_space_title), resources.getString(R.string.fiveb_free_space_subtitle),
-      Icons.Rounded.CleaningServices, FluidTone.Primary,
+      FluidIcons.CleaningServices, FluidTone.Primary,
     ),
   )
 
   private fun nasGroup(active: Int): CollectionEntryGroup = CollectionEntryGroup(
     title = resources.getString(NasR.string.nas_hub_group),
     entries = listOf(
-      CollectionEntry(NasScreen.FOLDERS.route, resources.getString(NasR.string.nas_hub_folders_title), resources.getString(NasR.string.nas_hub_folders_subtitle), Icons.Rounded.Folder, FluidTone.Primary),
-      CollectionEntry(NasScreen.SPACE.route, resources.getString(NasR.string.nas_hub_space_title), resources.getString(NasR.string.nas_hub_space_subtitle), Icons.Rounded.Storage, FluidTone.Info),
+      CollectionEntry(NasScreen.FOLDERS.route, resources.getString(NasR.string.nas_hub_folders_title), resources.getString(NasR.string.nas_hub_folders_subtitle), FluidIcons.Folder, FluidTone.Primary),
+      CollectionEntry(NasScreen.SPACE.route, resources.getString(NasR.string.nas_hub_space_title), resources.getString(NasR.string.nas_hub_space_subtitle), FluidIcons.Dns, FluidTone.Info),
       // Giro 1 (CU-22): «Cestino del NAS» con la cartella barrata, cosi' non e' un secondo «Eliminati di recente» uguale a quello del telefono (Utility).
       CollectionEntry(
         NasScreen.TRASH.route, resources.getString(R.string.collections_nas_trash), resources.getString(NasR.string.nas_hub_trash_subtitle),
-        Icons.Rounded.FolderDelete, FluidTone.Danger,
+        FluidIcons.FolderDelete, FluidTone.Danger,
       ),
       CollectionEntry(
         NasScreen.OPERATIONS.route,
         resources.getString(NasR.string.nas_hub_ops_title),
         if (active > 0) resources.getQuantityString(NasR.plurals.nas_hub_ops_subtitle_active, active, GalleryNumbers.format(active)) else resources.getString(NasR.string.nas_hub_ops_subtitle_none),
-        Icons.Rounded.Sync,
+        FluidIcons.Sync,
         FluidTone.Success,
         badge = active,
       ),

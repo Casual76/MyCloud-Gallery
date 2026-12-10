@@ -10,20 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +31,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
 import dev.antigravity.fluidengine.ui.fluid.FluidTextStyles
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.Cloud
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Draft
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.antigravity.fluidengine.ui.fluid.icons.Movie
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.Refresh
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -139,7 +137,7 @@ internal fun NasSpaceScreen(
             item(key = "unavailable") {
               NasNotice(
                 tone = NasTone.Attention,
-                glyph = Icons.Rounded.CloudOff,
+                glyph = FluidIcons.CloudOff,
                 title = stringResource(R.string.nas_space_unavailable_title),
                 detail = opErrorText(space.code),
                 actionLabel = stringResource(R.string.nas_retry),
@@ -156,7 +154,7 @@ internal fun NasSpaceScreen(
 
 @Composable
 private fun spaceCommands(onReload: () -> Unit): @Composable RowScope.() -> Unit = {
-  GalleryChromeIconButton(icon = Icons.Rounded.Refresh, contentDescription = stringResource(R.string.nas_space_refresh), onClick = onReload)
+  GalleryChromeIconButton(icon = FluidIcons.Refresh, contentDescription = stringResource(R.string.nas_space_refresh), onClick = onReload)
 }
 
 // --- Le aree ---------------------------------------------------------------------------------------------------------------
@@ -174,7 +172,7 @@ private fun AreaPicker(state: SpaceUi, onSelect: (String) -> Unit) {
         title = title,
         subtitle = hint,
         tone = if (area.kind == NasAreaKind.PRIVATE) FluidTone.Primary else FluidTone.Info,
-        leading = { Icon(imageVector = if (area.kind == NasAreaKind.PRIVATE) Icons.Rounded.Person else Icons.Rounded.Group, contentDescription = null) },
+        leading = { Icon(imageVector = if (area.kind == NasAreaKind.PRIVATE) FluidIcons.Person else FluidIcons.Group, contentDescription = null) },
         badge = { NasSelectDot(selected = selected) },
         disclosure = false,
         onClick = { onSelect(area.share) },
@@ -203,7 +201,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.readyItems(
     item(key = "quota") {
       NasNotice(
         tone = NasTone.Attention,
-        glyph = Icons.Rounded.Warning,
+        glyph = FluidIcons.Warning,
         title = stringResource(R.string.nas_space_quota_title),
         detail = stringResource(R.string.nas_space_quota_detail, NasText.size(quota)),
       )
@@ -213,7 +211,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.readyItems(
     item(key = "wd") {
       NasNotice(
         tone = NasTone.Waiting,
-        glyph = Icons.Rounded.Delete,
+        glyph = FluidIcons.Delete,
         title = stringResource(R.string.nas_space_wd_title),
         detail = stringResource(R.string.nas_space_wd_detail),
       )
@@ -324,9 +322,9 @@ private fun LargestRow(file: LargestFile) {
     leading = {
       Icon(
         imageVector = when (kind) {
-          FileKind.IMAGE -> Icons.Rounded.Image
-          FileKind.VIDEO -> Icons.Rounded.Movie
-          FileKind.OTHER -> Icons.Rounded.InsertDriveFile
+          FileKind.IMAGE -> FluidIcons.Image
+          FileKind.VIDEO -> FluidIcons.Movie
+          FileKind.OTHER -> FluidIcons.Draft
         },
         contentDescription = null,
       )
@@ -344,7 +342,7 @@ private fun UsesGroup(details: NasSpaceDetails, onOpenTrash: (() -> Unit)?) {
       title = stringResource(R.string.nas_space_trash_title),
       subtitle = stringResource(R.string.nas_space_trash_detail),
       tone = FluidTone.Danger,
-      leading = { Icon(imageVector = Icons.Rounded.Delete, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Delete, contentDescription = null) },
       badge = { FluidRowValue(text = NasText.size(details.trashBytes)) },
       disclosure = onOpenTrash != null,
       onClick = onOpenTrash,
@@ -354,7 +352,7 @@ private fun UsesGroup(details: NasSpaceDetails, onOpenTrash: (() -> Unit)?) {
       title = stringResource(R.string.nas_space_index_title),
       subtitle = stringResource(R.string.nas_space_index_detail),
       tone = FluidTone.Info,
-      leading = { Icon(imageVector = Icons.Rounded.Cloud, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Cloud, contentDescription = null) },
       badge = { FluidRowValue(text = NasText.size(details.indexBytes)) },
       disclosure = false,
     )
@@ -363,7 +361,7 @@ private fun UsesGroup(details: NasSpaceDetails, onOpenTrash: (() -> Unit)?) {
       title = stringResource(R.string.nas_space_versions_title),
       subtitle = stringResource(R.string.nas_space_versions_detail),
       tone = FluidTone.Neutral,
-      leading = { Icon(imageVector = Icons.Rounded.History, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.History, contentDescription = null) },
       // Fino alla Fase 5 le versioni non esistono: "—" e non "0 B", che direbbe che non occupano niente.
       badge = { FluidRowValue(text = if (details.versionsBytes > 0) NasText.size(details.versionsBytes) else stringResource(R.string.nas_space_versions_value)) },
       disclosure = false,

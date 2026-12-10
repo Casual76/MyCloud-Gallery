@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -28,6 +26,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.icon.galleryIconTileShape
@@ -155,7 +155,7 @@ private fun FolderMark(modifier: Modifier) {
       .background(GalleryOnPhoto.scrim(), FluidCapsuleShape),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(imageVector = Icons.Rounded.Folder, contentDescription = null, tint = GalleryOnPhoto.Content, modifier = Modifier.size(NasDimens.FolderMarkGlyph))
+    Icon(imageVector = FluidIcons.Folder, contentDescription = null, tint = GalleryOnPhoto.Content, modifier = Modifier.size(NasDimens.FolderMarkGlyph))
   }
 }
 

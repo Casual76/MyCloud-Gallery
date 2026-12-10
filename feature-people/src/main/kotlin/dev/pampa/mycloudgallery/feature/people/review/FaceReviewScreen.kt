@@ -5,10 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CallSplit
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,9 +37,9 @@ import dev.pampa.mycloudgallery.feature.people.contract.PeopleCrops
 import dev.pampa.mycloudgallery.feature.people.contract.ReviewPurpose
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleDimens
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleMessageBlock
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.TaskAlt
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleFigureState
+import dev.pampa.mycloudgallery.core.designsystem.icons.CallSplit
+import dev.pampa.mycloudgallery.core.designsystem.icons.TaskAlt
 
 // "CONTROLLA LE FOTO" E "DIVIDI" (Fase 8, P9; docs/fase8-progetto.md §1.5 `FaceReviewState`, §2.6, E-F20, E-F21, E-F3). La griglia dei volti di
 // una persona, dal meno sicuro. In "Controlla le foto" si toccano i volti che non sono di questa persona e si dice "Non e' …" (o "Ignora" per un
@@ -137,7 +133,7 @@ internal fun FaceReviewScreen(
           } else {
             button(
               id = "split",
-              icon = Icons.Rounded.CallSplit,
+              icon = FluidIcons.CallSplit,
               label = splitLabel,
               onClick = handlers::onSplit,
               enabled = grid.canApply,
@@ -154,7 +150,7 @@ internal fun FaceReviewScreen(
       FaceReviewState.Done -> item(key = "done") {
         // Giro 1 (CU-23): la figura della spunta e "Fatto"; quanti volti e dove vale, dietro la «i».
         PeopleFigureState(
-          icon = Icons.Rounded.TaskAlt,
+          icon = FluidIcons.TaskAlt,
           title = stringResource(R.string.persone_review_done_title),
           why = if (ui.changed > 0) resources.getQuantityString(R.plurals.persone_review_done_detail, ui.changed, ui.changed) else stringResource(R.string.persone_review_done_none),
         )

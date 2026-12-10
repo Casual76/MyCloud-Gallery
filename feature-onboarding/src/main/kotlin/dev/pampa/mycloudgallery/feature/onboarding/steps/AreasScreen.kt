@@ -6,10 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -47,6 +43,10 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.ProblemPanel
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderShared
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderSpecial
 
 /** Cio' che si sta scegliendo al passo 4. */
 @Stable
@@ -158,7 +158,7 @@ internal fun AreasScreen(
             selected = common,
             disabledShare = privateShare,
             disabledReason = R.string.areas_taken_private,
-            icon = Icons.Rounded.FolderShared,
+            icon = FluidIcons.FolderShared,
             onSelect = { form.commonShare = it },
           )
         }
@@ -174,7 +174,7 @@ internal fun AreasScreen(
             selected = privateShare,
             disabledShare = common,
             disabledReason = R.string.areas_taken_common,
-            icon = Icons.Rounded.FolderSpecial,
+            icon = FluidIcons.FolderSpecial,
             onSelect = { form.privateShare = it },
           )
         }
@@ -225,7 +225,7 @@ private fun AreaGroup(
         ),
         selected = selected == candidate.share,
         onSelect = { onSelect(candidate.share) },
-        icon = if (state == AreaState.READ_WRITE) icon else Icons.Rounded.Folder,
+        icon = if (state == AreaState.READ_WRITE) icon else FluidIcons.Folder,
         family = GalleryIconFamily.Backup,
         enabled = enabled,
         labels = if (candidate.isPublic == true || candidate.hasFamily) {

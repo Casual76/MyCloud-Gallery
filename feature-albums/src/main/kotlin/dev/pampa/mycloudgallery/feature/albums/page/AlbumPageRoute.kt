@@ -2,11 +2,6 @@ package dev.pampa.mycloudgallery.feature.albums.page
 
 import dev.pampa.mycloudgallery.core.common.perf.AvvioTrace
 import dev.pampa.mycloudgallery.core.designsystem.instant.onFirstDraw
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +47,10 @@ import dev.pampa.mycloudgallery.feature.albums.contract.AlbumsTabKeys
 import dev.pampa.mycloudgallery.feature.albums.tab.AlbumsTabController
 import dev.pampa.mycloudgallery.feature.albums.tab.AlbumsTabDependencies
 import kotlinx.coroutines.delay
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.Verified
 
 // LA ROTTA DELLA PAGINA DI UN ALBUM (Fase 7, P10): lega il controllore, i fogli (condivisione, chiusura, permessi, ordine, nome, conferme) e le uscite
 // verso `:app` (viewer, selettore dei media, editor delle regole, pagina dei dubbi). Nessuna logica sua: quello che la pagina offre lo decide
@@ -229,7 +228,7 @@ fun AlbumPageRoute(
       onSetLevel = controller::setLevel, onDismiss = { dialog = null },
     )
     ConfirmSheet(
-      visible = dialog == PageDialog.DELETE, icon = Icons.Rounded.Delete, tone = GallerySheetTone.Destructive,
+      visible = dialog == PageDialog.DELETE, icon = FluidIcons.Delete, tone = GallerySheetTone.Destructive,
       title = stringResource(R.string.album_delete_title), message = stringResource(R.string.album_delete_message), confirm = stringResource(R.string.album_delete_confirm), destructive = true,
       onConfirm = {
         controller.deletePersonal()
@@ -238,7 +237,7 @@ fun AlbumPageRoute(
       onDismiss = { dialog = null },
     )
     ConfirmSheet(
-      visible = dialog == PageDialog.LEAVE, icon = Icons.Rounded.VisibilityOff, tone = GallerySheetTone.Caution,
+      visible = dialog == PageDialog.LEAVE, icon = FluidIcons.VisibilityOff, tone = GallerySheetTone.Caution,
       title = stringResource(R.string.album_leave_title, album?.title.orEmpty()), message = stringResource(R.string.album_leave_message),
       confirm = stringResource(R.string.album_leave_confirm), destructive = false,
       onConfirm = {
@@ -249,7 +248,7 @@ fun AlbumPageRoute(
       onDismiss = { dialog = null },
     )
     ConfirmSheet(
-      visible = dialog == PageDialog.INHERIT, icon = Icons.Rounded.Verified, tone = GallerySheetTone.Brand,
+      visible = dialog == PageDialog.INHERIT, icon = FluidIcons.Verified, tone = GallerySheetTone.Brand,
       title = stringResource(R.string.album_inherit_title), message = stringResource(R.string.album_inherit_message, album?.title.orEmpty()),
       confirm = stringResource(R.string.album_inherit_confirm), destructive = false,
       onConfirm = {

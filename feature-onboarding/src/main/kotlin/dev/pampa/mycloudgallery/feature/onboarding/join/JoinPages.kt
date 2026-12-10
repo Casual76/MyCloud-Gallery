@@ -6,18 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.FolderSpecial
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,6 +56,18 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.SuccessMark
 import dev.pampa.mycloudgallery.feature.onboarding.ui.spec
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.Fingerprint
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.QrCodeScanner
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderShared
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderSpecial
+import dev.pampa.mycloudgallery.core.designsystem.icons.Smartphone
+import dev.pampa.mycloudgallery.core.designsystem.icons.Timer
 
 // Le pagine di "Entra con il QR" e "Entra senza QR" (docs/fase2-progetto.md §2.2, lato nuovo dispositivo):
 // scansione (o dati a mano) -> riepilogo -> password -> nome -> codice di approvazione e attesa.
@@ -146,7 +146,7 @@ internal fun JoinManualPage(
     item(key = "intro") {
       NoticeCard(
         tone = NoticeTone.Info,
-        icon = Icons.Rounded.Info,
+        icon = FluidIcons.Info,
         title = stringResource(R.string.manual_intro_title),
         body = stringResource(R.string.manual_intro_detail),
       )
@@ -264,7 +264,7 @@ internal fun JoinManualPage(
             stringResource(R.string.manual_state_scan_detail)
           },
           tone = if (ui.familyState != null) FluidTone.Success else FluidTone.Info,
-          leading = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null) },
+          leading = { Icon(FluidIcons.QrCodeScanner, contentDescription = null) },
           onClick = actions.onScanFamilyState,
         )
       }
@@ -328,18 +328,18 @@ internal fun JoinSummaryPage(
     } else {
       item(key = "rows") {
         FluidListGroup {
-          InviteRow(Icons.Rounded.Dns, R.string.summary_invite_nas, invite.nasName ?: invite.nasIp, invite.nasIp.takeIf { invite.nasName != null })
+          InviteRow(FluidIcons.Dns, R.string.summary_invite_nas, invite.nasName ?: invite.nasIp, invite.nasIp.takeIf { invite.nasName != null })
           FluidListDivider()
-          InviteRow(Icons.Rounded.Person, R.string.summary_invite_account, invite.nasUser, null)
+          InviteRow(FluidIcons.Person, R.string.summary_invite_account, invite.nasUser, null)
           FluidListDivider()
-          InviteRow(Icons.Rounded.Smartphone, R.string.summary_invite_device, invite.deviceName, null)
+          InviteRow(FluidIcons.Smartphone, R.string.summary_invite_device, invite.deviceName, null)
           FluidListDivider()
-          InviteRow(Icons.Rounded.FolderShared, R.string.summary_invite_common, invite.commonShare, null)
+          InviteRow(FluidIcons.FolderShared, R.string.summary_invite_common, invite.commonShare, null)
           FluidListDivider()
-          InviteRow(Icons.Rounded.FolderSpecial, R.string.summary_invite_private, invite.privateShare, null)
+          InviteRow(FluidIcons.FolderSpecial, R.string.summary_invite_private, invite.privateShare, null)
           if (expiresLabel != null) {
             FluidListDivider()
-            InviteRow(Icons.Rounded.Timer, R.string.summary_invite_expires, expiresLabel, null)
+            InviteRow(FluidIcons.Timer, R.string.summary_invite_expires, expiresLabel, null)
           }
         }
       }
@@ -355,7 +355,7 @@ internal fun JoinSummaryPage(
             title = invite.familyKeyFingerprint.chunked(FINGERPRINT_GROUP).joinToString(" "),
             subtitle = "",
             tone = FluidTone.Primary,
-            leading = { Icon(Icons.Rounded.Fingerprint, contentDescription = null) },
+            leading = { Icon(FluidIcons.Fingerprint, contentDescription = null) },
             disclosure = false,
           )
         }
@@ -363,7 +363,7 @@ internal fun JoinSummaryPage(
       item(key = "next") {
         NoticeCard(
           tone = NoticeTone.Info,
-          icon = Icons.Rounded.Shield,
+          icon = FluidIcons.Shield,
           title = stringResource(R.string.summary_invite_next_title),
           body = stringResource(R.string.summary_invite_next_detail),
         )
@@ -443,8 +443,8 @@ internal fun JoinPasswordPage(
           subtitle = stringResource(R.string.join_password_account_detail),
           eyebrow = stringResource(R.string.summary_invite_account),
           tone = FluidTone.Primary,
-          leading = { Icon(Icons.Rounded.Person, contentDescription = null) },
-          badge = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+          leading = { Icon(FluidIcons.Person, contentDescription = null) },
+          badge = { Icon(FluidIcons.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
           disclosure = false,
         )
       }
@@ -471,7 +471,7 @@ internal fun JoinPasswordPage(
     item(key = "one-attempt") {
       NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.Shield,
+        icon = FluidIcons.Shield,
         title = stringResource(R.string.account_one_attempt_title),
         body = stringResource(R.string.account_one_attempt_detail),
       )
@@ -533,7 +533,7 @@ internal fun JoinNamePage(
     item(key = "hint") {
       NoticeCard(
         tone = NoticeTone.Info,
-        icon = Icons.Rounded.Info,
+        icon = FluidIcons.Info,
         title = stringResource(R.string.join_name_hint_title),
         body = stringResource(R.string.join_name_hint_detail),
       )

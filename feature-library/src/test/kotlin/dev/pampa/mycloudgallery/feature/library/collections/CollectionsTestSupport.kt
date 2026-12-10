@@ -3,8 +3,6 @@ package dev.pampa.mycloudgallery.feature.library.collections
 import android.app.Application
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import dev.antigravity.fluidengine.ui.fluid.fluidGlassModalObscured
@@ -49,6 +47,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /** L'orologio monotono dei test: lo muove il test. */
 class TestClock(var now: Long = 10_000L) : MonotonicClock {
@@ -227,7 +227,7 @@ internal fun ProductionNetworkHeader() {
     note = GalleryFooterNote(
       tone = GalleryFooterTone.Calm,
       label = "In casa",
-      glyph = Icons.Rounded.CheckCircle,
+      glyph = FluidIcons.Filled.CheckCircle,
       detail = "NAS collegato",
       description = "In casa · NAS collegato",
     ),

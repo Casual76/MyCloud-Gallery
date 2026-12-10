@@ -96,4 +96,14 @@
   <string name="integrations_quick_share_more">Altre app…</string>
   <string name="integrations_quick_share_chooser">Condividi con</string>
   <string name="integrations_quick_share_gone">Quell’app non c’è più: scegline un’altra.</string>
+  <!-- Wave 3: il foglio dell'invio rapido sotto «Condividi» (le ultime app scelte, poi «Altre app…»). Solo numeri, mai nomi di file. -->
+  <string name="integrations_quick_share_cancel">Annulla</string>
+  <plurals name="integrations_quick_share_ready">
+    <item quantity="one">%1$d elemento pronto da inviare.</item>
+    <item quantity="other">%1$d elementi pronti da inviare.</item>
+  </plurals>
+  <plurals name="integrations_quick_share_ready_clean">
+    <item quantity="one">%1$d copia senza posizione pronta da inviare.</item>
+    <item quantity="other">%1$d copie senza posizione pronte da inviare.</item>
+  </plurals>
 </resources>

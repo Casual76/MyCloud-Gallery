@@ -1,11 +1,6 @@
 package dev.pampa.mycloudgallery.feature.map.places
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -17,6 +12,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
+import dev.antigravity.fluidengine.ui.fluid.icons.Refresh
+import dev.pampa.mycloudgallery.core.designsystem.icons.LocationOff
 
 // LA SEZIONE LUOGHI DELLE RACCOLTE (Fase 9, P4; docs/fase9-progetto.md §1.5 `PlacesSectionState`, §2.5, D30, E-MAP5, E-MAP18, E-L14; "Avvio e pagine istantanei" in docs/decisioni.md). Ogni sezione delle Raccolte e' un
 // dato che chi la possiede consegna con un `CollectionsSectionProvider` (feature-library); `:app` lo lega con un `@Provides @IntoSet` (P13). Qui nasce il dato, **della stessa forma campo per campo** di
@@ -94,7 +94,7 @@ class PlacesSectionSources(
             code = PlacesEntryTarget.codeOf(place.placeId),
             title = place.label,
             subtitle = MapText.photos(resources, place.count),
-            icon = Icons.Rounded.Place,
+            icon = FluidIcons.LocationOn,
             tone = FluidTone.Neutral,
             coverPlace = place.placeId,
           )
@@ -104,7 +104,7 @@ class PlacesSectionSources(
       if (state is PlacesSectionState.Failed) {
         entries += MapSectionEntry(
           PlacesEntryTarget.RETRY, resources.getString(R.string.mappa_row_retry), resources.getString(R.string.mappa_row_retry_detail),
-          Icons.Rounded.Refresh, FluidTone.Info,
+          FluidIcons.Refresh, FluidTone.Info,
         )
       }
       val without = when (state) {
@@ -115,7 +115,7 @@ class PlacesSectionSources(
       if (without > 0) {
         entries += MapSectionEntry(
           PlacesEntryTarget.NO_POSITION, MapText.withoutPosition(resources, without), resources.getString(R.string.mappa_row_without_detail),
-          Icons.Rounded.LocationOff, FluidTone.Neutral,
+          FluidIcons.LocationOff, FluidTone.Neutral,
         )
       }
       return MapSectionData(code = CODE, title = resources.getString(R.string.mappa_section), entries = entries, hideable = true)
@@ -131,7 +131,7 @@ class PlacesSectionSources(
       }
       // CU-15 (giro 2): la Mappa e' un mosaico delle foto dei luoghi piu' fotografati, non la foto del primo (che sta gia' nella riga sotto).
       val mosaic = (state as? PlacesSectionState.Ready)?.places.orEmpty().take(MAP_MOSAIC).map { it.placeId }
-      return MapSectionEntry(PlacesEntryTarget.MAP, resources.getString(R.string.mappa_row_map), detail, Icons.Rounded.Map, FluidTone.Info, coverPlaces = mosaic)
+      return MapSectionEntry(PlacesEntryTarget.MAP, resources.getString(R.string.mappa_row_map), detail, FluidIcons.Map, FluidTone.Info, coverPlaces = mosaic)
     }
   }
 }

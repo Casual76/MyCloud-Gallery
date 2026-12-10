@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -27,10 +25,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.antigravity.fluidengine.ui.fluid.FluidBarAction
 import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationPreset
 import dev.antigravity.fluidengine.ui.fluid.FluidFullScreenConfirmation
 import dev.antigravity.fluidengine.ui.fluid.FluidSweepHost
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSweepController
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
 import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
@@ -143,21 +144,13 @@ internal fun BackupPageScreen(
       backdropOut = backdropOut,
       commands = settingsCommands(settingsLabel) { actions.open(BackupScreen.SETTINGS) },
       hostPadding = hostPadding,
-    ) { insets ->
-      Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-          modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
-          contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
-          verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
-        ) {
-          // Punto 3: con il foglio del primo backup aperto la testata non si anima (il foglio sfoca la pagina: ogni fotogramma dietro costa).
-          item(key = "status") { BackupHero(model = hero, share = share, still = state.sheetOpen) }
-          item(key = "live") { BackupLane(state.live, state.status, still = state.sheetOpen) }
-          toCheckSection(state, actions)
-          sourcesSection(state.sources, sourcesHalt(state.status), state.sourcesLoading)
-          deviceSection(state, actions)
-        }
-      }
+    ) {
+      // Punto 3: con il foglio del primo backup aperto la testata non si anima (il foglio sfoca la pagina: ogni fotogramma dietro costa).
+      item(key = "status") { BackupHero(model = hero, share = share, still = state.sheetOpen) }
+      item(key = "live") { BackupLane(state.live, state.status, still = state.sheetOpen) }
+      toCheckSection(state, actions)
+      sourcesSection(state.sources, sourcesHalt(state.status), state.sourcesLoading)
+      deviceSection(state, actions)
     }
     val confirmedTonight = state.firstBackupConfirmedTonight
     FluidFullScreenConfirmation(
@@ -185,9 +178,10 @@ internal fun BackupPageScreen(
 
 private val FallbackReady = BackupStatus.FirstBackupReady(dev.pampa.mycloudgallery.core.backup.contract.BackupSummary.EMPTY)
 
+/** Wave 3: il comando delle impostazioni e' una lente della barra della `FluidScreen` (il vetro della barra, il nome sul tasto per TalkBack). */
 @Composable
 private fun settingsCommands(description: String, onClick: () -> Unit): @Composable RowScope.() -> Unit = {
-  GalleryChromeIconButton(icon = Icons.Rounded.Tune, contentDescription = description, onClick = onClick)
+  FluidBarAction(icon = FluidIcons.Tune, contentDescription = description, onClick = onClick)
 }
 
 // --- Da controllare ----------------------------------------------------------------------------------------------------------------

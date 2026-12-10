@@ -24,11 +24,11 @@ import dev.pampa.mycloudgallery.feature.map.contract.MapThumbnails
 import dev.pampa.mycloudgallery.feature.map.contract.ZoneGridState
 import dev.pampa.mycloudgallery.feature.map.ui.MapDimens
 import dev.pampa.mycloudgallery.feature.map.ui.MapText
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.HideImage
-import androidx.compose.material.icons.rounded.WrongLocation
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
 import dev.pampa.mycloudgallery.feature.map.ui.MapFigureState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.HideImage
+import dev.pampa.mycloudgallery.core.designsystem.icons.WrongLocation
 
 // LA PAGINA DELLA GRIGLIA DI UNA ZONA O DI UN LUOGO (Fase 9, P4; docs/fase9-progetto.md §1.5 `ZoneGridState`, §2.10, D28, D30). Il nome del posto (o "Questa zona"), quante foto e la parete di
 // celle della Libreria; un tocco apre il viewer. "Primo fotogramma subito": finche' la griglia non e' pronta c'e' lo scheletro con la sua intestazione. Solo componenti G2; niente testo sopra le foto.
@@ -82,7 +82,7 @@ internal fun ZoneGridScreen(
     ) {
       // Giro 2 (CS-17): la forma unica degli stati vuoti; perche' non ci sono piu' (sparite o nascoste) dietro la «i».
       item(key = "empty") {
-        MapFigureState(icon = Icons.Rounded.HideImage, title = stringResource(R.string.mappa_zone_empty_title), why = stringResource(R.string.mappa_zone_empty_detail)) {
+        MapFigureState(icon = FluidIcons.HideImage, title = stringResource(R.string.mappa_zone_empty_title), why = stringResource(R.string.mappa_zone_empty_detail)) {
           FluidButton(text = stringResource(R.string.mappa_zone_back), onClick = handlers::onBack, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true)
         }
       }
@@ -97,7 +97,7 @@ internal fun ZoneGridScreen(
     ) {
       item(key = "failed") {
         MapFigureState(
-          icon = Icons.Rounded.WrongLocation,
+          icon = FluidIcons.WrongLocation,
           title = stringResource(R.string.mappa_failed_title),
           why = stringResource(R.string.mappa_failed_detail),
           tone = GalleryIllustrationTone.Caution,

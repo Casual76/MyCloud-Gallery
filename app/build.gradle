@@ -366,6 +366,19 @@ dependencies {
   implementation project(':engine-ai-bridge')
   implementation project(':engine-ai-ui')
   implementation project(':engine-search')
+  // Fluid Engine 4.0 R36, Fase 6 della migrazione (Wave 3, Cantiere 3C; D-R35-4, D-R35-5):
+  //  - `engine-account` + `engine-account-ui`: l'Account Pampa (F10.8). Per la galleria solo il tema comune di Pampa Store (`PampaAccount.appearance` ->
+  //    `PampaAppearance.layerOf`, letto a mano da feature-settings, senza `ServiceLoader`) e la riga «Account Pampa»; senza Store (`NoStore`) l'app resta
+  //    com'e'. Porta `PampaAccountChangedReceiver` (esportato, l'avviso dello Store: `pampaAccountReceiverPolicy` in verify-release-manifest.gradle) e i
+  //    `<queries>` di Pampa Store (gia' ammessi). Nessuna rete. I tre alias dell'icona restano quelli della galleria (D-R35-4: nessun meta-data
+  //    `dev.pampa.account.ICON_SET`, quindi `PampaAppIcons` non li tocca).
+  //  - `engine-feedback`: «Segnala un problema» (feature-diagnostics, da solo, senza `engine-diagnostics` e senza GitHub); `<queries>` di WhatsApp.
+  //  - `engine-notify`: i Live Updates di Android 16 solo numerici (Cantiere 3D scrive il codice in `:app`); porta `POST_PROMOTED_NOTIFICATIONS` e due
+  //    ricevitori NON esportati (`FluidNotifyReceiver`, `FluidNotifyRestoreReceiver` spento di serie), nell'elenco chiuso della policy.
+  implementation project(':engine-account')
+  implementation project(':engine-account-ui')
+  implementation project(':engine-feedback')
+  implementation project(':engine-notify')
 
   // --- Hilt ---------------------------------------------------------------------------------------------
   implementation appDeps.hiltAndroid

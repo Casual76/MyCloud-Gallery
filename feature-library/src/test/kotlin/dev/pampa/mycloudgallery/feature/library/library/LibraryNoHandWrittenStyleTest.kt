@@ -51,9 +51,32 @@ class LibraryNoHandWrittenStyleTest {
     assertWithMessage("Dimensioni di testo scritte a mano:\n" + found.joinToString("\n")).that(found).isEmpty()
   }
 
+  /**
+   * Wave 3 (Cantiere 8, «Salto grafico»): le icone sono `FluidIcons` (Material Symbols Rounded, peso 500), quelle dell'engine e quelle generate
+   * in `core-designsystem` (`core-designsystem/icons/corrispondenza-galleria.csv`). Nessuna icona Material in **tutto** il codice di produzione
+   * del modulo (Libreria, griglia, Raccolte, Nascosti, Eliminati, Utility): ne' gli import di `androidx.compose.material.icons` ne'
+   * `Icons.Rounded.*`, `Icons.Filled.*`, `Icons.AutoMirrored.*`, `Icons.Outlined.*`, `Icons.Default.*`.
+   */
+  @Test
+  fun nessunaIconaMaterialNelModulo() {
+    val module = File("src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    assertWithMessage("Sorgenti del modulo non trovati").that(module.size).isAtLeast(sources.size)
+    val found = module.flatMap { file ->
+      file.readLines().mapIndexedNotNull { index, line ->
+        val code = line.substringBefore("//")
+        val isDoc = code.trimStart().startsWith("*") || code.trimStart().startsWith("/**")
+        if (!isDoc && MaterialIcons.containsMatchIn(code)) "${file.name}:${index + 1}: ${line.trim()}" else null
+      }
+    }
+    assertWithMessage("Icone Material (usa FluidIcons, corrispondenza-galleria.csv):\n" + found.joinToString("\n")).that(found).isEmpty()
+  }
+
   @Test
   fun nessunaTweenScrittaAMano() {
     val found = violations(Regex("""\btween\s*[<(]|\bspring\s*[<(]"""))
     assertWithMessage("Movimento scritto a mano (usa FluidMotion):\n" + found.joinToString("\n")).that(found).isEmpty()
   }
 }
+
+/** Wave 3: un'icona Material (un uso o un import), mai `FluidIcons`. */
+private val MaterialIcons = Regex("""\bandroidx\.compose\.material\.icons\b|(?<![\w.])Icons\.(AutoMirrored\.)?(Rounded|Filled|Outlined|Default|Sharp|TwoTone)\b""")

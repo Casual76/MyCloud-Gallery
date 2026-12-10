@@ -6,17 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +56,17 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
 import java.text.DateFormat
 import java.util.Locale
 import java.util.TimeZone
+import dev.antigravity.fluidengine.ui.fluid.icons.Description
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.QrCodeScanner
+import dev.antigravity.fluidengine.ui.fluid.icons.SearchOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.AdminPanelSettings
+import dev.pampa.mycloudgallery.core.designsystem.icons.Block
 
 // Le pagine di "Recupera l'admin" e "Secondo admin" (docs/fase2-progetto.md §2.3, E-S13). Indirizzo e account
 // dell'admin si chiedono con le stesse pagine del passo 2 e 3; qui comincia cio' che e' del recupero: il kit
@@ -124,7 +124,7 @@ internal fun RecoveryKitsPage(
     item(key = "intro") {
       NoticeCard(
         tone = NoticeTone.Info,
-        icon = Icons.Rounded.Info,
+        icon = FluidIcons.Info,
         title = stringResource(if (ui.secondAdmin) R.string.recovery_intro_second_title else R.string.recovery_intro_title),
         body = stringResource(if (ui.secondAdmin) R.string.recovery_intro_second_detail else R.string.recovery_intro_detail),
       )
@@ -161,7 +161,7 @@ internal fun RecoveryKitsPage(
       ui.noKits || ui.kits.isEmpty() -> item(key = "none") {
         NoticeCard(
           tone = NoticeTone.Caution,
-          icon = Icons.Rounded.SearchOff,
+          icon = FluidIcons.SearchOff,
           title = stringResource(R.string.recovery_none_title),
           body = stringResource(R.string.recovery_none_detail),
         ) {
@@ -186,7 +186,7 @@ internal fun RecoveryKitsPage(
                 subtitle = stringResource(R.string.recovery_kit_share, kit.share),
                 selected = ui.selectedKit == index,
                 onSelect = { actions.onSelectKit(index) },
-                icon = Icons.Rounded.Description,
+                icon = FluidIcons.Description,
               )
             }
           }
@@ -239,7 +239,7 @@ internal fun RecoveryFatePage(
           subtitle = stringResource(R.string.recovery_fate_lost_detail),
           selected = fate == OldAdminFate.LOST,
           onSelect = { form.fate = OldAdminFate.LOST },
-          icon = Icons.Rounded.PhoneAndroid,
+          icon = FluidIcons.PhoneAndroid,
           tone = FluidTone.Danger,
         )
         FluidListDivider()
@@ -248,7 +248,7 @@ internal fun RecoveryFatePage(
           subtitle = stringResource(R.string.recovery_fate_revoked_detail),
           selected = fate == OldAdminFate.REVOKED,
           onSelect = { form.fate = OldAdminFate.REVOKED },
-          icon = Icons.Rounded.Block,
+          icon = FluidIcons.Block,
           tone = FluidTone.Warning,
         )
       }
@@ -256,7 +256,7 @@ internal fun RecoveryFatePage(
     item(key = "warning") {
       NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.Warning,
+        icon = FluidIcons.Warning,
         title = stringResource(R.string.recovery_fate_warning_title),
         body = stringResource(R.string.recovery_fate_warning_detail),
       )
@@ -322,7 +322,7 @@ internal fun RecoveryCodePage(
       item(key = "wrong") {
         NoticeCard(
           tone = NoticeTone.Danger,
-          icon = Icons.Rounded.ErrorOutline,
+          icon = FluidIcons.Error,
           title = stringResource(R.string.recovery_wrong_title),
           body = stringResource(R.string.recovery_wrong_detail),
         ) {
@@ -346,7 +346,7 @@ internal fun RecoveryCodePage(
             stringResource(R.string.manual_state_scan_detail)
           },
           tone = if (ui.familyState != null) FluidTone.Success else FluidTone.Info,
-          leading = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null) },
+          leading = { Icon(FluidIcons.QrCodeScanner, contentDescription = null) },
           onClick = actions.onScanFamilyState,
         )
       }
@@ -408,7 +408,7 @@ internal fun RecoveryDonePage(
           title = stringResource(R.string.recovery_done_key),
           subtitle = stringResource(R.string.recovery_done_key_detail),
           tone = FluidTone.Success,
-          leading = { Icon(Icons.Rounded.Key, contentDescription = null) },
+          leading = { Icon(FluidIcons.Key, contentDescription = null) },
           disclosure = false,
         )
         FluidListDivider()
@@ -416,7 +416,7 @@ internal fun RecoveryDonePage(
           title = stringResource(R.string.recovery_done_approved),
           subtitle = stringResource(R.string.recovery_done_approved_detail),
           tone = FluidTone.Success,
-          leading = { Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null) },
+          leading = { Icon(FluidIcons.AdminPanelSettings, contentDescription = null) },
           disclosure = false,
         )
         if (!ui.secondAdmin && fate != null) {
@@ -427,7 +427,7 @@ internal fun RecoveryDonePage(
             ),
             subtitle = stringResource(R.string.recovery_done_old_detail),
             tone = FluidTone.Info,
-            leading = { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null) },
+            leading = { Icon(FluidIcons.PhoneAndroid, contentDescription = null) },
             disclosure = false,
           )
         }
@@ -437,7 +437,7 @@ internal fun RecoveryDonePage(
       item(key = "no-state") {
         NoticeCard(
           tone = NoticeTone.Caution,
-          icon = Icons.Rounded.QrCodeScanner,
+          icon = FluidIcons.QrCodeScanner,
           title = stringResource(R.string.warning_no_min_version_title),
           body = stringResource(R.string.warning_no_min_version_detail),
         )

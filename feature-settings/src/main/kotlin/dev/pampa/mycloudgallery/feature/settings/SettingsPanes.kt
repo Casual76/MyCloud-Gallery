@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.settings
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -24,6 +22,8 @@ import dev.pampa.mycloudgallery.core.designsystem.adaptive.FluidPaneSizes
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
 import dev.pampa.mycloudgallery.core.family.contract.OnboardingStep
 import kotlinx.serialization.Serializable
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
 
 // LE IMPOSTAZIONI A DUE PANNELLI (Fase 10, P5, D13 (4); docs/fase10-progetto.md §2.3): da finestra estesa (840 dp) l'elenco delle Impostazioni sta a sinistra e la pagina scelta a destra; sotto, l'elenco e poi
 // la pagina, come prima. La pagina scelta si ricorda (`rememberSaveable`) e passando sotto la soglia e tornando non si perde. Le pagine sono quelle di sempre, ognuna con il suo ViewModel: nel pannello vivono
@@ -43,6 +43,7 @@ internal enum class SettingsPage(val code: String, val route: Any) {
   SHARING("sharing", SettingsSharingRoute),
   WIDGET("widget", SettingsWidgetRoute),
   APP_ICON("app_icon", SettingsAppIconRoute),
+  APPEARANCE("appearance", SettingsAppearanceRoute),
   ABOUT("about", SettingsAboutRoute),
   ;
 
@@ -121,7 +122,7 @@ internal fun SettingsPaneHost(
         FluidDetailPlaceholder(
           title = stringResource(R.string.settings_panes_empty_title),
           message = stringResource(R.string.settings_panes_empty_message),
-          icon = Icons.Rounded.Settings,
+          icon = FluidIcons.Settings,
         )
       }
       pages(paneNav) { paneBack(paneNav, close) }

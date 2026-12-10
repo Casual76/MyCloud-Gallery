@@ -208,6 +208,20 @@
     </provider>
 
     <!--
+        Migrazione R35, Fase 6 (Wave 3, Cantiere 3C; D-R35-4, D-R35-5, D-R35-6). I componenti che arrivano dai moduli dell'engine, senza righe qui (il
+        manifest fuso li porta; verifyReleaseManifest, releaseManifestPolicy e docs/sicurezza.md 4-bis li ammettono per nome):
+        - engine-account: PampaAccountChangedReceiver, ESPORTATO senza permesso per costruzione dell'engine (l'avviso di Pampa Store, azione
+          dev.pampa.account.CHANGED e nient'altro: `pampaAccountReceiverPolicy`). L'app non si fida del contenuto: rilegge dal provider dello Store
+          firmato come l'app, al piu' una volta al secondo. Serve al tema comune (F10.8); per la galleria l'account non fa altro. Piu' i <queries> di
+          Pampa Store, gia' ammessi.
+        - engine-notify: FluidNotifyReceiver e FluidNotifyRestoreReceiver, NON esportati (il secondo spento di serie: `disabledByDefault`), e il permesso
+          normale POST_PROMOTED_NOTIFICATIONS (i Live Updates di Android 16, solo numeri: Cantiere 3D).
+        - engine-feedback: solo i <queries> di WhatsApp (com.whatsapp, com.whatsapp.w4b), per «Segnala un problema»; nessun permesso, nessun componente.
+        - engine-security (solo l'aspetto della porta chiusa, FluidLockedContent): USE_BIOMETRIC, gia' ammesso; USE_FINGERPRINT lo toglie core-security.
+        I tre alias del launcher qui sopra NON hanno il meta-data dev.pampa.account.ICON_SET: PampaAppIcons non li tocca (D-R35-4).
+    -->
+
+    <!--
         androidx.profileinstaller (portato da Compose) dichiara questo receiver ESPORTATO, protetto dal
         solo permesso DUMP: serve a strumenti esterni (macrobenchmark, adb) per installare un profilo
         con un broadcast. Non ci serve e non deve restare un punto d'ingresso dell'app. L'installazione

@@ -18,9 +18,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,6 +61,9 @@ import dev.pampa.mycloudgallery.feature.library.R
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.flow.distinctUntilChanged
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowForward
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.KeyboardArrowRight
 
 // LE RACCOLTE COME UNA GALLERIA (fase I, I1, 11/11). L'utente ha messo a confronto le nostre Raccolte con la Galleria di Samsung e ha scelto "come
 // Samsung": ogni sezione e' un titolo corto (toccabile, con la freccia, se porta a "tutti") e sotto un **carosello orizzontale di schede grandi** con la
@@ -193,7 +193,7 @@ private fun SectionTitle(title: String, more: CollectionEntry?, selected: Boolea
       modifier = Modifier.weight(1f, fill = false),
     )
     if (more != null) {
-      Icon(imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = if (selected) scheme.primary else scheme.onSurfaceVariant)
+      Icon(imageVector = FluidIcons.KeyboardArrowRight, contentDescription = null, tint = if (selected) scheme.primary else scheme.onSurfaceVariant)
     }
   }
 }
@@ -392,7 +392,7 @@ private fun MoreCard(more: CollectionEntry, kind: CardKind, family: CollectionAr
         modifier = Modifier.size(CollectionsDimens.MoreDisc).clip(FluidCapsuleShape).background(Brush.linearGradient(listOf(colors.top, colors.bottom))),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.glyph)
+        Icon(imageVector = FluidIcons.ArrowForward, contentDescription = null, tint = colors.glyph)
       }
       Text(
         text = more.title,

@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -76,6 +73,9 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreHoriz
 
 /**
  * Gli screenshot del pacchetto G1 della beta (B1, B2, B7): la Libreria in fondo senza le tre scritte, a meta' con "torna in fondo" e
@@ -497,8 +497,8 @@ internal abstract class LibraryCloudScreenshotBase(private val dark: Boolean, pr
             shorterTitles = ShorterTitlesOfTheDay,
           ) {
             GalleryChromeCloudButton(state = GalleryCloudState.Attention, contentDescription = "Nuvola", onClick = {})
-            GalleryChromeIconButton(icon = Icons.Rounded.CheckCircleOutline, contentDescription = "Seleziona", onClick = {})
-            GalleryChromeIconButton(icon = Icons.Rounded.MoreHoriz, contentDescription = "Vista", onClick = {})
+            GalleryChromeIconButton(icon = FluidIcons.CheckCircle, contentDescription = "Seleziona", onClick = {})
+            GalleryChromeIconButton(icon = FluidIcons.MoreHoriz, contentDescription = "Vista", onClick = {})
           }
         }
       }

@@ -13,13 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Flight
-import androidx.compose.material.icons.rounded.Luggage
-import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +57,10 @@ import dev.pampa.mycloudgallery.feature.albums.contract.TripsState
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumCoverThumb
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
+import dev.antigravity.fluidengine.ui.fluid.icons.Event
+import dev.pampa.mycloudgallery.core.designsystem.icons.Flight
+import dev.pampa.mycloudgallery.core.designsystem.icons.Luggage
+import dev.pampa.mycloudgallery.core.designsystem.icons.TravelExplore
 
 // LE PROPOSTE DI VIAGGIO (Fase 7, P10; docs/fase7-progetto.md §1.5 `TripsState`, D19, D20, E-AL16). I4 (fase I, «l'app parla troppo»): non piu' una
 // scheda di testo con due bottoni per proposta, ma **una griglia di schede** come «Tutti i ricordi» di I1: la copertina a tutta scheda, il nome
@@ -123,8 +120,8 @@ fun TripsScreen(
     if (notice != null) item(key = "notice") { FluidInlineMessage(message = notice, tone = FluidTone.Info, onDismiss = onDismissNotice) }
     when (state) {
       // CU-23 (fase I): gli stati vuoti nella forma comune (figura e titolo), non una parola in alto a sinistra.
-      TripsState.Searching -> item(key = "searching") { GalleryFigureState(icon = Icons.Rounded.TravelExplore, title = stringResource(R.string.trips_searching_title), fill = false) }
-      TripsState.Empty -> item(key = "empty") { GalleryFigureState(icon = Icons.Rounded.Luggage, title = stringResource(R.string.trips_empty_title), fill = false) }
+      TripsState.Searching -> item(key = "searching") { GalleryFigureState(icon = FluidIcons.TravelExplore, title = stringResource(R.string.trips_searching_title), fill = false) }
+      TripsState.Empty -> item(key = "empty") { GalleryFigureState(icon = FluidIcons.Luggage, title = stringResource(R.string.trips_empty_title), fill = false) }
       is TripsState.NoGps -> {
         // Senza una casa stimabile la pagina lo dice una volta (e' il perche' dei soli eventi), poi gli eventi.
         item(key = "no-gps") {
@@ -132,7 +129,7 @@ fun TripsScreen(
         }
         item(key = "events-header") { GallerySectionHeader(title = stringResource(R.string.trips_events_header)) }
         if (state.events.isEmpty()) {
-          item(key = "events-empty") { GalleryFigureState(icon = Icons.Rounded.Event, title = stringResource(R.string.trips_events_empty), fill = false) }
+          item(key = "events-empty") { GalleryFigureState(icon = FluidIcons.Event, title = stringResource(R.string.trips_events_empty), fill = false) }
         } else {
           proposalCards(state.events, columns, thumbnails, handlers, creating)
         }
@@ -188,7 +185,7 @@ private fun ProposalCard(trip: TripProposal, thumbnails: AlbumThumbnails, handle
           thumbnails = thumbnails,
           modifier = Modifier.matchParentSize(),
           shape = shape,
-          glyph = if (trip.kind == TripKind.TRIP) Icons.Rounded.Flight else Icons.Rounded.Event,
+          glyph = if (trip.kind == TripKind.TRIP) FluidIcons.Flight else FluidIcons.Event,
         )
       }
       // La ✕: bersaglio di 48 dp, il segno su un tondo velato (si legge su qualunque foto).

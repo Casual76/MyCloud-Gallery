@@ -1,21 +1,10 @@
 package dev.pampa.mycloudgallery.feature.memories.page
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.EventBusy
-import androidx.compose.material.icons.rounded.PhotoAlbum
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -29,7 +18,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.MoreVert
-import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberNewWindowEntry
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
@@ -58,14 +46,18 @@ import dev.pampa.mycloudgallery.feature.memories.sheets.NeverDaysSheet
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesDimens
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesMessageBlock
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesText
-import dev.pampa.mycloudgallery.feature.memories.ui.MemoryCover
+import dev.pampa.mycloudgallery.feature.memories.ui.MemoryHero
 import dev.pampa.mycloudgallery.feature.memories.ui.UndoBar
 import dev.pampa.mycloudgallery.feature.memories.ui.coverRequest
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.EventBusy
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 
 // LA PAGINA DEL RICORDO (Fase 9, P9; docs/fase9-progetto.md §1.5 `MemoryPageState`, §2.4, D13). Il titolo grande ("Un anno fa", "Oslo, marzo 2025",
-// "Con Anna"), il sottotitolo (periodo e luoghi), la copertina, "Riproduci" in evidenza, la griglia degli elementi (stessa cella e stesso viewer della
+// "Con Anna"), il sottotitolo (periodo e luoghi), la copertina (Wave 3, Cantiere 8: a tutto schermo, con "Riproduci" di vetro sopra), la griglia degli elementi (stessa cella e stesso viewer della
 // Libreria) e il menu ⋮ (un solo tasto da 48 dp accanto alla freccia): niente galleggia sulle foto. "Questo ricordo non c'e' piu'" ha la sua
 // pagina, con il ritorno ai ricordi. Solo componenti G2; i fogli e l'offerta di "Annulla" sono righe e fogli, mai sovrapposti.
 
@@ -180,35 +172,28 @@ private fun ReadyPage(
     galleryLargeFontSubtitleItem(pageSubtitle, fontScale)
     ui.message?.let { message -> item(key = "message") { MemoriesMessageBlock(message, handlers::onDismissMessage) } }
     ui.undo?.let { offer -> item(key = "undo") { UndoBar(offer, handlers::onUndo) } }
+    // Wave 3 (Cantiere 8, «aperture fotografiche»): la copertina a tutto schermo con «Riproduci» di vetro sopra (MemoryHero).
     item(key = "header") {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = MemoriesDimens.BlockGap),
-        verticalArrangement = Arrangement.spacedBy(MemoriesDimens.BlockGap),
-      ) {
-        MemoryCover(thumbnails, page.view.snapshot, page.cover, Modifier.fillMaxWidth().aspectRatio(COVER_RATIO), ThumbBucket.L)
-        FluidButton(
-          text = stringResource(R.string.memorie_play),
-          onClick = handlers::onPlay,
-          size = FluidButtonSize.Large,
-          fillWidth = true,
-          leading = { Icon(imageVector = FluidIcons.PlayArrow, contentDescription = null) },
-        )
-      }
+      MemoryHero(
+        thumbnails = thumbnails,
+        snapshot = page.view.snapshot,
+        cover = page.cover,
+        onPlay = handlers::onPlay,
+        modifier = Modifier.padding(top = MemoriesDimens.TightGap, bottom = MemoriesDimens.BlockGap),
+      )
     }
     memoryGrid("photos", page.view, columns, thumbnails, style, interaction, actions, handlers::onOpenPhoto)
   }
 }
 
-private const val COVER_RATIO = 16f / 10f
-
 /** Una voce del menu ⋮: l'azione, il testo, l'icona. */
 private class MenuSpec(val action: MemoryAction, val icon: ImageVector, val destructive: Boolean = false)
 
 private val MenuSpecs = listOf(
-  MenuSpec(MemoryAction.LESS_PERSON, Icons.Rounded.Person),
-  MenuSpec(MemoryAction.NEVER_DAYS, Icons.Rounded.EventBusy),
-  MenuSpec(MemoryAction.OPEN_ALBUM, Icons.Rounded.PhotoAlbum),
-  MenuSpec(MemoryAction.DISMISS, Icons.Rounded.VisibilityOff, destructive = true),
+  MenuSpec(MemoryAction.LESS_PERSON, FluidIcons.Person),
+  MenuSpec(MemoryAction.NEVER_DAYS, FluidIcons.EventBusy),
+  MenuSpec(MemoryAction.OPEN_ALBUM, FluidIcons.PhotoAlbum),
+  MenuSpec(MemoryAction.DISMISS, FluidIcons.VisibilityOff, destructive = true),
 )
 
 /** Il menu ⋮: "Riproduci" e' il bottone grande, qui le altre azioni nell'ordine d'uso; "Non mostrare questo ricordo" in fondo, dopo un'interruzione. */

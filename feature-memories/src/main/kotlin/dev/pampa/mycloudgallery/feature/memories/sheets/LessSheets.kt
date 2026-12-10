@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.EventBusy
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +27,9 @@ import dev.pampa.mycloudgallery.feature.memories.contract.LessSheetState
 import dev.pampa.mycloudgallery.feature.memories.ui.CancelButton
 import dev.pampa.mycloudgallery.feature.memories.ui.ChoiceRow
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.EventBusy
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 
 // I FOGLI "MOSTRA MENO" E "NON RICORDARMI QUESTO PERIODO" (Fase 9, P9; docs/fase9-progetto.md §1.5 `LessSheetState`, §2.3, D11). Fogli di vetro del
 // design system (`GalleryConfirmSheet`, con la difesa dal tapjacking di tutti gli altri); bottoni da 50 dp, mai due controlli sovrapposti. Il nome
@@ -56,7 +56,7 @@ internal fun LessPersonSheet(state: LessSheetState.Person?, handlers: LessSheetH
   val title = if (state?.name != null) stringResource(R.string.memorie_less_title, state.name) else stringResource(R.string.memorie_less_title_unnamed)
   GalleryConfirmSheet(visible = state != null, onDismissRequest = handlers::onDismissSheet, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.VisibilityOff,
+      icon = FluidIcons.VisibilityOff,
       tone = GallerySheetTone.Brand,
       title = title,
       message = stringResource(R.string.memorie_less_message),
@@ -99,7 +99,7 @@ internal fun NeverDaysSheet(state: LessSheetState.Days?, handlers: LessSheetHand
   val title = stringResource(R.string.memorie_days_title)
   GalleryConfirmSheet(visible = state != null, onDismissRequest = handlers::onDismissSheet, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.EventBusy,
+      icon = FluidIcons.EventBusy,
       tone = GallerySheetTone.Caution,
       title = title,
       message = stringResource(R.string.memorie_days_message),

@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.settings.update
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,6 +21,8 @@ import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.SystemUpdate
 
 // LA VOCE "AGGIORNAMENTI" DELLE IMPOSTAZIONI (pacchetto U, 12/11/2026). La pagina e' di feature-update, che le Impostazioni non conoscono (i feature non si
 // conoscono): il tocco e' una callback scritta da `:app` (`SettingsLinks.openUpdates`); finche' `:app` non la scrive la voce non compare. Quando c'e' una
@@ -61,7 +61,7 @@ internal fun UpdateEntryRow(summary: UpdateEntrySummary?, onClick: () -> Unit) {
     title = title,
     subtitle = "",
     badge = if (available != null) ({ RowValue(available) }) else null,
-    leading = { RowTile(Icons.Rounded.SystemUpdate, status = if (available != null) GalleryIconStatus.Attention else null, family = GalleryIconFamily.Photos) },
+    leading = { RowTile(FluidIcons.SystemUpdate, status = if (available != null) GalleryIconStatus.Attention else null, family = GalleryIconFamily.Photos) },
     leadingTile = false,
     onClick = onClick,
     modifier = Modifier.semantics { contentDescription = if (news != null) "$title, $news" else title },

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +26,8 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.diagnostics.R
 import dev.pampa.mycloudgallery.feature.diagnostics.SaveResult
 import dev.pampa.mycloudgallery.feature.diagnostics.export.ExportDocument
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Save
 
 /**
  * L'anteprima dell'esportazione e il tasto che la salva (docs/fase2-progetto.md §2.6): prima si vede il file
@@ -99,7 +99,7 @@ private fun SaveBar(saveResult: SaveResult?, onSave: () -> Unit) {
       onClick = onSave,
       size = FluidButtonSize.Large,
       fillWidth = true,
-      leading = { Icon(imageVector = Icons.Rounded.Save, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Save, contentDescription = null) },
     )
     when (saveResult) {
       SaveResult.SAVED -> FluidInlineMessage(

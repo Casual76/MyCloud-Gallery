@@ -14,10 +14,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +46,8 @@ import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionEmptyState
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionsDimens
 import java.time.LocalDate
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // Fase 7, P8 (D25, E-U3): la scheda "Simili". Scatti diversi ma quasi uguali, dello stesso giorno e a meno di 10 minuti. Di ogni gruppo la migliore e'
 // da tenere; l'utente tocca uno scatto per tenerlo o per eliminarlo. Le preferite e le foto in un album non sono mai preselezionate per
@@ -110,7 +108,7 @@ internal fun LazyListScope.similarItems(
     view.scanning -> item(key = "similar-scanning") { ScanningRow(stringResource(R.string.duplicates_similar_searching)) }
     view.isEmpty -> item(key = "similar-empty") {
       CollectionEmptyState(
-        icon = Icons.Rounded.CleaningServices,
+        icon = FluidIcons.CleaningServices,
         title = stringResource(R.string.duplicates_similar_empty_title),
         detail = stringResource(R.string.duplicates_similar_empty_detail),
       )

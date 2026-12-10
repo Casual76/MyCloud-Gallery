@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.settings.memories
 
 import android.content.Context
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -23,6 +21,8 @@ import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // LA VOCE "RICORDI E NOTIFICHE" DELLE IMPOSTAZIONI (Fase 9, P9, docs/fase9-progetto.md §1.5 `MemoriesSettingsState`, §2.6, D15, D18; riga P9 del §4.4): una riga con lo stato
 // delle notifiche dei ricordi in una frase e un tocco che porta alla pagina Impostazioni -> Ricordi e notifiche. La pagina e' di feature-memories, che le Impostazioni non
@@ -88,7 +88,7 @@ internal fun MemoriesEntryRow(summary: MemoriesEntrySummary?, onClick: () -> Uni
       RowValue(if (summary?.needsAttention == true) stringResource(R.string.settings_memories_pill_attention) else MemoriesEntryTexts.subtitleOf(LocalContext.current, summary))
     },
     tone = memoriesEntryTone(summary),
-    leading = { RowTile(Icons.Rounded.AutoAwesome, status = toneMark(memoriesEntryTone(summary))) },
+    leading = { RowTile(FluidIcons.AutoAwesome, status = toneMark(memoriesEntryTone(summary))) },
     leadingTile = false,
     // La pillola sta in `labels` (va sotto il titolo se ruberebbe la riga), non in `badge`: a testo grande la frase restava in una colonna di sillabe.
     onClick = onClick,

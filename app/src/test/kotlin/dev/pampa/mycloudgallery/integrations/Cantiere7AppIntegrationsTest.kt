@@ -14,6 +14,7 @@ import dev.pampa.mycloudgallery.core.albums.contract.AlbumListSort
 import dev.pampa.mycloudgallery.core.albums.contract.Albums
 import dev.pampa.mycloudgallery.core.albums.contract.CoverRef
 import dev.pampa.mycloudgallery.core.albums.noop.NoAlbums
+import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
 import dev.pampa.mycloudgallery.core.library.index.IndexOrderedTimelineView
 import dev.pampa.mycloudgallery.core.library.testing.NasMix
 import dev.pampa.mycloudgallery.core.library.testing.SyntheticLibrary
@@ -186,6 +187,8 @@ class Cantiere7AppIntegrationsTest {
       backgroundScope,
       chooser = { Intent.createChooser(it, "scegli") },
       recentTargets = targets,
+      // Wave 3: senza la maschera dei nascosti l'invio rapido fallisce chiuso (scelta di sistema senza ritorno): qui nessun nascosto.
+      hidden = HiddenMask { emptySet() },
     )
     shares.viewer.startTo(listOf(MediaId.random()), whatsapp)
     runCurrent()
@@ -196,6 +199,8 @@ class Cantiere7AppIntegrationsTest {
     assertThat(launch.intent.clipData).isNotNull()
     // L'app non c'e' piu': la copia si toglie e l'app si dimentica.
     shares.launched(launch, ok = false)
+    // Revisione della Wave 3 (M4): si dimentica dopo aver guardato che l'app non c'e' piu' (di serie: si').
+    runCurrent()
     assertThat(File(temp.root, "share/1").exists()).isFalse()
     assertThat(targets.recent()).isEmpty()
 

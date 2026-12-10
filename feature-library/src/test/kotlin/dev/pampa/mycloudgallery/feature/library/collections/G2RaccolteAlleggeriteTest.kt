@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.library.collections.testing.FakeCollectionsWorld
@@ -14,6 +12,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
 
 /**
  * G2 (lista dell'utente, terzo punto): le Raccolte alleggerite. Album, Album smart e Telefono vanno nella scheda Album della pillola ed escono
@@ -39,7 +39,7 @@ class G2RaccolteAlleggeriteTest {
 
   private fun group(code: String, vararg entries: String) = CollectionEntryGroup(
     code.replaceFirstChar { it.uppercase() },
-    entries.map { CollectionEntry(it, it, "", Icons.Rounded.Folder, FluidTone.Neutral) },
+    entries.map { CollectionEntry(it, it, "", FluidIcons.Folder, FluidTone.Neutral) },
     code = code,
   )
 

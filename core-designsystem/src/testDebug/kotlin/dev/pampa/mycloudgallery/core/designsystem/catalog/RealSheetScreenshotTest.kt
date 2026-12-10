@@ -2,8 +2,6 @@ package dev.pampa.mycloudgallery.core.designsystem.catalog
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -37,6 +35,8 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
 
 /** Quale foglio vero si apre. */
 internal enum class RealSheet(val slug: String) {
@@ -176,7 +176,7 @@ internal class RealMenuScreenshotTest(private val look: CatalogLook) {
               onNavigate = {},
               navigationIcon = GalleryNavigationIcon.Back,
               actions = {
-                GalleryBarButton(icon = Icons.Rounded.Info, contentDescription = "Informazioni", onClick = {})
+                GalleryBarButton(icon = FluidIcons.Info, contentDescription = "Informazioni", onClick = {})
                 GalleryMenuButton(entries = sampleViewerMenu(), backdrop = backdrop)
               },
             )

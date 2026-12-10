@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +40,9 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionEmptyState
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // Fase 7, P8 (D25): la scheda "Identici" dei Doppioni. Il riepilogo con "Pulizia guidata", i gruppi con una copia da tenere per parte (le altre
 // preselezionate), "Rivedi" per cambiare la copia da tenere, le copie che le regole lasciano dove sono e i gruppi "da verificare" (D27).
@@ -82,14 +82,14 @@ internal fun LazyListScope.identicalItems(
     // UT-1: con le sole foto selezionate (o prima che la Libreria sia letta) non si cerca niente, e lo si dice invece di dire "nessun doppione".
     view.restricted -> item(key = "identical-restricted") {
       CollectionEmptyState(
-        icon = Icons.Rounded.CleaningServices,
+        icon = FluidIcons.CleaningServices,
         title = stringResource(R.string.duplicates_identical_restricted_title),
         detail = stringResource(R.string.duplicates_identical_restricted_detail),
       )
     }
     view.isEmpty -> item(key = "identical-empty") {
       CollectionEmptyState(
-        icon = Icons.Rounded.CleaningServices,
+        icon = FluidIcons.CleaningServices,
         title = stringResource(R.string.duplicates_identical_empty_title),
         detail = stringResource(R.string.duplicates_identical_empty_detail),
       )
@@ -258,7 +258,7 @@ private fun ReviewRows(proposal: GroupProposal, actions: IdenticalActions, famil
     FluidListRow(
       title = areaLabel(copy, familyName),
       subtitle = copy.path,
-      leading = if (isKeep) ({ Icon(Icons.Rounded.Check, contentDescription = null) }) else null,
+      leading = if (isKeep) ({ Icon(FluidIcons.Check, contentDescription = null) }) else null,
       selected = isKeep,
       disclosure = false,
       onClick = { actions.onKeep(key, copy.location) },

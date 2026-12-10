@@ -4,15 +4,6 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockClock
-import androidx.compose.material.icons.rounded.PhonelinkLock
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -90,6 +81,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.Fingerprint
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Star
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.LockClock
+import dev.pampa.mycloudgallery.core.designsystem.icons.PhonelinkLock
+import dev.pampa.mycloudgallery.core.designsystem.icons.SdCard
 
 internal data class SecurityUiState(
   val settings: AppLockSettings,
@@ -244,7 +244,7 @@ internal fun SecurityScreen(state: SecurityUiState, actions: SecurityActions) {
     // Giro 1 della fase I (CU-5): in cima acceso o spento con il segno; il tempo lo dice la capsula scelta qui sotto, il come la «i».
     item {
       SettingsStatusHeader(
-        icon = if (enabled) Icons.Rounded.Lock else Icons.Rounded.PhonelinkLock,
+        icon = if (enabled) FluidIcons.Lock else FluidIcons.PhonelinkLock,
         family = GalleryIconFamily.Security,
         value = stringResource(if (enabled) R.string.security_value_on else R.string.security_value_off),
         status = when {
@@ -292,7 +292,7 @@ internal fun SecurityScreen(state: SecurityUiState, actions: SecurityActions) {
           title = stringResource(R.string.security_lock_row),
           subtitle = "",
           tone = if (enabled) FluidTone.Success else FluidTone.Neutral,
-          leading = { RowTile(Icons.Rounded.Fingerprint) },
+          leading = { RowTile(FluidIcons.Fingerprint) },
           leadingTile = false,
           disclosure = false,
           onClick = if (enabled) actions.onDisable else actions.onEnable,
@@ -308,7 +308,7 @@ internal fun SecurityScreen(state: SecurityUiState, actions: SecurityActions) {
             title = stringResource(R.string.security_lock_now),
             subtitle = "",
             tone = FluidTone.Primary,
-            leading = { RowTile(Icons.Rounded.LockClock) },
+            leading = { RowTile(FluidIcons.LockClock) },
             leadingTile = false,
             onClick = actions.onLockNow,
           )
@@ -335,7 +335,7 @@ internal fun SecurityScreen(state: SecurityUiState, actions: SecurityActions) {
         FluidListRow(
           title = stringResource(R.string.settings_backup_notice),
           subtitle = "",
-          leading = { RowTile(Icons.Rounded.SdStorage, status = GalleryIconStatus.Attention, family = GalleryIconFamily.Backup) },
+          leading = { RowTile(FluidIcons.SdCard, status = GalleryIconStatus.Attention, family = GalleryIconFamily.Backup) },
           leadingTile = false,
           onClick = actions.onOpenBackupNotice,
         )
@@ -354,7 +354,7 @@ private fun TimeoutChips(selected: AppLockTimeout, onTimeout: (AppLockTimeout) -
       value = timeout,
       label = stringResource(timeout.chipRes()),
       supportingText = if (timeout == AppLockTimeout.DEFAULT) recommended else null,
-      icon = if (timeout == AppLockTimeout.DEFAULT) Icons.Rounded.Star else Icons.Rounded.LockClock,
+      icon = if (timeout == AppLockTimeout.DEFAULT) FluidIcons.Filled.Star else FluidIcons.LockClock,
     )
   }
   GalleryFluidSelect(
@@ -374,7 +374,7 @@ private fun ProtectsFigure() {
     modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$keys, $screens" },
     horizontalArrangement = Arrangement.SpaceEvenly,
   ) {
-    listOf(Icons.Rounded.Key to keys, Icons.Rounded.VisibilityOff to screens).forEach { (icon, label) ->
+    listOf(FluidIcons.Key to keys, FluidIcons.VisibilityOff to screens).forEach { (icon, label) ->
       Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SettingsDimens.PillGap)) {
         GalleryIconTile(icon = icon, family = GalleryIconFamily.Security, size = SettingsDimens.ChoiceTile, status = GalleryIconStatus.Done, ring = MaterialTheme.colorScheme.background)
         Text(text = label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

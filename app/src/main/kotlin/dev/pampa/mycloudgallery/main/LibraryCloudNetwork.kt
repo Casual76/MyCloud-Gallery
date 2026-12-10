@@ -1,20 +1,20 @@
 package dev.pampa.mycloudgallery.main
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.SignalWifiOff
-import androidx.compose.material.icons.rounded.VpnKeyOff
-import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Home
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Language
+import dev.pampa.mycloudgallery.core.designsystem.icons.Block
+import dev.pampa.mycloudgallery.core.designsystem.icons.GppMaybe
+import dev.pampa.mycloudgallery.core.designsystem.icons.SignalWifiOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.VpnKeyOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.VpnLock
 import dev.pampa.mycloudgallery.feature.library.library.LibraryNetworkAction
 import dev.pampa.mycloudgallery.feature.library.library.LibraryNetworkSeverity
 import dev.pampa.mycloudgallery.feature.library.library.LibraryNetworkStatus
@@ -48,17 +48,17 @@ fun libraryNetworkAction(status: GlobalStatus): LibraryNetworkAction = when (sta
 
 /** Il glifo di uno stato della rete: gli stessi della voce della rete (`NetworkStatusEntry`). Null mentre il NAS si sveglia. */
 fun libraryNetworkGlyph(status: GlobalStatus): ImageVector? = when (status) {
-  GlobalStatus.HOME_CONNECTED -> Icons.Rounded.CheckCircle
-  GlobalStatus.HOME_IDLE -> Icons.Rounded.Home
-  GlobalStatus.AWAY_VPN_WIFI, GlobalStatus.AWAY_VPN_MOBILE, GlobalStatus.FOREIGN_VPN -> Icons.Rounded.VpnLock
-  GlobalStatus.ROAMING -> Icons.Rounded.Public
-  GlobalStatus.VPN_OFF -> Icons.Rounded.VpnKeyOff
-  GlobalStatus.UNTRUSTED -> Icons.Rounded.GppMaybe
+  GlobalStatus.HOME_CONNECTED -> FluidIcons.Filled.CheckCircle
+  GlobalStatus.HOME_IDLE -> FluidIcons.Home
+  GlobalStatus.AWAY_VPN_WIFI, GlobalStatus.AWAY_VPN_MOBILE, GlobalStatus.FOREIGN_VPN -> FluidIcons.VpnLock
+  GlobalStatus.ROAMING -> FluidIcons.Language
+  GlobalStatus.VPN_OFF -> FluidIcons.VpnKeyOff
+  GlobalStatus.UNTRUSTED -> FluidIcons.GppMaybe
   GlobalStatus.WAKING_NAS -> null
-  GlobalStatus.NAS_UNREACHABLE -> Icons.Rounded.CloudOff
-  GlobalStatus.LOCAL_NETWORK_BLOCKED -> Icons.Rounded.Block
-  GlobalStatus.NEEDS_PASSWORD -> Icons.Rounded.Key
-  GlobalStatus.OFFLINE -> Icons.Rounded.SignalWifiOff
+  GlobalStatus.NAS_UNREACHABLE -> FluidIcons.CloudOff
+  GlobalStatus.LOCAL_NETWORK_BLOCKED -> FluidIcons.Block
+  GlobalStatus.NEEDS_PASSWORD -> FluidIcons.Key
+  GlobalStatus.OFFLINE -> FluidIcons.SignalWifiOff
 }
 
 /**

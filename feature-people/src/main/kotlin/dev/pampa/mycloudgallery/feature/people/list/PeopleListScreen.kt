@@ -12,13 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CallMerge
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -63,6 +56,8 @@ import dev.pampa.mycloudgallery.feature.people.ui.PeopleFigureState
 import androidx.compose.ui.unit.Dp
 import dev.pampa.mycloudgallery.feature.people.ui.personCardHeight
 import dev.pampa.mycloudgallery.feature.people.ui.personFadeHeight
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.pampa.mycloudgallery.core.designsystem.icons.CallMerge
 
 // "TUTTE LE PERSONE" (Fase 8, P9; docs/fase8-progetto.md §1.5 `PeopleListState`, §2.6 "Cosa si vede", Q2 (b) del 27/10, D25). I1 (fase I, 11/11):
 // "come Samsung", una griglia di **schede alte con il volto a tutta scheda** e il nome in basso (senza nome: solo il volto), tre per riga sul
@@ -148,7 +143,7 @@ internal fun PeopleListScreen(
         ) {
           button(
             id = "merge",
-            icon = Icons.Rounded.CallMerge,
+            icon = FluidIcons.CallMerge,
             label = mergeLabel,
             onClick = handlers::onMergeSelected,
             enabled = ui.selected.size >= 2,
@@ -193,7 +188,7 @@ private fun LazyListScope.working(state: PeopleListState.Working) {
   item(key = "working") {
     // Giro 1 (CU-23): la figura, il titolo e la barra; quanto manca e quando va avanti stanno dietro la «i».
     PeopleFigureState(
-      icon = Icons.Rounded.Face,
+      icon = FluidIcons.Face,
       title = stringResource(R.string.persone_working_title),
       why = state.percent?.let { stringResource(R.string.persone_working_percent, it) } ?: stringResource(R.string.persone_working_waiting),
       action = state.percent?.let { percent -> { FluidProgressBar(progress = { percent / PERCENT }) } },
@@ -229,8 +224,8 @@ private fun LazyListScope.proposals(list: List<MergeProposal>, crops: PeopleCrop
 @Composable
 private fun PairOfFaces(first: PersonCard, second: PersonCard, crops: PeopleCrops) {
   Row(horizontalArrangement = Arrangement.spacedBy(PeopleDimens.TightGap / 2)) {
-    PersonAvatar(first.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarPair))
-    PersonAvatar(second.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarPair))
+    PersonAvatar(first.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarPair), name = first.name, key = first.id.value)
+    PersonAvatar(second.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarPair), name = second.name, key = second.id.value)
   }
 }
 
@@ -244,7 +239,7 @@ private fun LazyListScope.othersRow(count: Int, handlers: PeopleListHandlers) {
         subtitle = "",
         tone = FluidTone.Primary,
         // Giro 1 (CU-8): la piastrella della famiglia Persone, come le altre dell'app (mai la grigia di sistema).
-        leading = { GalleryIconTile(icon = Icons.Rounded.Group, family = GalleryIconFamily.People) },
+        leading = { GalleryIconTile(icon = FluidIcons.Group, family = GalleryIconFamily.People) },
         leadingTile = false,
         onClick = handlers::onOpenOthers,
       )

@@ -4,10 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -47,6 +43,10 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.passwordWeakness
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
 import dev.pampa.mycloudgallery.feature.onboarding.ui.weaknessText
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.pampa.mycloudgallery.core.designsystem.icons.Password
 
 /** Che cosa non va nel nome utente scritto (controllo subito, prima ancora di toccare la rete). */
 internal enum class UserIssue { EMPTY, ADMIN, INVALID }
@@ -147,7 +147,7 @@ internal fun AccountScreen(
     item(key = "one-attempt") {
       NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.Shield,
+        icon = FluidIcons.Shield,
         title = stringResource(R.string.account_one_attempt_title),
         body = stringResource(R.string.account_one_attempt_detail),
       )
@@ -203,7 +203,7 @@ internal fun AccountScreen(
       if (form.generated) {
         NoticeCard(
           tone = NoticeTone.Info,
-          icon = Icons.Rounded.Key,
+          icon = FluidIcons.Key,
           family = GalleryIconFamily.Security,
           title = stringResource(R.string.account_generated_title),
           body = stringResource(R.string.account_generated_detail),
@@ -214,7 +214,7 @@ internal fun AccountScreen(
             title = stringResource(R.string.account_generate_title),
             subtitle = stringResource(R.string.account_generate_detail),
             tone = FluidTone.Primary,
-            leading = { GalleryIconTile(icon = Icons.Rounded.Password, family = GalleryIconFamily.Security) },
+            leading = { GalleryIconTile(icon = FluidIcons.Password, family = GalleryIconFamily.Security) },
             leadingTile = false,
             onClick = if (ui.submitting) null else form::generate,
           )

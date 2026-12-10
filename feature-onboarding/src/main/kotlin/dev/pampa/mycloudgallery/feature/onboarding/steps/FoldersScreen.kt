@@ -1,13 +1,6 @@
 package dev.pampa.mycloudgallery.feature.onboarding.steps
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -38,6 +31,13 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.ToggleRow
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.Apps
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.antigravity.fluidengine.ui.fluid.icons.Movie
+import dev.antigravity.fluidengine.ui.fluid.icons.MusicNote
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
 
 /** Le cartelle da escludere scelte al passo 5: tutte quelle proposte, finche' l'utente non ne accende una. */
 @Stable
@@ -74,11 +74,11 @@ internal fun ExclusionReason.label(): Int = when (this) {
 }
 
 internal fun ExclusionReason.icon(): ImageVector = when (this) {
-  ExclusionReason.MUSIC -> Icons.Rounded.MusicNote
-  ExclusionReason.MOVIES -> Icons.Rounded.Movie
-  ExclusionReason.SMALL_COVERS -> Icons.Rounded.Image
-  ExclusionReason.SYSTEM_FOLDER -> Icons.Rounded.Settings
-  ExclusionReason.APP_FOLDER -> Icons.Rounded.Apps
+  ExclusionReason.MUSIC -> FluidIcons.MusicNote
+  ExclusionReason.MOVIES -> FluidIcons.Movie
+  ExclusionReason.SMALL_COVERS -> FluidIcons.Image
+  ExclusionReason.SYSTEM_FOLDER -> FluidIcons.Settings
+  ExclusionReason.APP_FOLDER -> FluidIcons.Apps
 }
 
 /**
@@ -122,7 +122,7 @@ internal fun FoldersScreen(
       proposal == null || proposal.excluded.isEmpty() -> item(key = "empty") {
         NoticeCard(
           tone = NoticeTone.Success,
-          icon = Icons.Rounded.CheckCircle,
+          icon = FluidIcons.Filled.CheckCircle,
           title = stringResource(R.string.folders_none_title),
           body = stringResource(R.string.folders_none_detail),
           bodyBehindInfo = true,

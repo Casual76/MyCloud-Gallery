@@ -474,6 +474,16 @@ internal object HiddenSurfaces {
       probe = RealQuickProbes.localAvailability, live = true,
       alsoProvedBy = listOf("LocalAvailabilitySaverTest"),
     ),
+    // Wave 3 (Cantiere 8, decisione di Alessio del 9/12): l'invio rapido sotto «Condividi». `AppShares` chiede alla maschera (`HiddenMask`, il filtro finale)
+    // se fra gli elementi c'e' un nascosto: allora niente foglio delle ultime app e la scelta di sistema senza ritorno (mai dai Nascosti). Sonda `live`, prima
+    // di `memories-notify`.
+    SurfaceEntry(
+      id = "quick-share", title = "Invio rapido sotto «Condividi»: il foglio delle ultime app mai con un nascosto, e dai Nascosti non impara niente",
+      row = SpecRow.OTHER_APPS, owner = "Cantiere 8 (Wave 3)", backing = Backing.PRODUCTION,
+      sources = listOf("app/src/main/kotlin/dev/pampa/mycloudgallery/integrations/AppShares.kt"),
+      probe = RealQuickShareProbes.quickShare, live = true,
+      alsoProvedBy = listOf("QuickShareAppSharesTest"),
+    ),
     // Fase 5B (D-R35-3): ponte AI verso PampAI / Aria (4 tool: cerca_in_pampa, vettori_del_testo, dettagli_media, guarda_foto) e deep link mycloudgallery://media/<id>.
     // Posti PRIMA di `memories-notify` perche' sono sonde `live`.
     SurfaceEntry(

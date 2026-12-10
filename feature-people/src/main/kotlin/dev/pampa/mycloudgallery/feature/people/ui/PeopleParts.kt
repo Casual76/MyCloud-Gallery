@@ -6,16 +6,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.FluidAvatar
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
@@ -58,6 +58,9 @@ import dev.pampa.mycloudgallery.feature.people.contract.PeopleCrops
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryCoverCardDefaults
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
 
 // Le PARTI COMUNI delle schermate delle persone (Fase 8, P9): l'avatar rotondo (il volto ritagliato al momento, mai salvato), la tessera di una
 // persona, la nota. Solo componenti dell'engine e del design system (G2); nessun colore, raggio o dimensione di testo scritti a mano
@@ -70,8 +73,12 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryCoverCardDefault
 internal enum class TileSelection { NONE, OFF, ON }
 
 /**
- * L'avatar rotondo di un volto: il ritaglio di [face] (chiesto a [crops] alla taglia di [cropSize], mai salvato), o un segnaposto con
- * la figura se il volto non c'e' o non si puo' mostrare. [ring] = scelto. Il lato lo decide chi chiama con [modifier].
+ * L'avatar rotondo di un volto. **Wave 3 (Cantiere 8): un avatar solo**, il `FluidAvatar` dell'engine, per le persone e per i membri in tutte le
+ * schermate: il ritaglio di [face] (chiesto a [crops] alla taglia di [cropSize], mai salvato) sopra il monogramma di [name] sul colore stabile di
+ * [key] (l'id della persona: il colore non cambia quando si corregge il nome), o il glifo di una persona senza nome. Finche' il ritaglio non
+ * arriva, o se il cancello lo rifiuta (un volto che sta solo su foto nascoste), si vede il monogramma: mai un cerchio vuoto, mai il volto.
+ * [ring] = scelto. Il lato lo decide chi chiama con [modifier] (un `size`, o la larghezza di una cella quadrata); il cerchio non cresce col
+ * testo di sistema (lo dice il testo accanto). Decorativo per TalkBack: chi lo contiene dice il nome.
  */
 @Composable
 internal fun PersonAvatar(
@@ -80,17 +87,33 @@ internal fun PersonAvatar(
   cropSize: Dp,
   modifier: Modifier = Modifier,
   ring: Boolean = false,
+  name: String? = null,
+  key: String? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
-  Box(
-    modifier = modifier
-      .clip(FluidCapsuleShape)
-      .background(scheme.surfaceContainerHigh)
-      .then(if (ring) Modifier.border(PeopleDimens.Ring, scheme.primary, FluidCapsuleShape) else Modifier),
+  BoxWithConstraints(
+    modifier = modifier.then(if (ring) Modifier.border(PeopleDimens.Ring, scheme.primary, FluidCapsuleShape) else Modifier),
     contentAlignment = Alignment.Center,
   ) {
-    FaceImage(face, crops, cropSize)
+    val side = if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) minOf(maxWidth, maxHeight) else cropSize
+    FluidAvatar(
+      name = name.orEmpty(),
+      key = key ?: name.orEmpty(),
+      size = side,
+      image = { FaceBitmap(face, crops, cropSize) },
+    )
   }
+}
+
+/** Il ritaglio di [face] a tutto il cerchio dell'avatar, quando arriva; prima niente (sotto c'e' il monogramma dell'avatar). */
+@Composable
+private fun FaceBitmap(face: FaceLocator?, crops: PeopleCrops, cropSize: Dp) {
+  val density = LocalDensity.current
+  val px = with(density) { cropSize.roundToPx() }.coerceIn(PeopleDimens.CropMinPx, PeopleDimens.CropMaxPx)
+  val image by produceState<ImageBitmap?>(initialValue = null, face, px, crops) {
+    value = if (face == null) null else crops.crop(face, px)?.asImageBitmap()
+  }
+  image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
 }
 
 /**
@@ -109,7 +132,7 @@ private fun BoxScope.FaceImage(face: FaceLocator?, crops: PeopleCrops, cropSize:
     Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
   } else {
     Icon(
-      imageVector = Icons.Rounded.Person,
+      imageVector = FluidIcons.Person,
       contentDescription = null,
       modifier = Modifier.align(Alignment.Center).size(PeopleDimens.AvatarGlyph),
       tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -254,7 +277,7 @@ internal fun RadioMark(selected: Boolean, onPhoto: Boolean = false) {
     contentAlignment = Alignment.Center,
   ) {
     if (selected) {
-      Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(PeopleDimens.RadioCheck), tint = scheme.onPrimary)
+      Icon(imageVector = FluidIcons.Check, contentDescription = null, modifier = Modifier.size(PeopleDimens.RadioCheck), tint = scheme.onPrimary)
     }
   }
 }

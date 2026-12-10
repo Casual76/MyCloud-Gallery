@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +35,9 @@ import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesText
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoryCover
 import dev.pampa.mycloudgallery.feature.memories.ui.coverRequest
 import androidx.compose.runtime.LaunchedEffect
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Replay
 
 // LA CARTA FINALE (Fase 9, P9; docs/fase9-progetto.md §2.4 "Fine"): le miniature di tutto il ricordo e "Rivedi". Nessuna condivisione o
 // esportazione in questa fase (§3, idea per dopo). Le miniature non si toccano (non portano da nessuna parte): sono la prova di cio' che si e'
@@ -74,11 +74,11 @@ internal fun EndCard(ui: PlayerUi, state: PlayerState.Ended, snapshot: TimelineS
     }
     FluidButton(
       text = stringResource(R.string.memorie_player_restart), onClick = handlers::onRestart, size = FluidButtonSize.Large, fillWidth = true,
-      leading = { Icon(imageVector = Icons.Rounded.Replay, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Replay, contentDescription = null) },
     )
     FluidButton(
       text = stringResource(R.string.memorie_player_close_short), onClick = handlers::onExit, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true,
-      leading = { Icon(imageVector = Icons.Rounded.Close, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Close, contentDescription = null) },
     )
   }
 }

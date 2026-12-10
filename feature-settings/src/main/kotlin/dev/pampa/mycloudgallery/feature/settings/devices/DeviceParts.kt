@@ -1,12 +1,6 @@
 package dev.pampa.mycloudgallery.feature.settings.devices
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PhonelinkErase
-import androidx.compose.material.icons.rounded.TabletAndroid
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -24,6 +18,12 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.pampa.mycloudgallery.core.designsystem.icons.Block
+import dev.pampa.mycloudgallery.core.designsystem.icons.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icons.PhonelinkErase
+import dev.pampa.mycloudgallery.core.designsystem.icons.TabletAndroid
 
 /** Come si chiama uno stato del registro, per chi legge. */
 @StringRes
@@ -43,9 +43,9 @@ internal fun DeviceStatus.tone(): FluidTone = when (this) {
 
 /** L'icona di un dispositivo: segue lo stato quando non lavora piu', altrimenti il tipo (telefono o tablet). */
 internal fun DeviceUi.icon(): ImageVector = when (status) {
-  DeviceStatus.LOST -> Icons.Rounded.PhonelinkErase
-  DeviceStatus.REVOKED -> Icons.Rounded.Block
-  DeviceStatus.RETIRED, DeviceStatus.APPROVED -> if (isTablet) Icons.Rounded.TabletAndroid else Icons.Rounded.PhoneAndroid
+  DeviceStatus.LOST -> FluidIcons.PhonelinkErase
+  DeviceStatus.REVOKED -> FluidIcons.Block
+  DeviceStatus.RETIRED, DeviceStatus.APPROVED -> if (isTablet) FluidIcons.TabletAndroid else FluidIcons.PhoneAndroid
 }
 
 @StringRes
@@ -120,7 +120,7 @@ internal fun RequestRow(request: RequestUi, onClick: () -> Unit, modifier: Modif
     leading = {
       // Giro 2 (CU-7): il dispositivo che chiede di entrare, con il segno dell'attesa (scaduta: fermo; un nome che ne imita un altro: attenzione).
       RowTile(
-        Icons.Rounded.Devices,
+        FluidIcons.Devices,
         status = when {
           !request.windowOpen -> GalleryIconStatus.Stopped
           request.lookAlikeOfName != null -> GalleryIconStatus.Attention

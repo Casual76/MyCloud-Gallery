@@ -2,11 +2,6 @@ package dev.pampa.mycloudgallery.feature.people.list
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CallMerge
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -39,8 +34,8 @@ import dev.pampa.mycloudgallery.feature.people.sheets.MergeSheet
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleDimens
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleMessageBlock
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleText
-import androidx.compose.material.icons.rounded.Group
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleFigureState
+import dev.pampa.mycloudgallery.core.designsystem.icons.CallMerge
 
 // "ALTRI VOLTI" (Fase 8, P9; docs/fase8-progetto.md Q2 (b) del 27/10, §1.5 `FaceReviewState` con `ReviewPurpose.OTHERS`, §2.6): i gruppi
 // senza nome con almeno 3 foto, dal piu' grande, a un tocco dalle Raccolte. Una griglia di volti rotondi, uno per gruppo, con **sotto** il conto
@@ -119,7 +114,7 @@ internal fun OthersScreen(
         ) {
           button(
             id = "merge",
-            icon = Icons.Rounded.CallMerge,
+            icon = FluidIcons.CallMerge,
             label = mergeLabel,
             onClick = handlers::onMergeSelected,
             placement = FluidToolbarPlacement.BottomBar,

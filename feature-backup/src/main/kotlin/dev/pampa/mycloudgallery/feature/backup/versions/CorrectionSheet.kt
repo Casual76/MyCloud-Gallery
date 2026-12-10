@@ -4,15 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.EditCalendar
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.RotateLeft
-import androidx.compose.material.icons.rounded.RotateRight
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +25,13 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.FluidSwitch
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.EditCalendar
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.antigravity.fluidengine.ui.fluid.icons.RotateRight
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -41,6 +39,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.backup.contract.CorrectionFailure
 import dev.pampa.mycloudgallery.core.backup.contract.CorrectionReadiness
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneConfirmation
+import dev.pampa.mycloudgallery.core.designsystem.icons.RotateLeft
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
@@ -140,7 +139,7 @@ private fun titleOf(state: CorrectionUi): String =
 internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, actions: CorrectionSheetActions, modifier: Modifier = Modifier) {
   when (state) {
     CorrectionUi.Loading -> StatusSheet(
-      icon = Icons.Rounded.EditCalendar,
+      icon = FluidIcons.EditCalendar,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_loading),
       rowDetail = "",
@@ -148,7 +147,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
       modifier = modifier,
     )
     CorrectionUi.Unavailable -> StatusSheet(
-      icon = Icons.Rounded.EditCalendar,
+      icon = FluidIcons.EditCalendar,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_unavailable_title),
       rowDetail = stringResource(R.string.backup_correction_unavailable_detail),
@@ -157,7 +156,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
     )
     is CorrectionUi.Editing -> EditingContent(state, taps, actions, modifier)
     is CorrectionUi.NeedsSafeFirst -> StatusSheet(
-      icon = Icons.Rounded.Shield,
+      icon = FluidIcons.Shield,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_safe_title),
       rowDetail = stringResource(
@@ -177,7 +176,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
       },
     )
     is CorrectionUi.Safeguarding -> StatusSheet(
-      icon = Icons.Rounded.Shield,
+      icon = FluidIcons.Shield,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_safeguarding_title),
       rowDetail = stringResource(R.string.backup_correction_safeguarding_detail),
@@ -186,7 +185,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
       actions = { CloseButton(actions.close) },
     )
     is CorrectionUi.AwaitingSystemDialog -> StatusSheet(
-      icon = Icons.Rounded.EditCalendar,
+      icon = FluidIcons.EditCalendar,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_waiting_title),
       rowDetail = stringResource(R.string.backup_correction_waiting_detail),
@@ -194,7 +193,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
       modifier = modifier,
     )
     CorrectionUi.Writing -> StatusSheet(
-      icon = Icons.Rounded.EditCalendar,
+      icon = FluidIcons.EditCalendar,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_writing_title),
       rowDetail = stringResource(R.string.backup_correction_writing_detail),
@@ -202,7 +201,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
       modifier = modifier,
     )
     is CorrectionUi.Uploading -> StatusSheet(
-      icon = Icons.Rounded.CheckCircle,
+      icon = FluidIcons.Filled.CheckCircle,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_uploading_title),
       rowDetail = stringResource(R.string.backup_correction_uploading_detail),
@@ -211,7 +210,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
       actions = { CloseButton(actions.close) },
     )
     is CorrectionUi.Done -> StatusSheet(
-      icon = Icons.Rounded.CheckCircle,
+      icon = FluidIcons.Filled.CheckCircle,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(if (state.onlyInApp) R.string.backup_correction_done_app_title else R.string.backup_correction_done_title),
       rowDetail = stringResource(if (state.onlyInApp) R.string.backup_correction_done_app_detail else R.string.backup_correction_done_detail),
@@ -220,7 +219,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
       actions = { CloseButton(actions.close) },
     )
     is CorrectionUi.Failed -> StatusSheet(
-      icon = Icons.Rounded.Warning,
+      icon = FluidIcons.Warning,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_failed_title),
       rowDetail = stringResource(failureRes(state.code)),
@@ -229,7 +228,7 @@ internal fun CorrectionSheetContent(state: CorrectionUi, taps: ConfirmTaps?, act
       actions = { CloseButton(actions.close) },
     )
     is CorrectionUi.Blocked -> StatusSheet(
-      icon = Icons.Rounded.Warning,
+      icon = FluidIcons.Warning,
       title = stringResource(R.string.backup_correction_generic_title),
       rowTitle = stringResource(R.string.backup_correction_blocked_title),
       rowDetail = stringResource(blockedRes(state.reason)),
@@ -311,7 +310,7 @@ private fun StatusSheet(
 private fun EditingContent(state: CorrectionUi.Editing, taps: ConfirmTaps?, actions: CorrectionSheetActions, modifier: Modifier) {
   val rotateOnly = state.mode == CorrectionMode.ROTATE
   GallerySheetScaffold(
-    icon = Icons.Rounded.EditCalendar,
+    icon = FluidIcons.EditCalendar,
     tone = GallerySheetTone.Brand,
     title = stringResource(if (rotateOnly) R.string.backup_correction_title_rotate else R.string.backup_correction_title),
     message = stringResource(if (rotateOnly) R.string.backup_correction_message_rotate else R.string.backup_correction_message),
@@ -324,7 +323,7 @@ private fun EditingContent(state: CorrectionUi.Editing, taps: ConfirmTaps?, acti
             title = stringResource(R.string.backup_correction_format_note),
             subtitle = "",
             tone = FluidTone.Info,
-            leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
             disclosure = false,
             titleMaxLines = 4,
           )
@@ -371,7 +370,7 @@ private fun MessageRow(message: CorrectionMessage) {
       title = stringResource(text),
       subtitle = "",
       tone = FluidTone.Warning,
-      leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
       disclosure = false,
       titleMaxLines = 4,
     )
@@ -408,7 +407,7 @@ private fun DateSection(state: CorrectionUi.Editing, actions: CorrectionSheetAct
     ToggleRow(
       title = stringResource(R.string.backup_correction_date_title),
       subtitle = now,
-      icon = Icons.Rounded.EditCalendar,
+      icon = FluidIcons.EditCalendar,
       checked = draft.changeDate,
       onToggle = { actions.edit { it.copy(changeDate = !it.changeDate) } },
     )
@@ -454,7 +453,7 @@ private fun PlaceSection(state: CorrectionUi.Editing, actions: CorrectionSheetAc
       title = stringResource(R.string.backup_correction_place_title),
       subtitle = now,
       tone = FluidTone.Neutral,
-      leading = { Icon(imageVector = Icons.Rounded.Place, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.LocationOn, contentDescription = null) },
       disclosure = false,
       titleMaxLines = 2,
     )
@@ -530,7 +529,7 @@ private fun RotationSection(state: CorrectionUi.Editing, actions: CorrectionShee
       title = stringResource(R.string.backup_correction_rotate_title),
       subtitle = rotationText(turns),
       tone = if (turns == 0) FluidTone.Neutral else FluidTone.Primary,
-      leading = { Icon(imageVector = Icons.Rounded.RotateRight, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.RotateRight, contentDescription = null) },
       disclosure = false,
       titleMaxLines = 2,
     )
@@ -539,7 +538,7 @@ private fun RotationSection(state: CorrectionUi.Editing, actions: CorrectionShee
       title = stringResource(R.string.backup_correction_rotate_left_action),
       subtitle = "",
       tone = FluidTone.Neutral,
-      leading = { Icon(imageVector = Icons.Rounded.RotateLeft, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.RotateLeft, contentDescription = null) },
       disclosure = false,
       onClick = { actions.edit { it.copy(quarterTurns = (it.quarterTurns + 3) % 4) } },
     )
@@ -548,7 +547,7 @@ private fun RotationSection(state: CorrectionUi.Editing, actions: CorrectionShee
       title = stringResource(R.string.backup_correction_rotate_right_action),
       subtitle = "",
       tone = FluidTone.Neutral,
-      leading = { Icon(imageVector = Icons.Rounded.RotateRight, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.RotateRight, contentDescription = null) },
       disclosure = false,
       onClick = { actions.edit { it.copy(quarterTurns = (it.quarterTurns + 1) % 4) } },
     )

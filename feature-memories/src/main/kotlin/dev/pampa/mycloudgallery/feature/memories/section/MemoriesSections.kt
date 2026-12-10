@@ -1,14 +1,6 @@
 package dev.pampa.mycloudgallery.feature.memories.section
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Flight
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -32,8 +24,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.HourglassTop
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.CalendarMonth
+import dev.antigravity.fluidengine.ui.fluid.icons.Event
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
+import dev.pampa.mycloudgallery.core.designsystem.icons.Flight
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
 
 // LA SEZIONE RICORDI DELLE RACCOLTE (Fase 9, P9; docs/fase9-progetto.md §1.5 `MemoriesSectionState`, §2.5, D14, D31, E-MEM1; "Avvio e pagine istantanei"
 // in docs/decisioni.md). Ogni sezione delle Raccolte e' un dato che chi la possiede consegna con un `CollectionsSectionProvider` (feature-library);
@@ -158,13 +158,13 @@ class MemoriesSectionSources(
       val entries = when (state) {
         MemoriesSectionState.Working -> listOf(
           // Giro 3: "Sto preparando i ricordi" e' in corso (le frecce che girano); "Aspetto la tua libreria" e' un'attesa (la clessidra).
-          row(MemoriesEntryTarget.WORKING, resources.getString(R.string.memorie_row_working), resources.getString(R.string.memorie_row_working_detail), Icons.Rounded.Sync, FluidTone.Info),
+          row(MemoriesEntryTarget.WORKING, resources.getString(R.string.memorie_row_working), resources.getString(R.string.memorie_row_working_detail), FluidIcons.Sync, FluidTone.Info),
         )
         is MemoriesSectionState.Empty -> listOf(
           if (state.reason == ShelfEmptyReason.LIBRARY_NOT_READY) {
-            row(MemoriesEntryTarget.LIBRARY, resources.getString(R.string.memorie_row_library), resources.getString(R.string.memorie_row_library_detail), Icons.Rounded.HourglassTop, FluidTone.Neutral)
+            row(MemoriesEntryTarget.LIBRARY, resources.getString(R.string.memorie_row_library), resources.getString(R.string.memorie_row_library_detail), FluidIcons.HourglassTop, FluidTone.Neutral)
           } else {
-            row(MemoriesEntryTarget.EMPTY, resources.getString(R.string.memorie_row_empty), resources.getString(R.string.memorie_row_empty_detail), Icons.Rounded.AutoAwesome, FluidTone.Neutral)
+            row(MemoriesEntryTarget.EMPTY, resources.getString(R.string.memorie_row_empty), resources.getString(R.string.memorie_row_empty_detail), FluidIcons.AutoAwesome, FluidTone.Neutral)
           },
         )
         is MemoriesSectionState.Ready -> state.cards.map { card -> entryOf(resources, card, names, named) } + allRow(resources, total)
@@ -194,15 +194,15 @@ class MemoriesSectionSources(
     private fun allRow(resources: Resources, total: Int): SectionEntry = SectionEntry(
       MemoriesEntryTarget.ALL, resources.getString(R.string.memorie_row_all),
       resources.getQuantityString(R.plurals.memorie_row_all_detail, total.coerceAtLeast(1), GalleryNumbers.format(total)),
-      Icons.Rounded.PhotoLibrary, FluidTone.Neutral,
+      FluidIcons.PhotoLibrary, FluidTone.Neutral,
     )
 
     private fun iconOf(kind: MemoryKind): ImageVector = when (kind) {
-      MemoryKind.ON_THIS_DAY -> Icons.Rounded.History
-      MemoryKind.TRIP -> Icons.Rounded.Flight
-      MemoryKind.EVENT -> Icons.Rounded.Event
-      MemoryKind.PERSON -> Icons.Rounded.Person
-      MemoryKind.MONTH -> Icons.Rounded.CalendarMonth
+      MemoryKind.ON_THIS_DAY -> FluidIcons.History
+      MemoryKind.TRIP -> FluidIcons.Flight
+      MemoryKind.EVENT -> FluidIcons.Event
+      MemoryKind.PERSON -> FluidIcons.Person
+      MemoryKind.MONTH -> FluidIcons.CalendarMonth
     }
   }
 }

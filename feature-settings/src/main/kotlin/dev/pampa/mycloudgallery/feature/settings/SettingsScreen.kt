@@ -4,9 +4,7 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsStatusHeader
-import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
@@ -15,21 +13,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MonitorHeart
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.VpnKey
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -82,6 +65,29 @@ import dev.pampa.mycloudgallery.feature.settings.update.UpdateEntryViewModel
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.account.AccountState
+import dev.antigravity.fluidengine.account.ui.PampaAccountAction
+import dev.antigravity.fluidengine.account.ui.PampaAccountRow
+import dev.pampa.mycloudgallery.feature.settings.account.PampaAccountViewModel
+import dev.pampa.mycloudgallery.feature.settings.account.openPampaAccount
+import androidx.compose.ui.platform.LocalContext
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Palette
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.BatteryChargingFull
+import dev.pampa.mycloudgallery.core.designsystem.icons.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.HowToReg
+import dev.pampa.mycloudgallery.core.designsystem.icons.MonitorHeart
+import dev.pampa.mycloudgallery.core.designsystem.icons.SdCard
+import dev.pampa.mycloudgallery.core.designsystem.icons.VpnKey
 
 /**
  * Le destinazioni delle Impostazioni. Con [None] (il default) le righe non portano da nessuna parte: e' la
@@ -145,6 +151,11 @@ class SettingsLinks(
    * `:app`). Null = la voce non c'e'.
    */
   val openUpdates: (() -> Unit)? = null,
+  /**
+   * Fase 6A (D-R35-4, F8.78): la voce «Aspetto» (tema, nero assoluto, accento, aptica, cursore del vetro). La pagina e' delle Impostazioni stesse, quindi
+   * `settingsGraph` la scrive sempre; null (il default dello scaffold) = la voce non c'e'.
+   */
+  val openAppearance: (() -> Unit)? = null,
 ) {
   companion object {
     val None = SettingsLinks()
@@ -183,6 +194,9 @@ internal fun SettingsRoute(
   val appIconArt = appIconViewModel.art
   val updateViewModel: UpdateEntryViewModel = hiltViewModel()
   val updateSummary by updateViewModel.summary.collectAsStateWithLifecycle()
+  val pampaViewModel: PampaAccountViewModel = hiltViewModel()
+  val pampaAccount by pampaViewModel.state.collectAsStateWithLifecycle()
+  val context = LocalContext.current
   SettingsScreen(
     state = state,
     onBack = onBack,
@@ -201,6 +215,8 @@ internal fun SettingsRoute(
     widgetSummary = WidgetEntrySummary(widgetContent, widgetPeriod),
     appIcon = appIconChoice?.let { choice -> appIconArt?.let { AppIconEntry(choice, it) } },
     updateSummary = updateSummary,
+    pampaAccount = pampaAccount,
+    onPampaAccount = { action -> openPampaAccount(context, action) },
   )
 }
 
@@ -208,8 +224,8 @@ internal fun SettingsRoute(
 data class AppIconEntry(val choice: AppIconChoice, val art: AppIconArt)
 
 /**
- * La pagina principale delle Impostazioni (P7): un'apertura con lo stato della famiglia, poi le sezioni
- * (famiglia e dispositivi, connessione, protezione), i passi saltati dell'onboarding ("Da completare") e
+ * La pagina principale delle Impostazioni (P7): un'apertura con lo stato della famiglia, poi le sezioni nell'ordine di [SettingsSections.Order]
+ * (Wave 3: Backup, Foto, Aspetto, Privacy, Famiglia, NAS, Avanzate), i passi saltati dell'onboarding ("Da completare", prima di «Avanzate») e
  * la Diagnostica.
  *
  * Le azioni da admin (richieste da approvare) compaiono solo sul dispositivo che tiene la chiave di
@@ -234,6 +250,9 @@ fun SettingsScreen(
   widgetSummary: WidgetEntrySummary = WidgetEntrySummary(WidgetContent.DEFAULT, WidgetRefresh.DEFAULT),
   appIcon: AppIconEntry? = null,
   updateSummary: UpdateEntrySummary? = null,
+  /** Fase 6A (F10.8): lo stato dell'Account Pampa; null (lo scaffold, le prove) o [AccountState.NoStore] = la riga non c'e'. */
+  pampaAccount: AccountState? = null,
+  onPampaAccount: (PampaAccountAction) -> Unit = {},
 ) {
   val family = familyHero(state)
   FluidScreen(
@@ -258,7 +277,7 @@ fun SettingsScreen(
               style = FluidButtonStyle.Filled,
               size = FluidButtonSize.Large,
               fillWidth = true,
-              leading = { Icon(Icons.Rounded.HowToReg, contentDescription = null) },
+              leading = { Icon(FluidIcons.HowToReg, contentDescription = null) },
             )
           }
         } else {
@@ -275,10 +294,11 @@ fun SettingsScreen(
       item(key = "update-available") { FluidListGroup { UpdateEntryRow(summary = updateSummary, onClick = openUpdates) } }
     }
 
-    // I3 (fase I): pochi gruppi, ognuno con una famiglia di colori: prima cio' che protegge le foto (backup, NAS, rete), poi le foto, la privacy,
-    // la famiglia; cio' che serve di rado sta in fondo, in «Avanzate». Ogni riga ha la piastrella espressiva della sua famiglia e lo stato a destra
-    // (un valore corto, un segno, un interruttore); il sottotitolo solo dove porta uno stato che cambia.
-    item { GallerySectionHeader(title = stringResource(R.string.settings_section_backup)) }
+    // Wave 3 (Cantiere 8, punto 4; Fase 6A, D-R35-4): l'ordine delle sezioni e' Backup -> Foto -> Aspetto -> Privacy -> Famiglia -> NAS -> Avanzate (la
+    // lista nel codice e' [SettingsSections.Order], provata da `SettingsSectionsOrderTest`). Prima cio' che protegge le foto, poi le foto e come appare
+    // l'app; il NAS ha un gruppo suo (prima stava con il backup: «Backup e NAS» mescolava la copia delle foto con l'indirizzo e la rete); in fondo cio'
+    // che serve di rado. Ogni riga ha la piastrella espressiva della sua famiglia (I3) e lo stato a destra; il sottotitolo solo dove porta uno stato.
+    item(key = "section-backup") { GallerySectionHeader(title = stringResource(R.string.settings_section_backup)) }
     item {
       FluidListGroup {
         // Fase 5A (D16): la voce "Backup" (lo stato a destra), solo se `:app` ha scritto dove porta.
@@ -297,30 +317,6 @@ fun SettingsScreen(
           )
           FluidListDivider()
         }
-        FluidListRow(
-          title = stringResource(R.string.settings_nas_account),
-          subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.Dns) },
-          leadingTile = false,
-          onClick = links.openNasAccount,
-        )
-        FluidListDivider()
-        FluidListRow(
-          title = stringResource(R.string.settings_network),
-          subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.Wifi) },
-          leadingTile = false,
-          onClick = links.openNetwork,
-        )
-        FluidListDivider()
-        FluidListRow(
-          title = stringResource(R.string.settings_rules),
-          subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.Schedule) },
-          leadingTile = false,
-          onClick = links.openRules,
-        )
-        FluidListDivider()
         // "Il NAS non e' un backup" (CS-7): la frase la sente TalkBack sempre; in pagina il segno e «Senza copia» solo finche' la famiglia non ha
         // deciso (il passo 13 resta da completare), poi niente: un allarme fisso non diceva piu' niente.
         val noticeTitle = stringResource(R.string.settings_backup_notice)
@@ -330,7 +326,7 @@ fun SettingsScreen(
         FluidListRow(
           title = noticeTitle,
           subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.SdStorage, status = if (noticeOpen) GalleryIconStatus.Attention else null, family = GalleryIconFamily.Backup) },
+          leading = { RowTile(FluidIcons.SdCard, status = if (noticeOpen) GalleryIconStatus.Attention else null, family = GalleryIconFamily.Backup) },
           leadingTile = false,
           badge = if (noticeOpen) ({ RowValue(noticeValue) }) else null,
           onClick = links.openBackupNotice,
@@ -339,13 +335,13 @@ fun SettingsScreen(
       }
     }
 
-    item { GallerySectionHeader(title = stringResource(R.string.settings_section_photos)) }
+    item(key = "section-photos") { GallerySectionHeader(title = stringResource(R.string.settings_section_photos)) }
     item {
       FluidListGroup {
         FluidListRow(
           title = stringResource(R.string.settings_quality),
           subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.PhotoLibrary) },
+          leading = { RowTile(FluidIcons.PhotoLibrary) },
           leadingTile = false,
           onClick = links.openQuality,
         )
@@ -369,13 +365,6 @@ fun SettingsScreen(
           FluidListDivider()
           WidgetEntryRow(summary = widgetSummary, onClick = openWidget)
         }
-        // I5: "Icona dell'app", accanto al widget (le due cose dell'app che stanno sulla Home), solo se `:app` l'ha collegata.
-        links.openAppIcon?.let { openAppIcon ->
-          if (appIcon != null) {
-            FluidListDivider()
-            AppIconEntryRow(choice = appIcon.choice, art = appIcon.art, onClick = openAppIcon)
-          }
-        }
         // Fase 6 (P14, D50, Q16 (b)): "Animazione delle foto in movimento", impostazione personale sincronizzata. Null = `:app` non l'ha collegata.
         if (motionAnimation != null) {
           FluidListDivider()
@@ -384,13 +373,47 @@ fun SettingsScreen(
       }
     }
 
-    item { GallerySectionHeader(title = stringResource(R.string.settings_section_privacy)) }
+    // Fase 6A (D-R35-4): «Aspetto» (tema, nero assoluto, accento, aptica, vetro), l'icona dell'app (I5: era fra le foto, accanto al widget) e, con Pampa
+    // Store, la riga «Account Pampa» (F10.8: l'account serve alla galleria solo per il tema comune). Senza nessuna delle tre la sezione non c'e'.
+    val pampa = pampaAccount?.takeIf { SettingsSections.showsPampaAccount(it) }
+    val appIconRow = links.openAppIcon?.takeIf { appIcon != null }
+    if (links.openAppearance != null || appIconRow != null || pampa != null) {
+      item(key = "section-appearance") { GallerySectionHeader(title = stringResource(R.string.settings_section_appearance)) }
+      item {
+        FluidListGroup {
+          var first = true
+          links.openAppearance?.let { openAppearance ->
+            FluidListRow(
+              title = stringResource(R.string.settings_appearance),
+              subtitle = NO_SUBTITLE,
+              leading = { RowTile(FluidIcons.Palette) },
+              leadingTile = false,
+              onClick = openAppearance,
+            )
+            first = false
+          }
+          if (appIconRow != null && appIcon != null) {
+            if (!first) FluidListDivider()
+            AppIconEntryRow(choice = appIcon.choice, art = appIcon.art, onClick = appIconRow)
+            first = false
+          }
+          // F10.8 · Senza Pampa Store (`NoStore`, i familiari che non lo hanno) la riga non c'e': l'app resta indipendente e nessun tocco porta al
+          // browser (D18, D24). Con lo Store: «Accedi», «Aggiorna Pampa Store» o il nome, e il tocco apre lo Store sulla pagina giusta.
+          if (pampa != null) {
+            if (!first) FluidListDivider()
+            PampaAccountRow(state = pampa, onAction = onPampaAccount)
+          }
+        }
+      }
+    }
+
+    item(key = "section-privacy") { GallerySectionHeader(title = stringResource(R.string.settings_section_privacy)) }
     item {
       FluidListGroup {
         FluidListRow(
           title = stringResource(R.string.settings_security),
           subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.Shield) },
+          leading = { RowTile(FluidIcons.Shield) },
           leadingTile = false,
           onClick = links.openSecurity,
         )
@@ -400,7 +423,7 @@ fun SettingsScreen(
           FluidListRow(
             title = stringResource(R.string.settings_hidden),
             subtitle = NO_SUBTITLE,
-            leading = { RowTile(Icons.Rounded.VisibilityOff) },
+            leading = { RowTile(FluidIcons.VisibilityOff) },
             leadingTile = false,
             onClick = openHidden,
           )
@@ -418,14 +441,14 @@ fun SettingsScreen(
       }
     }
 
-    item { GallerySectionHeader(title = stringResource(R.string.settings_section_family)) }
+    item(key = "section-family") { GallerySectionHeader(title = stringResource(R.string.settings_section_family)) }
     item {
       FluidListGroup {
         FluidListRow(
           title = stringResource(R.string.settings_devices),
           subtitle = devicesSubtitle(state),
           leading = {
-            RowTile(Icons.Rounded.Devices, status = if (state.pendingRequests > 0 && state.isAdmin) GalleryIconStatus.Attention else null)
+            RowTile(FluidIcons.Devices, status = if (state.pendingRequests > 0 && state.isAdmin) GalleryIconStatus.Attention else null)
           },
           leadingTile = false,
           badge = if (state.pendingRequests > 0 && state.isAdmin) {
@@ -439,15 +462,45 @@ fun SettingsScreen(
         FluidListRow(
           title = stringResource(R.string.settings_family),
           subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.Groups) },
+          leading = { RowTile(FluidIcons.Group) },
           leadingTile = false,
           onClick = links.openFamily,
         )
       }
     }
 
+    // Wave 3: il NAS ha la sua sezione (l'account e l'indirizzo, la rete di casa e la VPN, quando l'app lavora), dopo la famiglia: si tocca di rado.
+    item(key = "section-nas") { GallerySectionHeader(title = stringResource(R.string.settings_section_nas)) }
+    item {
+      FluidListGroup {
+        FluidListRow(
+          title = stringResource(R.string.settings_nas_account),
+          subtitle = NO_SUBTITLE,
+          leading = { RowTile(FluidIcons.Dns) },
+          leadingTile = false,
+          onClick = links.openNasAccount,
+        )
+        FluidListDivider()
+        FluidListRow(
+          title = stringResource(R.string.settings_network),
+          subtitle = NO_SUBTITLE,
+          leading = { RowTile(FluidIcons.Wifi) },
+          leadingTile = false,
+          onClick = links.openNetwork,
+        )
+        FluidListDivider()
+        FluidListRow(
+          title = stringResource(R.string.settings_rules),
+          subtitle = NO_SUBTITLE,
+          leading = { RowTile(FluidIcons.Schedule) },
+          leadingTile = false,
+          onClick = links.openRules,
+        )
+      }
+    }
+
     if (state.pendingSteps.isNotEmpty()) {
-      item { GallerySectionHeader(title = stringResource(R.string.settings_section_pending)) }
+      item(key = "section-pending") { GallerySectionHeader(title = stringResource(R.string.settings_section_pending)) }
       item {
         FluidListGroup {
           state.pendingSteps.forEachIndexed { index, step ->
@@ -458,7 +511,7 @@ fun SettingsScreen(
       }
     }
 
-    item { GallerySectionHeader(title = stringResource(R.string.settings_section_advanced)) }
+    item(key = "section-advanced") { GallerySectionHeader(title = stringResource(R.string.settings_section_advanced)) }
     item {
       FluidListGroup {
         // Pacchetto U: "Aggiornamenti", solo se `:app` ha scritto dove porta; con una versione nuova la voce e' in cima (sopra).
@@ -469,7 +522,7 @@ fun SettingsScreen(
         FluidListRow(
           title = stringResource(R.string.settings_diagnostics),
           subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.MonitorHeart) },
+          leading = { RowTile(FluidIcons.MonitorHeart) },
           leadingTile = false,
           onClick = openDiagnostics,
         )
@@ -477,7 +530,7 @@ fun SettingsScreen(
         FluidListRow(
           title = stringResource(R.string.settings_about),
           subtitle = NO_SUBTITLE,
-          leading = { RowTile(Icons.Rounded.Info) },
+          leading = { RowTile(FluidIcons.Info) },
           leadingTile = false,
           onClick = links.openAbout,
         )
@@ -497,14 +550,36 @@ fun SettingsScreen(
  */
 private const val NO_SUBTITLE = ""
 
+/**
+ * Wave 3 (Cantiere 8, punto 4; Fase 6A): l'ordine delle sezioni della pagina principale, i titoli come risorse. «Da completare» (solo con passi saltati)
+ * sta fra il NAS e «Avanzate»; «Sviluppo» (solo in debug) in fondo. Le prove leggono le testate in pagina e le confrontano con questa lista.
+ */
+internal object SettingsSections {
+  val Order: List<Int> = listOf(
+    R.string.settings_section_backup,
+    R.string.settings_section_photos,
+    R.string.settings_section_appearance,
+    R.string.settings_section_privacy,
+    R.string.settings_section_family,
+    R.string.settings_section_nas,
+    R.string.settings_section_advanced,
+  )
+
+  /**
+   * F10.8 · La riga «Account Pampa» si mostra solo con Pampa Store sul telefono (firmato come l'app). Senza (`NoStore`: i familiari che non lo usano)
+   * non c'e': niente rimandi a uno Store che non hanno, nessuna pagina web da aprire (D18, D24), e il tema resta quello dell'app.
+   */
+  fun showsPampaAccount(state: AccountState): Boolean = state !is AccountState.NoStore
+}
+
 /** Un passo saltato dell'onboarding, con un nome che dice cosa c'e' da fare (non solo "passo 10"). */
 @Composable
 private fun PendingStepRow(step: OnboardingStep, onClick: () -> Unit) {
   val (title, icon) = when (step) {
-    OnboardingStep.FOLDERS -> R.string.pending_folders to Icons.Rounded.FolderOff
-    OnboardingStep.BATTERY -> R.string.pending_battery to Icons.Rounded.BatteryChargingFull
-    OnboardingStep.VPN -> R.string.pending_vpn to Icons.Rounded.VpnKey
-    else -> R.string.pending_generic to Icons.Rounded.Tune
+    OnboardingStep.FOLDERS -> R.string.pending_folders to FluidIcons.FolderOff
+    OnboardingStep.BATTERY -> R.string.pending_battery to FluidIcons.BatteryChargingFull
+    OnboardingStep.VPN -> R.string.pending_vpn to FluidIcons.VpnKey
+    else -> R.string.pending_generic to FluidIcons.Tune
   }
   FluidListRow(
     title = if (title == R.string.pending_generic) stringResource(title, step.number) else stringResource(title),
@@ -526,7 +601,7 @@ private class FamilyHero(
   val title: @Composable () -> String,
   val description: (@Composable () -> String)? = null,
   val status: GalleryIconStatus? = null,
-  val icon: ImageVector = Icons.Rounded.Groups,
+  val icon: ImageVector = FluidIcons.Group,
 )
 
 private fun familyHero(state: SettingsUiState): FamilyHero = when {

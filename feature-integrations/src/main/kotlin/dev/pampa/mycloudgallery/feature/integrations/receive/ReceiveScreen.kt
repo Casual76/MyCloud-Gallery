@@ -15,18 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PhotoAlbum
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +40,16 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBack
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -62,6 +60,8 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeIconButton
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTileDefaults
+import dev.pampa.mycloudgallery.core.designsystem.icons.AddPhotoAlternate
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustration
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
@@ -120,7 +120,7 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
       when (ui.screen) {
         ReceiveScreenState.CHECKING -> Unit
         ReceiveScreenState.LOCKED -> ReceiveMessage(
-          icon = Icons.Rounded.Lock,
+          icon = FluidIcons.Lock,
           tone = GalleryIllustrationTone.Brand,
           title = stringResource(R.string.integrations_receive_locked_title),
           detail = stringResource(R.string.integrations_receive_locked_detail),
@@ -130,7 +130,7 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
           footnote = unlockFootnote(ui),
         )
         ReceiveScreenState.NOT_READY -> ReceiveMessage(
-          icon = Icons.Rounded.Settings,
+          icon = FluidIcons.Settings,
           tone = GalleryIllustrationTone.Caution,
           title = stringResource(R.string.integrations_receive_not_ready_title),
           detail = stringResource(R.string.integrations_receive_not_ready_detail),
@@ -141,7 +141,7 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
         ReceiveScreenState.SAVING -> ReceiveBusy(R.string.integrations_receive_saving_title, R.string.integrations_receive_saving_detail)
         ReceiveScreenState.READY -> ReceiveReady(ui, actions)
         ReceiveScreenState.TEST_ONLY -> ReceiveMessage(
-          icon = Icons.Rounded.Settings,
+          icon = FluidIcons.Settings,
           tone = GalleryIllustrationTone.Caution,
           title = stringResource(R.string.integrations_receive_trial_title),
           detail = stringResource(R.string.integrations_receive_trial_detail),
@@ -149,7 +149,7 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
           onAction = actions.onCancel,
         )
         ReceiveScreenState.STOPPED -> ReceiveMessage(
-          icon = Icons.Rounded.Settings,
+          icon = FluidIcons.Settings,
           tone = GalleryIllustrationTone.Caution,
           title = stringResource(R.string.integrations_stopped_title),
           detail = stringResource(R.string.integrations_receive_stopped_detail),
@@ -157,7 +157,7 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
           onAction = actions.onCancel,
         )
         ReceiveScreenState.READ_ONLY_VERSION -> ReceiveMessage(
-          icon = Icons.Rounded.Settings,
+          icon = FluidIcons.Settings,
           tone = GalleryIllustrationTone.Caution,
           title = stringResource(R.string.integrations_receive_read_only_title),
           detail = stringResource(R.string.integrations_receive_read_only_detail),
@@ -175,7 +175,7 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
           }
           Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             ReceiveMessage(
-              icon = Icons.Rounded.PhotoLibrary,
+              icon = FluidIcons.PhotoLibrary,
               tone = GalleryIllustrationTone.Caution,
               title = stringResource(R.string.integrations_receive_nothing_title),
               // IN-11: se dei file buoni non hanno una cartella dove andare, lo si dice anche quando altri file sono stati rifiutati.
@@ -189,7 +189,7 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
         }
         ReceiveScreenState.DONE -> ReceiveMessage(
           // CU-39 (fase I): i file sono in coda, non ancora sul NAS: la clessidra dell'attesa, non la spunta.
-          icon = Icons.Rounded.HourglassTop,
+          icon = FluidIcons.HourglassTop,
           tone = GalleryIllustrationTone.Brand,
           title = pluralStringResource(R.plurals.integrations_receive_done_title, ui.queued, ui.queued),
           detail = doneDetail(ui),
@@ -197,7 +197,7 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
           onAction = actions.onClose,
         )
         ReceiveScreenState.FAILED -> ReceiveMessage(
-          icon = Icons.Rounded.ErrorOutline,
+          icon = FluidIcons.Error,
           tone = GalleryIllustrationTone.Caution,
           title = stringResource(R.string.integrations_receive_failed_title),
           detail = stringResource(failureText(ui.failure)),
@@ -219,7 +219,7 @@ private fun ReceiveTopBar(onCancel: () -> Unit) {
     verticalAlignment = Alignment.CenterVertically,
   ) {
     GalleryChromeIconButton(
-      icon = Icons.Rounded.Close,
+      icon = FluidIcons.Close,
       contentDescription = stringResource(R.string.integrations_receive_cancel),
       onClick = onCancel,
     )
@@ -282,7 +282,7 @@ private fun ReceiveSummary(ui: ReceiveUi) {
   }
   // I4: il conto da solo, con il segno delle foto che arrivano; «Da salvare» non serve (il titolo della pagina lo dice).
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    GalleryIconTile(icon = Icons.Rounded.AddPhotoAlternate, family = GalleryIconFamily.Photos, size = GalleryIconTileDefaults.Medium)
+    GalleryIconTile(icon = FluidIcons.AddPhotoAlternate, family = GalleryIconFamily.Photos, size = GalleryIconTileDefaults.Medium)
     Text(text = text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
   }
 }
@@ -361,7 +361,7 @@ private fun ReceiveDestinations(ui: ReceiveUi, actions: ReceiveActions) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       if (ui.trail.isNotEmpty()) {
         GalleryChromeIconButton(
-          icon = Icons.Rounded.ArrowBack,
+          icon = FluidIcons.ArrowBack,
           contentDescription = stringResource(R.string.integrations_receive_up),
           onClick = actions.onUp,
         )
@@ -384,7 +384,7 @@ private fun ReceiveDestinations(ui: ReceiveUi, actions: ReceiveActions) {
           subtitle = "",
           leading = {
             GalleryIconTile(
-              icon = if (common) Icons.Rounded.Groups else Icons.Rounded.Person,
+              icon = if (common) FluidIcons.Group else FluidIcons.Person,
               family = if (common) GalleryIconFamily.People else GalleryIconFamily.Security,
             )
           },
@@ -423,7 +423,7 @@ private fun ReceiveAlbums(ui: ReceiveUi, actions: ReceiveActions) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       GalleryChromeIconButton(
-        icon = Icons.Rounded.ArrowBack,
+        icon = FluidIcons.ArrowBack,
         contentDescription = stringResource(R.string.integrations_receive_album_back),
         onClick = actions.onBackFromAlbums,
       )
@@ -443,7 +443,7 @@ private fun ReceiveAlbums(ui: ReceiveUi, actions: ReceiveActions) {
           subtitle = "",
           leading = {
             GalleryIconTile(
-              icon = if (choice.shared) Icons.Rounded.Groups else Icons.Rounded.PhotoAlbum,
+              icon = if (choice.shared) FluidIcons.Group else FluidIcons.PhotoAlbum,
               family = if (choice.shared) GalleryIconFamily.People else GalleryIconFamily.Photos,
             )
           },

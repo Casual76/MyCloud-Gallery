@@ -29,12 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +55,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -96,6 +91,12 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.antigravity.fluidengine.ui.fluid.icons.OpenInNew
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
+import dev.pampa.mycloudgallery.core.designsystem.icons.Videocam
 
 /**
  * Una sezione in piu' del pannello informazioni (la mappa, le persone, le copie simili): un'intestazione e le sue righe, o un [content] proprio
@@ -441,7 +442,7 @@ private fun SideCloseButton(onClose: () -> Unit, modifier: Modifier = Modifier) 
       .fluidPressable(onClick = onClose, role = Role.Button, focusShape = FluidCapsuleShape),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(imageVector = Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(CloseGlyph), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(imageVector = FluidIcons.Close, contentDescription = null, modifier = Modifier.size(CloseGlyph), tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -461,10 +462,26 @@ private fun sheetMaterial(backdrop: GlassBackdropState?, shape: androidx.compose
   }
 
 /**
+ * I segni delle prove sui blocchi del pannello informazioni, nell'ordine in cui stanno (Wave 3, Cantiere 8): la testa, le persone, lo scatto,
+ * la mappa con gli album e le copie, lo stato (backup e analisi), il file.
+ */
+internal object InfoContentTags {
+  const val Head = "viewer_info_head"
+  const val People = "viewer_info_people"
+  const val Shot = "viewer_info_shot"
+  const val Extras = "viewer_info_extras"
+  const val Status = "viewer_info_status"
+  const val File = "viewer_info_file"
+}
+
+/**
  * Le informazioni di un media (H2; giro di correzione 1: un pannello **disegnato**, non una pila di pillole). In testa **la data, unico
- * titolo**, l'ora e il luogo; il backup in una capsula (l'unico segno colorato forte); le facce delle persone ([leading]); **una sola scheda
- * dello scatto** con la striscia dei valori, tinta appena del colore della foto ([accent]); la mini-mappa, gli album, le copie ([extras]); in
+ * titolo**, l'ora e il luogo; le facce delle persone ([leading]); **una sola scheda dello scatto** con la striscia dei valori, tinta appena del
+ * colore della foto ([accent]); la mini-mappa, gli album, le copie ([extras]); poi lo stato: il backup in una capsula e, accanto, l'analisi; in
  * fondo, piccoli, il nome del file e la cartella.
+ *
+ * **Wave 3 (Cantiere 8, «pulizia del cruscotto tecnico»).** Backup e Analisi non stanno piu' sotto la testa: sono lo stato della copia, non la
+ * foto. Chi apre le informazioni legge prima quando e dove, chi c'e' e com'e' stata scattata; lo stato sta in fondo, prima della riga del file.
  *
  * @param onOpenMaps la posizione in un'altra app ("Apri in Mappe", con la sua conferma), in coda al luogo; null = niente posizione, o c'e' la
  *   mini-mappa (che la porta lei).
@@ -488,7 +505,7 @@ internal fun InfoContent(
   val scheme = MaterialTheme.colorScheme
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BlockGap)) {
     // 1. La testa: quando e dove. La data e' l'unico titolo del pannello.
-    Column(verticalArrangement = Arrangement.spacedBy(LineGap)) {
+    Column(modifier = Modifier.testTag(InfoContentTags.Head), verticalArrangement = Arrangement.spacedBy(LineGap)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PillGap)) {
         model.date?.let {
           Text(
@@ -509,7 +526,7 @@ internal fun InfoContent(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(IconGap),
         ) {
-          Icon(imageVector = Icons.Rounded.Place, contentDescription = null, modifier = Modifier.size(LineIcon), tint = scheme.primary)
+          Icon(imageVector = FluidIcons.LocationOn, contentDescription = null, modifier = Modifier.size(LineIcon), tint = scheme.primary)
           Text(
             text = place,
             style = MaterialTheme.typography.bodyLarge,
@@ -524,11 +541,21 @@ internal fun InfoContent(
       }
     }
 
-    // 2. Il backup: un'icona e due parole, il perche' solo quando serve. Finche' la fonte non risponde, il suo posto (niente salti).
-    // 2b. Pacchetto X: l'analisi per la ricerca, con lo stato prima del tocco (in coda, la capsula e' "Analizza adesso"). Grafica XU, giro 2
-    // (XU-10): le due capsule stanno **sulla stessa riga** se ci stanno (vanno a capo solo se non c'e' posto), non impilate.
+    // 2. Le persone: le facce, subito sotto la testa.
+    if (leading.isNotEmpty()) InfoSections(leading, Modifier.testTag(InfoContentTags.People))
+
+    // 3. Lo scatto: una scheda sola.
+    if (model.hasCard) Box(Modifier.testTag(InfoContentTags.Shot)) { ShotCard(model, accent) }
+
+    // 4. La mappa, gli album, le copie.
+    if (extras.isNotEmpty()) InfoSections(extras, Modifier.testTag(InfoContentTags.Extras))
+
+    // 5. Lo stato, in fondo (Wave 3, Cantiere 8). Il backup: un'icona e due parole, il perche' solo quando serve; finche' la fonte non risponde,
+    // il suo posto (niente salti). Pacchetto X: l'analisi per la ricerca, con lo stato prima del tocco (in coda, la capsula e' "Analizza
+    // adesso"). Grafica XU, giro 2 (XU-10): le due capsule stanno **sulla stessa riga** se ci stanno (vanno a capo solo se non c'e' posto).
     if (backup != null || backupPending || analysis != null) {
       FlowRow(
+        modifier = Modifier.testTag(InfoContentTags.Status),
         horizontalArrangement = Arrangement.spacedBy(PillGap),
         verticalArrangement = Arrangement.spacedBy(PillGap),
         itemVerticalAlignment = Alignment.CenterVertically,
@@ -542,22 +569,13 @@ internal fun InfoContent(
       }
     }
 
-    // 3. Le persone: le facce, subito sotto la testa.
-    if (leading.isNotEmpty()) InfoSections(leading)
-
-    // 4. Lo scatto: una scheda sola.
-    if (model.hasCard) ShotCard(model, accent)
-
-    // 5. La mappa, gli album, le copie.
-    if (extras.isNotEmpty()) InfoSections(extras)
-
     // 6. Il file, piccolo, in fondo.
     val fileLine = when {
       model.fileName != null && model.folder != null -> stringResource(R.string.viewer_info_file_line, model.fileName, model.folder)
       else -> model.fileName ?: model.folder
     }
     if (fileLine != null || model.note != null) {
-      Column(verticalArrangement = Arrangement.spacedBy(LineGap)) {
+      Column(modifier = Modifier.testTag(InfoContentTags.File), verticalArrangement = Arrangement.spacedBy(LineGap)) {
         model.note?.let { Text(text = it, style = MaterialTheme.typography.bodySmall, color = scheme.error) }
         fileLine?.let { Text(text = it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
       }
@@ -588,7 +606,7 @@ private fun ShotCard(model: InfoModel, accent: Color?) {
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IconGap)) {
       Icon(
-        imageVector = if (model.video) Icons.Rounded.Videocam else Icons.Rounded.CameraAlt,
+        imageVector = if (model.video) FluidIcons.Videocam else FluidIcons.PhotoCamera,
         contentDescription = null,
         modifier = Modifier.size(LineIcon),
         // Il segno ha il colore della foto, portato verso il testo (piu' scuro sul chiaro, piu' chiaro sullo scuro): scheda e segno dicono la
@@ -761,7 +779,7 @@ private fun OpenInMapsButton(onClick: () -> Unit) {
     contentAlignment = Alignment.Center,
   ) {
     Icon(
-      imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+      imageVector = FluidIcons.OpenInNew,
       contentDescription = null,
       tint = MaterialTheme.colorScheme.primary,
       modifier = Modifier.size(LineIcon),

@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.search.models
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -15,6 +13,8 @@ import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
 import dev.pampa.mycloudgallery.feature.search.R
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
 
 // I TASTI E I FOGLI DELLA PAGINA RICERCA E MODELLI (I2 della fase I; giro 1: CU-19 e le regole comuni). Gli anelli e la «i» sono quelli della galleria
 // (`GalleryProgressRing`, `GalleryInfoButton` / `GalleryInfoDetail` di core-designsystem): qui restano solo il tasto con l'icona ([ActionButton]: mai un
@@ -43,7 +43,7 @@ internal fun ChoiceSheet(
   title: String,
   message: String,
   onDismiss: () -> Unit,
-  icon: ImageVector = Icons.Rounded.Info,
+  icon: ImageVector = FluidIcons.Info,
   actions: @Composable ColumnScope.() -> Unit = {},
 ) {
   GalleryConfirmSheet(visible = true, onDismissRequest = onDismiss, paneTitle = title) {

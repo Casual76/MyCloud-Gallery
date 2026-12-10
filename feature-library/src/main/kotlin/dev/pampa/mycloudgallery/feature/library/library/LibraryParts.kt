@@ -6,19 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.FilterAltOff
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,6 +71,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.AddPhotoAlternate
+import dev.pampa.mycloudgallery.core.designsystem.icons.FilterAltOff
 
 // I pezzi della Libreria: stati, avvisi, piede, azioni della selezione, fogli, effetti e salvataggio della posizione.
 // LibraryScreen.kt li dispone.
@@ -315,7 +313,7 @@ private fun LibraryFigureState(
 @Composable
 internal fun LibraryPermissionState(onAllow: () -> Unit, modifier: Modifier = Modifier) {
   LibraryFigureState(
-    icon = Icons.Rounded.Lock,
+    icon = FluidIcons.Lock,
     title = stringResource(R.string.library_permission_title),
     tone = GalleryIllustrationTone.Danger,
     modifier = modifier,
@@ -327,13 +325,13 @@ internal fun LibraryPermissionState(onAllow: () -> Unit, modifier: Modifier = Mo
 /** La Libreria vuota (accesso completo, niente da mostrare): la figura della galleria e il titolo. */
 @Composable
 internal fun LibraryEmptyState(modifier: Modifier = Modifier) {
-  LibraryFigureState(icon = Icons.Rounded.PhotoLibrary, title = stringResource(R.string.library_empty_title), modifier = modifier)
+  LibraryFigureState(icon = FluidIcons.PhotoLibrary, title = stringResource(R.string.library_empty_title), modifier = modifier)
 }
 
 /** La prima lettura con la Libreria ancora vuota: la figura, il titolo e a che punto si e' (la barra e il numero). */
 @Composable
 internal fun LibraryFirstReadState(progress: SyncStatus.Scanning?, modifier: Modifier = Modifier) {
-  LibraryFigureState(icon = Icons.Rounded.PhotoLibrary, title = stringResource(R.string.library_first_read_title), modifier = modifier) {
+  LibraryFigureState(icon = FluidIcons.PhotoLibrary, title = stringResource(R.string.library_first_read_title), modifier = modifier) {
     progress?.let { FirstReadProgress(it) }
   }
 }
@@ -354,7 +352,7 @@ internal fun LibraryFilterEmptyState(filter: LibraryFilter, onShowAll: () -> Uni
       LibraryFilter.WITHOUT_SCREENSHOTS_AND_WHATSAPP, LibraryFilter.ALL -> R.string.library_filter_empty_no_screenshots_whatsapp
     },
   )
-  LibraryFigureState(icon = Icons.Rounded.FilterAltOff, title = title, modifier = modifier) {
+  LibraryFigureState(icon = FluidIcons.FilterAltOff, title = title, modifier = modifier) {
     FluidButton(text = stringResource(R.string.library_filter_show_all), onClick = onShowAll, size = FluidButtonSize.Large, style = FluidButtonStyle.Tinted)
   }
 }
@@ -437,7 +435,7 @@ internal fun LibraryNotices(
     if (notice != null) ActionNoticeCard(notice = notice, backdrop = backdrop, onDismiss = onDismissNotice)
     if (partial) {
       GalleryGridNotice(
-        icon = Icons.Rounded.PhotoLibrary,
+        icon = FluidIcons.PhotoLibrary,
         title = partialTitle,
         message = "",
         backdrop = backdrop,
@@ -449,7 +447,7 @@ internal fun LibraryNotices(
     }
     if (pending) {
       GalleryGridNotice(
-        icon = Icons.Rounded.LocationOn,
+        icon = FluidIcons.LocationOn,
         title = pendingTitle,
         message = "",
         backdrop = backdrop,
@@ -480,10 +478,10 @@ internal fun selectionActions(
   val view = grid.view
   val allFavorite = remember(selected, view) { selected.ids.isNotEmpty() && selected.ids.all { grid.isFavorite(it) } }
   val actions = buildList {
-    add(GalleryBarAction(Icons.Rounded.IosShare, stringResource(R.string.library_action_share), { state.shareSelection(selected.ids) }, enabled = any))
+    add(GalleryBarAction(FluidIcons.IosShare, stringResource(R.string.library_action_share), { state.shareSelection(selected.ids) }, enabled = any))
     add(
       GalleryBarAction(
-        icon = if (allFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+        icon = if (allFavorite) FluidIcons.Filled.Favorite else FluidIcons.Favorite,
         contentDescription = stringResource(if (allFavorite) R.string.library_action_unfavorite else R.string.library_action_favorite),
         onClick = {
           val ids = selected.ids
@@ -494,7 +492,7 @@ internal fun selectionActions(
     )
     add(
       GalleryBarAction(
-        icon = Icons.Rounded.VisibilityOff,
+        icon = FluidIcons.VisibilityOff,
         contentDescription = stringResource(R.string.library_action_hide),
         onClick = {
           // P5/P11: nascondere la copertina di un gruppo nasconde tutto il gruppo; prima lo si dice (foglio).
@@ -513,7 +511,7 @@ internal fun selectionActions(
     if (state.commands.canAddToAlbum) {
       add(
         GalleryBarAction(
-          Icons.Rounded.AddPhotoAlternate,
+          FluidIcons.AddPhotoAlternate,
           stringResource(R.string.library_action_add_to_album),
           {
             state.commands.addToAlbum(selected.ids)
@@ -528,7 +526,7 @@ internal fun selectionActions(
     if (state.commands.canFindSimilar) {
       add(
         GalleryBarAction(
-          Icons.Rounded.ImageSearch,
+          FluidIcons.ImageSearch,
           stringResource(R.string.library_action_find_similar),
           {
             val limit = state.commands.findSimilarLimit
@@ -569,7 +567,7 @@ internal fun selectionActions(
     if (state.commands.canFreeSpace) {
       add(
         GalleryBarAction(
-          Icons.Rounded.CleaningServices,
+          FluidIcons.CleaningServices,
           stringResource(R.string.library_action_free_space),
           {
             val onPhone = state.commands.onPhone(selected.ids)
@@ -587,7 +585,7 @@ internal fun selectionActions(
     if (state.commands.canDeleteFromPhone) {
       add(
         GalleryBarAction(
-          Icons.Rounded.DeleteOutline,
+          FluidIcons.Delete,
           stringResource(R.string.library_action_delete),
           // Oltre il tetto di una richiesta di sistema non si apre nemmeno il foglio: si dice subito quanti se ne possono (I8). Se non c'e'
           // niente sul telefono nemmeno (GA-8): da qui non c'e' niente da eliminare.
@@ -733,7 +731,7 @@ internal fun LibraryHideGroupSheet(visible: Boolean, state: LibraryTabState, onD
   val title = countText(R.plurals.library_hide_group_title, total)
   GalleryConfirmSheet(visible = visible, onDismissRequest = onDismiss, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.VisibilityOff,
+      icon = FluidIcons.VisibilityOff,
       tone = GallerySheetTone.Caution,
       title = title,
       message = stringResource(R.string.library_hide_group_message),

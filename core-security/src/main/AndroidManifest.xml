@@ -18,7 +18,8 @@
 
   <!--
       USE_FINGERPRINT e' il vecchio permesso per le API prima di Android 9: con minSdk 29 non serve a nulla
-      e androidx.biometric lo aggiungerebbe lo stesso. Lo togliamo dal manifest fuso.
+      e androidx.biometric lo aggiungerebbe lo stesso (dalla Fase 6D anche engine-security, con maxSdkVersion 28, per il
+      solo aspetto della porta chiusa). Lo togliamo dal manifest fuso.
   -->
   <uses-permission
       android:name="android.permission.USE_FINGERPRINT"

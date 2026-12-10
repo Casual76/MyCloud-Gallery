@@ -2,19 +2,6 @@ package dev.pampa.mycloudgallery.feature.nas.confirm
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.RestoreFromTrash
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Update
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -36,10 +23,23 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.DriveFileMove
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.RestoreFromTrash
+import dev.antigravity.fluidengine.ui.fluid.icons.Save
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.pampa.mycloudgallery.core.designsystem.icons.CloudSync
+import dev.pampa.mycloudgallery.core.designsystem.icons.TextFields
+import dev.pampa.mycloudgallery.core.designsystem.icons.Update
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
@@ -334,10 +334,10 @@ private fun confirmActionLabel(facts: ConfirmFacts, last: Boolean): String = str
 )
 
 internal fun confirmIcon(kind: OpKind): ImageVector = when (kind) {
-  OpKind.MOVE, OpKind.RENAME -> Icons.AutoMirrored.Rounded.DriveFileMove
-  OpKind.TRASH, OpKind.PURGE_NOW -> Icons.Rounded.DeleteForever
-  OpKind.RESTORE -> Icons.Rounded.RestoreFromTrash
-  OpKind.CREATE_FOLDER -> Icons.Rounded.Folder
+  OpKind.MOVE, OpKind.RENAME -> FluidIcons.DriveFileMove
+  OpKind.TRASH, OpKind.PURGE_NOW -> FluidIcons.DeleteForever
+  OpKind.RESTORE -> FluidIcons.RestoreFromTrash
+  OpKind.CREATE_FOLDER -> FluidIcons.Folder
 }
 
 internal fun confirmTone(kind: OpKind): GallerySheetTone = when (kind) {
@@ -410,7 +410,7 @@ private fun HiddenChoiceGroup(choice: HiddenChoice) {
     ChoiceRow(
       title = pluralStringResource(R.plurals.nas_confirm_hidden_leave, choice.count, number),
       detail = stringResource(if (choice.somethingLeft) R.string.nas_confirm_hidden_leave_detail else R.string.nas_confirm_hidden_leave_nothing),
-      icon = Icons.Rounded.VisibilityOff,
+      icon = FluidIcons.VisibilityOff,
       tone = FluidTone.Primary,
       selected = choice.leave,
       onSelect = { choice.onChange(true) },
@@ -419,7 +419,7 @@ private fun HiddenChoiceGroup(choice: HiddenChoice) {
     ChoiceRow(
       title = pluralStringResource(R.plurals.nas_confirm_hidden_all, choice.count, number),
       detail = stringResource(R.string.nas_confirm_hidden_all_detail),
-      icon = Icons.Rounded.Group,
+      icon = FluidIcons.Group,
       tone = FluidTone.Warning,
       selected = !choice.leave,
       onSelect = { choice.onChange(false) },
@@ -452,11 +452,11 @@ private fun NotesGroup(facts: ConfirmFacts, last: Boolean, hiddenNote: Boolean =
   val notes = buildList<Note> {
     // R2: molti file in un'eliminazione: per primo, in evidenza (il riepilogo e' la difesa contro la cartella sbagliata).
     if (facts.manyFiles && facts.kind == OpKind.TRASH) {
-      add(Note(Icons.Rounded.Warning, FluidTone.Danger, R.string.nas_confirm_many_title, R.string.nas_confirm_many_detail, countText(R.plurals.nas_files_count, facts.fileCount)))
+      add(Note(FluidIcons.Warning, FluidTone.Danger, R.string.nas_confirm_many_title, R.string.nas_confirm_many_detail, countText(R.plurals.nas_files_count, facts.fileCount)))
     }
     if (facts.kind == OpKind.PURGE_NOW) {
-      val noRestore = Note(Icons.Rounded.Lock, FluidTone.Danger, R.string.nas_confirm_purge_note_title, R.string.nas_confirm_purge_note_detail)
-      val backup = Note(Icons.Rounded.Save, FluidTone.Danger, R.string.nas_confirm_backup_title, R.string.nas_confirm_backup_detail)
+      val noRestore = Note(FluidIcons.Lock, FluidTone.Danger, R.string.nas_confirm_purge_note_title, R.string.nas_confirm_purge_note_detail)
+      val backup = Note(FluidIcons.Save, FluidTone.Danger, R.string.nas_confirm_backup_title, R.string.nas_confirm_backup_detail)
       // Nell'ultimo pannello l'avviso sul backup esterno viene per primo: e' l'ultima cosa che si legge prima di toccare.
       if (last) {
         add(backup)
@@ -467,32 +467,32 @@ private fun NotesGroup(facts: ConfirmFacts, last: Boolean, hiddenNote: Boolean =
       }
     }
     if (facts.intoCommon) {
-      add(Note(Icons.Rounded.Group, FluidTone.Info, R.string.nas_confirm_common_title, R.string.nas_confirm_common_detail))
+      add(Note(FluidIcons.Group, FluidTone.Info, R.string.nas_confirm_common_title, R.string.nas_confirm_common_detail))
     }
     // R11: fra gli elementi che vanno nell'area comune ce ne sono di nascosti dall'utente: i familiari li vedranno.
     if (hiddenNote && facts.hiddenCount > 0) {
-      add(Note(Icons.Rounded.VisibilityOff, FluidTone.Warning, R.string.nas_confirm_hidden_title, R.string.nas_confirm_hidden_detail, countText(R.plurals.nas_items_count, facts.hiddenCount)))
+      add(Note(FluidIcons.VisibilityOff, FluidTone.Warning, R.string.nas_confirm_hidden_title, R.string.nas_confirm_hidden_detail, countText(R.plurals.nas_items_count, facts.hiddenCount)))
     }
     if (facts.crossShare) {
-      add(Note(Icons.Rounded.CloudSync, FluidTone.Neutral, R.string.nas_confirm_cross_title, R.string.nas_confirm_cross_detail))
+      add(Note(FluidIcons.CloudSync, FluidTone.Neutral, R.string.nas_confirm_cross_title, R.string.nas_confirm_cross_detail))
     }
     if (facts.hasFolders && facts.kind != OpKind.PURGE_NOW) {
       add(
         when (facts.kind) {
-          OpKind.TRASH -> Note(Icons.Rounded.Folder, FluidTone.Primary, R.string.nas_confirm_folders_trash_title, R.string.nas_confirm_folders_trash_detail)
-          OpKind.RESTORE -> Note(Icons.Rounded.Folder, FluidTone.Primary, R.string.nas_confirm_folders_restore_title, R.string.nas_confirm_folders_restore_detail)
-          else -> Note(Icons.Rounded.Folder, FluidTone.Primary, R.string.nas_confirm_folders_move_title, R.string.nas_confirm_folders_move_detail)
+          OpKind.TRASH -> Note(FluidIcons.Folder, FluidTone.Primary, R.string.nas_confirm_folders_trash_title, R.string.nas_confirm_folders_trash_detail)
+          OpKind.RESTORE -> Note(FluidIcons.Folder, FluidTone.Primary, R.string.nas_confirm_folders_restore_title, R.string.nas_confirm_folders_restore_detail)
+          else -> Note(FluidIcons.Folder, FluidTone.Primary, R.string.nas_confirm_folders_move_title, R.string.nas_confirm_folders_move_detail)
         },
       )
     }
     if (facts.kind == OpKind.TRASH) {
-      add(Note(Icons.Rounded.Update, FluidTone.Neutral, R.string.nas_confirm_trash_note_title, R.string.nas_confirm_trash_note_detail))
+      add(Note(FluidIcons.Update, FluidTone.Neutral, R.string.nas_confirm_trash_note_title, R.string.nas_confirm_trash_note_detail))
     }
     if (facts.kind == OpKind.RESTORE) {
-      add(Note(Icons.Rounded.Update, FluidTone.Neutral, R.string.nas_confirm_restore_note_title, R.string.nas_confirm_restore_note_detail))
+      add(Note(FluidIcons.Update, FluidTone.Neutral, R.string.nas_confirm_restore_note_title, R.string.nas_confirm_restore_note_detail))
     }
     if (PlanWarning.NAME_ADJUSTED in facts.warnings) {
-      add(Note(Icons.Rounded.TextFields, FluidTone.Neutral, R.string.nas_confirm_names_title, R.string.nas_confirm_names_detail))
+      add(Note(FluidIcons.TextFields, FluidTone.Neutral, R.string.nas_confirm_names_title, R.string.nas_confirm_names_detail))
     }
   }
   if (notes.isEmpty()) return

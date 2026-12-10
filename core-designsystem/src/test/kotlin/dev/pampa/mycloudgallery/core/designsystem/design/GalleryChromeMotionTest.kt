@@ -5,9 +5,6 @@ import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -34,6 +31,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.Add
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * B1 della beta (lista dell'utente del 31/10): "il vetro che cambia misura o forma deve muoversi, non saltare". Qui, fotogramma per
@@ -285,8 +285,8 @@ class GalleryChromeMotionTest {
             backdrop = null,
             modifier = Modifier.testTag(CapsuleTag),
           ) {
-            GalleryChromeSlot(visible = extra.value) { GalleryChromeIconButton(icon = Icons.Rounded.Add, contentDescription = "Oggi", onClick = {}) }
-            GalleryChromeIconButton(icon = Icons.Rounded.Check, contentDescription = "Seleziona", onClick = {})
+            GalleryChromeSlot(visible = extra.value) { GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Oggi", onClick = {}) }
+            GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Seleziona", onClick = {})
           }
         }
       }

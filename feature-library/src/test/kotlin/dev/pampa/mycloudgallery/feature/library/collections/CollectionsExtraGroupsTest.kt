@@ -1,9 +1,6 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +15,9 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.library.collections.testing.FakeCollectionsWorld
 import org.junit.Test
 import org.robolectric.annotation.Config
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
 
 // Fase 4B (P16): le voci in piu' delle Raccolte che arrivano da `:app` ("Sul NAS"), come dati. Sul telefono una voce apre la sua rotta,
 // sul tablet la sua pagina sta nel pannello di dettaglio; senza voci il gruppo non c'e' nemmeno come intestazione.
@@ -25,8 +25,8 @@ import org.robolectric.annotation.Config
 private val nasGroup = CollectionEntryGroup(
   title = "Sul NAS",
   entries = listOf(
-    CollectionEntry("nas/folders", "Cartelle NAS", "Sfoglia, crea, rinomina", Icons.Rounded.Folder, FluidTone.Primary),
-    CollectionEntry("nas/operations", "Operazioni in corso", "1 operazione attiva", Icons.Rounded.Sync, FluidTone.Success, badge = 1),
+    CollectionEntry("nas/folders", "Cartelle NAS", "Sfoglia, crea, rinomina", FluidIcons.Folder, FluidTone.Primary),
+    CollectionEntry("nas/operations", "Operazioni in corso", "1 operazione attiva", FluidIcons.Sync, FluidTone.Success, badge = 1),
   ),
 )
 

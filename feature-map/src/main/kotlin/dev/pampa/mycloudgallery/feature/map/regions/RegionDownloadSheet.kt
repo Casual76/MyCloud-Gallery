@@ -1,9 +1,5 @@
 package dev.pampa.mycloudgallery.feature.map.regions
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.NetworkCell
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -17,6 +13,10 @@ import dev.pampa.mycloudgallery.core.map.contract.RegionDownloadConfirmation
 import dev.pampa.mycloudgallery.core.map.contract.RegionId
 import dev.pampa.mycloudgallery.core.map.contract.RegionStatus
 import dev.pampa.mycloudgallery.feature.map.R
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudDownload
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.NetworkCell
 
 // IL FOGLIO DI CONFERMA DELLO SCARICAMENTO (Fase 9, P5; docs/fase9-progetto.md §2.9, D26; Phase9ArchitectureTest regola 5). **Solo questo file costruisce `RegionDownloadConfirmation`**, e solo dal tocco su
 // "Scarica" (o "Aggiorna", o "Scarica con i dati mobili"): nessun altro codice puo' far partire uno scaricamento da solo. Il foglio dice cosa succede ("circa 27 MB, sul Wi-Fi; OpenFreeMap vedra'
@@ -68,7 +68,7 @@ internal fun RegionSheets(sheet: RegionSheet?, handlers: RegionSheetHandlers) {
       }
       GalleryConfirmSheet(visible = true, onDismissRequest = handlers::onDismiss, paneTitle = stringResource(R.string.regions_sheet_pane)) {
         GallerySheetScaffold(
-          icon = if (mobile) Icons.Rounded.NetworkCell else Icons.Rounded.CloudDownload,
+          icon = if (mobile) FluidIcons.NetworkCell else FluidIcons.CloudDownload,
           tone = if (mobile) GallerySheetTone.Caution else GallerySheetTone.Brand,
           title = title,
           message = message,
@@ -105,7 +105,7 @@ private fun RegionManageSheet(sheet: RegionSheet.Manage, handlers: RegionSheetHa
   GalleryConfirmSheet(visible = true, onDismissRequest = handlers::onDismiss, paneTitle = stringResource(R.string.regions_sheet_pane)) {
     if (sheet.confirmDelete) {
       GallerySheetScaffold(
-        icon = Icons.Rounded.DeleteForever,
+        icon = FluidIcons.DeleteForever,
         tone = GallerySheetTone.Destructive,
         title = stringResource(R.string.regions_delete_title, name),
         message = stringResource(R.string.regions_delete_message, size),
@@ -122,7 +122,7 @@ private fun RegionManageSheet(sheet: RegionSheet.Manage, handlers: RegionSheetHa
         RegionStatus.DOWNLOADING -> stringResource(R.string.regions_manage_downloading, state.percent)
       }
       GallerySheetScaffold(
-        icon = Icons.Rounded.CloudDownload,
+        icon = FluidIcons.CloudDownload,
         tone = GallerySheetTone.Brand,
         title = stringResource(R.string.regions_manage_title, name),
         message = message,

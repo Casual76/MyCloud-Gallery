@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.map
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Place
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.map.contract.CameraSpot
@@ -26,6 +24,8 @@ import dev.pampa.mycloudgallery.feature.map.places.MapSectionData
 import dev.pampa.mycloudgallery.feature.map.places.MapSectionEntry
 import dev.pampa.mycloudgallery.feature.map.support.Cities
 import org.junit.Test
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
 
 /**
  * Mai un luogo, una coordinata, una cella, un id o un nome in un `toString()` (Fase 9, P4; D33, E-MAP18): finirebbe in un rapporto o in un log, e dove si e' guardato dice dove si vive. Tutti i tipi che le schermate
@@ -71,7 +71,7 @@ class NoNamesInToStringTest {
 
   @Test
   fun leVociDelleRaccolteNonNominanoIlLuogo() {
-    val entry = MapSectionEntry("place_3000001", "Firenze", "900 foto", Icons.Rounded.Place, FluidTone.Neutral)
+    val entry = MapSectionEntry("place_3000001", "Firenze", "900 foto", FluidIcons.LocationOn, FluidTone.Neutral)
     check(entry.toString())
     assertThat(entry.toString()).doesNotContain("3000001")
     check(MapSectionData("places", "Luoghi", listOf(entry)).toString())

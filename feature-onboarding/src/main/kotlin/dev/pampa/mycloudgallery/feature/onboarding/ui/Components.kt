@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,6 +68,11 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.feature.onboarding.R
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 
 // I pezzi che le schermate dell'onboarding condividono. Tutti i colori vengono da `MaterialTheme.colorScheme`
 // (coppie contenitore/contenuto), tutti i raggi da `FluidRadius` con `ContinuousCornerShape`, tutto il testo da
@@ -203,7 +203,7 @@ internal fun NoticeCard(
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = Icons.Rounded.Close,
+            imageVector = FluidIcons.Close,
             contentDescription = null,
             modifier = Modifier.size(OnboardingDimens.MarkGlyph),
             tint = colors.onContainer,
@@ -256,7 +256,7 @@ internal fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
   ) {
     if (selected) {
       Icon(
-        imageVector = Icons.Rounded.Check,
+        imageVector = FluidIcons.Check,
         contentDescription = null,
         modifier = Modifier.size(OnboardingDimens.MarkGlyph),
         tint = s.onPrimary,
@@ -417,7 +417,7 @@ internal fun SuccessMark(modifier: Modifier = Modifier) {
     contentAlignment = Alignment.Center,
   ) {
     Icon(
-      imageVector = Icons.Rounded.Check,
+      imageVector = FluidIcons.Check,
       contentDescription = null,
       modifier = Modifier.size(OnboardingDimens.HeroGlyph),
       tint = MaterialTheme.colorScheme.onPrimary,
@@ -501,7 +501,7 @@ internal fun RevealToggle(revealed: Boolean, onToggle: () -> Unit, modifier: Mod
     horizontalArrangement = Arrangement.spacedBy(OnboardingDimens.TextGap, Alignment.End),
   ) {
     Icon(
-      imageVector = if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+      imageVector = if (revealed) FluidIcons.VisibilityOff else FluidIcons.Visibility,
       contentDescription = null,
       modifier = Modifier.size(OnboardingDimens.MarkGlyph),
       tint = MaterialTheme.colorScheme.primary,

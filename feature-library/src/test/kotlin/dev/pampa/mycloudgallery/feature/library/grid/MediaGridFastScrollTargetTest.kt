@@ -21,8 +21,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Verifica [MediaGridFastScrollTarget] (`F7.25`): espone le righe reali della griglia, resta sicuro su
- * griglia vuota senza layout, e porta la lista all'indice richiesto marcando `userScrolled = true`.
+ * Verifica [MediaGridFastScrollTarget] (`F7.25`, MG-04): espone le righe reali della griglia, resta sicuro su
+ * griglia vuota senza layout, e porta la lista all'indice richiesto marcando `userScrolled = true` e contando il salto.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -63,10 +63,13 @@ class MediaGridFastScrollTargetTest {
     assertThat(fast.visibleItems).isGreaterThan(0)
     assertThat(fast.firstIndex).isAtLeast(0)
 
+    assertThat(state.fastScrollRequests).isEqualTo(0)
     composeRule.runOnIdle { scope!!.launch { fast.scrollToIndex(0) } }
     composeRule.waitForIdle()
     assertThat(state.userScrolled).isTrue()
     assertThat(fast.firstIndex).isEqualTo(0)
+    // MG-04: ogni salto dello scorrimento rapido si conta, cosi' la griglia sa di muoversi per lui (`inMotion`).
+    assertThat(state.fastScrollRequests).isEqualTo(1)
   }
 
   @Test

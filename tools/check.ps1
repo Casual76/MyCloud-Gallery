@@ -24,7 +24,9 @@
                                 componente esportato oltre quelli ammessi da gradle\verify-release-manifest.gradle
                                 (MainActivity e JobService di WorkManager, quest'ultimo solo con BIND_JOB_SERVICE; (I5) i
                                 tre ingressi del launcher, alias della MainActivity, per nome e per forma: launcherAliasPolicy,
-                                tools\release\release-lib-launcher.ps1),
+                                tools\release\release-lib-launcher.ps1; (R35, Fase 6) il ricevitore dell'avviso di Pampa
+                                Store, esportato senza permesso, per nome e per forma: pampaAccountReceiverPolicy,
+                                tools\release\release-lib-account.ps1; i componenti di disabledByDefault spenti),
                                 nessun codice solo-debug dentro, (Fase 3) nessun `ProfileInstallReceiver` (il
                                 receiver del Macrobenchmark torna solo nella variante benchmarkRelease) e (Fase 4B, D29)
                                 ogni `*JobService` protetto da BIND_JOB_SERVICE: quello delle operazioni lunghe sui
@@ -355,6 +357,10 @@ function Get-AllowedExported {
 # I5 (12/11/2026): gli ingressi del launcher (alias della MainActivity, uno per icona), con la stessa regola di verifyReleaseManifest e di
 # tools\release\release.ps1: Get-LauncherAliasPolicy, Test-LauncherAliasName, Test-ApkLauncherAliases.
 . (Join-Path $root "tools\release\release-lib-launcher.ps1")
+# Migrazione R35, Fase 6 (D-R35-4; revisione della Wave 3, B1): il ricevitore dell'avviso di Pampa Store (esportato senza permesso, ammesso per nome e per
+# forma da `pampaAccountReceiverPolicy`, non da `allowedExported`) e i componenti spenti di serie (`disabledByDefault`), con la stessa regola di
+# verifyReleaseManifest e di tools\release\release.ps1: Get-ManifestPolicyMap, Test-PampaAccountReceiverName, Test-ApkPampaAccountReceiver.
+. (Join-Path $root "tools\release\release-lib-account.ps1")
 
 # Le classi definite nei classes*.dex di un APK che corrispondono a [pattern] (un'espressione regolare sui
 # descrittori, es. Ldev/pampa/mycloudgallery/core/nas/testing/FakeNasSessionManager;). Legge i byte del dex: i
@@ -767,9 +773,14 @@ Step "APK di release: non debuggable, backup escluso, nessun componente esposto"
   $allowedExported = Get-AllowedExported
   $policyText = Read-TextFile (Join-Path $root "gradle\verify-release-manifest.gradle")
   $launcherPolicy = Get-LauncherAliasPolicy $policyText
+  $pampaPolicy = ConvertTo-PampaAccountPolicy (Get-ManifestPolicyMap $policyText "pampaAccountReceiverPolicy")
+  $disabledByDefault = Get-ManifestPolicyNames $policyText "disabledByDefault"
   foreach ($component in $exported) {
     # I5: un ingresso del launcher dell'elenco e' ammesso per nome qui; la sua forma la guarda Test-ApkLauncherAliases qui sotto.
     if (Test-LauncherAliasName $component $launcherPolicy) { continue }
+    # R35, Fase 6 (D-R35-4): il ricevitore dell'avviso di Pampa Store e' ammesso per nome qui (solo come <receiver>); la sua forma la guarda
+    # Test-ApkPampaAccountReceiver qui sotto.
+    if (Test-PampaAccountReceiverName $component $pampaPolicy) { continue }
     if (-not $allowedExported.ContainsKey($component.Name)) {
       $problems += ("componente esportato non ammesso: <{0}> {1}" -f $component.Kind, $component.Name)
     } elseif ($allowedExported[$component.Name] -and $component.Permission -ne $allowedExported[$component.Name]) {
@@ -792,6 +803,9 @@ Step "APK di release: non debuggable, backup escluso, nessun componente esposto"
   }
   # I5: i tre ingressi del launcher (alias della MainActivity), per nome e per forma; nessun altro componente con la categoria LAUNCHER.
   foreach ($problem in @(Test-ApkLauncherAliases $aapt2 $apk.FullName $policyText)) { $problems += $problem }
+  # R35, Fase 6 (D-R35-4, D-R35-5): il ricevitore dell'avviso di Pampa Store per forma (un filtro, la sola azione, niente categorie ne' dati; nessun altro
+  # ascolta quell'azione) e i componenti di disabledByDefault spenti.
+  foreach ($problem in @(Test-ApkPampaAccountReceiver $aapt2 $apk.FullName $pampaPolicy $disabledByDefault)) { $problems += $problem }
   # Fase 5B (P0-B): i componenti delle prove guidate (`FieldProbe*`, solo nel manifest di debug) non devono essere nel manifest di release,
   # nemmeno non esportati.
   foreach ($component in @($facts.Components | Where-Object { $_.Name -match 'debugtools\.probes\.|FieldProbe' })) {
@@ -1682,9 +1696,12 @@ Step "motori on-device nella release: librerie native (ABI, 16 KB, Tesseract), m
   $prefixes = @(Get-PolicyList "thirdPartyComponentPrefixes")
   $closed = @(Get-PolicyList "allowedThirdPartyComponents")
   $thirdParty = @($manifest.Components | Where-Object { $name = $_.Name; @($prefixes | Where-Object { $name.StartsWith($_) }).Count -gt 0 })
+  # R35, Fase 6 (D-R35-4; revisione della Wave 3, B1): l'unico componente di una libreria che puo' essere esportato e' il ricevitore dell'avviso di Pampa
+  # Store di `pampaAccountReceiverPolicy` (e solo come <receiver>); la sua forma la guarda il passo "APK di release" (Test-ApkPampaAccountReceiver).
+  $pampaPolicy = ConvertTo-PampaAccountPolicy (Get-ManifestPolicyMap (Read-TextFile (Join-Path $root "gradle\verify-release-manifest.gradle")) "pampaAccountReceiverPolicy")
   foreach ($component in $thirdParty) {
     if ($closed -notcontains $component.Name) { $problems += "componente di una libreria di Google fuori dall'elenco chiuso: <$($component.Kind)> $($component.Name)" }
-    if ($component.Exported) { $problems += "componente di una libreria di Google esportato: $($component.Name)" }
+    if ($component.Exported -and -not (Test-PampaAccountReceiverName $component $pampaPolicy)) { $problems += "componente di una libreria esportato: $($component.Name)" }
   }
   foreach ($name in $closed) {
     if (-not ($thirdParty | Where-Object { $_.Name -eq $name })) { $problems += "il componente dell'elenco chiuso $name non e' piu' nell'APK: aggiornare releaseManifestPolicy e docs/sicurezza.md 4-bis" }

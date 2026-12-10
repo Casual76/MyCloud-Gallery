@@ -13,10 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +59,10 @@ import dev.pampa.mycloudgallery.feature.library.hidden.rememberHiddenAuthenticat
 import dev.pampa.mycloudgallery.feature.library.hidden.rememberOpenSecuritySettings
 import kotlinx.coroutines.launch
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.SelectAll
 
 /**
  * La pagina degli **Eliminati di recente** (D14, D17, Fase 7 D26): i **due cestini insieme**. Il cestino di sistema di Android (`MATCH_TRASHED`) con
@@ -251,7 +251,7 @@ internal fun RecentlyDeletedScreen(
           Column(modifier = Modifier.fillMaxSize().padding(top = barHeight, bottom = bottomPadding)) {
             Explainer(hiddenNote = false)
             CollectionEmptyState(
-              icon = Icons.Rounded.Delete,
+              icon = FluidIcons.Delete,
               title = stringResource(R.string.trash_empty_title),
               detail = stringResource(phoneTrashText(R.string.trash_empty_detail, R.string.trash_empty_detail_gallery)),
             )
@@ -273,7 +273,7 @@ internal fun RecentlyDeletedScreen(
         TrashUiState.Locked, TrashUiState.Authenticating, is TrashUiState.Denied -> Unit
         TrashUiState.Unsupported -> Centered(barHeight, bottomPadding) {
           CollectionEmptyState(
-            icon = Icons.Rounded.Delete,
+            icon = FluidIcons.Delete,
             title = stringResource(R.string.trash_unsupported_title),
             detail = stringResource(R.string.trash_unsupported_detail),
             tone = GalleryIllustrationTone.Caution,
@@ -281,7 +281,7 @@ internal fun RecentlyDeletedScreen(
         }
         TrashUiState.Failed -> Centered(barHeight, bottomPadding) {
           CollectionEmptyState(
-            icon = Icons.Rounded.Delete,
+            icon = FluidIcons.Delete,
             title = stringResource(R.string.trash_error_title),
             tone = GalleryIllustrationTone.Caution,
             actionLabel = stringResource(R.string.trash_retry),
@@ -327,10 +327,10 @@ internal fun RecentlyDeletedScreen(
       showCommands = canSelectAll || selecting,
     ) {
       if (canSelectAll) {
-        GalleryChromeIconButton(icon = Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.trash_select_all), onClick = onSelectAll)
+        GalleryChromeIconButton(icon = FluidIcons.SelectAll, contentDescription = stringResource(R.string.trash_select_all), onClick = onSelectAll)
       }
       if (canPurge) {
-        GalleryChromeIconButton(icon = Icons.Rounded.DeleteForever, contentDescription = stringResource(R.string.trash_purge), onClick = onPurge)
+        GalleryChromeIconButton(icon = FluidIcons.DeleteForever, contentDescription = stringResource(R.string.trash_purge), onClick = onPurge)
       }
       if (selecting) GalleryChromeTextButton(label = stringResource(R.string.library_done), onClick = onClearSelection)
     }

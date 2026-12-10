@@ -7,14 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -59,6 +51,14 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsStatusHeader
+import dev.antigravity.fluidengine.ui.fluid.icons.Cloud
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
 
 /** L'account come lo mostra la pagina: utente e indirizzo (mai la password, che non esce dal Keystore). */
 internal data class AccountUi(
@@ -161,7 +161,7 @@ internal fun NasAccountScreen(state: NasAccountUiState, links: NasAccountLinks) 
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.CloudOff,
+          icon = FluidIcons.CloudOff,
           title = stringResource(if (!state.available) R.string.account_unavailable_title else R.string.account_none_title),
           tone = GalleryIllustrationTone.Caution,
           fill = false,
@@ -177,12 +177,12 @@ internal fun NasAccountScreen(state: NasAccountUiState, links: NasAccountLinks) 
     item { GallerySectionHeader(title = stringResource(R.string.account_section_account)) }
     item {
       FluidListGroup {
-        ValueRow(R.string.account_user, account.user, Icons.Rounded.Person)
+        ValueRow(R.string.account_user, account.user, FluidIcons.Person)
         FluidListDivider()
-        ValueRow(R.string.account_address, account.address, Icons.Rounded.Dns)
+        ValueRow(R.string.account_address, account.address, FluidIcons.Dns)
         if (account.serverName != null) {
           FluidListDivider()
-          ValueRow(R.string.account_server_name, account.serverName, Icons.Rounded.Cloud)
+          ValueRow(R.string.account_server_name, account.serverName, FluidIcons.Cloud)
         }
       }
     }
@@ -194,7 +194,7 @@ internal fun NasAccountScreen(state: NasAccountUiState, links: NasAccountLinks) 
           title = stringResource(R.string.account_change_password),
           subtitle = "",
           tone = if (state.blockedBy != null) FluidTone.Danger else FluidTone.Primary,
-          leading = { RowTile(Icons.Rounded.Key, status = if (state.blockedBy != null) GalleryIconStatus.Problem else null) },
+          leading = { RowTile(FluidIcons.Key, status = if (state.blockedBy != null) GalleryIconStatus.Problem else null) },
           leadingTile = false,
           onClick = links.openPassword,
         )
@@ -203,7 +203,7 @@ internal fun NasAccountScreen(state: NasAccountUiState, links: NasAccountLinks) 
           title = stringResource(R.string.account_change_address),
           subtitle = "",
           tone = FluidTone.Info,
-          leading = { RowTile(Icons.Rounded.Dns) },
+          leading = { RowTile(FluidIcons.Dns) },
           leadingTile = false,
           onClick = links.openAddress,
         )
@@ -221,16 +221,16 @@ internal fun NasAccountScreen(state: NasAccountUiState, links: NasAccountLinks) 
           ValueRow(
             R.string.account_link_encryption,
             stringResource(if (ready.info.encrypted) R.string.value_yes else R.string.value_no),
-            Icons.Rounded.Lock,
+            FluidIcons.Lock,
             status = if (ready.info.encrypted) GalleryIconStatus.Done else GalleryIconStatus.Attention,
           )
           FluidListDivider()
-          ValueRow(R.string.account_link_route, stringResource(ready.info.via.labelRes()), Icons.Rounded.Wifi)
+          ValueRow(R.string.account_link_route, stringResource(ready.info.via.labelRes()), FluidIcons.Wifi)
           FluidListDivider()
           ValueRow(
             R.string.account_link_identity,
             stringResource(if (account.guidPinned) R.string.account_identity_pinned else R.string.account_identity_unpinned),
-            Icons.Rounded.Dns,
+            FluidIcons.Dns,
             status = if (account.guidPinned) GalleryIconStatus.Done else null,
           )
         }
@@ -247,7 +247,7 @@ private fun AccountHeader(state: NasAccountUiState, onPassword: () -> Unit) {
   val connection = state.connection
   when {
     state.blockedBy != null -> SettingsStatusHeader(
-      icon = Icons.Rounded.Key,
+      icon = FluidIcons.Key,
       family = GalleryIconFamily.Security,
       value = stringResource(R.string.account_hero_blocked_title),
       status = GalleryIconStatus.Problem,
@@ -258,30 +258,30 @@ private fun AccountHeader(state: NasAccountUiState, onPassword: () -> Unit) {
           style = FluidButtonStyle.Filled,
           size = FluidButtonSize.Large,
           fillWidth = true,
-          leading = { Icon(Icons.Rounded.Key, contentDescription = null) },
+          leading = { Icon(FluidIcons.Key, contentDescription = null) },
         )
       },
     )
     connection is NasConnState.Ready -> SettingsStatusHeader(
-      icon = Icons.Rounded.Cloud,
+      icon = FluidIcons.Cloud,
       family = GalleryIconFamily.Backup,
       value = stringResource(if (connection.info.encrypted) R.string.account_hero_ready_value else R.string.account_hero_unencrypted_title),
       status = if (connection.info.encrypted) GalleryIconStatus.Done else GalleryIconStatus.Attention,
     )
     connection is NasConnState.Unavailable -> SettingsStatusHeader(
-      icon = Icons.Rounded.CloudOff,
+      icon = FluidIcons.CloudOff,
       family = GalleryIconFamily.Backup,
       value = stringResource(R.string.account_hero_unavailable_value),
       status = GalleryIconStatus.Problem,
     )
     connection is NasConnState.WakingUp -> SettingsStatusHeader(
-      icon = Icons.Rounded.Cloud,
+      icon = FluidIcons.Cloud,
       family = GalleryIconFamily.Backup,
       value = stringResource(R.string.account_hero_waking_value),
       status = GalleryIconStatus.Running,
     )
     else -> SettingsStatusHeader(
-      icon = Icons.Rounded.Cloud,
+      icon = FluidIcons.Cloud,
       family = GalleryIconFamily.Backup,
       value = stringResource(R.string.account_hero_idle_value),
     )

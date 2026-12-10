@@ -7,15 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +40,15 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.feature.settings.ui.DescribedRow
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsStatusHeader
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.PersonAdd
+import dev.antigravity.fluidengine.ui.fluid.icons.QrCodeScanner
+import dev.pampa.mycloudgallery.core.designsystem.icons.AdminPanelSettings
+import dev.pampa.mycloudgallery.core.designsystem.icons.QrCode2
+import dev.pampa.mycloudgallery.core.designsystem.icons.RestartAlt
+import dev.pampa.mycloudgallery.core.designsystem.icons.SwitchAccount
 
 /** Lo stato della pagina Famiglia: chi sono io nella famiglia e quanti siamo. */
 internal data class FamilyUiState(
@@ -140,7 +140,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.Groups,
+          icon = FluidIcons.Group,
           title = stringResource(R.string.family_none_title),
           tone = GalleryIllustrationTone.Brand,
           fill = false,
@@ -170,7 +170,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
     val soleAdmin = state.isAdmin && state.adminCount <= 1
     item {
       SettingsStatusHeader(
-        icon = Icons.Rounded.Groups,
+        icon = FluidIcons.Group,
         family = GalleryIconFamily.People,
         value = pluralStringResource(R.plurals.family_hero_value, state.deviceCount, state.deviceCount),
         label = stringResource(if (state.isAdmin) R.string.family_hero_title_admin else R.string.family_hero_title),
@@ -188,7 +188,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
           DescribedRow(
             title = stringResource(R.string.family_invite),
             detail = stringResource(R.string.family_invite_detail),
-            icon = Icons.Rounded.PersonAdd,
+            icon = FluidIcons.PersonAdd,
             tone = FluidTone.Primary,
             onClick = links.openInvite,
           )
@@ -202,7 +202,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
         DescribedRow(
           title = stringResource(R.string.family_kit),
           detail = stringResource(R.string.family_kit_detail),
-          icon = Icons.Rounded.Key,
+          icon = FluidIcons.Key,
           tone = FluidTone.Warning,
           status = if (soleAdmin) GalleryIconStatus.Attention else null,
           onClick = links.openRecoveryKit,
@@ -211,7 +211,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
         DescribedRow(
           title = stringResource(R.string.family_state),
           detail = stringResource(R.string.family_state_detail),
-          icon = Icons.Rounded.QrCode2,
+          icon = FluidIcons.QrCode2,
           onClick = links.openFamilyState,
         )
       }
@@ -228,7 +228,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
           DescribedRow(
             title = stringResource(R.string.family_second_admin),
             detail = stringResource(R.string.family_second_admin_detail),
-            icon = Icons.Rounded.AdminPanelSettings,
+            icon = FluidIcons.AdminPanelSettings,
             tone = FluidTone.Primary,
             onClick = links.openSecondAdmin,
           )
@@ -236,7 +236,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
           DescribedRow(
             title = stringResource(R.string.family_replace_admin),
             detail = stringResource(R.string.family_replace_admin_detail),
-            icon = Icons.Rounded.SwitchAccount,
+            icon = FluidIcons.SwitchAccount,
             tone = FluidTone.Warning,
             onClick = links.openReplaceAdmin,
           )
@@ -245,7 +245,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
           DescribedRow(
             title = stringResource(R.string.family_start_over),
             detail = stringResource(R.string.family_start_over_detail),
-            icon = Icons.Rounded.RestartAlt,
+            icon = FluidIcons.RestartAlt,
             tone = FluidTone.Danger,
             onClick = links.openStartOverGuide,
           )
@@ -262,7 +262,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
           DescribedRow(
             title = stringResource(R.string.family_reset),
             detail = stringResource(R.string.family_reset_detail),
-            icon = Icons.Rounded.RestartAlt,
+            icon = FluidIcons.RestartAlt,
             tone = FluidTone.Danger,
             onClick = links.openReset,
           )
@@ -284,7 +284,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.rejoinSection(links: 
       DescribedRow(
         title = stringResource(R.string.family_rejoin),
         detail = stringResource(R.string.family_rejoin_detail),
-        icon = Icons.Rounded.QrCodeScanner,
+        icon = FluidIcons.QrCodeScanner,
         tone = FluidTone.Warning,
         onClick = links.openRejoin,
       )

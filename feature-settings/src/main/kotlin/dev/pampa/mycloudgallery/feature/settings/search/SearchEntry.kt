@@ -5,8 +5,6 @@ import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -25,6 +23,8 @@ import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
 
 // La voce "Ricerca e modelli" delle Impostazioni (Fase 6, P8, docs/fase6-progetto.md §2.6, D15, D41): una riga con lo stato in una frase e un tocco che porta
 // alla pagina Ricerca e modelli. La pagina e' di feature-search, che le Impostazioni non conoscono (i feature non si conoscono): il tocco e' una callback scritta
@@ -89,7 +89,7 @@ internal fun SearchEntryRow(summary: SearchEntrySummary?, onClick: () -> Unit) {
     title = title,
     subtitle = "",
     tone = tone,
-    leading = { RowTile(Icons.Rounded.ImageSearch, status = toneMark(tone)) },
+    leading = { RowTile(FluidIcons.ImageSearch, status = toneMark(tone)) },
     leadingTile = false,
     badge = value?.let { v -> { RowValue(v) } },
     onClick = onClick,

@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.padding
 import android.text.format.Formatter
 import dev.pampa.mycloudgallery.feature.settings.backup.ItalianCount
 import dev.pampa.mycloudgallery.feature.settings.ui.ChoiceMark
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.PhotoSizeSelectSmall
-import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -39,6 +34,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.Album
+import dev.pampa.mycloudgallery.core.designsystem.icons.HighQuality
+import dev.pampa.mycloudgallery.core.designsystem.icons.Photo
+import dev.pampa.mycloudgallery.core.designsystem.icons.PhotoSizeSelectSmall
 
 // "Qualita' delle anteprime" (Fase 4A, P11; docs/fase4-progetto.md D16, E-L6, §1.5 `ReplicaQualityState`) e "Mostra le
 // copertine degli album" (D11, E-N14). La Fase 4 decide cosa dire (livello, stima per livello, spazio occupato, se il
@@ -160,7 +160,7 @@ fun PreviewQualityScreen(
           title = stringResource(R.string.quality_covers),
           subtitle = "",
           tone = FluidTone.Neutral,
-          leading = { RowTile(Icons.Rounded.Album) },
+          leading = { RowTile(FluidIcons.Album) },
           leadingTile = false,
           badge = { FluidSwitch(checked = state.showAlbumCovers, onCheckedChange = null) },
           disclosure = false,
@@ -189,7 +189,7 @@ private fun detailOf(level: PreviewLevel): Int = when (level) {
 }
 
 private fun iconOf(level: PreviewLevel) = when (level) {
-  PreviewLevel.SAVER -> Icons.Rounded.PhotoSizeSelectSmall
-  PreviewLevel.STANDARD -> Icons.Rounded.Photo
-  PreviewLevel.HIGH -> Icons.Rounded.HighQuality
+  PreviewLevel.SAVER -> FluidIcons.PhotoSizeSelectSmall
+  PreviewLevel.STANDARD -> FluidIcons.Photo
+  PreviewLevel.HIGH -> FluidIcons.HighQuality
 }

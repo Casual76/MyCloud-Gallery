@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.albums.list
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +22,8 @@ import dev.pampa.mycloudgallery.feature.albums.R
 import dev.pampa.mycloudgallery.feature.albums.page.CancelButton
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
 import dev.pampa.mycloudgallery.feature.albums.ui.OptionRow
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
 
 // "NUOVO ALBUM" (Fase 7, P10; docs/fase7-progetto.md §2.1 "Creazione"): il nome e che album. Un album a mano nasce subito e si apre; uno smart passa
 // dall'editor delle regole, che parte dal nome ("Oslo 2026" diventa periodo e luogo). Un album condiviso non nasce da qui: nasce condividendo un album o
@@ -47,7 +47,7 @@ fun CreateAlbumSheet(
     var title by rememberSaveable { mutableStateOf(initialTitle) }
     var kind by rememberSaveable { mutableStateOf(AlbumKind.MANUAL) }
     GallerySheetScaffold(
-      icon = Icons.Rounded.PhotoAlbum,
+      icon = FluidIcons.PhotoAlbum,
       tone = GallerySheetTone.Brand,
       title = stringResource(R.string.albums_create_title),
       message = when {

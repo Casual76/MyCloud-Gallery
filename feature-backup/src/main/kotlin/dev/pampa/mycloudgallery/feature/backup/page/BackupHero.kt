@@ -10,18 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +48,17 @@ import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
 import dev.antigravity.fluidengine.ui.fluid.action.FluidDropletActionButton
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.Checklist
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.LockOpen
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
 import dev.pampa.mycloudgallery.core.backup.contract.BackupAction
 import dev.pampa.mycloudgallery.core.backup.contract.BackupKind
 import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
@@ -75,6 +74,7 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryStatusMark
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderShared
 import dev.pampa.mycloudgallery.core.designsystem.state.LocalWritesHeldByRelease
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.feature.backup.first.LargeFirstBackup
@@ -192,12 +192,12 @@ internal fun heroModel(status: BackupStatus, actions: BackupPageActions, share: 
 /** 08/12/2026: «Sblocca e riavvia backup». */
 @Composable
 private fun unfreezeAction(actions: BackupPageActions): HeroAction =
-  HeroAction(stringResource(R.string.backup_hero_unfreeze), Icons.Rounded.LockOpen, actions.unfreeze)
+  HeroAction(stringResource(R.string.backup_hero_unfreeze), FluidIcons.LockOpen, actions.unfreeze)
 
 /** 08/12/2026: «Avvia backup ora», sempre in primo piano quando il backup aspetta o e' fermo (un tocco, mai cercarlo altrove). */
 @Composable
 private fun startNowAction(actions: BackupPageActions): HeroAction =
-  HeroAction(stringResource(R.string.backup_hero_start_now), Icons.Rounded.CloudUpload, actions.backupNow)
+  HeroAction(stringResource(R.string.backup_hero_start_now), FluidIcons.CloudUpload, actions.backupNow)
 
 /** Il modello della testata per [status]: un ramo per ogni caso del contratto (un caso nuovo non compila finche' non ha il suo). */
 @Composable
@@ -212,10 +212,10 @@ private fun statusHero(status: BackupStatus, actions: BackupPageActions, share: 
       steps = missing.map { step -> heroStep(step) },
       actions = buildList {
         if (BackupSetupStep.MEDIA_PERMISSION in missing) {
-          add(HeroAction(stringResource(R.string.backup_action_grant_media), Icons.Rounded.PhotoLibrary) { actions.perform(BackupAction.GRANT_MEDIA) })
+          add(HeroAction(stringResource(R.string.backup_action_grant_media), FluidIcons.PhotoLibrary) { actions.perform(BackupAction.GRANT_MEDIA) })
         }
         if (BackupSetupStep.SOURCES in missing || BackupSetupStep.DEVICE_FOLDER in missing) {
-          add(HeroAction(stringResource(R.string.backup_status_open_settings), Icons.Rounded.Tune) { actions.open(BackupScreen.SETTINGS) })
+          add(HeroAction(stringResource(R.string.backup_status_open_settings), FluidIcons.Tune) { actions.open(BackupScreen.SETTINGS) })
         }
       },
     )
@@ -243,7 +243,7 @@ private fun statusHero(status: BackupStatus, actions: BackupPageActions, share: 
     line = if (status.onlyCommonCopy > 0) stringResource(R.string.backup_source_common_count, BackupText.count(status.onlyCommonCopy))
       else status.atNasMillis?.let { stringResource(R.string.backup_status_last_run, atText(it)) },
     detail = if (status.onlyCommonCopy > 0) stringResource(R.string.backup_common_detail) else null,
-    actions = listOf(HeroAction(stringResource(R.string.backup_do_now), Icons.Rounded.CloudUpload, actions.backupNow)),
+    actions = listOf(HeroAction(stringResource(R.string.backup_do_now), FluidIcons.CloudUpload, actions.backupNow)),
     calmAction = true,
   )
   // 08/12/2026 (feedback di Alessio): con qualcosa in coda «Avvia backup ora» e' in primo piano, a un tocco.
@@ -258,7 +258,7 @@ private fun statusHero(status: BackupStatus, actions: BackupPageActions, share: 
     HeroModel(
       mark = GalleryIconStatus.Running,
       label = stringResource(R.string.backup_hero_starting),
-      actions = listOf(HeroAction(stringResource(R.string.backup_stop), Icons.Rounded.Pause, actions.stop)),
+      actions = listOf(HeroAction(stringResource(R.string.backup_stop), FluidIcons.Filled.Pause, actions.stop)),
       calmAction = true,
     )
   } else {
@@ -272,7 +272,7 @@ private fun statusHero(status: BackupStatus, actions: BackupPageActions, share: 
       mark = GalleryIconStatus.Running,
       label = stringResource(if (first) R.string.backup_hero_running_first else R.string.backup_hero_running),
       line = if (long) stringResource(R.string.backup_first_long) else listOfNotNull(kind, status.etaMillis?.let { etaText(it) }).joinToString(LineSeparator),
-      actions = listOf(HeroAction(stringResource(R.string.backup_stop), Icons.Rounded.Pause, actions.stop)),
+      actions = listOf(HeroAction(stringResource(R.string.backup_stop), FluidIcons.Filled.Pause, actions.stop)),
       calmAction = true,
     )
   }
@@ -282,7 +282,7 @@ private fun statusHero(status: BackupStatus, actions: BackupPageActions, share: 
       mark = GalleryIconStatus.Paused,
       label = stringResource(R.string.backup_hero_paused),
       detail = stringResource(R.string.backup_status_stopped_user),
-      actions = listOf(HeroAction(stringResource(R.string.backup_hero_resume_backup), Icons.Rounded.PlayArrow, actions.backupNow)),
+      actions = listOf(HeroAction(stringResource(R.string.backup_hero_resume_backup), FluidIcons.Filled.PlayArrow, actions.backupNow)),
     )
     // 08/12/2026: fermo (Android ha fermato il lavoro): riprende da solo, ma «Avvia backup ora» e' in primo piano.
     StopBy.SYSTEM -> HeroModel(
@@ -310,14 +310,14 @@ private fun statusHero(status: BackupStatus, actions: BackupPageActions, share: 
 private fun searchHero(summary: BackupSummary, actions: BackupPageActions): HeroModel {
   val existing = summary.existing
   val held = existing.heldBy
-  val see = listOf(HeroAction(stringResource(R.string.backup_status_first_see), Icons.Rounded.Checklist, actions.openSheet))
+  val see = listOf(HeroAction(stringResource(R.string.backup_status_first_see), FluidIcons.Checklist, actions.openSheet))
   val label = stringResource(R.string.backup_status_first_comparing_title)
   return when {
     held == WaitReason.NEXT_RUN -> HeroModel(
       mark = GalleryIconStatus.Paused,
       label = label,
       line = stringResource(R.string.backup_first_search_paused),
-      actions = see + HeroAction(stringResource(R.string.backup_hero_see_why), Icons.Rounded.Info) { actions.perform(BackupAction.DIAGNOSTICS) },
+      actions = see + HeroAction(stringResource(R.string.backup_hero_see_why), FluidIcons.Info) { actions.perform(BackupAction.DIAGNOSTICS) },
       calmAction = true,
     )
     held != null -> HeroModel(
@@ -363,7 +363,7 @@ private fun readyHero(summary: BackupSummary, share: SafeShare?, actions: Backup
     } else {
       null
     },
-    actions = listOf(HeroAction(stringResource(R.string.backup_status_first_see), Icons.Rounded.Checklist, actions.openSheet)),
+    actions = listOf(HeroAction(stringResource(R.string.backup_status_first_see), FluidIcons.Checklist, actions.openSheet)),
   )
 }
 
@@ -408,11 +408,11 @@ internal val RestartableProblems: Set<BackupProblemCode> = setOf(
 
 @Composable
 private fun heroStep(step: BackupSetupStep): HeroStep = when (step) {
-  BackupSetupStep.NAS -> HeroStep(Icons.Rounded.Dns, GalleryIconFamily.Backup, stringResource(R.string.backup_step_nas))
-  BackupSetupStep.PRIVATE_AREA -> HeroStep(Icons.Rounded.Lock, GalleryIconFamily.Security, stringResource(R.string.backup_step_private_area))
-  BackupSetupStep.SOURCES -> HeroStep(Icons.Rounded.PhotoLibrary, GalleryIconFamily.Photos, stringResource(R.string.backup_step_sources))
-  BackupSetupStep.DEVICE_FOLDER -> HeroStep(Icons.Rounded.FolderShared, GalleryIconFamily.Backup, stringResource(R.string.backup_step_device_folder))
-  BackupSetupStep.MEDIA_PERMISSION -> HeroStep(Icons.Rounded.PhotoLibrary, GalleryIconFamily.Photos, stringResource(R.string.backup_step_media_permission))
+  BackupSetupStep.NAS -> HeroStep(FluidIcons.Dns, GalleryIconFamily.Backup, stringResource(R.string.backup_step_nas))
+  BackupSetupStep.PRIVATE_AREA -> HeroStep(FluidIcons.Lock, GalleryIconFamily.Security, stringResource(R.string.backup_step_private_area))
+  BackupSetupStep.SOURCES -> HeroStep(FluidIcons.PhotoLibrary, GalleryIconFamily.Photos, stringResource(R.string.backup_step_sources))
+  BackupSetupStep.DEVICE_FOLDER -> HeroStep(FluidIcons.FolderShared, GalleryIconFamily.Backup, stringResource(R.string.backup_step_device_folder))
+  BackupSetupStep.MEDIA_PERMISSION -> HeroStep(FluidIcons.PhotoLibrary, GalleryIconFamily.Photos, stringResource(R.string.backup_step_media_permission))
 }
 
 /** Il motivo per cui il backup aspetta, a parole: con la batteria, col livello scelto («Batteria sotto il 60%»), mai «scarica» con la batteria al 55%. */
@@ -557,7 +557,7 @@ private fun RingCenter(share: SafeShare, busy: Boolean) {
       )
     }
     else -> Icon(
-      imageVector = Icons.Rounded.CloudUpload,
+      imageVector = FluidIcons.CloudUpload,
       contentDescription = null,
       tint = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.size(BackupDimens.HeroCenterGlyph),

@@ -16,6 +16,9 @@
   <string name="notify_backup_user_paused">In pausa: riprende quando tocchi «Riprendi» nell’app</string>
   <string name="notify_backup_stopping">Metto in pausa prima del prossimo elemento…</string>
   <string name="notify_backup_stop">Ferma</string>
+  <!-- Wave 3 (Fase 6B): nei Live Update la pausa la dice gia' Android («In pausa · …»): qui solo il perche'. Solo frasi fisse, mai nomi. -->
+  <string name="notify_live_backup_paused">Il NAS non risponde o il backup è fermo</string>
+  <string name="notify_live_backup_user_paused">Riprende quando tocchi «Riprendi» nell’app</string>
 
   <!-- Correzioni 5B (LS-2): la verifica di "Libera spazio" come lavoro avviato dall'utente, e la notifica "Pronto". Solo numeri. -->
   <string name="notify_free_space_title">Libera spazio</string>

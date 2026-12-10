@@ -1,8 +1,5 @@
 package dev.pampa.mycloudgallery.feature.viewer
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
@@ -12,6 +9,9 @@ import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
 import dev.pampa.mycloudgallery.core.designsystem.state.phoneTrashText
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
 
 /**
  * Il foglio "Elimina dal telefono" (D14). In Fase 3 si elimina **solo dal telefono, nel cestino di sistema** (30 giorni,
@@ -30,7 +30,7 @@ internal fun DeleteSheet(
   val title = stringResource(if (isVideo) R.string.viewer_delete_title_video else R.string.viewer_delete_title_photo)
   GalleryConfirmSheet(visible = visible, onDismissRequest = onCancel, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.DeleteForever,
+      icon = FluidIcons.DeleteForever,
       tone = GallerySheetTone.Destructive,
       title = title,
       message = stringResource(phoneTrashText(R.string.viewer_delete_message, R.string.viewer_delete_message_gallery)),
@@ -67,7 +67,7 @@ internal fun MapsSheet(
   val title = stringResource(R.string.viewer_maps_title)
   GalleryConfirmSheet(visible = visible, onDismissRequest = onCancel, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.Map,
+      icon = FluidIcons.Map,
       tone = GallerySheetTone.Caution,
       title = title,
       message = stringResource(R.string.viewer_maps_message),

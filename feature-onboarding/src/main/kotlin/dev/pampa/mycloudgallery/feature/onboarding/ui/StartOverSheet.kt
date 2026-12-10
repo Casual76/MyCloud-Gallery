@@ -2,8 +2,6 @@ package dev.pampa.mycloudgallery.feature.onboarding.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -22,6 +20,8 @@ import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
 import dev.pampa.mycloudgallery.core.security.screen.OverlayShield
 import dev.pampa.mycloudgallery.feature.onboarding.R
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 
 /**
  * Il punto in cui un foglio di conferma dell'onboarding si apre davvero. I fogli del design system sono pop-up in vetro che
@@ -88,7 +88,7 @@ internal fun StartOverSheetContent(
   onConfirm: () -> Unit,
 ) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.Warning,
+    icon = FluidIcons.Warning,
     tone = GallerySheetTone.Destructive,
     title = stringResource(R.string.removed_sheet_title),
     message = stringResource(

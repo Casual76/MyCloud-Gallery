@@ -5,11 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Compare
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -28,6 +23,10 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Search
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -41,6 +40,7 @@ import dev.pampa.mycloudgallery.core.designsystem.R as DesignR
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.glyph
+import dev.pampa.mycloudgallery.core.designsystem.icons.Compare
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryProgressRingDefaults
 import dev.pampa.mycloudgallery.core.designsystem.media.galleryRingColor
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryMotion
@@ -95,7 +95,7 @@ internal fun FirstBackupSheetContent(
 ) {
   val ready = summary.canStart
   GallerySheetScaffold(
-    icon = Icons.Rounded.CloudUpload,
+    icon = FluidIcons.CloudUpload,
     tone = GallerySheetTone.Brand,
     title = stringResource(R.string.backup_first_title),
     message = headline(summary),
@@ -214,7 +214,7 @@ private fun SearchRow(existing: ExistingCopiesState) {
         val glyph = when {
           held == WaitReason.NEXT_RUN -> GalleryIconStatus.Paused.glyph()
           held != null -> GalleryIconStatus.Waiting.glyph()
-          else -> Icons.Rounded.Search
+          else -> FluidIcons.Search
         }
         Icon(imageVector = glyph, contentDescription = null)
       },
@@ -310,7 +310,7 @@ private fun CompareRow(count: Int, held: WaitReason?) {
       title = pluralStringResource(R.plurals.backup_first_compare, count, BackupText.count(count)),
       subtitle = stringResource(if (held == null) R.string.backup_first_compare_detail else R.string.backup_first_compare_waiting),
       tone = FluidTone.Info,
-      leading = { Icon(imageVector = if (held != null) GalleryIconStatus.Waiting.glyph() else Icons.Rounded.Compare, contentDescription = null) },
+      leading = { Icon(imageVector = if (held != null) GalleryIconStatus.Waiting.glyph() else FluidIcons.Compare, contentDescription = null) },
       disclosure = false,
     )
   }
@@ -447,7 +447,7 @@ private fun WarningsGroup(warnings: Set<SummaryWarning>) {
         subtitle = "",
         tone = FluidTone.Warning,
         disclosure = false,
-        leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+        leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
       )
     }
   }

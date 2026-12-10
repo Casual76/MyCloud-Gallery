@@ -1,11 +1,6 @@
 package dev.pampa.mycloudgallery.feature.nas.hub
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -19,6 +14,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
 import dev.antigravity.fluidengine.ui.navigation.composable
 import dev.antigravity.fluidengine.ui.page.FluidBackSwipe
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -95,9 +95,9 @@ fun nasHubEntries(viewModel: NasHubViewModel = hiltViewModel()): List<NasHubEntr
 /** Come sopra, da un numero (i test e le anteprime non hanno un ViewModel). */
 @Composable
 fun nasHubEntries(activeOperations: Int): List<NasHubEntry> = listOf(
-  NasHubEntry(NasScreen.FOLDERS, stringResource(R.string.nas_hub_folders_title), stringResource(R.string.nas_hub_folders_subtitle), Icons.Rounded.Folder, FluidTone.Primary),
-  NasHubEntry(NasScreen.SPACE, stringResource(R.string.nas_hub_space_title), stringResource(R.string.nas_hub_space_subtitle), Icons.Rounded.Storage, FluidTone.Info),
-  NasHubEntry(NasScreen.TRASH, stringResource(R.string.nas_hub_trash_title), stringResource(R.string.nas_hub_trash_subtitle), Icons.Rounded.Delete, FluidTone.Danger),
+  NasHubEntry(NasScreen.FOLDERS, stringResource(R.string.nas_hub_folders_title), stringResource(R.string.nas_hub_folders_subtitle), FluidIcons.Folder, FluidTone.Primary),
+  NasHubEntry(NasScreen.SPACE, stringResource(R.string.nas_hub_space_title), stringResource(R.string.nas_hub_space_subtitle), FluidIcons.Dns, FluidTone.Info),
+  NasHubEntry(NasScreen.TRASH, stringResource(R.string.nas_hub_trash_title), stringResource(R.string.nas_hub_trash_subtitle), FluidIcons.Delete, FluidTone.Danger),
   NasHubEntry(
     screen = NasScreen.OPERATIONS,
     title = stringResource(R.string.nas_hub_ops_title),
@@ -106,7 +106,7 @@ fun nasHubEntries(activeOperations: Int): List<NasHubEntry> = listOf(
     } else {
       stringResource(R.string.nas_hub_ops_subtitle_none)
     },
-    glyph = Icons.Rounded.Sync,
+    glyph = FluidIcons.Sync,
     tone = FluidTone.Success,
     badge = activeOperations,
   ),

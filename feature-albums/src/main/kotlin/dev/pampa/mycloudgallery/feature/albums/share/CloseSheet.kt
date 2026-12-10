@@ -1,8 +1,5 @@
 package dev.pampa.mycloudgallery.feature.albums.share
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +28,9 @@ import dev.pampa.mycloudgallery.feature.albums.page.CancelButton
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
 import dev.pampa.mycloudgallery.feature.albums.ui.OptionRow
 import dev.pampa.mycloudgallery.feature.albums.ui.SectionNote
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Undo
 
 // I FOGLI DI CHIUSURA (Fase 7, P10; docs/fase7-progetto.md D31 adeguata alla risposta Q5 del 22/10, §1.5 `CloseSheetState`, E-SH7): "Smetti di
 // condividere" e "Elimina l'album". Il creatore sceglie **cosa succede agli altri**, ogni volta e **senza una scelta di partenza**: le due righe sono
@@ -64,7 +64,7 @@ fun CloseSheet(ui: CloseSheetUi?, hidden: Boolean, handlers: CloseSheetHandlers)
     val state = current.sheet
     val resources = LocalContext.current.resources
     GallerySheetScaffold(
-      icon = Icons.Rounded.Group,
+      icon = FluidIcons.Group,
       tone = if (state.mode == CloseMode.DELETE) GallerySheetTone.Destructive else GallerySheetTone.Brand,
       title = title,
       message = stringResource(if (state.mode == CloseMode.STOP) R.string.close_message_stop else R.string.close_message_delete) + " " + stringResource(R.string.close_files_stay),
@@ -95,7 +95,7 @@ fun CloseSheet(ui: CloseSheetUi?, hidden: Boolean, handlers: CloseSheetHandlers)
               title = resources.getQuantityString(R.plurals.close_bring_back, state.bringBackCount, state.bringBackCount),
               subtitle = stringResource(R.string.close_bring_back_detail),
               tone = FluidTone.Warning,
-              leading = { androidx.compose.material3.Icon(Icons.Rounded.Undo, contentDescription = null) },
+              leading = { androidx.compose.material3.Icon(FluidIcons.Undo, contentDescription = null) },
               disclosure = false,
               badge = { FluidSwitch(checked = state.bringBack, onCheckedChange = null) },
               onClick = { handlers.onBringBack(!state.bringBack) },

@@ -4,7 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.pampa.mycloudgallery.core.common.testing.NoNetworkSources
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Test
+import org.w3c.dom.Element
 
 /**
  * I test di architettura della Fase 6 (`docs/fase6-progetto.md` §1.1, §4.3, §6.3, §6.4, D2, D33, D38, D41; riga P0 del §4.4). Come
@@ -40,7 +42,15 @@ import org.junit.Test
  *    le due `uses-native-library` e le rimozioni di cio' che porta LiteRT; dalla Fase 5 R35 nessun riferimento a ML Kit);
  * 10. `-Xskip-metadata-version-check` fuori da `core-ai`; l'API degli strumenti di LiteRT-LM (che usa kotlin-reflect, tolto) e
  *    `AiPackModelProvider` di LiteRT (che usa Play AI Delivery, tolto) nei sorgenti; le due esclusioni tolte da core-ai/build.gradle;
- * 11. `VerifiedModel` costruito fuori da `core-models` (il verificatore, D16).
+ * 11. `VerifiedModel` costruito fuori da `core-models` (il verificatore, D16);
+ * 12. (Migrazione R35, Fase 6: D-R35-4, D-R35-5, D-R35-6) i moduli dell'engine della Fase 6 fuori dal loro posto: `engine-account(-ui)` solo in
+ *    `feature-settings` e `:app`, e mai `EngineSettingsStore`/`EngineSharedAppearance` (il tema comune si legge a mano, senza `ServiceLoader`);
+ *    `engine-feedback` solo in `feature-diagnostics` e `:app`, senza GitHub; `engine-diagnostics` in nessun build (puo' parlare HTTP); `engine-notify`
+ *    solo in `:app`; di `engine-security` solo l'aspetto (`FluidLockedContent`) e solo in `core-security/.../lock/LockedLook.kt` (E-S4: mai il PIN
+ *    dell'app, mai `FluidAppLock`, mai la cassaforte);
+ * 13. (Fase 6) i componenti dei moduli nuovi dell'engine diversi da quelli ammessi, e la policy di release o il documento di sicurezza che non li
+ *    dicono (l'avviso di Pampa Store ammesso per nome e per forma, i ricevitori di `engine-notify` non esportati, il permesso dei Live Updates, le
+ *    `<queries>` di WhatsApp).
  *
  * Ogni regola e' stata provata reintroducendo la violazione (il test fallisce) e togliendola (P0 della Fase 6, docs/decisioni.md).
  */
@@ -249,6 +259,14 @@ class Phase6ArchitectureTest {
       "engine/engine-ai-bridge",
       "engine/engine-ai-ui",
       "engine/engine-search",
+      // Migrazione R35, Fase 6 (Wave 3; D-R35-4, D-R35-5, D-R35-6): l'Account Pampa (con `engine-storage`), «Segnala un problema», i Live Updates e
+      // l'aspetto della porta chiusa. Senza rete: la scansione qui sotto li legge come gli altri.
+      "engine/engine-storage",
+      "engine/engine-account",
+      "engine/engine-account-ui",
+      "engine/engine-feedback",
+      "engine/engine-notify",
+      "engine/engine-security",
     )
     for (module in engineModules) {
       assertWithMessage("$module senza sorgenti").that(sources(module, PRODUCTION_SETS).count()).isGreaterThan(0)
@@ -525,6 +543,123 @@ class Phase6ArchitectureTest {
     assertWithMessage("VerifiedModel costruito fuori da core-models").that(outside).isEmpty()
   }
 
+  /**
+   * 12. Migrazione R35, Fase 6 (D-R35-4, D-R35-5, D-R35-6): ogni modulo dell'engine della Fase 6 sta dove serve e solo li'. Il tema comune di Pampa Store
+   * si legge a mano (mai `EngineSettingsStore` ne' `EngineSharedAppearance`: niente `ServiceLoader`); «Segnala un problema» senza GitHub e senza
+   * `engine-diagnostics`; di `engine-security` solo l'aspetto della porta chiusa, in un file solo.
+   */
+  @Test
+  fun iModuliDellEngineDellaFase6StannoSoloDoveServono() {
+    fun builds(pattern: Regex) = modules.filter { pattern.containsMatchIn(buildText(it)) }
+    assertWithMessage("build.gradle che dichiarano engine-account o engine-account-ui").that(builds(ACCOUNT_IN_BUILD).toSet())
+      .containsExactly("feature-settings", "app")
+    assertWithMessage("build.gradle che dichiarano engine-feedback").that(builds(FEEDBACK_IN_BUILD).toSet()).containsExactly("feature-diagnostics", "app")
+    assertWithMessage("build.gradle che dichiarano engine-notify").that(builds(NOTIFY_IN_BUILD)).containsExactly("app")
+    assertWithMessage("build.gradle che dichiarano engine-security").that(builds(SECURITY_IN_BUILD)).containsExactly("core-security")
+    assertWithMessage("build.gradle che dichiarano engine-diagnostics (puo' parlare HTTP: F8.69)").that(builds(DIAGNOSTICS_IN_BUILD)).isEmpty()
+    assertWithMessage("engine-diagnostics nel build dell'app").that(engineModules).doesNotContain("engine/engine-diagnostics")
+
+    fun named(pattern: Regex, sets: List<String> = ALL_SETS) = modules.flatMap { module ->
+      sources(module, sets).filter { pattern.containsMatchIn(code(it)) }.map { rel(it) }.toList()
+    }
+    assertWithMessage("sorgenti che nominano lo store delle impostazioni dell'engine o la sua sorgente dell'aspetto comune (il tema comune si legge a mano, senza ServiceLoader)")
+      .that(named(SERVICE_LOADER_APPEARANCE)).isEmpty()
+    assertWithMessage("sorgenti di produzione che nominano engine-account fuori da feature-settings")
+      .that(named(ACCOUNT_PACKAGE, PRODUCTION_SETS).filter { !it.startsWith("feature-settings/") }).isEmpty()
+    assertWithMessage("sorgenti di produzione che nominano engine-feedback fuori da feature-diagnostics")
+      .that(named(FEEDBACK_PACKAGE, PRODUCTION_SETS).filter { !it.startsWith("feature-diagnostics/") }).isEmpty()
+    assertWithMessage("sorgenti che nominano la issue su GitHub di engine-feedback (niente browser, D18 e D24)").that(named(FEEDBACK_GITHUB)).isEmpty()
+    // E-S4 e D-R35-6: di engine-security solo l'aspetto, in un file solo; mai il blocco dell'engine, il PIN o la cassaforte.
+    val security = named(SECURITY_PACKAGE, PRODUCTION_SETS)
+    assertWithMessage("sorgenti di produzione che nominano engine-security").that(security).containsExactly(LOCKED_LOOK)
+    val imported = SECURITY_IMPORT.findAll(code(File(root, LOCKED_LOOK))).map { it.groupValues[1] }.toSet()
+    assertWithMessage("di engine-security solo FluidLockedContent e le sue parole").that(imported - SECURITY_ALLOWED).isEmpty()
+    assertWithMessage("sorgenti che nominano il blocco, il PIN o la cassaforte di engine-security (E-S4, D-R35-6)").that(named(SECURITY_FORBIDDEN)).isEmpty()
+  }
+
+  /** 12. Le regole della Fase 6 riconoscono le forme vietate e lasciano passare quelle ammesse. */
+  @Test
+  fun leRegoleDellaFase6CopronoLeFormeNote() {
+    assertThat(SERVICE_LOADER_APPEARANCE.containsMatchIn("val store = Engine" + "SettingsStore(context)")).isTrue()
+    assertThat(SERVICE_LOADER_APPEARANCE.containsMatchIn("EngineShared" + "Appearance.install(null)")).isTrue()
+    assertThat(SERVICE_LOADER_APPEARANCE.containsMatchIn("import dev.antigravity.fluidengine.storage.EngineLocalAppearance")).isFalse()
+    assertThat(FEEDBACK_GITHUB.containsMatchIn("FluidFeedbackConfig(\"x\", git" + "hub = FluidFeedback" + "GitHub(\"a\", \"b\"))")).isTrue()
+    assertThat(FEEDBACK_GITHUB.containsMatchIn("FluidFeedbackConfig(appName = \"MyCloud Gallery\")")).isFalse()
+    assertThat(SECURITY_FORBIDDEN.containsMatchIn("val lock = Fluid" + "AppLock.create(context)")).isTrue()
+    assertThat(SECURITY_FORBIDDEN.containsMatchIn("FluidVault" + "Content(section, \"Nascosti\") { }")).isTrue()
+    assertThat(SECURITY_FORBIDDEN.containsMatchIn("FluidLockedContent(unlocked = false, title = t, onView = {}) { }")).isFalse()
+    assertThat(DIAGNOSTICS_IN_BUILD.containsMatchIn("implementation project(':engine-dia" + "gnostics')")).isTrue()
+    assertThat(ACCOUNT_IN_BUILD.containsMatchIn("api project(':engine-account-ui')")).isTrue()
+    assertThat(ACCOUNT_IN_BUILD.containsMatchIn("implementation project(':engine-account')")).isTrue()
+  }
+
+  /**
+   * 13. Fase 6 (D-R35-4, D-R35-5): i componenti che i moduli nuovi dell'engine portano nel manifest sono quelli ammessi, e la policy di release e il
+   * documento di sicurezza dicono la stessa cosa. Un engine nuovo che cambia un componente fa cadere questa prova prima del build di release.
+   */
+  @Test
+  fun iComponentiDellaFase6SonoQuelliAmmessiDallaPolicyEDalDocumento() {
+    val receiver = manifestOf("engine/engine-account").components("receiver").single()
+    assertThat(receiver.attr("name")).isEqualTo(PAMPA_RECEIVER)
+    assertThat(receiver.attr("exported")).isEqualTo("true")
+    assertThat(receiver.components("intent-filter").single().components("action").map { it.attr("name") }).containsExactly(PAMPA_ACTION)
+    for (module in listOf("engine/engine-account-ui", "engine/engine-feedback", "engine/engine-storage", "engine/engine-security")) {
+      if (!File(root, "$module/src/main/AndroidManifest.xml").isFile) continue
+      assertWithMessage("$module dichiara componenti").that(COMPONENT_TAGS.flatMap { manifestOf(module).components(it) }).isEmpty()
+    }
+    val notify = manifestOf("engine/engine-notify").components("receiver").associateBy { it.attr("name") }
+    assertThat(notify.keys).containsExactly(NOTIFY_RECEIVER, NOTIFY_RESTORE_RECEIVER)
+    assertThat(notify.values.map { it.attr("exported") }).containsExactly("false", "false")
+    assertThat(notify.getValue(NOTIFY_RESTORE_RECEIVER).attr("enabled")).isEqualTo("false")
+    val feedbackQueries = manifestOf("engine/engine-feedback").components("package").map { it.attr("name") }
+    assertThat(feedbackQueries).containsExactly("com.whatsapp", "com.whatsapp.w4b")
+
+    val policy = NoNetworkSources.stripComments(File(root, "gradle/verify-release-manifest.gradle").readText())
+    fun block(name: String): String = Regex(name + POLICY_BLOCK).find(policy)?.groupValues?.get(1) ?: error("manca $name nella policy")
+    fun quoted(text: String): List<String> = QUOTED.findAll(text).map { it.groupValues[1] }.toList()
+    assertThat(quoted(block("allowedPermissions"))).contains("android.permission.POST_PROMOTED_NOTIFICATIONS")
+    assertThat(quoted(block("allowedThirdPartyComponents"))).containsAtLeast(PAMPA_RECEIVER, NOTIFY_RECEIVER, NOTIFY_RESTORE_RECEIVER)
+    assertWithMessage("l'avviso di Pampa Store si ammette per forma, non in allowedExported").that(quoted(block("allowedExported"))).doesNotContain(PAMPA_RECEIVER)
+    assertThat(quoted(block("pampaAccountReceiverPolicy"))).containsAtLeast(PAMPA_RECEIVER, PAMPA_ACTION)
+    assertThat(quoted(block("disabledByDefault"))).containsExactly(NOTIFY_RESTORE_RECEIVER)
+    assertThat(quoted(block("allowedQueryPackages"))).containsAtLeast("com.whatsapp", "com.whatsapp.w4b", "com.pampa.store", "com.pampa.store.debug")
+    assertThat(policy).contains("verifyPampaAccountReceiver(application, pampaAccountReceiverPolicy.get())")
+
+    // Revisione della Wave 3 (B1): anche i controlli sull'APK vero (`tools/check.ps1`, passi «APK di release» e 7e, e `release.ps1`) ammettono l'avviso
+    // per nome e per forma da `pampaAccountReceiverPolicy` (mai da `allowedExported`) e pretendono spenti i componenti di `disabledByDefault`.
+    fun psCode(path: String): String = File(root, path).readLines().filterNot { it.trimStart().startsWith("#") }.joinToString("\n")
+    for (script in listOf("tools/check.ps1", "tools/release/release-lib-verify.ps1")) {
+      val code = psCode(script)
+      for (needle in listOf("\"pampaAccountReceiverPolicy\"", "\"disabledByDefault\"", "Test-PampaAccountReceiverName", "Test-ApkPampaAccountReceiver")) {
+        assertWithMessage("$script non usa $needle").that(code).contains(needle)
+      }
+    }
+    assertThat(psCode("tools/check.ps1")).contains("release-lib-account.ps1")
+    assertThat(psCode("tools/release/release.ps1")).contains("release-lib-account.ps1")
+    val accountLib = psCode("tools/release/release-lib-account.ps1")
+    for (needle in listOf("una volta sola", "un solo intent-filter", "la sola azione", "categorie ne' dati", "ascolta", "deve essere spento")) {
+      assertWithMessage("release-lib-account.ps1 non controlla «$needle»").that(accountLib).contains(needle)
+    }
+
+    val security = File(root, "docs/sicurezza.md").readText()
+    val section = security.substring(security.indexOf("### 4-bis"), security.indexOf("## 5. Stato attuale"))
+    for (name in listOf(
+      "PampaAccountChangedReceiver", "POST_PROMOTED_NOTIFICATIONS", "FluidNotifyReceiver", "FluidNotifyRestoreReceiver", "com.whatsapp",
+      "pampaAccountReceiverPolicy", "disabledByDefault", "FluidLockedContent",
+    )) {
+      assertWithMessage("docs/sicurezza.md §4-bis non nomina $name").that(section).contains(name)
+    }
+  }
+
+  private fun manifestOf(module: String): Element =
+    DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
+      .parse(File(root, "$module/src/main/AndroidManifest.xml")).documentElement
+
+  private fun Element.components(tag: String): List<Element> =
+    (0 until getElementsByTagName(tag).length).map { getElementsByTagName(tag).item(it) as Element }
+
+  private fun Element.attr(name: String): String? = if (hasAttributeNS(ANDROID_NS, name)) getAttributeNS(ANDROID_NS, name) else null
+
   private companion object {
     val ENGINE_NAME = Regex("""'(engine-[a-z\-]+)'""")
     val INCLUDE = Regex("""^\s*include\s+['"]:([A-Za-z0-9\-]+)['"]""")
@@ -691,5 +826,40 @@ class Phase6ArchitectureTest {
     )
 
     val VERIFIED_MODEL_BUILT = Regex("""\bVerified""" + """Model\s*\(""")
+
+    // --- Migrazione R35, Fase 6 (regole 12 e 13) -----------------------------------------------------------------------------------------------
+    const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
+    val COMPONENT_TAGS = listOf("activity", "activity-alias", "service", "receiver", "provider")
+    const val PAMPA_RECEIVER = "dev.antigravity.fluidengine.account.PampaAccountChangedReceiver"
+    const val PAMPA_ACTION = "dev.pampa.account.CHANGED"
+    const val NOTIFY_RECEIVER = "dev.antigravity.fluidengine.notify.FluidNotifyReceiver"
+    const val NOTIFY_RESTORE_RECEIVER = "dev.antigravity.fluidengine.notify.FluidNotifyRestoreReceiver"
+    const val LOCKED_LOOK = "core-security/src/main/kotlin/dev/pampa/mycloudgallery/core/security/lock/LockedLook.kt"
+    const val POLICY_BLOCK = """\s*:\s*\[([\s\S]*?)\n\s*\]"""
+    val QUOTED = Regex("""'([^']+)'""")
+
+    // Le virgolette nelle classi di caratteri sono scritte `\"`: la regex non cambia (`\"` e' `"`), e la pulizia dei commenti
+    // (`NoNetworkSources.stripComments`, che non conosce le stringhe grezze) non scambia piu' il resto del file per una stringa e i commenti
+    // che seguono per codice (la regola 12 trovava se stessa nella riga qui sotto).
+    val ACCOUNT_IN_BUILD = Regex("""project\(\s*['\"]:engine-acc""" + """ount(-ui)?['\"]\s*\)""")
+    val FEEDBACK_IN_BUILD = Regex("""project\(\s*['\"]:engine-feed""" + """back['\"]\s*\)""")
+    val NOTIFY_IN_BUILD = Regex("""project\(\s*['\"]:engine-noti""" + """fy['\"]\s*\)""")
+    val SECURITY_IN_BUILD = Regex("""project\(\s*['\"]:engine-secu""" + """rity['\"]\s*\)""")
+    val DIAGNOSTICS_IN_BUILD = Regex("""['\"]:engine-dia""" + """gnostics['\"]""")
+
+    /** Il tema comune con `ServiceLoader`: `EngineSettingsStore` (che lo cerca) e la sorgente stessa. */
+    val SERVICE_LOADER_APPEARANCE = Regex("""\bEngine""" + """SettingsStore\b|\bEngineShared""" + """Appearance\b""")
+    val ACCOUNT_PACKAGE = Regex("""\bdev\.antigravity\.fluidengine\.acc""" + """ount\b""")
+    val FEEDBACK_PACKAGE = Regex("""\bdev\.antigravity\.fluidengine\.feed""" + """back\b""")
+    val FEEDBACK_GITHUB = Regex("""\bFluidFeedback""" + """GitHub\b|\bgithub\s*=""")
+    val SECURITY_PACKAGE = Regex("""\bdev\.antigravity\.fluidengine\.secu""" + """rity\b""")
+    val SECURITY_IMPORT = Regex("""import\s+dev\.antigravity\.fluidengine\.secu""" + """rity\.(\w+)""")
+    val SECURITY_ALLOWED = setOf("FluidLockedContent", "LocalFluidSecurityLabels", "FluidSecurityLabels", "FluidLockedContentTags")
+
+    /** Il blocco dell'engine, il PIN dell'app, la cassaforte e il cancello biometrico di engine-security: mai nella galleria (E-S4, D-R35-6). */
+    val SECURITY_FORBIDDEN = Regex(
+      """\bFluid""" + """AppLock\w*\b|\bFluidVault""" + """Content\b|\brememberFluidBiometric""" + """Gate\b|\bFluidSystem""" + """Authenticator\b""" +
+        """|\bFluidLock""" + """Authenticator\b""",
+    )
   }
 }

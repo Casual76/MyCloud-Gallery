@@ -6,14 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +19,14 @@ import dev.antigravity.fluidengine.ui.theme.FluidLoading
 import dev.pampa.mycloudgallery.core.family.contract.OnboardingWarning
 import dev.pampa.mycloudgallery.feature.onboarding.R
 import dev.pampa.mycloudgallery.feature.onboarding.model.OnboardingBanner
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Language
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
+import dev.pampa.mycloudgallery.core.designsystem.icons.QrCode2
+import dev.pampa.mycloudgallery.core.designsystem.icons.VerifiedUser
 
 /** Come si presenta un avviso non bloccante (E-S3, avviso su una share pubblica...). */
 internal data class WarningSpec(val icon: ImageVector, @param:StringRes val title: Int, @param:StringRes val detail: Int)
@@ -34,13 +34,13 @@ internal data class WarningSpec(val icon: ImageVector, @param:StringRes val titl
 /** Un testo per ogni avviso che un passo puo' restituire: esaustivo, un avviso nuovo non compila senza. */
 internal fun OnboardingWarning.spec(): WarningSpec = when (this) {
   OnboardingWarning.SHARE_IS_PUBLIC ->
-    WarningSpec(Icons.Rounded.Public, R.string.warning_public_share_title, R.string.warning_public_share_detail)
+    WarningSpec(FluidIcons.Language, R.string.warning_public_share_title, R.string.warning_public_share_detail)
   OnboardingWarning.ACCOUNT_SEES_OTHER_PRIVATE_SHARES ->
-    WarningSpec(Icons.Rounded.Visibility, R.string.warning_other_shares_title, R.string.warning_other_shares_detail)
+    WarningSpec(FluidIcons.Visibility, R.string.warning_other_shares_title, R.string.warning_other_shares_detail)
   OnboardingWarning.NO_SCREEN_LOCK ->
-    WarningSpec(Icons.Rounded.Lock, R.string.warning_no_screen_lock_title, R.string.warning_no_screen_lock_detail)
+    WarningSpec(FluidIcons.Lock, R.string.warning_no_screen_lock_title, R.string.warning_no_screen_lock_detail)
   OnboardingWarning.NO_MIN_REGISTRY_VERSION ->
-    WarningSpec(Icons.Rounded.QrCode2, R.string.warning_no_min_version_title, R.string.warning_no_min_version_detail)
+    WarningSpec(FluidIcons.QrCode2, R.string.warning_no_min_version_title, R.string.warning_no_min_version_detail)
 }
 
 /** La conferma di cio' che e' appena andato bene. */
@@ -48,11 +48,11 @@ internal data class BannerSpec(val icon: ImageVector, @param:StringRes val title
 
 internal fun OnboardingBanner.spec(): BannerSpec = when (this) {
   OnboardingBanner.NAS_VERIFIED ->
-    BannerSpec(Icons.Rounded.VerifiedUser, R.string.banner_nas_verified_title, R.string.banner_nas_verified_detail)
+    BannerSpec(FluidIcons.VerifiedUser, R.string.banner_nas_verified_title, R.string.banner_nas_verified_detail)
   OnboardingBanner.CREDENTIALS_SAVED ->
-    BannerSpec(Icons.Rounded.Shield, R.string.banner_credentials_saved_title, R.string.banner_credentials_saved_detail)
+    BannerSpec(FluidIcons.Shield, R.string.banner_credentials_saved_title, R.string.banner_credentials_saved_detail)
   OnboardingBanner.KIT_VERIFIED ->
-    BannerSpec(Icons.Rounded.CheckCircle, R.string.banner_kit_verified_title, R.string.banner_kit_verified_detail)
+    BannerSpec(FluidIcons.Filled.CheckCircle, R.string.banner_kit_verified_title, R.string.banner_kit_verified_detail)
 }
 
 /**

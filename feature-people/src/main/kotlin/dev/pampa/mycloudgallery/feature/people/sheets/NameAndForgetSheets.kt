@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +36,9 @@ import dev.pampa.mycloudgallery.feature.people.ui.CancelButton
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleDimens
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleText
 import dev.pampa.mycloudgallery.feature.people.ui.PersonAvatar
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // I FOGLI DEL NOME E DI "DIMENTICA" (Fase 8, P9; docs/fase8-progetto.md §2.6, D24, E-F27). Fogli di vetro del design system (`GalleryConfirmSheet`,
 // con la difesa dal tapjacking di tutti gli altri); bottoni da 50 dp, mai due controlli sovrapposti. Il foglio del nome tiene il testo
@@ -56,7 +56,7 @@ internal fun NameSheet(
   GalleryConfirmSheet(visible = naming != null, onDismissRequest = onDismiss, paneTitle = title) {
     var text by rememberSaveable(naming?.person?.value) { mutableStateOf(naming?.current.orEmpty()) }
     GallerySheetScaffold(
-      icon = Icons.Rounded.Face,
+      icon = FluidIcons.Face,
       tone = GallerySheetTone.Brand,
       title = title,
       message = stringResource(R.string.persone_name_message),
@@ -100,14 +100,14 @@ internal fun ForgetSheet(
   val title = stringResource(if (persons.size > 1) R.string.persone_forget_many_title else R.string.persone_forget_title)
   GalleryConfirmSheet(visible = persons.isNotEmpty(), onDismissRequest = onDismiss, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.Delete,
+      icon = FluidIcons.Delete,
       tone = GallerySheetTone.Destructive,
       title = title,
       message = if (persons.size > 1) resources.getQuantityString(R.plurals.persone_forget_many_message, persons.size, persons.size) else stringResource(R.string.persone_forget_message),
       body = {
         if (single != null) {
           Row(horizontalArrangement = Arrangement.spacedBy(PeopleDimens.BlockGap), verticalAlignment = Alignment.CenterVertically) {
-            PersonAvatar(single.cover, crops, PeopleDimens.AvatarSheet, Modifier.size(PeopleDimens.AvatarSheet))
+            PersonAvatar(single.cover, crops, PeopleDimens.AvatarSheet, Modifier.size(PeopleDimens.AvatarSheet), name = single.name, key = single.id.value)
             Column(verticalArrangement = Arrangement.spacedBy(PeopleDimens.TightGap / 2)) {
               Text(PeopleText.nameInSentence(resources, single), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
               Text(PeopleText.photos(resources, single.photos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

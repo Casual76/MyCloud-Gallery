@@ -6,16 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AllInclusive
-import androidx.compose.material.icons.rounded.Balance
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Nightlight
-import androidx.compose.material.icons.rounded.Screenshot
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -55,6 +45,16 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.ToggleRow
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Memory
+import dev.antigravity.fluidengine.ui.fluid.icons.Nightlight
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
+import dev.antigravity.fluidengine.ui.fluid.icons.Screenshot
+import dev.antigravity.fluidengine.ui.fluid.icons.Search
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.AllInclusive
+import dev.pampa.mycloudgallery.core.designsystem.icons.Balance
 
 // I passi 6, 7 e 8: tre scelte locali (non toccano il NAS, quindi si fanno anche a NAS spento, E-O1).
 
@@ -98,7 +98,7 @@ internal fun BackupSourcesScreen(
         ToggleRow(
           title = stringResource(R.string.sources_camera),
           subtitle = stringResource(R.string.sources_camera_detail),
-          icon = Icons.Rounded.CameraAlt,
+          icon = FluidIcons.PhotoCamera,
           checked = form.camera,
           onCheckedChange = { form.camera = it },
         )
@@ -106,7 +106,7 @@ internal fun BackupSourcesScreen(
         ToggleRow(
           title = stringResource(R.string.sources_screenshots),
           subtitle = stringResource(R.string.sources_screenshots_detail),
-          icon = Icons.Rounded.Screenshot,
+          icon = FluidIcons.Screenshot,
           checked = form.screenshots,
           onCheckedChange = { form.screenshots = it },
         )
@@ -116,7 +116,7 @@ internal fun BackupSourcesScreen(
       item(key = "none") {
         NoticeCard(
           tone = NoticeTone.Info,
-          icon = Icons.Rounded.Info,
+          icon = FluidIcons.Info,
           title = stringResource(R.string.sources_none_title),
           bodyBehindInfo = true,
           body = stringResource(R.string.sources_none_detail),
@@ -189,7 +189,7 @@ internal fun RolesScreen(
         RoleRow(
           title = R.string.roles_indexer,
           detail = R.string.roles_indexer_detail,
-          icon = Icons.Rounded.Search,
+          icon = FluidIcons.Search,
           checked = form.indexer,
           recommended = advice.indexer,
           onChange = { form.indexer = it },
@@ -198,7 +198,7 @@ internal fun RolesScreen(
         RoleRow(
           title = R.string.roles_preparer,
           detail = R.string.roles_preparer_detail,
-          icon = Icons.Rounded.Memory,
+          icon = FluidIcons.Memory,
           checked = form.preparer,
           recommended = advice.preparer,
           onChange = { form.preparer = it },
@@ -252,11 +252,11 @@ internal class PresetForm(preset: Preset = Preset.NIGHT, quality: PreviewQuality
 }
 
 private fun Preset.icon(): ImageVector = when (this) {
-  Preset.NIGHT -> Icons.Rounded.Nightlight
-  Preset.BALANCED -> Icons.Rounded.Balance
-  Preset.WIFI_ALWAYS -> Icons.Rounded.Wifi
-  Preset.MAXIMUM -> Icons.Rounded.AllInclusive
-  Preset.CUSTOM -> Icons.Rounded.Info
+  Preset.NIGHT -> FluidIcons.Nightlight
+  Preset.BALANCED -> FluidIcons.Balance
+  Preset.WIFI_ALWAYS -> FluidIcons.Wifi
+  Preset.MAXIMUM -> FluidIcons.AllInclusive
+  Preset.CUSTOM -> FluidIcons.Info
 }
 
 private fun PreviewQuality.label(): Int = when (this) {

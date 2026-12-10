@@ -5,15 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Create
-import androidx.compose.material.icons.rounded.FindInPage
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +54,15 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.ToggleRow
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.Edit
+import dev.antigravity.fluidengine.ui.fluid.icons.Fingerprint
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Save
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.FindInPage
 
 // Il passo 12: la chiave di famiglia e il kit di recupero. Quattro pagine vere (la transizione fra una e l'altra
 // e' laterale, come fra due passi), nell'ordine fisso del §2.1: genera -> mostra il codice -> riscrivilo per
@@ -141,7 +141,7 @@ internal fun KeyIntroPage(chrome: StepChrome, ui: KeyUi, actions: KeyActions, mo
             title = stringResource(R.string.key_what_key),
             subtitle = stringResource(R.string.key_what_key_detail),
             tone = FluidTone.Primary,
-            leading = { GalleryIconTile(icon = Icons.Rounded.Key, family = GalleryIconFamily.Security) },
+            leading = { GalleryIconTile(icon = FluidIcons.Key, family = GalleryIconFamily.Security) },
             leadingTile = false,
             disclosure = false,
           )
@@ -150,7 +150,7 @@ internal fun KeyIntroPage(chrome: StepChrome, ui: KeyUi, actions: KeyActions, mo
             title = stringResource(R.string.key_what_code),
             subtitle = stringResource(R.string.key_what_code_detail),
             tone = FluidTone.Warning,
-            leading = { GalleryIconTile(icon = Icons.Rounded.Shield, family = GalleryIconFamily.Security, status = GalleryIconStatus.Attention) },
+            leading = { GalleryIconTile(icon = FluidIcons.Shield, family = GalleryIconFamily.Security, status = GalleryIconStatus.Attention) },
             leadingTile = false,
             disclosure = false,
           )
@@ -159,13 +159,13 @@ internal fun KeyIntroPage(chrome: StepChrome, ui: KeyUi, actions: KeyActions, mo
       item(key = "plan-header") { GallerySectionHeader(title = stringResource(R.string.key_plan_section)) }
       item(key = "plan") {
         FluidListGroup {
-          PlanRow(Icons.Rounded.Key, R.string.key_plan_generate)
+          PlanRow(FluidIcons.Key, R.string.key_plan_generate)
           FluidListDivider()
-          PlanRow(Icons.Rounded.Create, R.string.key_plan_write)
+          PlanRow(FluidIcons.Edit, R.string.key_plan_write)
           FluidListDivider()
-          PlanRow(Icons.Rounded.Save, R.string.key_plan_save)
+          PlanRow(FluidIcons.Save, R.string.key_plan_save)
           FluidListDivider()
-          PlanRow(Icons.Rounded.Groups, R.string.key_plan_found)
+          PlanRow(FluidIcons.Group, R.string.key_plan_found)
         }
       }
     }
@@ -212,7 +212,7 @@ internal fun KeyShowCodePage(
     item(key = "paper") {
       NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.Warning,
+        icon = FluidIcons.Warning,
         title = stringResource(R.string.key_code_paper_title),
         body = stringResource(R.string.key_code_paper_detail),
       )
@@ -235,7 +235,7 @@ internal fun KeyShowCodePage(
             subtitle = stringResource(R.string.key_code_fingerprint_detail),
             eyebrow = stringResource(R.string.key_code_fingerprint_title),
             tone = FluidTone.Primary,
-            leading = { GalleryIconTile(icon = Icons.Rounded.Fingerprint, family = GalleryIconFamily.Security) },
+            leading = { GalleryIconTile(icon = FluidIcons.Fingerprint, family = GalleryIconFamily.Security) },
             leadingTile = false,
             disclosure = false,
           )
@@ -247,7 +247,7 @@ internal fun KeyShowCodePage(
         ToggleRow(
           title = stringResource(R.string.key_code_ack),
           subtitle = stringResource(R.string.key_code_ack_detail),
-          icon = Icons.Rounded.Create,
+          icon = FluidIcons.Edit,
           checked = form.acknowledged,
           onCheckedChange = { form.acknowledged = it },
         )
@@ -340,7 +340,7 @@ internal fun KeyVerifyingPage(chrome: StepChrome, modifier: Modifier = Modifier)
         verticalArrangement = Arrangement.spacedBy(OnboardingDimens.CardGap),
       ) {
         GlyphTile(
-          icon = Icons.Rounded.Shield,
+          icon = FluidIcons.Shield,
           tone = NoticeTone.Success,
           size = OnboardingDimens.HeroTile,
           glyph = OnboardingDimens.HeroGlyph,
@@ -356,11 +356,11 @@ internal fun KeyVerifyingPage(chrome: StepChrome, modifier: Modifier = Modifier)
     }
     item(key = "lines") {
       FluidListGroup {
-        PlanRow(Icons.Rounded.Save, R.string.key_verify_save)
+        PlanRow(FluidIcons.Save, R.string.key_verify_save)
         FluidListDivider()
-        PlanRow(Icons.Rounded.FindInPage, R.string.key_verify_open)
+        PlanRow(FluidIcons.FindInPage, R.string.key_verify_open)
         FluidListDivider()
-        PlanRow(Icons.Rounded.Groups, R.string.key_verify_found)
+        PlanRow(FluidIcons.Group, R.string.key_verify_found)
       }
     }
     item(key = "footnote") { FluidSectionFootnote(text = stringResource(R.string.key_verify_footnote)) }

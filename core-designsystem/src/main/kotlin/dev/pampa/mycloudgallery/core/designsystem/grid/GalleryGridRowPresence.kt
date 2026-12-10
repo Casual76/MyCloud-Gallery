@@ -33,10 +33,14 @@ import dev.pampa.mycloudgallery.core.designsystem.media.GalleryCellDefaults
  * La presenza delle celle di una riga: per ogni cella il suo stato (null = nessun disco), dove sta e quanto e' grande (pixel della riga), e la
  * sua chiave (la pressione di una cella rimpicciolisce anche il suo disco, come quando lo disegnava la cella).
  * Si confronta per contenuto: una riga ricomposta con gli stessi dati non ridisegna.
+ *
+ * Wave 3 (Cantiere 8, la griglia senza «cruscotto tecnico»): gli stati che non si vedono mai ([GalleryPresence.Both], [GalleryPresence.Safe],
+ * vedi [GalleryPresence.shownIn]) valgono **nessun disco** gia' qui: una riga tutta al sicuro e' una riga senza dischi (niente nodo, niente
+ * disegno), e una riga che passa da «sul telefono e sul NAS» ad «al sicuro» non si ridisegna.
  */
 @Immutable
 class GalleryRowPresence(
-  internal val kinds: Array<GalleryPresence?>,
+  kinds: Array<GalleryPresence?>,
   internal val lefts: IntArray,
   internal val widths: IntArray,
   internal val height: Int,
@@ -46,7 +50,16 @@ class GalleryRowPresence(
     require(kinds.size == lefts.size && kinds.size == widths.size && kinds.size == keys.size) { "Una voce per cella." }
   }
 
-  /** Vero se almeno una cella della riga ha uno stato di presenza (poi, con [drawsAt], se la cella e' abbastanza grande per mostrarlo). */
+  /** Lo stato di ogni cella, senza quelli che non si vedono mai. */
+  internal val kinds: Array<GalleryPresence?> = Array(kinds.size) { i -> kinds[i]?.takeIf { it.everShown } }
+
+  /** Wave 3: almeno un disco della riga si vede solo in selezione o con un filtro ([GalleryPresence.contextual]): solo allora il disegno li legge. */
+  internal val contextual: Boolean = this.kinds.any { it?.contextual == true }
+
+  /**
+   * Vero se almeno una cella della riga ha uno stato di presenza che si puo' vedere (poi, con [drawsAt], se la cella e' abbastanza grande per
+   * mostrarlo; e, per «solo sul telefono» e «solo sul NAS», se la griglia e' in selezione o filtrata).
+   */
   val any: Boolean get() = kinds.any { it != null }
 
   /** Vero se almeno un disco si vede con lo stile [style]: sotto il lato minimo dei segni (il livello Anni del telefono) la cella non ne ha. */
@@ -125,14 +138,27 @@ private class GalleryRowPresenceNode(
     // Letti qui, nel disegno: la pressione di una cella ridisegna le righe (come ridisegnava la cella), niente altro.
     val pressedKey = interaction.pressedKey
     val pressAmount = if (pressedKey != null) interaction.pressProgress.value.coerceIn(0f, 1f) else 0f
-    drawPresence(presence, style, pressedKey, pressAmount, interaction.hiddenKey)
+    // Wave 3: selezione e filtro si leggono (e quindi ridisegnano la riga) solo se un suo disco dipende da loro.
+    val p = presence
+    val selecting = p.contextual && interaction.selectionMode
+    val filtered = p.contextual && interaction.filterActive
+    drawPresence(p, style, pressedKey, pressAmount, interaction.hiddenKey, selecting, filtered)
   }
 }
 
 /** Le tre passate: il fondo di ogni disco, poi il filo, poi il glifo. Ogni passata e' una serie di disegni uguali, che la GPU unisce. */
-private fun DrawScope.drawPresence(p: GalleryRowPresence, s: GalleryGridCellStyle, pressedKey: Any?, pressAmount: Float, hiddenKey: Any? = null) {
+private fun DrawScope.drawPresence(
+  p: GalleryRowPresence,
+  s: GalleryGridCellStyle,
+  pressedKey: Any?,
+  pressAmount: Float,
+  hiddenKey: Any? = null,
+  selecting: Boolean = false,
+  filtered: Boolean = false,
+) {
+  // Wave 3: i dischi che adesso non si vedono ([GalleryPresence.shownIn]) non hanno un posto.
   val rects = Array(p.kinds.size) { i ->
-    p.kinds[i]?.let { kind -> badgeSlots(p.widths[i].toFloat(), p.height.toFloat(), s.metrics, 0, null, kind).presence }
+    p.kinds[i]?.shownOrNull(selecting, filtered)?.let { kind -> badgeSlots(p.widths[i].toFloat(), p.height.toFloat(), s.metrics, 0, null, kind).presence }
   }
   val pressScale = lerp(1f, GalleryCellDefaults.PressedScale, pressAmount)
   for (pass in 0 until Passes) {

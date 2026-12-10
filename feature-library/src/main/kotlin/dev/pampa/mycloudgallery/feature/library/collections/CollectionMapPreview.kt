@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,6 +55,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
 
 // LA MAPPA IN ANTEPRIMA DEI LUOGHI (fase I, I1, 11/11). "Come Samsung": in cima ai Luoghi una mappa vera a tutta larghezza, con le foto dei luoghi piu'
 // fotografati appuntate sopra; un tocco apre la Mappa. La carta arriva da feature-map attraverso la porta [CollectionsMapPreview] (la lega `:app`, come la
@@ -184,7 +184,7 @@ internal fun CollectionMapCard(entry: CollectionEntry, places: List<CollectionEn
       val media = if (covers == null) emptyList() else placeIds.mapNotNull { covers.placeCover(it) }
       val width = with(density) { size.width.toDp() }
       if (size.width > 0) {
-        MapMosaic(covers, media, Icons.Rounded.Map, colors, Modifier.matchParentSize(), width, CollectionsDimens.MapBadgeLarge, MAP_ASPECT, bucket)
+        MapMosaic(covers, media, FluidIcons.Map, colors, Modifier.matchParentSize(), width, CollectionsDimens.MapBadgeLarge, MAP_ASPECT, bucket)
       }
     }
     MapChip(entry.title, colors.top, Modifier.align(Alignment.BottomStart).padding(CollectionsDimens.MapChipPadding).onSizeChanged { chip = it })
@@ -273,7 +273,7 @@ private fun MapChip(title: String, tint: androidx.compose.ui.graphics.Color, mod
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(CollectionsDimens.SectionTitleGap * 2),
   ) {
-    Icon(imageVector = Icons.Rounded.Map, contentDescription = null, tint = tint, modifier = Modifier.size(CollectionsDimens.MapChipGlyph))
+    Icon(imageVector = FluidIcons.Map, contentDescription = null, tint = tint, modifier = Modifier.size(CollectionsDimens.MapChipGlyph))
     Text(text = title, style = MaterialTheme.typography.labelLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }

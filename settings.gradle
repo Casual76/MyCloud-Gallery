@@ -138,7 +138,17 @@ if (engineDir.exists()) {
    'engine-ai',
    'engine-ai-bridge',
    'engine-ai-ui',
-   'engine-search'
+   'engine-search',
+   // Migrazione R35, Fase 6 (Wave 3; D-R35-4, D-R35-5, D-R35-6): l'Account Pampa (tema comune F10.8, riga «Account Pampa»; `engine-storage` lo porta
+   // per `EngineLocalAppearance`), «Segnala un problema» (`engine-feedback`, da solo: senza `engine-diagnostics`), i Live Updates di Android 16
+   // (`engine-notify`, Cantiere 3D) e l'aspetto della porta chiusa (`engine-security`: solo `FluidLockedContent`, mai il PIN dell'app). Nessuno usa la
+   // rete (Phase6ArchitectureTest li legge tutti); i loro componenti del manifest sono nell'elenco chiuso di `releaseManifestPolicy`.
+   'engine-storage',
+   'engine-account',
+   'engine-account-ui',
+   'engine-feedback',
+   'engine-notify',
+   'engine-security'
   ].each { name ->
     include ":$name"
     project(":$name").projectDir = new File(engineDir, name)

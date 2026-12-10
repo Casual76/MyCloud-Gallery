@@ -1,22 +1,17 @@
 package dev.pampa.mycloudgallery.feature.viewer.info
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -42,7 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidAvatar
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
@@ -51,6 +45,8 @@ import dev.pampa.mycloudgallery.feature.viewer.R
 import dev.pampa.mycloudgallery.feature.viewer.people.ViewerFaceChip
 import dev.pampa.mycloudgallery.feature.viewer.people.ViewerFaceOutcome
 import dev.pampa.mycloudgallery.feature.viewer.people.ViewerPeople
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // LA RIGA "PERSONE" DELLE INFORMAZIONI (Fase 8, P9; docs/fase8-progetto.md §1.5 `ViewerFaceChip`, §2.6 "Info del viewer", D24, D25, D28, F99). Un
 // chip per volto riconosciuto: il volto rotondo (ritagliato al momento, mai salvato) con **sotto** il nome, o "Chi e'?" se non ne ha uno. Un tocco
@@ -84,7 +80,7 @@ internal fun rememberPeoplePanel(source: ViewerPeople?, media: MediaId, active: 
     if (chips.isEmpty()) {
       emptyList()
     } else {
-      listOf(InfoSectionModel(header = header, rows = emptyList(), content = { PeopleSection(source, media, chips, notice, controller) }, icon = Icons.Rounded.Face))
+      listOf(InfoSectionModel(header = header, rows = emptyList(), content = { PeopleSection(source, media, chips, notice, controller) }, icon = FluidIcons.Face))
     }
   }
   return PeoplePanel(sections) { PeopleSheets(source, media, chips, sheet, controller) }
@@ -170,17 +166,15 @@ private fun FaceChipView(source: ViewerPeople, media: MediaId, chip: ViewerFaceC
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(NoteGap),
   ) {
-    Box(
-      modifier = Modifier.size(FaceSize).clip(FluidCapsuleShape).background(scheme.surfaceContainerHigh),
-      contentAlignment = Alignment.Center,
-    ) {
-      val bitmap = image
-      if (bitmap != null) {
-        Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-      } else {
-        Icon(imageVector = Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(GlyphSize), tint = scheme.onSurfaceVariant)
-      }
-    }
+    // Wave 3 (Cantiere 8): il volto e' il `FluidAvatar` di tutta l'app (persone e membri): il ritaglio sopra il monogramma del nome, sul colore
+    // stabile della persona; senza ritaglio (in arrivo, o rifiutato dal cancello dei Nascosti) il monogramma, o il glifo per chi non ha nome.
+    val bitmap = image
+    FluidAvatar(
+      name = name.orEmpty(),
+      key = personKey(chip) ?: name.orEmpty(),
+      size = FaceSize,
+      image = if (bitmap != null) ({ Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }) else null,
+    )
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium,
@@ -193,8 +187,14 @@ private fun FaceChipView(source: ViewerPeople, media: MediaId, chip: ViewerFaceC
 }
 
 private val FaceSize = 64.dp
-private val GlyphSize = 28.dp
 private val ChipWidth = 84.dp
 private val ChipGap = 8.dp
 private val ChipsVertical = 12.dp
 private val NoteGap = 4.dp
+
+/** La chiave del colore stabile del volto: la persona (non il nome, che si corregge), se il volto ne ha una. Mai nei log. */
+private fun personKey(chip: ViewerFaceChip): String? = when (chip) {
+  is ViewerFaceChip.Named -> chip.person.value
+  is ViewerFaceChip.Unnamed -> chip.person?.value
+  is ViewerFaceChip.Unrecognizable -> null
+}

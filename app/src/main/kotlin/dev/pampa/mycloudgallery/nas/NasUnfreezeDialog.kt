@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.nas
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +10,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LockOpen
 import dev.pampa.mycloudgallery.R
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidAlert
 import dev.pampa.mycloudgallery.core.model.FreezeReason
@@ -72,7 +72,7 @@ internal fun NasUnfreezePrompt(
   GalleryFluidAlert(
     onDismissRequest = onDismiss,
     title = stringResource(R.string.nas_unfreeze_title),
-    icon = Icons.Rounded.LockOpen,
+    icon = FluidIcons.LockOpen,
     message = message,
     actions = listOf(
       FluidAlertAction(

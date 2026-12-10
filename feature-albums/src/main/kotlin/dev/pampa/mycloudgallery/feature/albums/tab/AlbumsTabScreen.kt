@@ -17,16 +17,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.PhotoAlbum
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Screenshot
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -83,6 +73,13 @@ import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumFigureState
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
 import kotlinx.coroutines.flow.distinctUntilChanged
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
+import dev.antigravity.fluidengine.ui.fluid.icons.Screenshot
+import dev.pampa.mycloudgallery.core.designsystem.icons.Chat
+import dev.pampa.mycloudgallery.core.designsystem.icons.Videocam
 
 // LA SCHEDA ALBUM (fase grafica, G2b), in stile Galleria Samsung: una griglia di copertine, tutte con la stessa forma (la foto quadrata con l'angolo
 // continuo, sotto il nome su due righe e il numero), prima Preferiti, Fotocamera e Video, poi il resto per ultima apertura. Un album smart ha il segno dell'IA sulla
@@ -342,8 +339,8 @@ private fun AlbumsTabTile(entry: AlbumsTabEntry, thumbnails: AlbumThumbnails, na
 
 /** I segni sulla copertina: l'IA per uno smart (anche condiviso dal suo creatore), il gruppo per un condiviso. */
 private enum class CoverMark(val glyph: ImageVector) {
-  SMART(Icons.Rounded.AutoAwesome),
-  SHARED(Icons.Rounded.Group),
+  SMART(FluidIcons.AutoAwesome),
+  SHARED(FluidIcons.Group),
 }
 
 private fun marksOf(entry: AlbumsTabEntry): List<CoverMark> {
@@ -394,8 +391,8 @@ private fun LazyListScope.noAlbumsYet(handlers: AlbumsTabHandlers) {
   item(key = "no-albums") {
     Column(modifier = Modifier.padding(top = AlbumDimens.BlockGap)) {
       // CS-17 (fase I): la forma comune; la frase sugli album smart dietro la «i».
-      AlbumFigureState(icon = Icons.Rounded.PhotoAlbum, title = stringResource(R.string.albums_tab_none_title), detail = stringResource(R.string.albums_empty_detail)) {
-        FluidButton(text = stringResource(R.string.albums_new), onClick = handlers::onCreate, leading = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) })
+      AlbumFigureState(icon = FluidIcons.PhotoAlbum, title = stringResource(R.string.albums_tab_none_title), detail = stringResource(R.string.albums_empty_detail)) {
+        FluidButton(text = stringResource(R.string.albums_new), onClick = handlers::onCreate, leading = { Icon(imageVector = FluidIcons.Add, contentDescription = null) })
       }
     }
   }
@@ -418,11 +415,11 @@ private fun entryTitle(entry: AlbumsTabEntry): String = when (entry) {
 /** Il glifo di una copertina senza foto (vuota, o finche' la miniatura non c'e'). */
 private fun glyphOf(entry: AlbumsTabEntry): ImageVector = when (entry) {
   is AlbumsTabEntry.Special -> when (entry.kind) {
-    SpecialAlbum.FAVORITES -> Icons.Rounded.Favorite
-    SpecialAlbum.CAMERA -> Icons.Rounded.PhotoCamera
-    SpecialAlbum.VIDEOS -> Icons.Rounded.Videocam
-    SpecialAlbum.SCREENSHOTS -> Icons.Rounded.Screenshot
-    SpecialAlbum.MESSAGING -> Icons.AutoMirrored.Rounded.Chat
+    SpecialAlbum.FAVORITES -> FluidIcons.Filled.Favorite
+    SpecialAlbum.CAMERA -> FluidIcons.PhotoCamera
+    SpecialAlbum.VIDEOS -> FluidIcons.Videocam
+    SpecialAlbum.SCREENSHOTS -> FluidIcons.Screenshot
+    SpecialAlbum.MESSAGING -> FluidIcons.Chat
   }
-  is AlbumsTabEntry.Item -> if (entry.album.kind == AlbumKind.SMART) Icons.Rounded.AutoAwesome else Icons.Rounded.PhotoAlbum
+  is AlbumsTabEntry.Item -> if (entry.album.kind == AlbumKind.SMART) FluidIcons.AutoAwesome else FluidIcons.PhotoAlbum
 }

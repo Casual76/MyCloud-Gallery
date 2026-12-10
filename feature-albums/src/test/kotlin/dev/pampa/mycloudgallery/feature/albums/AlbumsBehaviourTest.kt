@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -257,7 +258,11 @@ class AlbumsBehaviourTest : AlbumsComposeTest() {
   @Test
   fun leCelleDellaPaginaDiconoTipoEGiornoEHannoLAzioneDelMenuPerTalkBack() {
     showAll { AlbumPageScreen(scenes.pageUi(scenes.birthday), "", scenes.thumbnails.thumbnails, NoAlbumPageHandlers) }
-    val cells = composeRule.onAllNodes(hasContentDescription("Foto", substring = true)).fetchSemanticsNodes()
+    // Le celle si chiamano «Foto, <giorno>» (album_cell_photo). Wave 3: la testata nuova (AlbumHero) dice le date come «Foto dal … al …», e non e'
+    // una cella: la si lascia fuori.
+    val cells = composeRule.onAllNodes(
+      SemanticsMatcher("cella foto") { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Foto, ") } },
+    ).fetchSemanticsNodes()
     assertThat(cells).isNotEmpty()
     // Mai il nome del file: tipo e giorno.
     for (cell in cells) assertThat(cell.config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString(" ")).doesNotContain(".jpg")

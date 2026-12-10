@@ -3,13 +3,11 @@ package dev.pampa.mycloudgallery.feature.library.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +26,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.media.FluidDeliveryThumbnailEffect
+import dev.antigravity.fluidengine.media.FluidDeliveryThumbnailState
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridNotice
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
@@ -35,6 +35,9 @@ import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
 import dev.pampa.mycloudgallery.feature.library.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.pampa.mycloudgallery.core.designsystem.icons.LocationOff
 
 // Correzioni 5B (R4, MC-2, docs/review/5b-fase5b.md, docs/review/funzionale-5b.md): "Condividi" dalla selezione rispetta "Rimuovi la posizione".
 // Prima la selezione mandava sempre gli originali del MediaStore, con il GPS. Con l'impostazione accesa `:app` prepara una copia senza posizione di
@@ -57,12 +60,21 @@ sealed interface LibraryShare {
 /** Nessuna condivisione in corso: il valore delle porte che non la legano. */
 internal val NoLibraryShare: StateFlow<LibraryShare> = MutableStateFlow(LibraryShare.Idle)
 
-/** L'avviso sopra la griglia mentre si preparano le copie senza posizione, con "Annulla" ed effetto di consegna `F8.147`. */
+/**
+ * L'avviso sopra la griglia mentre si preparano le copie senza posizione (anche quelle dei solo-NAS, che arrivano dal NAS), con "Annulla" e la
+ * **consegna animata** (MG-07, Wave 3): sulla piastrella il velo che si scioglie e la barretta sul bordo in basso che si riempie con le copie
+ * pronte (`FluidDeliveryThumbnailEffect` di engine-media, `F8.147`). Niente foto dell'utente: la piastrella e' il glifo di "Condividi". Una
+ * preparazione che finisce entro 150 ms non mostra l'effetto; con «Riduci movimento» il velo sta fermo. Dalla R36 l'orologio dell'effetto non
+ * tiene occupate le prove Compose.
+ */
 @Composable
 internal fun LibraryShareNotice(share: LibraryShare.Preparing, backdrop: GlassBackdropState, onCancel: () -> Unit, modifier: Modifier = Modifier) {
   val scheme = MaterialTheme.colorScheme
+  // Una consegna per preparazione: l'avviso nasce con una condivisione e se ne va con lei.
+  val delivery = remember { FluidDeliveryThumbnailState() }
+  LaunchedEffect(delivery, share.done, share.total) { delivery.updateProgress(libraryShareDeliveryFraction(share)) }
   GalleryGridNotice(
-    icon = Icons.Rounded.IosShare,
+    icon = FluidIcons.IosShare,
     title = stringResource(R.string.library_share_preparing),
     message = stringResource(R.string.library_share_progress, share.done.coerceAtMost(share.total), share.total),
     backdrop = backdrop,
@@ -78,13 +90,13 @@ internal fun LibraryShareNotice(share: LibraryShare.Preparing, backdrop: GlassBa
         contentAlignment = Alignment.Center,
       ) {
         Icon(
-          imageVector = Icons.Rounded.IosShare,
+          imageVector = FluidIcons.IosShare,
           contentDescription = null,
           modifier = Modifier.size(ShareGlyphSize),
           tint = scheme.onPrimaryContainer,
         )
-        // TODO(Wave 3, MG-07): R36 ha corretto l'orologio della consegna: montare `FluidDeliveryThumbnailEffect(state = delivery, photo = null, placeholder = scheme.primaryContainer)`
-        // appena R36 rende `FluidDeliveryClock` (`FluidDeliveryLook.kt:242`) compatibile con l'idling dei test Compose.
+        // MG-07: sopra il glifo, il velo del colore della piastrella che si scioglie e la barretta delle copie pronte.
+        FluidDeliveryThumbnailEffect(state = delivery, photo = null, placeholder = scheme.primaryContainer)
       }
     },
   )
@@ -92,6 +104,13 @@ internal fun LibraryShareNotice(share: LibraryShare.Preparing, backdrop: GlassBa
 
 private val ShareTileSize = 40.dp
 private val ShareGlyphSize = 22.dp
+
+/**
+ * MG-07: l'avanzamento della consegna animata per [share]: le copie pronte sul totale; prima della prima (o senza un totale) non si sa, e la
+ * barretta va da sola (`Float.NaN`, l'indeterminato di `FluidDeliveryThumbnailState`). Pura.
+ */
+internal fun libraryShareDeliveryFraction(share: LibraryShare.Preparing): Float =
+  if (share.total > 0 && share.done > 0) (share.done.toFloat() / share.total).coerceIn(0f, 1f) else Float.NaN
 
 /** Il foglio di una condivisione ferma: il motivo e, se si puo', la scelta esplicita "Condividi con la posizione". */
 @Composable
@@ -103,7 +122,7 @@ internal fun LibraryShareRefusedSheet(state: LibraryShare.Refused?, onShareWithL
   GalleryConfirmSheet(visible = state != null, onDismissRequest = onDismiss, paneTitle = stringResource(R.string.library_share_stopped_title)) {
     if (showing != null) {
       GallerySheetScaffold(
-        icon = Icons.Rounded.LocationOff,
+        icon = FluidIcons.LocationOff,
         tone = GallerySheetTone.Caution,
         title = stringResource(R.string.library_share_stopped_title),
         message = showing.message,

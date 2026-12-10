@@ -90,7 +90,7 @@ internal fun HiddenPeopleScreen(
               subtitle = "",
               disclosure = false,
               onClick = { handlers.onShow(card.id) },
-              leading = { PersonAvatar(card.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow)) },
+              leading = { PersonAvatar(card.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow), name = card.name, key = card.id.value) },
               // Giro 1 (CU-8): il volto tondo da solo, senza la piastrella grigia dietro.
               leadingTile = false,
               badge = { Text(text = show, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) },

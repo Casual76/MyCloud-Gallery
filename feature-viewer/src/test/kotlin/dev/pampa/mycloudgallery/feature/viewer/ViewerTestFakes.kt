@@ -107,6 +107,9 @@ internal sealed interface Step {
   data class Emit(val state: ViewerImageState) : Step
 
   data class Wait(val millis: Long) : Step
+
+  /** Aspetta che il test apra [gate]: il passo dopo parte in un momento scelto dal test, a orologio fermo (Wave 3, consegna animata). */
+  data class Await(val gate: kotlinx.coroutines.CompletableDeferred<Unit>) : Step
 }
 
 /**
@@ -139,6 +142,7 @@ internal class ScriptedImages(
         when (step) {
           is Step.Emit -> emit(step.state)
           is Step.Wait -> kotlinx.coroutines.delay(step.millis)
+          is Step.Await -> step.gate.await()
         }
       }
       finished = true

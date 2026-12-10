@@ -3,10 +3,6 @@ package dev.pampa.mycloudgallery.feature.backup.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -23,6 +19,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
+import dev.antigravity.fluidengine.ui.fluid.icons.Screenshot
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSource
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
@@ -253,7 +253,7 @@ private class Presence {
 
 /** Il glifo di una sorgente quando non ha (ancora) una foto: la fotocamera, lo screenshot, la cartella. */
 internal fun sourceGlyph(source: BackupSource): ImageVector = when (source) {
-  BackupSource.Camera -> Icons.Rounded.PhotoCamera
-  BackupSource.Screenshots -> Icons.Rounded.Screenshot
-  is BackupSource.Folder -> Icons.Rounded.Folder
+  BackupSource.Camera -> FluidIcons.PhotoCamera
+  BackupSource.Screenshots -> FluidIcons.Screenshot
+  is BackupSource.Folder -> FluidIcons.Folder
 }

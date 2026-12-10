@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +43,8 @@ import dev.pampa.mycloudgallery.core.qr.render.QrGeometry
 import dev.pampa.mycloudgallery.core.qr.render.QrPalette
 import dev.pampa.mycloudgallery.core.qr.render.darkRuns
 import dev.pampa.mycloudgallery.core.security.screen.SecureScreen
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * Un QR da mostrare (invito della famiglia, chiave del dispositivo, stato della famiglia).
@@ -148,7 +148,7 @@ private fun QrUnavailable() {
     verticalArrangement = Arrangement.spacedBy(UnavailableGap, Alignment.CenterVertically),
   ) {
     Icon(
-      imageVector = Icons.Rounded.ErrorOutline,
+      imageVector = FluidIcons.Error,
       contentDescription = null,
       modifier = Modifier.size(UnavailableGlyph),
       tint = MaterialTheme.colorScheme.onSurfaceVariant,

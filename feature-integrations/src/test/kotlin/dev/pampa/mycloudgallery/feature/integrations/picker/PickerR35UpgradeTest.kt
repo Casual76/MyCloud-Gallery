@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -35,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
  * - `PickerViewModel.applySelection` (drag-select rispettando ordine, tetto reale `MAX_NAS_ONLY_ITEMS = 100`,
  *   tetto reale `MAX_PICKED_ITEMS = 500`, avviso e conteggio unico `PICKER_TOO_MANY` per gesto);
  * - anteprima a pressione prolungata (`PickerPreviewDialog`) senza nomi di file nell'albero semantico e senza consegna diretta (R8);
- * - `PickerBusy` con anteprima arrotondata, avanzamento e «Annulla» (con guardia `MG-07` sull'effetto consegna fino a R36).
+ * - `PickerBusy` con anteprima arrotondata, avanzamento e «Annulla» (Wave 3: con la consegna animata dell'engine, MG-07).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -67,14 +66,15 @@ class PickerR35UpgradeTest : PickerComposeBase() {
       )
     }
 
-    composeRule.onNode(hasStateDescription("Selezionato, 1")).assertExists()
-    composeRule.onNode(hasStateDescription("Selezionato, 2")).assertExists()
+    // MG-04 (Wave 3): il segno numerato e' quello di `FluidPreviewGrid`, che TalkBack legge con la cella («Foto, Selezionato, numero 1»).
+    composeRule.onNode(hasContentDescription("Selezionato, numero 1")).assertExists()
+    composeRule.onNode(hasContentDescription("Selezionato, numero 2")).assertExists()
 
-    // Togliendo il primo elemento scelto, il secondo scala a "Selezionato, 1".
+    // Togliendo il primo elemento scelto, il secondo scala a "Selezionato, numero 1".
     composeRule.runOnIdle { ui.value = ui.value.copy(selected = ui.value.selected - first) }
     composeRule.waitForIdle()
-    composeRule.onNode(hasStateDescription("Selezionato, 1")).assertExists()
-    assertThat(composeRule.onAllNodes(hasStateDescription("Selezionato, 2")).fetchSemanticsNodes()).isEmpty()
+    composeRule.onNode(hasContentDescription("Selezionato, numero 1")).assertExists()
+    assertThat(composeRule.onAllNodes(hasContentDescription("Selezionato, numero 2")).fetchSemanticsNodes()).isEmpty()
   }
 
   @Test
@@ -125,7 +125,7 @@ class PickerR35UpgradeTest : PickerComposeBase() {
 
     assertThat(ui.value.selected).hasSize(1)
     assertThat(confirmed).isEqualTo(0) // R8: l'anteprima seleziona soltanto, mai consegna diretta
-    assertThat(composeRule.onAllNodes(hasStateDescription("Selezionato, 1")).fetchSemanticsNodes()).hasSize(1)
+    assertThat(composeRule.onAllNodes(hasContentDescription("Selezionato, numero 1")).fetchSemanticsNodes()).hasSize(1)
   }
 
   @Test

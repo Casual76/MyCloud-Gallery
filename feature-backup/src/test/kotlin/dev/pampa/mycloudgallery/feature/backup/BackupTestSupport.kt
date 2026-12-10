@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
@@ -27,6 +30,7 @@ import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
 import org.junit.Rule
 import org.junit.rules.RuleChain
@@ -47,6 +51,39 @@ const val SHOT_PHONE_QUALIFIERS = "w360dp-h780dp-xhdpi"
 
 /** Il testo ingrandito dei test (come nella Libreria). */
 const val LARGE_TEXT = 1.3f
+
+/**
+ * Wave 3 (Cantiere 8, punto 5): le pagine del backup sono `FluidScreen`, e la barra in alto e' dell'engine. I suoi controlli stanno nella riga dei
+ * tasti, alta 46 dp: «Indietro» (`FluidBackButton`) e le azioni della barra (`FluidTopBarActions`, per esempio «Impostazioni del backup») hanno il
+ * riquadro del tocco da 48 dp, ma la riga lo stringe a 46 **in altezza**; «Torna all'inizio» (il tocco sulla barra) arriva a 48 uscendo di 1 dp sopra e
+ * sotto la riga, e sullo schermo ne misura 47 (la riga lo taglia), largo quanto la barra. E' un limite dell'engine, dichiarato come la capsula della rete
+ * da 44 dp (`CollectionsConnectionCapsuleTest`) e la stessa barra in `SharingScreenTest`: TODO(R38, MG-12), all'engine si chiede la riga da 48 dp.
+ *
+ * Revisione della Wave 3 (M10): l'eccezione e' la piu' stretta possibile. Vale **solo** per un controllo che sta tutto dentro la riga della barra
+ * ([isEngineBarControl]: i bordi dei nodi «Torna all'inizio» della scena), **solo per l'altezza** (la larghezza resta 48 dp) e con la soglia **fissa**
+ * di [ENGINE_BAR_ROW_MIN_HEIGHT], non letta dall'engine: se l'engine stringe ancora la riga, le prove se ne accorgono. Un «Indietro» fuori dalla riga,
+ * e ogni controllo delle pagine (che sono nostri), restano a 48 dp.
+ */
+internal const val ENGINE_BAR_ROW: String = "Torna all'inizio"
+
+/** L'altezza minima che le prove accettano per un controllo dentro la riga della barra dell'engine: fissa (TODO(R38, MG-12)). */
+internal val ENGINE_BAR_ROW_MIN_HEIGHT: Dp = 46.dp
+
+/**
+ * Se il controllo con i bordi [bounds] sta tutto dentro la riga della barra dell'engine ([barRows], i bordi dei nodi «Torna all'inizio» della scena;
+ * 1 px di tolleranza). La riga stessa ci sta (sono i suoi bordi). Nessuna eccezione per nome.
+ */
+internal fun isEngineBarControl(bounds: Rect, barRows: List<Rect>): Boolean =
+  barRows.any { row ->
+    bounds.left >= row.left - 1f && bounds.top >= row.top - 1f && bounds.right <= row.right + 1f && bounds.bottom <= row.bottom + 1f
+  }
+
+/** L'altezza minima, in px: 48 dp, o [ENGINE_BAR_ROW_MIN_HEIGHT] per un controllo dentro la riga della barra (vedi [ENGINE_BAR_ROW]). */
+internal fun Density.minHeightPx(engineBar: Boolean): Float =
+  (if (engineBar) ENGINE_BAR_ROW_MIN_HEIGHT else GalleryDimens.MinTouchTarget).toPx()
+
+/** La larghezza minima, in px: sempre 48 dp, anche nella barra dell'engine. */
+internal fun Density.minWidthPx(): Float = GalleryDimens.MinTouchTarget.toPx()
 
 /** Registra a mano l'activity vuota di Compose (non e' nel manifest di un modulo libreria). */
 class RegisterComponentActivity : TestWatcher() {
@@ -104,6 +141,9 @@ abstract class BackupComposeBase {
     composeRule.runOnIdle { fontScale.value = value }
     composeRule.waitForIdle()
   }
+
+  /** I bordi della riga dei tasti della barra dell'engine (il nodo «Torna all'inizio»), se la scena ne ha una. */
+  protected fun engineBarRows(): List<Rect> = clickable().filter { it.name() == ENGINE_BAR_ROW }.map { it.boundsInRoot }
 
   /** Ogni nodo toccabile sullo schermo (con un'azione di tocco e dimensioni). */
   protected fun clickable(): List<SemanticsNode> =

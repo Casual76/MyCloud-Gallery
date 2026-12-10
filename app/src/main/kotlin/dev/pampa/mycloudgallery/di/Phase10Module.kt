@@ -9,6 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import dev.pampa.mycloudgallery.ai.AiStack
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagnosticsContributor
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAppearance
 import dev.pampa.mycloudgallery.core.describe.contract.MediaDescriber
 import dev.pampa.mycloudgallery.core.release.contract.ReleaseStatus
 import dev.pampa.mycloudgallery.core.security.lock.AppLockController
@@ -50,8 +51,11 @@ object Phase10Module {
     lock: AppLockController,
     settings: dagger.Lazy<WidgetSettings>,
     release: ReleaseGraph,
+    // Revisione della Wave 3 (M1): l'aspetto scelto (lo stesso archivio della `MainActivity`), aperto solo al primo giro che lo chiede.
+    appearance: dagger.Lazy<GalleryAppearance>,
   ): WidgetGraph = WidgetWiring.build(
     context, gallery, memories, lock, { settings.get() }, { release.status.value is ReleaseStatus.Stopped }, release.status.map { it is ReleaseStatus.Stopped },
+    appearance = { appearance.get() },
   )
 
   /**

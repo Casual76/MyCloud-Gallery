@@ -1,18 +1,18 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Screenshot
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.feature.library.R
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
+import dev.antigravity.fluidengine.ui.fluid.icons.Screenshot
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.Chat
+import dev.pampa.mycloudgallery.core.designsystem.icons.Videocam
 
 /**
  * Le Raccolte minime della Fase 3 (D17): quattro **filtri** della Libreria che hanno una pagina loro, piu' i due
@@ -70,13 +70,13 @@ val CollectionKind.titleRes: Int
 /** L'icona sulla piastrella della riga. H5: i Nascosti con l'occhio barrato, come la voce delle Impostazioni (prima un lucchetto, che diceva "bloccato"). */
 val CollectionKind.icon: ImageVector
   get() = when (this) {
-    CollectionKind.FAVORITES -> Icons.Rounded.Favorite
-    CollectionKind.VIDEOS -> Icons.Rounded.Videocam
-    CollectionKind.SCREENSHOTS -> Icons.Rounded.Screenshot
-    CollectionKind.WHATSAPP -> Icons.Rounded.Chat
-    CollectionKind.CAMERA -> Icons.Rounded.PhotoCamera
-    CollectionKind.HIDDEN -> Icons.Rounded.VisibilityOff
-    CollectionKind.RECENTLY_DELETED -> Icons.Rounded.Delete
+    CollectionKind.FAVORITES -> FluidIcons.Filled.Favorite
+    CollectionKind.VIDEOS -> FluidIcons.Videocam
+    CollectionKind.SCREENSHOTS -> FluidIcons.Screenshot
+    CollectionKind.WHATSAPP -> FluidIcons.Chat
+    CollectionKind.CAMERA -> FluidIcons.PhotoCamera
+    CollectionKind.HIDDEN -> FluidIcons.VisibilityOff
+    CollectionKind.RECENTLY_DELETED -> FluidIcons.Delete
   }
 
 /** Il tono della piastrella dell'icona (mai quello della riga: regola 2 del design system). */

@@ -22,11 +22,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +71,11 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.ExpandLess
+import dev.antigravity.fluidengine.ui.fluid.icons.ExpandMore
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.KeyboardArrowLeft
+import dev.pampa.mycloudgallery.core.designsystem.icons.KeyboardArrowRight
 
 // Fase H (R2, scelta dell'utente dell'11/11): toccando la data in alto si apre un calendario vero, mese per mese, ancorato all'etichetta
 // (il pop-up della chrome, composto solo dalla prima apertura). I giorni con foto sono pieni e gli unici toccabili; un tocco porta la
@@ -212,7 +212,7 @@ private fun CalendarHeader(month: YearMonth, canPrevious: Boolean, canNext: Bool
   val ink = MaterialTheme.colorScheme.onSurface
   Row(modifier = Modifier.fillMaxWidth().heightIn(min = HeaderHeight), verticalAlignment = Alignment.CenterVertically) {
     GalleryChromeIconButton(
-      icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+      icon = FluidIcons.KeyboardArrowLeft,
       contentDescription = stringResource(R.string.library_calendar_previous),
       onClick = onPrevious,
       enabled = canPrevious,
@@ -234,10 +234,10 @@ private fun CalendarHeader(month: YearMonth, canPrevious: Boolean, canNext: Bool
     ) {
       Text(text = title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1)
       Spacer(Modifier.width(TitleGlyphGap))
-      Icon(imageVector = Icons.Rounded.ExpandMore, contentDescription = null, tint = ink, modifier = Modifier.size(TitleGlyph))
+      Icon(imageVector = FluidIcons.ExpandMore, contentDescription = null, tint = ink, modifier = Modifier.size(TitleGlyph))
     }
     GalleryChromeIconButton(
-      icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+      icon = FluidIcons.KeyboardArrowRight,
       contentDescription = stringResource(R.string.library_calendar_next),
       onClick = onNext,
       enabled = canNext,
@@ -410,7 +410,7 @@ private fun MonthPicker(days: GridDays, current: YearMonth, locale: Locale, onBa
     ) {
       Text(text = title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1)
       Spacer(Modifier.width(TitleGlyphGap))
-      Icon(imageVector = Icons.Rounded.ExpandLess, contentDescription = null, tint = ink, modifier = Modifier.size(TitleGlyph))
+      Icon(imageVector = FluidIcons.ExpandLess, contentDescription = null, tint = ink, modifier = Modifier.size(TitleGlyph))
     }
   }
   val names = remember(locale) { Month.values().map { it.getDisplayName(TextStyle.SHORT_STANDALONE, locale).replaceFirstChar { c -> c.titlecase(locale) } } }

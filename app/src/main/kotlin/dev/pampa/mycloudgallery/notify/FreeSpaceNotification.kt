@@ -20,13 +20,27 @@ import kotlin.math.roundToLong
 object FreeSpaceNotification {
 
   /** L'avanzamento della verifica, mentre il lavoro avviato dall'utente la ospita. [run] null = sta per ripartire. */
-  fun progress(context: Context, run: FreeSpaceRun?): Notification {
+  /** Il testo dell'avanzamento (solo numeri e frasi fisse): lo stesso per la notifica classica e per il Live Update (Wave 3, `LiveJobUpdates`). */
+  fun progressText(context: Context, run: FreeSpaceRun?): String {
     val app = context.applicationContext ?: context
-    val text = when (run?.state) {
+    return when (run?.state) {
       FreeSpaceRunState.GUARDING -> app.getString(R.string.notify_free_space_guarding, GalleryNumbers.format(run.guardedDone), GalleryNumbers.format(run.guardedTotal))
       FreeSpaceRunState.VERIFYING -> app.getString(R.string.notify_free_space_verifying, GalleryNumbers.format(run.verifiedDone), GalleryNumbers.format(run.verifiedTotal))
       else -> app.getString(R.string.notify_free_space_starting)
     }
+  }
+
+  /** L'avanzamento come frazione (la fase di adesso), o null se non si sa ancora. */
+  fun progressFraction(run: FreeSpaceRun?): Float? {
+    run ?: return null
+    val total = if (run.state == FreeSpaceRunState.GUARDING) run.guardedTotal else run.verifiedTotal
+    val done = if (run.state == FreeSpaceRunState.GUARDING) run.guardedDone else run.verifiedDone
+    return if (total > 0) done.coerceIn(0, total).toFloat() / total else null
+  }
+
+  fun progress(context: Context, run: FreeSpaceRun?): Notification {
+    val app = context.applicationContext ?: context
+    val text = progressText(app, run)
     val builder = base(app)
       .setContentText(text)
       .setCategory(NotificationCompat.CATEGORY_PROGRESS)

@@ -370,6 +370,10 @@ class AppTrips(private val graph: AlbumsGraph, scope: CoroutineScope) : Trips {
 /** Chi ha aggiunto un elemento di un album condiviso (Q6), dalla replica (`SharedAlbumFacts.members`). */
 class AppAlbumMembers(private val graph: AlbumsGraph) : AlbumMembers {
   override suspend fun addedBy(album: AlbumId, media: MediaId): AccountId? = graph.live.value?.shared?.albums?.members(album)?.get(media)
+
+  /** Wave 3 (Cantiere 8): chi ha aggiunto qualcosa all'album condiviso (solo gli account, una volta ciascuno), per il mosaico della testata. */
+  override suspend fun participants(album: AlbumId): List<AccountId> =
+    graph.live.value?.shared?.albums?.members(album)?.values?.distinct().orEmpty()
 }
 
 /**

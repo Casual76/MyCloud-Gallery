@@ -10,8 +10,11 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -135,8 +138,9 @@ class BackupPageScreenTest : ComposeBackupTest() {
     start(BackupSamples.statuses.first())
     for (status in BackupSamples.statuses + BackupSamples.problems) {
       set(status)
-      // La pagina compone senza errori e dice qualcosa: il titolo della chrome e la scheda.
-      composeRule.onNodeWithText("Backup").assertExists()
+      // La pagina compone senza errori e dice qualcosa: il titolo della chrome e la scheda. Wave 3: la pagina e' una `FluidScreen`, con il titolo
+      // grande e la sua copia nella barra di vetro (che compare scorrendo): almeno un nodo.
+      assertThat(composeRule.onAllNodesWithText("Backup").fetchSemanticsNodes()).isNotEmpty()
       assertThat(composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes()).isNotEmpty()
     }
   }
@@ -528,6 +532,9 @@ class BackupPageScreenTest : ComposeBackupTest() {
     composeRule.onNodeWithText("Impostazioni del backup", substring = true).assertExists()
     composeRule.runOnIdle { ui.value = page(BackupStatus.FirstBackupReady(BackupSamples.firstBackupSummary)).copy(deviceFolder = null) }
     composeRule.waitForIdle()
+    // Wave 3: la pagina e' una `FluidScreen` col titolo grande, e col riepilogo del primo backup in cima la riga della cartella sta piu' in basso
+    // di uno schermo: ci si arriva scorrendo, come col dito.
+    composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Da scegliere"))
     composeRule.onNodeWithText("Da scegliere").performClick()
     composeRule.waitForIdle()
     assertThat(actions.opened).isEmpty()

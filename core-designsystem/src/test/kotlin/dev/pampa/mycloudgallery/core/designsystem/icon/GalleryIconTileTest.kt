@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.core.designsystem.icon
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -26,6 +24,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * La piastrella delle icone espressive (I3, fase I): il glifo bianco si legge su ogni famiglia e ogni segno di stato, con **ogni** accento in chiaro
@@ -114,7 +114,7 @@ class GalleryIconTileTest {
     composeRule.setContent {
       MyCloudGalleryTheme(protectAccessibilityData = false) {
         GalleryIconTile(
-          icon = Icons.Rounded.CloudUpload,
+          icon = FluidIcons.CloudUpload,
           family = GalleryIconFamily.Backup,
           status = GalleryIconStatus.Paused,
           contentDescription = "Backup",

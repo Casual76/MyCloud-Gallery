@@ -11,15 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,6 +48,15 @@ import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionsDimens
 import dev.pampa.mycloudgallery.feature.library.utility.UtilityDimens
 import dev.pampa.mycloudgallery.feature.library.utility.UtilityText
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Draft
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Movie
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 
 // Fase 7, P8 (D26): la parte del NAS degli Eliminati di recente. Righe, non celle: una voce del cestino del NAS e' un nome, una cartella d'origine e un
 // peso (le miniature dei file nel cestino non ci sono). Sono dentro la stessa griglia del telefono, a tutta larghezza.
@@ -208,7 +208,7 @@ private fun TrashSectionMessage(
 ) {
   Column(modifier = Modifier.fillMaxWidth().padding(horizontal = GalleryDimens.Gutter, vertical = CollectionsDimens.ExplainerGap)) {
     TrashInfoLine(
-      glyph = if (tone == FluidTone.Warning || tone == FluidTone.Danger) Icons.Rounded.Warning else Icons.Rounded.Info,
+      glyph = if (tone == FluidTone.Warning || tone == FluidTone.Danger) FluidIcons.Warning else FluidIcons.Info,
       label = title,
       detail = detail,
       tint = if (tone == FluidTone.Warning || tone == FluidTone.Danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -232,10 +232,10 @@ internal fun NasTrashRowItem(entry: NasTrashEntry, selecting: Boolean, selected:
   val row: NasTrashRow = entry.row
   val name = row.name ?: stringResource(R.string.trash_nas_no_name)
   val icon = when {
-    row.isFolder -> Icons.Rounded.Folder
-    row.isVideo -> Icons.Rounded.Movie
-    row.name == null -> Icons.Rounded.InsertDriveFile
-    else -> Icons.Rounded.Image
+    row.isFolder -> FluidIcons.Folder
+    row.isVideo -> FluidIcons.Movie
+    row.name == null -> FluidIcons.Draft
+    else -> FluidIcons.Image
   }
   // CU-3, CU-8 (fase I): la piastrella colorata del tipo, come in Cartelle NAS (la cartella del NAS, la foto, il video, un file), con il segno del
   // problema (record non valido) o dell'attenzione (scade fra pochi giorni) nell'angolo. Niente piastrelle grigie.
@@ -325,7 +325,7 @@ private fun SelectDot(selected: Boolean, visible: Boolean, modifier: Modifier = 
         .clearAndSetSemantics { },
       contentAlignment = Alignment.Center,
     ) {
-      if (selected) Icon(imageVector = Icons.Rounded.Check, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(UtilityDimens.SelectGlyph))
+      if (selected) Icon(imageVector = FluidIcons.Check, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(UtilityDimens.SelectGlyph))
     }
   }
 }
@@ -349,7 +349,7 @@ private fun DaysMark(days: Int?) {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(CollectionsDimens.PillGap),
   ) {
-    Icon(imageVector = Icons.Rounded.Schedule, contentDescription = null, tint = ink, modifier = Modifier.size(CollectionsDimens.PillGlyph))
+    Icon(imageVector = FluidIcons.Schedule, contentDescription = null, tint = ink, modifier = Modifier.size(CollectionsDimens.PillGlyph))
     Text(
       text = if (days <= 0) stringResource(R.string.trash_nas_today_short) else GalleryNumbers.format(days),
       style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),

@@ -2,9 +2,6 @@ package dev.pampa.mycloudgallery.feature.nas.confirm
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +15,9 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.CreateNewFolder
+import dev.pampa.mycloudgallery.core.designsystem.icons.DriveFileRenameOutline
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
@@ -159,7 +159,7 @@ internal fun NasNameSheetContent(
     is NameCheck.Refused -> planRejectionText(check.rejection)
   }
   GallerySheetScaffold(
-    icon = if (newFolder) Icons.Rounded.CreateNewFolder else Icons.Rounded.DriveFileRenameOutline,
+    icon = if (newFolder) FluidIcons.CreateNewFolder else FluidIcons.DriveFileRenameOutline,
     tone = GallerySheetTone.Brand,
     title = nameTitle(draft.purpose),
     message = if (newFolder) {

@@ -3,16 +3,6 @@ package dev.pampa.mycloudgallery.feature.onboarding.steps
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Router
-import androidx.compose.material.icons.rounded.SettingsRemote
-import androidx.compose.material.icons.rounded.VpnKey
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -56,6 +46,16 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.ToggleRow
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Home
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.QrCode2
+import dev.pampa.mycloudgallery.core.designsystem.icons.Router
+import dev.pampa.mycloudgallery.core.designsystem.icons.SettingsRemote
+import dev.pampa.mycloudgallery.core.designsystem.icons.VpnKey
 
 @Stable
 internal class VpnForm(remoteControl: Boolean = false, tunnelName: String = "") {
@@ -114,7 +114,7 @@ internal fun VpnScreen(
     item(key = "why") {
       NoticeCard(
         tone = NoticeTone.Info,
-        icon = Icons.Rounded.Home,
+        icon = FluidIcons.Home,
         title = stringResource(R.string.vpn_why_title),
         bodyBehindInfo = true,
         family = GalleryIconFamily.Network,
@@ -124,19 +124,19 @@ internal fun VpnScreen(
     item(key = "guide-header") { GallerySectionHeader(title = stringResource(R.string.vpn_guide_section)) }
     item(key = "guide") {
       FluidListGroup {
-        GuideRow(Icons.Rounded.Router, R.string.vpn_guide_peer, R.string.vpn_guide_peer_detail)
+        GuideRow(FluidIcons.Router, R.string.vpn_guide_peer, R.string.vpn_guide_peer_detail)
         FluidListDivider()
-        GuideRow(Icons.Rounded.Dns, R.string.vpn_guide_ipv6, R.string.vpn_guide_ipv6_detail)
+        GuideRow(FluidIcons.Dns, R.string.vpn_guide_ipv6, R.string.vpn_guide_ipv6_detail)
         FluidListDivider()
-        GuideRow(Icons.Rounded.VpnKey, R.string.vpn_guide_allowed, R.string.vpn_guide_allowed_detail)
+        GuideRow(FluidIcons.VpnKey, R.string.vpn_guide_allowed, R.string.vpn_guide_allowed_detail)
         FluidListDivider()
-        GuideRow(Icons.Rounded.QrCode2, R.string.vpn_guide_import, R.string.vpn_guide_import_detail)
+        GuideRow(FluidIcons.QrCode2, R.string.vpn_guide_import, R.string.vpn_guide_import_detail)
       }
     }
     item(key = "qr-secret") {
       NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.Warning,
+        icon = FluidIcons.Warning,
         title = stringResource(R.string.vpn_qr_secret_title),
         body = stringResource(R.string.vpn_qr_secret_detail),
       ) {
@@ -155,7 +155,7 @@ internal fun VpnScreen(
         ToggleRow(
           title = stringResource(R.string.vpn_control_toggle),
           subtitle = "",
-          icon = Icons.Rounded.SettingsRemote,
+          icon = FluidIcons.SettingsRemote,
           checked = form.remoteControl,
           onCheckedChange = { form.remoteControl = it },
           family = GalleryIconFamily.Network,
@@ -203,20 +203,20 @@ private fun CapabilityBlock(ui: VpnUi, form: VpnForm, actions: VpnActions) {
           title = stringResource(R.string.vpn_cap_checking),
           subtitle = "",
           tone = FluidTone.Neutral,
-          leading = { Icon(Icons.Rounded.Info, contentDescription = null) },
+          leading = { Icon(FluidIcons.Info, contentDescription = null) },
           badge = { FluidSpinner() },
           disclosure = false,
         )
       }
       VpnCapability.WIREGUARD_MISSING -> NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.Warning,
+        icon = FluidIcons.Warning,
         title = stringResource(R.string.vpn_cap_missing_title),
         body = stringResource(R.string.vpn_cap_missing_detail),
       )
       VpnCapability.PERMISSION_MISSING -> NoticeCard(
         tone = NoticeTone.Caution,
-        icon = Icons.Rounded.Warning,
+        icon = FluidIcons.Warning,
         title = stringResource(
           when (ui.permission) {
             null -> R.string.vpn_cap_permission_title
@@ -278,7 +278,7 @@ private fun TestResult(test: VpnTestUi, onOpenWireGuard: () -> Unit) {
     VpnTestUi.Idle -> Unit
     is VpnTestUi.Running -> NoticeCard(
       tone = NoticeTone.Info,
-      icon = Icons.Rounded.VpnKey,
+      icon = FluidIcons.VpnKey,
       title = stringResource(if (test.up) R.string.vpn_test_waiting_up else R.string.vpn_test_waiting_down),
       bodyBehindInfo = true,
       body = stringResource(R.string.vpn_test_waiting_detail),
@@ -289,7 +289,7 @@ private fun TestResult(test: VpnTestUi, onOpenWireGuard: () -> Unit) {
       val ok = test.up is VpnCommandResult.Confirmed && test.down is VpnCommandResult.Confirmed
       NoticeCard(
         tone = if (ok) NoticeTone.Success else NoticeTone.Caution,
-        icon = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+        icon = if (ok) FluidIcons.Filled.CheckCircle else FluidIcons.Warning,
         title = stringResource(if (ok) R.string.vpn_test_ok_title else R.string.vpn_test_issue_title),
         body = listOfNotNull(upLine, downLine).joinToString("\n"),
       ) {

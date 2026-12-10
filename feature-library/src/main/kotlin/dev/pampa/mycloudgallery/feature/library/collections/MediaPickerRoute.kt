@@ -1,9 +1,6 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +12,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.library.ActionNotice
 import dev.pampa.mycloudgallery.feature.library.R
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
 
 // IL SELETTORE DEI MEDIA (Fase 7, P13): "Aggiungi foto" della pagina di un album e le foto d'esempio di un album smart (`AlbumActions.pickMedia` di
 // feature-albums, che `:app` apre con questa rotta). E' la griglia di sempre (`CollectionGridPage`, D17) su tutta la Libreria, che **non ha nascosti**
@@ -44,7 +44,7 @@ fun MediaPickerRoute(
     onOpenViewer = {},
     empty = {
       CollectionEmptyState(
-        icon = Icons.Rounded.PhotoLibrary,
+        icon = FluidIcons.PhotoLibrary,
         title = stringResource(R.string.picker_empty_title),
       )
     },
@@ -53,7 +53,7 @@ fun MediaPickerRoute(
     contentPadding = contentPadding,
     actionsFor = { view, ids ->
       listOf(
-        SelectionAction(Icons.Rounded.Check, R.string.picker_choose) { chosen ->
+        SelectionAction(FluidIcons.Check, R.string.picker_choose) { chosen ->
           if (chosen.size > max) {
             notice = ActionNotice.PickTooMany(max)
           } else {

@@ -26,7 +26,7 @@ import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.LocalNewWindow
 import dev.pampa.mycloudgallery.core.designsystem.state.LocalPhoneTrash
 import dev.pampa.mycloudgallery.core.designsystem.state.PhoneTrash
-import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAppearanceTheme
 import dev.pampa.mycloudgallery.core.memories.contract.NotifyRules
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.security.lock.AppLockController
@@ -34,6 +34,7 @@ import dev.pampa.mycloudgallery.core.security.lock.BiometricPromptAuthenticator
 import dev.pampa.mycloudgallery.core.widget.contract.WidgetTapRequest
 import dev.pampa.mycloudgallery.core.widget.contract.WidgetTapUri
 import dev.pampa.mycloudgallery.core.widget.tap.WidgetTap
+import dev.pampa.mycloudgallery.feature.settings.appearance.AppearanceSettings
 import dev.pampa.mycloudgallery.integrations.SearchShortcut
 import dev.pampa.mycloudgallery.integrations.SearchShortcutRequests
 import dev.pampa.mycloudgallery.notify.OpenMemoriesRequests
@@ -101,6 +102,13 @@ class MainActivity : FragmentActivity() {
   /** Fase 10 (P4, D16): le finestre vive del processo (al piu' due). */
   @Inject
   lateinit var windows: WindowRegistry
+
+  /**
+   * Fase 6A (D-R35-4; Cantiere 8, punto 4): l'aspetto scelto in Impostazioni › Aspetto (e, con Pampa Store, il tema comune F10.8), unico per processo: lo
+   * dipinge [GalleryAppearanceTheme] alla radice di ogni finestra. Il primo valore viene dalla copia salvata: il primo fotogramma ha gia' il tema giusto.
+   */
+  @Inject
+  lateinit var appearance: AppearanceSettings
 
   /** Fase 10 (P4, D16): la pagina da cui parte una finestra nuova, un evento interno. */
   @Inject
@@ -172,7 +180,7 @@ class MainActivity : FragmentActivity() {
     val newWindow = AppNewWindowPort(this, windows, windowStarts)
     val myTask = taskId
     setContent {
-      MyCloudGalleryTheme {
+      GalleryAppearanceTheme(appearance) {
         val role by remember(myTask) { windows.roleFlow(myTask) }.collectAsState(initial = firstRole)
         // D-3 (prove sul campo): su One UI il cestino del telefono e' quello di Galleria; le schermate lo dicono con le parole giuste.
         CompositionLocalProvider(

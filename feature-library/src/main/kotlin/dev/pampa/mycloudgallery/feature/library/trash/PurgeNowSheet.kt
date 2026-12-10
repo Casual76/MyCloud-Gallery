@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.library.trash
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +16,8 @@ import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.utility.UtilityText
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // Fase 7, P8 (D26, F4 Q8): "Elimina subito" a DOPPIO TOCCO. Non e' un cestino: le voci proprie scelte vanno via per sempre dal NAS. Per questo servono
 // due gesti distinti: il primo sul pannello che dice cosa succede, il secondo su un pannello nuovo che dice che senza un backup esterno non c'e'
@@ -50,7 +50,7 @@ internal fun PurgeNowSheet(
   GalleryConfirmSheet(visible = visible, onDismissRequest = onDismiss, paneTitle = title) {
     if (step == 0) {
       GallerySheetScaffold(
-        icon = Icons.Rounded.DeleteForever,
+        icon = FluidIcons.DeleteForever,
         tone = GallerySheetTone.Destructive,
         title = title,
         message = stringResource(R.string.trash_purge_message, UtilityText.size(bytes)),
@@ -78,7 +78,7 @@ internal fun PurgeNowSheet(
       )
     } else {
       GallerySheetScaffold(
-        icon = Icons.Rounded.DeleteForever,
+        icon = FluidIcons.DeleteForever,
         tone = GallerySheetTone.Destructive,
         title = stringResource(R.string.trash_purge_final_title),
         message = stringResource(R.string.trash_purge_final_message),

@@ -6,12 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -50,6 +47,9 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
+import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeDefaults
+import dev.pampa.mycloudgallery.core.designsystem.state.GalleryConnection
+import dev.pampa.mycloudgallery.core.designsystem.state.GalleryConnectionCapsule
 import dev.pampa.mycloudgallery.core.library.contract.ViewerRequest
 import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.hidden.HiddenRoute
@@ -79,7 +79,11 @@ val LocalCollectionDetailClose = staticCompositionLocalOf<() -> Unit> { {} }
  * @param contentPadding lo spazio che la pillola delle schede occupa in basso (il contenuto scorre sotto, rifratto).
  * @param backdropOut consegna a `:app` il fondale dell'elenco, che la pillola rifrange.
  * @param onOpenViewer il viewer e' una sovrapposizione ospitata da `:app` (D12): qui si manda solo la richiesta.
- * @param statusHeader l'indicatore globale della Fase 2, in cima come nelle altre pagine.
+ * @param statusHeader l'indicatore globale della Fase 2, in cima come nelle altre pagine. Con [connection] non si mostra (la capsula lo sostituisce).
+ * @param connection Wave 3 (Cantiere 8): lo stato della connessione al NAS per la capsula della rete (`GalleryConnectionCapsule`, la
+ *   `FluidConnectionCapsule` dell'engine), che galleggia in basso sopra la pillola solo quando qualcosa manca ed e' **nascosta quando e' tutto
+ *   collegato**. Null di serie = la riga [statusHeader] di prima (finche' `:app` non passa lo stato).
+ * @param onConnectionRetry «Riprova» nel pannello della capsula (un tasto con esito); null = il tasto non c'e'.
  * @param extraGroups i gruppi di `:app` (Fase 4B: "Sul NAS"; Fase 5B: Utility) che non hanno ancora un fornitore: ognuno e' una sezione,
  *   con il codice che dichiara o che si ricava dalle sue voci ([CollectionSections.codeOf]); nessuno di default.
  * @param onOpenEntry sul telefono, la voce di una sezione consegnata come dato (`:app` apre la sua rotta).
@@ -100,6 +104,8 @@ fun CollectionsTab(
   onOpenEntry: (CollectionEntry) -> Unit = {},
   entryDetail: (@Composable (CollectionEntry) -> Unit)? = null,
   entryHasDetail: (CollectionEntry) -> Boolean = { true },
+  connection: GalleryConnection? = null,
+  onConnectionRetry: (suspend () -> Unit)? = null,
   viewModel: CollectionsLayoutViewModel = hiltViewModel(),
 ) {
   val inputs by viewModel.inputs.collectAsStateWithLifecycle()
@@ -120,6 +126,8 @@ fun CollectionsTab(
     onOpenEntry = onOpenEntry,
     entryDetail = entryDetail,
     entryHasDetail = entryHasDetail,
+    connection = connection,
+    onConnectionRetry = onConnectionRetry,
     onEdit = viewModel::startEditing,
     onDone = viewModel::stopEditing,
     onReorder = viewModel::reorder,
@@ -155,6 +163,8 @@ internal fun CollectionsScreen(
   onOpenEntry: (CollectionEntry) -> Unit = {},
   entryDetail: (@Composable (CollectionEntry) -> Unit)? = null,
   entryHasDetail: (CollectionEntry) -> Boolean = { true },
+  connection: GalleryConnection? = null,
+  onConnectionRetry: (suspend () -> Unit)? = null,
   onEdit: () -> Unit = {},
   onDone: () -> Unit = {},
   onReorder: (List<String>) -> Unit = {},
@@ -199,6 +209,8 @@ internal fun CollectionsScreen(
         onSelectEntry = { entry -> if (twoPane && entryDetail != null && entryHasDetail(entry)) savedEntry = entry.code else onOpenEntry(entry) },
         onOpenSettings = onOpenSettings,
         statusHeader = statusHeader,
+        connection = connection,
+        onConnectionRetry = onConnectionRetry,
         onEdit = onEdit,
         onDone = onDone,
         onReorder = onReorder,
@@ -271,6 +283,8 @@ private fun CollectionsList(
   onSelectEntry: (CollectionEntry) -> Unit,
   onOpenSettings: () -> Unit,
   statusHeader: @Composable () -> Unit,
+  connection: GalleryConnection?,
+  onConnectionRetry: (suspend () -> Unit)?,
   onEdit: () -> Unit,
   onDone: () -> Unit,
   onReorder: (List<String>) -> Unit,
@@ -339,13 +353,29 @@ private fun CollectionsList(
     },
     extraBottomPadding = contentPadding.calculateBottomPadding(),
     // La pillola non e' qui dentro (e' una sola per tutte le schede): questa pagina le consegna solo il suo fondale.
-    overlay = { pageBackdrop -> SideEffect { backdropOut(pageBackdrop) } },
+    overlay = { pageBackdrop ->
+      SideEffect { backdropOut(pageBackdrop) }
+      // Wave 3 (Cantiere 8): lo stato della connessione e' la capsula della rete, in basso sopra la pillola, e solo quando qualcosa manca
+      // (nascosta quando e' tutto collegato). Non in modifica: li' la barra di selezione e' sua.
+      if (connection != null && !state.editing) {
+        GalleryConnectionCapsule(
+          connection = connection,
+          backdrop = pageBackdrop,
+          onRetry = onConnectionRetry,
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(bottom = contentPadding.calculateBottomPadding() + GalleryChromeDefaults.Gap),
+        )
+      }
+    },
   ) {
     if (state.editing) {
       collectionsEditItems(state, onReorder, onSetShown)
       return@FluidScreen
     }
-    item(key = "status") { statusHeader() }
+    // Senza la capsula (`:app` che non passa ancora [connection]) resta la riga dello stato di prima.
+    if (connection == null) item(key = "status") { statusHeader() }
     if (state.visible.isEmpty()) {
       item(key = "all-hidden") {
         CollectionEmptyState(

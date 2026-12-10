@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +42,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.RestartAlt
 
 /**
  * La cartella della famiglia sul NAS per la guida "ricominciare da zero" (ON-6): l'indirizzo e l'area comune salvati
@@ -97,7 +97,7 @@ internal fun StartOverGuideScreen(familyFolder: String?, onBack: () -> Unit) {
         value = stringResource(R.string.family_startover_value),
         title = stringResource(R.string.family_startover_hero_title),
         description = stringResource(R.string.family_startover_hero_detail),
-        icon = Icons.Rounded.RestartAlt,
+        icon = FluidIcons.RestartAlt,
       )
     }
     item {

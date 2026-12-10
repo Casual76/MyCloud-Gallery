@@ -1,5 +1,13 @@
 package dev.pampa.mycloudgallery.feature.backup.settings
 
+import dev.antigravity.fluidengine.ui.fluid.icons.Bedtime
+import dev.antigravity.fluidengine.ui.fluid.icons.Bolt
+import dev.antigravity.fluidengine.ui.fluid.icons.CalendarMonth
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryBatteryGuard
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryBatteryGuardNote
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
@@ -17,15 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +62,7 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.BatteryChargingFull
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.feature.backup.BackupDimens
 import dev.pampa.mycloudgallery.core.designsystem.R as DesignR
@@ -143,20 +143,10 @@ internal fun BackupSettingsScreen(
     onBack = onBack,
     backdropOut = backdropOut,
     hostPadding = hostPadding,
-  ) { insets ->
-    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-      CompositionLocalProvider(LocalFluidItemSpacing provides BackupDimens.BlockGap) {
-        LazyColumn(
-          modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
-          contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
-          verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
-        ) {
-          sourcesSection(state, actions)
-          folderSection(state, actions)
-          rulesSection(state, actions)
-        }
-      }
-    }
+  ) {
+    sourcesSection(state, actions)
+    folderSection(state, actions)
+    rulesSection(state, actions)
   }
 }
 
@@ -276,10 +266,10 @@ private fun LazyListScope.folderSection(state: SettingsUi, actions: SettingsActi
 private fun FolderPath(device: String) {
   val description = stringResource(R.string.backup_settings_folder_path_description, device)
   val steps = listOf(
-    PathStep(Icons.Rounded.Lock, stringResource(R.string.backup_settings_folder_path_private)),
-    PathStep(Icons.Rounded.PhoneAndroid, device),
-    PathStep(Icons.Rounded.CalendarMonth, stringResource(R.string.backup_settings_folder_path_year)),
-    PathStep(Icons.Rounded.CalendarMonth, stringResource(R.string.backup_settings_folder_path_month)),
+    PathStep(FluidIcons.Lock, stringResource(R.string.backup_settings_folder_path_private)),
+    PathStep(FluidIcons.PhoneAndroid, device),
+    PathStep(FluidIcons.CalendarMonth, stringResource(R.string.backup_settings_folder_path_year)),
+    PathStep(FluidIcons.CalendarMonth, stringResource(R.string.backup_settings_folder_path_month)),
   )
   androidx.compose.foundation.layout.FlowRow(
     modifier = Modifier
@@ -292,7 +282,7 @@ private fun FolderPath(device: String) {
     steps.forEachIndexed { index, step ->
       if (index > 0) {
         Icon(
-          imageVector = Icons.Rounded.ChevronRight,
+          imageVector = FluidIcons.ChevronRight,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.size(BackupDimens.CountGlyph).align(Alignment.CenterVertically),
@@ -332,7 +322,7 @@ private fun LazyListScope.rulesSection(state: SettingsUi, actions: SettingsActio
         FluidListRow(
           title = stringResource(R.string.backup_settings_protect_title),
           subtitle = "",
-          leading = { GalleryIconTile(icon = Icons.Rounded.Bolt, family = GalleryIconFamily.Backup) },
+          leading = { GalleryIconTile(icon = FluidIcons.Bolt, family = GalleryIconFamily.Backup) },
           leadingTile = false,
           badge = { FluidSwitch(checked = on, onCheckedChange = null) },
           disclosure = false,
@@ -376,12 +366,12 @@ private fun LazyListScope.rulesSection(state: SettingsUi, actions: SettingsActio
 private fun WhenRow(guardBound: Boolean = false, needsPower: Boolean = false) {
   val title = stringResource(R.string.backup_settings_when_title)
   val factors = listOfNotNull(
-    Triple(Icons.Rounded.Bedtime, GalleryIconFamily.Search, stringResource(R.string.backup_settings_when_night)),
-    Triple(Icons.Rounded.Wifi, GalleryIconFamily.Network, stringResource(R.string.backup_settings_when_wifi)),
+    Triple(FluidIcons.Bedtime, GalleryIconFamily.Search, stringResource(R.string.backup_settings_when_night)),
+    Triple(FluidIcons.Wifi, GalleryIconFamily.Network, stringResource(R.string.backup_settings_when_wifi)),
     // Senza il controllo il segno della batteria di sempre; con il controllo «in carica», se il backup normale lavora solo in carica (con «Notte», di serie).
     when {
-      !guardBound -> Triple(Icons.Rounded.BatteryChargingFull, GalleryIconFamily.Places, stringResource(R.string.backup_settings_when_battery))
-      needsPower -> Triple(Icons.Rounded.BatteryChargingFull, GalleryIconFamily.Places, stringResource(R.string.backup_settings_when_charging))
+      !guardBound -> Triple(FluidIcons.BatteryChargingFull, GalleryIconFamily.Places, stringResource(R.string.backup_settings_when_battery))
+      needsPower -> Triple(FluidIcons.BatteryChargingFull, GalleryIconFamily.Places, stringResource(R.string.backup_settings_when_charging))
       else -> null
     },
   )

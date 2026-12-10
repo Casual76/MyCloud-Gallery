@@ -42,6 +42,10 @@ dependencies {
   // Fase 5A (P0, docs/fase5-progetto.md §1.3): la voce "Backup" delle Impostazioni (`backup/**`, P5) con lo stato del backup
   // (`BackupStatus`, core-backup/contract); la pagina e' di feature-backup, che si apre con una callback di :app.
   implementation project(':core-backup')
+  // Fase 6A (D-R35-4, F10.8): la riga «Account Pampa» (`PampaAccountRow`) e il tema comune di Pampa Store per la pagina Aspetto. `engine-account-ui`
+  // porta `engine-account` (api: `PampaAccount`, `PampaAppearance`), che porta `engine-storage` (api: `EngineLocalAppearance`, la regola F8.78).
+  // Nessuna rete: `engine-account` parla solo con lo Store firmato come l'app. `EngineSettingsStore` (e il suo `ServiceLoader`) la galleria non lo usa.
+  api project(':engine-account-ui')
 
   implementation appDeps.hiltAndroid
   ksp appDeps.hiltCompiler

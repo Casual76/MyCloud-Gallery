@@ -95,6 +95,13 @@ object AccountNamesAsIs : AlbumPeople {
  */
 fun interface AlbumMembers {
   suspend fun addedBy(album: AlbumId, media: MediaId): AccountId?
+
+  /**
+   * Wave 3 (Cantiere 8): chi partecipa all'album condiviso [album], per il mosaico dei membri della testata (`FluidAvatarStack`): gli account che
+   * vi hanno aggiunto qualcosa, senza ripetizioni. Il creatore (e l'erede) li aggiunge la pagina, che li sa gia'. Solo account, mai quali media:
+   * un elemento nascosto non dice niente di se'. Vuoto = non si sa (album personale, replica non pronta). Mai nei log.
+   */
+  suspend fun participants(album: AlbumId): List<AccountId> = emptyList()
 }
 
 /** Nessuno sa chi ha aggiunto cosa: la riga "Aggiunta da" non compare. */

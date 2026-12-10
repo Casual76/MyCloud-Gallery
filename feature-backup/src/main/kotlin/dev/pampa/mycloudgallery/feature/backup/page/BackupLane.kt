@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -36,6 +32,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.Photo
 import kotlinx.coroutines.awaitCancellation
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
@@ -116,12 +116,12 @@ internal fun BackupLane(live: BackupLive, status: BackupStatus, still: Boolean =
         ) {
           val bitmap = request?.let { covers.loader.image(it.key, it.ref).value }
           if (bitmap != null) Image(bitmap, null, Modifier.fillMaxSize().drawWithContent { if (covers.allows(id)) drawContent() }, contentScale = ContentScale.Crop)
-          else Icon(Icons.Rounded.Photo, null, Modifier.align(Alignment.Center).size(BackupDimens.RowGlyph), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-          if (slot < 0) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.BottomEnd).size(BackupDimens.LaneMark), tint = MaterialTheme.colorScheme.primary)
+          else Icon(FluidIcons.Photo, null, Modifier.align(Alignment.Center).size(BackupDimens.RowGlyph), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (slot < 0) Icon(FluidIcons.Filled.CheckCircle, null, Modifier.align(Alignment.BottomEnd).size(BackupDimens.LaneMark), tint = MaterialTheme.colorScheme.primary)
         }
       }
       if (active.isEmpty()) Box(Modifier.size(BackupDimens.LaneCurrent), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.CloudUpload, null, Modifier.size(BackupDimens.HeroCenterGlyph), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(FluidIcons.CloudUpload, null, Modifier.size(BackupDimens.HeroCenterGlyph), tint = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     },
   ) { measurables, constraints ->

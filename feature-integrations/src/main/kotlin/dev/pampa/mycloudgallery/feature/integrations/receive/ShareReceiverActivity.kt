@@ -19,13 +19,14 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.pampa.mycloudgallery.core.backup.contract.IncomingOrigin
 import dev.pampa.mycloudgallery.core.backup.contract.IncomingStream
-import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAppearanceTheme
 import dev.pampa.mycloudgallery.feature.integrations.contract.IntegrationPorts
 import dev.pampa.mycloudgallery.feature.integrations.drag.DropHandoff
 import dev.pampa.mycloudgallery.feature.integrations.picker.OverlayShield
 import dev.pampa.mycloudgallery.feature.integrations.picker.UnlockFailure
 import dev.pampa.mycloudgallery.feature.integrations.share.FlowCounters
 import dev.pampa.mycloudgallery.feature.integrations.share.ReceiveCounter
+import dev.pampa.mycloudgallery.feature.integrations.theme.IntegrationsAppearance
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -113,8 +114,10 @@ class ShareReceiverActivity : FragmentActivity() {
       },
     )
 
+    val appearance = IntegrationsAppearance.of(this)
     setContent {
-      MyCloudGalleryTheme {
+      // Revisione della Wave 3 (M1): l'aspetto scelto in Impostazioni › Aspetto, come nella MainActivity.
+      GalleryAppearanceTheme(appearance) {
         val ui by model.ui.collectAsStateWithLifecycle()
         val actions = remember(model) {
           ReceiveActions(

@@ -5,20 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.Undo
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +39,17 @@ import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
 import dev.pampa.mycloudgallery.feature.albums.ui.OptionRow
 import dev.pampa.mycloudgallery.feature.albums.ui.SectionNote
+import dev.antigravity.fluidengine.ui.fluid.icons.Edit
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.antigravity.fluidengine.ui.fluid.icons.KeyboardArrowDown
+import dev.antigravity.fluidengine.ui.fluid.icons.KeyboardArrowUp
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.SwapVert
+import dev.antigravity.fluidengine.ui.fluid.icons.Undo
+import dev.pampa.mycloudgallery.core.designsystem.icons.LinkOff
 
 // I FOGLI DELLA PAGINA DI UN ALBUM (Fase 7, P10): il menu di un elemento, l'ordine, il nome, le conferme e i permessi. Tutti sul guscio dei fogli di
 // conferma del design system (vetro, tocchi oscurati scartati): un foglio dice cosa succede, ha un bottone che lo fa e uno per rinunciare, e
@@ -73,7 +70,7 @@ internal fun ItemMenuSheet(
   GalleryConfirmSheet(visible = menu != null, onDismissRequest = onDismiss, paneTitle = stringResource(R.string.album_item_menu_title)) {
     val current = menu ?: return@GalleryConfirmSheet
     GallerySheetScaffold(
-      icon = Icons.Rounded.PhotoLibrary,
+      icon = FluidIcons.PhotoLibrary,
       tone = GallerySheetTone.Brand,
       title = stringResource(R.string.album_item_menu_title),
       message = current.addedBy?.let { stringResource(R.string.album_item_added_by, creatorName(it)) },
@@ -84,23 +81,23 @@ internal fun ItemMenuSheet(
               add {
                 FluidListRow(
                   title = stringResource(if (current.isCover) R.string.album_item_is_cover else R.string.album_item_cover), subtitle = "", tone = FluidTone.Primary, disclosure = false,
-                  leading = { Icon(Icons.Rounded.Image, contentDescription = null) }, onClick = if (current.isCover) null else ({ onSetCover(current.media) }),
+                  leading = { Icon(FluidIcons.Image, contentDescription = null) }, onClick = if (current.isCover) null else ({ onSetCover(current.media) }),
                 )
               }
             }
             if (current.actions.reorder) {
-              add { ItemRow(Icons.Rounded.KeyboardArrowUp, R.string.album_item_to_start, 0) { onMoveToStart(current.media) } }
-              add { ItemRow(Icons.Rounded.KeyboardArrowDown, R.string.album_item_to_end, 0) { onMoveToEnd(current.media) } }
+              add { ItemRow(FluidIcons.KeyboardArrowUp, R.string.album_item_to_start, 0) { onMoveToStart(current.media) } }
+              add { ItemRow(FluidIcons.KeyboardArrowDown, R.string.album_item_to_end, 0) { onMoveToEnd(current.media) } }
             }
             if (current.actions.removeFromAlbum) {
               add {
                 ItemRow(
-                  Icons.Rounded.Undo, if (current.removeIsExclude) R.string.album_item_exclude else R.string.album_item_remove,
+                  FluidIcons.Undo, if (current.removeIsExclude) R.string.album_item_exclude else R.string.album_item_remove,
                   if (current.removeIsExclude) R.string.album_item_exclude_detail else R.string.album_item_remove_detail,
                 ) { onRemove(current.media) }
               }
             }
-            if (current.actions.bringBack) add { ItemRow(Icons.Rounded.LinkOff, R.string.album_item_bring_back, R.string.album_item_bring_back_detail, FluidTone.Warning) { onBringBack(current.media) } }
+            if (current.actions.bringBack) add { ItemRow(FluidIcons.LinkOff, R.string.album_item_bring_back, R.string.album_item_bring_back_detail, FluidTone.Warning) { onBringBack(current.media) } }
           }
           rows.forEachIndexed { index, row ->
             if (index > 0) FluidListDivider()
@@ -126,7 +123,7 @@ private fun ItemRow(icon: ImageVector, title: Int, detail: Int, tone: FluidTone 
 internal fun SortSheet(visible: Boolean, current: AlbumSort, onSelect: (AlbumSort) -> Unit, onDismiss: () -> Unit) {
   GalleryConfirmSheet(visible = visible, onDismissRequest = onDismiss, paneTitle = stringResource(R.string.album_sort_title)) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.SwapVert,
+      icon = FluidIcons.SwapVert,
       tone = GallerySheetTone.Brand,
       title = stringResource(R.string.album_sort_title),
       message = null,
@@ -149,7 +146,7 @@ internal fun RenameSheet(visible: Boolean, current: String, onRename: (String) -
   GalleryConfirmSheet(visible = visible, onDismissRequest = onDismiss, paneTitle = stringResource(R.string.album_rename_title)) {
     var text by rememberSaveable(current) { mutableStateOf(current) }
     GallerySheetScaffold(
-      icon = Icons.Rounded.Edit,
+      icon = FluidIcons.Edit,
       tone = GallerySheetTone.Brand,
       title = stringResource(R.string.album_rename_title),
       message = null,
@@ -209,7 +206,7 @@ internal fun PermissionsSheet(
     val current = info ?: return@GalleryConfirmSheet
     val who = if (current.mine) stringResource(R.string.album_permissions_creator_you) else stringResource(R.string.album_permissions_creator, creatorName ?: current.creator.value)
     GallerySheetScaffold(
-      icon = Icons.Rounded.Lock,
+      icon = FluidIcons.Lock,
       tone = GallerySheetTone.Brand,
       title = stringResource(R.string.album_permissions_title),
       message = who,
@@ -225,7 +222,7 @@ internal fun PermissionsSheet(
           } else {
             FluidListRow(
               title = stringResource(AlbumText.level(current.level)), subtitle = stringResource(AlbumText.levelDetail(current.level)), tone = FluidTone.Info, disclosure = false,
-              leading = { Icon(Icons.Rounded.Group, contentDescription = null) },
+              leading = { Icon(FluidIcons.Group, contentDescription = null) },
             )
           }
         }

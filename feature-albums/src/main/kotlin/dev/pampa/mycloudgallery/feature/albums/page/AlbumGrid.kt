@@ -212,10 +212,12 @@ internal fun FollowGridWindow(
   listState: LazyListState,
   thumbnails: AlbumThumbnails,
   grids: List<GridWindowSource>,
+  /** Wave 3 (Cantiere 8): le miniature fuori dalle griglie che la pagina mostra sempre (la copertina della testata), prima delle celle. */
+  extra: List<ThumbRequest> = emptyList(),
 ) {
-  LaunchedEffect(listState, thumbnails, grids) {
+  LaunchedEffect(listState, thumbnails, grids, extra) {
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.distinctUntilChanged().collect { keys ->
-      val visible = ArrayList<ThumbRequest>()
+      val visible = ArrayList<ThumbRequest>(extra)
       val ahead = ArrayList<ThumbRequest>()
       for (source in grids) {
         val rows = keys.mapNotNull { key -> (key as? String)?.takeIf { it.startsWith(source.keyPrefix + "-") }?.substringAfterLast('-')?.toIntOrNull() }

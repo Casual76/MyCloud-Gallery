@@ -4,19 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Celebration
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.MotionPhotosOn
-import androidx.compose.material.icons.rounded.Panorama
-import androidx.compose.material.icons.rounded.Photo
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Screenshot
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,6 +24,19 @@ import dev.pampa.mycloudgallery.core.search.contract.SearchMediaType
 import dev.pampa.mycloudgallery.core.search.contract.SearchText
 import dev.pampa.mycloudgallery.core.search.contract.Suggestion
 import dev.pampa.mycloudgallery.feature.search.contract.SearchThumbnails
+import dev.antigravity.fluidengine.ui.fluid.icons.CalendarMonth
+import dev.antigravity.fluidengine.ui.fluid.icons.Description
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.antigravity.fluidengine.ui.fluid.icons.Screenshot
+import dev.pampa.mycloudgallery.core.designsystem.icons.Celebration
+import dev.pampa.mycloudgallery.core.designsystem.icons.MotionPhotosOn
+import dev.pampa.mycloudgallery.core.designsystem.icons.Panorama
+import dev.pampa.mycloudgallery.core.designsystem.icons.Photo
+import dev.pampa.mycloudgallery.core.designsystem.icons.Videocam
 
 // IL TONDO DI UN SUGGERIMENTO (I2). «Anteprima > icona > parola»: la foto del primo risultato (la miniatura della Libreria, la stessa cache e le stesse
 // porte della griglia), il volto di una persona (dal cancello dei volti), e solo se non c'e' niente il segno del suo tipo sul colore della sua famiglia
@@ -58,27 +58,27 @@ internal const val SuggestionKeepOwner: String = "ricerca-suggerimenti"
 
 /** Il segno e la famiglia di un suggerimento senza anteprima. */
 internal fun glyphOf(suggestion: Suggestion): Pair<ImageVector, GalleryIconFamily> = when (suggestion) {
-  is Suggestion.Recent -> Icons.Rounded.History to GalleryIconFamily.Search
-  is Suggestion.PlaceSuggestion -> Icons.Rounded.Place to GalleryIconFamily.Places
-  is Suggestion.PersonSuggestion -> Icons.Rounded.Face to GalleryIconFamily.People
+  is Suggestion.Recent -> FluidIcons.History to GalleryIconFamily.Search
+  is Suggestion.PlaceSuggestion -> FluidIcons.LocationOn to GalleryIconFamily.Places
+  is Suggestion.PersonSuggestion -> FluidIcons.Face to GalleryIconFamily.People
   is Suggestion.Type -> Pair(
     when (suggestion.type) {
-      SearchMediaType.PHOTO -> Icons.Rounded.Photo
-      SearchMediaType.VIDEO -> Icons.Rounded.Videocam
-      SearchMediaType.SCREENSHOT -> Icons.Rounded.Screenshot
-      SearchMediaType.PANORAMA -> Icons.Rounded.Panorama
-      SearchMediaType.MOTION_PHOTO -> Icons.Rounded.MotionPhotosOn
-      SearchMediaType.DOCUMENT -> Icons.Rounded.Description
+      SearchMediaType.PHOTO -> FluidIcons.Photo
+      SearchMediaType.VIDEO -> FluidIcons.Videocam
+      SearchMediaType.SCREENSHOT -> FluidIcons.Screenshot
+      SearchMediaType.PANORAMA -> FluidIcons.Panorama
+      SearchMediaType.MOTION_PHOTO -> FluidIcons.MotionPhotosOn
+      SearchMediaType.DOCUMENT -> FluidIcons.Description
     },
     GalleryIconFamily.Photos,
   )
   is Suggestion.Term -> {
     val first = SearchText.normalize(suggestion.label).substringBefore(' ')
     when {
-      CalendarCompletions.MONTHS.any { SearchText.normalize(it) == first } -> Icons.Rounded.CalendarMonth to GalleryIconFamily.Memories
-      CalendarCompletions.HOLIDAYS.any { SearchText.normalize(it) == SearchText.normalize(suggestion.label) } -> Icons.Rounded.Celebration to GalleryIconFamily.Memories
+      CalendarCompletions.MONTHS.any { SearchText.normalize(it) == first } -> FluidIcons.CalendarMonth to GalleryIconFamily.Memories
+      CalendarCompletions.HOLIDAYS.any { SearchText.normalize(it) == SearchText.normalize(suggestion.label) } -> FluidIcons.Celebration to GalleryIconFamily.Memories
       // Una cosa cercata per contenuto (CU-25: le scintille sono i Ricordi).
-      else -> Icons.Rounded.ImageSearch to GalleryIconFamily.Search
+      else -> FluidIcons.ImageSearch to GalleryIconFamily.Search
     }
   }
 }

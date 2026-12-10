@@ -12,12 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +48,12 @@ import dev.pampa.mycloudgallery.core.security.input.SensitiveClipboard
 import dev.pampa.mycloudgallery.feature.viewer.R
 import dev.pampa.mycloudgallery.feature.viewer.ViewerMessage
 import dev.pampa.mycloudgallery.feature.viewer.findActivity
+import dev.antigravity.fluidengine.ui.fluid.icons.ContentCopy
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Language
+import dev.pampa.mycloudgallery.core.designsystem.icons.Call
+import dev.pampa.mycloudgallery.core.designsystem.icons.Mail
+import dev.pampa.mycloudgallery.core.designsystem.icons.TextFields
 
 /**
  * Il foglio «Testo nella foto» (D46, potenziato in Fase 5A-2 / D-R35-1):
@@ -103,7 +103,7 @@ internal fun LiveTextSheet(
 
   GalleryConfirmSheet(visible = visible, onDismissRequest = onClose, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.TextFields,
+      icon = FluidIcons.TextFields,
       tone = GallerySheetTone.Brand,
       title = title,
       message = null,
@@ -190,10 +190,10 @@ private fun LiveTextEntityChip(
   onClick: () -> Unit,
 ) {
   val icon = when (entity) {
-    is LiveTextEntity.Phone -> Icons.Rounded.Phone
-    is LiveTextEntity.Email -> Icons.Rounded.Email
-    is LiveTextEntity.WebLink -> Icons.Rounded.Language
-    is LiveTextEntity.Iban -> Icons.Rounded.ContentCopy
+    is LiveTextEntity.Phone -> FluidIcons.Call
+    is LiveTextEntity.Email -> FluidIcons.Mail
+    is LiveTextEntity.WebLink -> FluidIcons.Language
+    is LiveTextEntity.Iban -> FluidIcons.ContentCopy
   }
   val label = when (entity) {
     is LiveTextEntity.Iban -> stringResource(R.string.livetext_iban_chip, entity.display)
@@ -276,7 +276,7 @@ internal object SensitiveClipboards {
 @Composable
 internal fun LiveTextReadingNotice(backdrop: GlassBackdropState, modifier: Modifier = Modifier) {
   GalleryViewerNotice(
-    icon = Icons.Rounded.TextFields,
+    icon = FluidIcons.TextFields,
     title = stringResource(R.string.livetext_reading),
     backdrop = backdrop,
     modifier = modifier,

@@ -1,10 +1,5 @@
 package dev.pampa.mycloudgallery.feature.onboarding.steps
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -43,6 +38,10 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.ToggleRow
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.Bedtime
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.BatteryChargingFull
+import dev.pampa.mycloudgallery.core.designsystem.icons.PauseCircle
 
 /** Le tre cose da fare per non far fermare il backup notturno a Samsung (§2.1 passo 10, E-P2, E-P15). */
 internal enum class BatteryAction { UNRESTRICTED, NEVER_SLEEP, UNUSED_PAUSE }
@@ -98,9 +97,9 @@ internal class BatteryActions(
 )
 
 private fun BatteryAction.icon(): ImageVector = when (this) {
-  BatteryAction.UNRESTRICTED -> Icons.Rounded.BatteryChargingFull
-  BatteryAction.NEVER_SLEEP -> Icons.Rounded.Bedtime
-  BatteryAction.UNUSED_PAUSE -> Icons.Rounded.PauseCircle
+  BatteryAction.UNRESTRICTED -> FluidIcons.BatteryChargingFull
+  BatteryAction.NEVER_SLEEP -> FluidIcons.Bedtime
+  BatteryAction.UNUSED_PAUSE -> FluidIcons.PauseCircle
 }
 
 private fun BatteryAction.title(): Int = when (this) {
@@ -150,7 +149,7 @@ internal fun BatteryScreen(
     item(key = "why") {
       NoticeCard(
         tone = NoticeTone.Info,
-        icon = Icons.Rounded.Bedtime,
+        icon = FluidIcons.Bedtime,
         title = stringResource(R.string.battery_why_title),
         bodyBehindInfo = true,
         // CU-37, CU-34: il glifo del passo (la luna), non una seconda «i»; la piastrella della famiglia.

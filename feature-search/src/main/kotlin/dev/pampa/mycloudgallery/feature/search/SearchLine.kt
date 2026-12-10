@@ -1,15 +1,5 @@
 package dev.pampa.mycloudgallery.feature.search
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Spellcheck
-import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -22,6 +12,16 @@ import dev.pampa.mycloudgallery.core.search.contract.SearchReadiness
 import dev.pampa.mycloudgallery.feature.search.contract.SearchScreenState
 import dev.pampa.mycloudgallery.feature.search.contract.SearchThumbnails
 import dev.pampa.mycloudgallery.feature.search.contract.SearchUnavailableReason
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.SearchOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.Spellcheck
+import dev.pampa.mycloudgallery.core.designsystem.icons.TextFields
 
 // LA RIGA SOPRA LA BARRA (H4 della fase H, 11/11; I2 della fase I). La pagina di ricerca aveva gli avvisi a schede, lo stato "nessun risultato" a tutta pagina e
 // quello d'errore con due bottoni; dentro la Libreria c'e' **una riga sola, piccola, sopra la barra**: la cosa piu' importante da dire adesso, e se ha
@@ -102,7 +102,7 @@ internal fun searchLineSpec(line: SearchLine, library: TimelineSnapshot?, thumbn
   is SearchLine.NoResults -> GallerySearchLineSpec(
     description = if (line.text != null) stringResource(R.string.search_line_no_results, line.text) else stringResource(R.string.search_line_no_similar),
     text = GalleryNumbers.format(0),
-    icon = Icons.Rounded.SearchOff,
+    icon = FluidIcons.SearchOff,
   )
   is SearchLine.Similar -> {
     val description = if (line.count == 1) stringResource(R.string.search_chip_similar_label) else pluralStringResource(R.plurals.search_chip_similar_many_label, line.count, line.count)
@@ -113,19 +113,19 @@ internal fun searchLineSpec(line: SearchLine, library: TimelineSnapshot?, thumbn
     } else {
       null
     }
-    GallerySearchLineSpec(description = description, text = text, icon = Icons.Rounded.ImageSearch, art = art)
+    GallerySearchLineSpec(description = description, text = text, icon = FluidIcons.ImageSearch, art = art)
   }
   is SearchLine.Unavailable -> if (line.reason == SearchUnavailableReason.EMPTY_LIBRARY) {
     GallerySearchLineSpec(
       description = stringResource(R.string.search_line_empty_library),
       text = stringResource(R.string.search_unavailable_empty_action),
-      icon = Icons.Rounded.PhotoLibrary,
+      icon = FluidIcons.PhotoLibrary,
     )
   } else {
     GallerySearchLineSpec(
       description = stringResource(R.string.search_line_error),
       text = stringResource(R.string.search_unavailable_error_action),
-      icon = Icons.Rounded.ErrorOutline,
+      icon = FluidIcons.Error,
     )
   }
   is SearchLine.Notice -> noticeLineSpec(line.item)
@@ -137,51 +137,51 @@ private fun noticeLineSpec(item: NoticeItem): GallerySearchLineSpec {
   val percent = progress?.let { stringResource(R.string.search_line_percent, SearchLines.percentOf(it)) }
   return when (item) {
     // In preparazione = la clessidra, e solo quella (regola comune del giro 1).
-    NoticeItem.Preparing -> GallerySearchLineSpec(description = stringResource(R.string.search_preparing), icon = Icons.Rounded.HourglassTop)
+    NoticeItem.Preparing -> GallerySearchLineSpec(description = stringResource(R.string.search_preparing), icon = FluidIcons.HourglassTop)
     is NoticeItem.ModelMissing -> item.fetching?.let { (done, total) ->
       GallerySearchLineSpec(
         description = stringResource(R.string.search_model_fetching, sizeText(done), sizeText(total)),
         text = percent,
-        icon = Icons.Rounded.Download,
+        icon = FluidIcons.Download,
         progress = progress,
       )
     } ?: GallerySearchLineSpec(
       description = stringResource(R.string.search_line_model_missing),
       text = stringResource(R.string.search_line_model_short),
-      icon = Icons.Rounded.Download,
+      icon = FluidIcons.Download,
     )
     is NoticeItem.Typo -> GallerySearchLineSpec(
       description = stringResource(R.string.search_typo, item.searched, item.typed),
       text = stringResource(R.string.search_line_quoted, item.searched),
-      icon = Icons.Rounded.Spellcheck,
+      icon = FluidIcons.Spellcheck,
     )
     NoticeItem.TextReadingOff -> GallerySearchLineSpec(
       description = stringResource(R.string.search_line_text_reading_off),
       text = stringResource(R.string.search_line_text_reading_short),
-      icon = Icons.Rounded.TextFields,
+      icon = FluidIcons.TextFields,
     )
     is NoticeItem.CoveragePartial -> GallerySearchLineSpec(
       description = stringResource(R.string.search_line_coverage_description, GalleryNumbers.format(item.covered), GalleryNumbers.format(item.total)),
       text = percent,
-      icon = Icons.Rounded.ImageSearch,
+      icon = FluidIcons.ImageSearch,
       progress = progress,
     )
     is NoticeItem.CoverageUpdating -> GallerySearchLineSpec(
       description = stringResource(R.string.search_coverage_updating, item.percent),
       text = percent,
-      icon = Icons.Rounded.ImageSearch,
+      icon = FluidIcons.ImageSearch,
       progress = progress,
     )
     is NoticeItem.PeopleProgress -> GallerySearchLineSpec(
       description = stringResource(R.string.search_people_progress, item.percent),
       text = percent,
-      icon = Icons.Rounded.Face,
+      icon = FluidIcons.Face,
       progress = progress,
     )
     is NoticeItem.SimilarWithoutVectors -> GallerySearchLineSpec(
       description = pluralStringResource(R.plurals.search_similar_without_vectors, item.count, item.count),
       text = pluralStringResource(R.plurals.search_line_waiting_short, item.count, item.count),
-      icon = Icons.Rounded.HourglassTop,
+      icon = FluidIcons.HourglassTop,
     )
   }
 }

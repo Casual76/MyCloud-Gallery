@@ -5,8 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,6 +29,8 @@ import dev.pampa.mycloudgallery.feature.memories.contract.PlayerItem
 import dev.pampa.mycloudgallery.feature.memories.contract.PlayerState
 import dev.pampa.mycloudgallery.feature.memories.page.thumbRequestOf
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.PlayCircle
 
 // IL PALCO DELLA PRESENTAZIONE (Fase 9, P9; docs/fase9-progetto.md §2.4, D13): l'immagine di adesso, il suo movimento lento e la dissolvenza fra due
 // elementi. **Solo `graphicsLayer`** (trasformazioni della GPU): nessuna nuova misura del layout a ogni fotogramma; il movimento e le dissolvenze
@@ -110,7 +110,7 @@ internal fun PlayerStage(
     )
     if (item is PlayerItem.Video) {
       Icon(
-        imageVector = Icons.Rounded.PlayCircle,
+        imageVector = FluidIcons.PlayCircle,
         contentDescription = null,
         modifier = Modifier.align(Alignment.Center).size(MemoriesDimens.VideoGlyph),
         tint = MaterialTheme.colorScheme.onSurface,

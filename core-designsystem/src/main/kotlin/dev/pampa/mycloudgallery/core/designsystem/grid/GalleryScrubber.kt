@@ -131,6 +131,9 @@ object GalleryScrubberDefaults {
  *
  * Il vetro c'e' solo quando la maniglia si vede: a scrubber nascosto non costa niente.
  *
+ * Wave 3 (MG-04): la griglia della Libreria e delle Raccolte usa `FluidFastScroller` dell'engine (presa e striscia da 48 dp) con
+ * `MediaGridScrubber` di feature-library; questo componente resta per chi lo usa ancora (il catalogo).
+ *
  * @param backdrop il fondale della griglia, che maniglia e bolla rifrangono.
  * @param tint la pellicola di maniglia e bolla (G2: quella del vetro adattivo per un contenuto qualunque); null = la
  *   famiglia `floatingTint`.

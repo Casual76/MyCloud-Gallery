@@ -10,12 +10,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,6 +59,10 @@ import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumFigureState
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
 import dev.pampa.mycloudgallery.feature.albums.ui.SectionNote
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
 
 // L'ELENCO DEGLI ALBUM (Fase 7, P10; docs/fase7-progetto.md §1.5 `AlbumListState`, D21, D33). In stile Foto: una griglia di album, ognuno con la
 // sua copertina quadrata e **sotto** il nome e il conto (mai testo sopra la foto: si legge sempre). Prima i miei e i condivisi, poi gli smart.
@@ -171,8 +169,8 @@ private fun coverRequests(state: AlbumListState.Ready, thumbnails: AlbumThumbnai
 
 private fun LazyListScope.emptyState(handlers: AlbumListHandlers) {
   item(key = "empty") {
-    AlbumFigureState(icon = Icons.Rounded.PhotoAlbum, title = stringResource(R.string.albums_empty_title), detail = stringResource(R.string.albums_empty_detail)) {
-      FluidButton(text = stringResource(R.string.albums_new), onClick = handlers::onCreate, leading = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) })
+    AlbumFigureState(icon = FluidIcons.PhotoAlbum, title = stringResource(R.string.albums_empty_title), detail = stringResource(R.string.albums_empty_detail)) {
+      FluidButton(text = stringResource(R.string.albums_new), onClick = handlers::onCreate, leading = { Icon(imageVector = FluidIcons.Add, contentDescription = null) })
     }
   }
 }
@@ -277,7 +275,7 @@ private fun AlbumCard(
       albumId = album.id,
       modifier = Modifier.fillMaxWidth().aspectRatio(1f),
       shape = ContinuousCornerShape(FluidRadius.Card),
-      glyph = if (album is Album.Smart) Icons.Rounded.AutoAwesome else Icons.Rounded.PhotoAlbum,
+      glyph = if (album is Album.Smart) FluidIcons.AutoAwesome else FluidIcons.PhotoAlbum,
     )
     Text(
       text = album.title,
@@ -306,7 +304,7 @@ private fun LazyListScope.leftAlbums(left: List<Album.Shared>, handlers: AlbumLi
           title = album.title,
           subtitle = stringResource(R.string.albums_left_show_again),
           tone = FluidTone.Info,
-          leading = { Icon(imageVector = Icons.Rounded.Group, contentDescription = null) },
+          leading = { Icon(imageVector = FluidIcons.Group, contentDescription = null) },
           disclosure = false,
           onClick = { handlers.onRejoin(album.id) },
         )
@@ -329,4 +327,4 @@ private fun sortEntries(state: AlbumListState, handlers: AlbumListHandlers): Lis
 
 @Composable
 private fun sortEntry(label: Int, sort: AlbumListSort, current: AlbumListSort?, handlers: AlbumListHandlers): GalleryMenuEntry =
-  GalleryMenuEntry.Item(label = stringResource(label), onClick = { handlers.onSort(sort) }, icon = if (sort == current) Icons.Rounded.Check else null)
+  GalleryMenuEntry.Item(label = stringResource(label), onClick = { handlers.onSort(sort) }, icon = if (sort == current) FluidIcons.Check else null)

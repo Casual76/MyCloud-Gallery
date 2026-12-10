@@ -1,10 +1,5 @@
 package dev.pampa.mycloudgallery.feature.backup.free
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +13,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -75,7 +75,7 @@ internal fun FreeConfirmContent(
   modifier: Modifier = Modifier,
 ) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.CleaningServices,
+    icon = FluidIcons.CleaningServices,
     tone = GallerySheetTone.Caution,
     title = stringResource(R.string.backup_free_confirm_title),
     message = if (plan.itemCount > 0) {
@@ -91,7 +91,7 @@ internal fun FreeConfirmContent(
           title = stringResource(phoneTrashText(R.string.backup_free_confirm_where_title, R.string.backup_free_confirm_where_title_gallery)),
           subtitle = stringResource(phoneTrashText(R.string.backup_free_confirm_where_detail, R.string.backup_free_confirm_where_detail_gallery)),
           tone = FluidTone.Neutral,
-          leading = { Icon(imageVector = Icons.Rounded.Delete, contentDescription = null) },
+          leading = { Icon(imageVector = FluidIcons.Delete, contentDescription = null) },
           disclosure = false,
           titleMaxLines = 2,
         )
@@ -100,7 +100,7 @@ internal fun FreeConfirmContent(
           title = stringResource(R.string.backup_free_confirm_check_title),
           subtitle = stringResource(R.string.backup_free_confirm_check_detail),
           tone = FluidTone.Neutral,
-          leading = { Icon(imageVector = Icons.Rounded.Shield, contentDescription = null) },
+          leading = { Icon(imageVector = FluidIcons.Shield, contentDescription = null) },
           disclosure = false,
           titleMaxLines = 2,
         )
@@ -152,7 +152,7 @@ internal fun FreeConfirmNowContent(
   }
   val title = stringResource(if (second) R.string.backup_free_now_last_title else R.string.backup_free_now_title)
   GallerySheetScaffold(
-    icon = Icons.Rounded.DeleteForever,
+    icon = FluidIcons.DeleteForever,
     tone = GallerySheetTone.Destructive,
     title = title,
     message = if (second) {

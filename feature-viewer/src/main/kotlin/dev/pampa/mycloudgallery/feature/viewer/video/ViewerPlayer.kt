@@ -80,9 +80,30 @@ data class PlayerUiState(
   val hasAudio: Boolean = false,
   val muted: Boolean = false,
   val problem: PlaybackProblem? = null,
+  /**
+   * Wave 3 (Cantiere 8): fin dove il lettore ha gia' i byte (`Player.bufferedPosition`), in millisecondi della sorgente. La barra lo disegna come la
+   * parte gia' caricata della pista ([bufferedFraction]); cambia con il battito della posizione, quindi lo legge solo la barra del video.
+   */
+  val bufferedMs: Long = 0L,
 ) {
   /** La proporzione del video che si vede, o null se ancora non e' nota. */
   val aspect: Float? get() = if (videoWidth > 0 && videoHeight > 0) videoWidth.toFloat() / videoHeight else null
+
+  /**
+   * Wave 3 (Cantiere 8): la frazione del video gia' caricata (0..1) per `GalleryVideoBar(buffered)`. Mai meno della posizione (cio' che si sta
+   * guardando e' caricato per forza), 0 senza una durata (il lettore non sa ancora quanto e' lungo), 1 a video finito.
+   *
+   * Revisione della Wave 3 (M8): solo per un video del NAS ([PlaybackSource.Nas]), che arriva a pezzi. Un video del telefono e' tutto li': 0, niente
+   * parte caricata sulla pista (il contratto di `GalleryVideoBar`), che farebbe pensare che oltre non si possa scorrere.
+   */
+  val bufferedFraction: Float
+    get() {
+      if (source !is PlaybackSource.Nas) return 0f
+      if (durationMs <= 0L) return 0f
+      if (ended) return 1f
+      val loaded = maxOf(bufferedMs, positionMs).coerceIn(0L, durationMs)
+      return (loaded.toDouble() / durationMs).toFloat().coerceIn(0f, 1f)
+    }
 }
 
 /**

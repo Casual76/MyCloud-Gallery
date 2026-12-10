@@ -2,15 +2,6 @@ package dev.pampa.mycloudgallery.feature.search.models
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Article
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.MobileOff
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +29,15 @@ import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.feature.search.R
 import dev.pampa.mycloudgallery.feature.search.contract.SearchSettingsState
 import dev.pampa.mycloudgallery.feature.search.ui.SearchDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.Article
+import dev.pampa.mycloudgallery.core.designsystem.icons.Block
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.MobileOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.PowerSettingsNew
+import dev.pampa.mycloudgallery.core.designsystem.icons.Smartphone
+import dev.pampa.mycloudgallery.core.designsystem.icons.TextFields
 
 // La lettura del testo nelle foto, nella pagina Ricerca e modelli (Fase 6, P8, D41, Q4, Q13): spenta di serie; "Scopri e attiva" porta alla pagina di
 // attivazione (l'unica che puo' dare il consenso); attiva per l'account con "Non su questo dispositivo" e "Spegni". Se il testo della spiegazione e'
@@ -57,12 +57,12 @@ internal fun ReadingBlock(state: SearchSettingsState, handlers: SearchSettingsHa
   val summary = stringResource(readingSummary(reading.state, reading.excludedHere))
   val changedText = stringResource(R.string.models_reading_changed)
   val syncText = stringResource(R.string.models_reading_sync_pending)
-  val activate = ReadingChoice(R.string.models_reading_off_action, Icons.Rounded.PowerSettingsNew, handlers::onOpenActivation)
-  val confirm = ReadingChoice(R.string.models_reading_notice_action, Icons.AutoMirrored.Rounded.Article, handlers::onOpenActivation)
-  val reread = ReadingChoice(R.string.models_reading_changed_action, Icons.AutoMirrored.Rounded.Article, handlers::onOpenActivation)
-  val exclude = ReadingChoice(R.string.models_reading_exclude, Icons.Rounded.MobileOff, handlers::onExcludeThisDevice)
-  val include = ReadingChoice(R.string.models_reading_include, Icons.Rounded.Smartphone, handlers::onIncludeThisDevice)
-  val disable = ReadingChoice(R.string.models_reading_disable, Icons.Rounded.Block) { disabling = true }
+  val activate = ReadingChoice(R.string.models_reading_off_action, FluidIcons.PowerSettingsNew, handlers::onOpenActivation)
+  val confirm = ReadingChoice(R.string.models_reading_notice_action, FluidIcons.Article, handlers::onOpenActivation)
+  val reread = ReadingChoice(R.string.models_reading_changed_action, FluidIcons.Article, handlers::onOpenActivation)
+  val exclude = ReadingChoice(R.string.models_reading_exclude, FluidIcons.MobileOff, handlers::onExcludeThisDevice)
+  val include = ReadingChoice(R.string.models_reading_include, FluidIcons.Smartphone, handlers::onIncludeThisDevice)
+  val disable = ReadingChoice(R.string.models_reading_disable, FluidIcons.Block) { disabling = true }
   // La scelta principale (null: niente da fare, tutto dietro il tocco) e tutte le scelte, la principale per prima.
   val (primary, choices) = when (val s = reading.state) {
     // R8: l'esclusione si da' anche da spenta, prima che qualcuno accenda la lettura da un altro dispositivo.
@@ -84,7 +84,7 @@ internal fun ReadingBlock(state: SearchSettingsState, handlers: SearchSettingsHa
     FluidListRow(
       title = title,
       subtitle = stringResource(readingShort(reading.state, reading.excludedHere)),
-      leading = { GalleryIconTile(icon = Icons.Rounded.TextFields, family = GalleryIconFamily.Search, status = readingMark(reading.state), statusDescription = null) },
+      leading = { GalleryIconTile(icon = FluidIcons.TextFields, family = GalleryIconFamily.Search, status = readingMark(reading.state), statusDescription = null) },
       leadingTile = false,
       disclosure = true,
       titleMaxLines = 2,
@@ -96,7 +96,7 @@ internal fun ReadingBlock(state: SearchSettingsState, handlers: SearchSettingsHa
       FluidListRow(
         title = stringResource(R.string.models_reading_changed_short),
         subtitle = "",
-        leading = { GalleryIconTile(icon = Icons.Rounded.Warning, family = GalleryIconFamily.Search, status = GalleryIconStatus.Attention, statusDescription = null) },
+        leading = { GalleryIconTile(icon = FluidIcons.Warning, family = GalleryIconFamily.Search, status = GalleryIconStatus.Attention, statusDescription = null) },
         leadingTile = false,
         disclosure = false,
         titleMaxLines = 2,
@@ -109,7 +109,7 @@ internal fun ReadingBlock(state: SearchSettingsState, handlers: SearchSettingsHa
       FluidListRow(
         title = stringResource(R.string.models_reading_sync_short),
         subtitle = "",
-        leading = { GalleryIconTile(icon = Icons.Rounded.HourglassTop, family = GalleryIconFamily.Network, statusDescription = null) },
+        leading = { GalleryIconTile(icon = FluidIcons.HourglassTop, family = GalleryIconFamily.Network, statusDescription = null) },
         leadingTile = false,
         disclosure = false,
         titleMaxLines = 2,
@@ -127,7 +127,7 @@ internal fun ReadingBlock(state: SearchSettingsState, handlers: SearchSettingsHa
       title = stringResource(R.string.models_section_reading),
       message = summary + "\n\n" + stringResource(R.string.models_reading_other_devices),
       onDismiss = { open = false },
-      icon = Icons.Rounded.TextFields,
+      icon = FluidIcons.TextFields,
     ) {
       choices.forEach { choice -> ActionButton(stringResource(choice.label), choice.icon, onClick = { open = false; choice.run() }, fill = true) }
     }
@@ -136,7 +136,7 @@ internal fun ReadingBlock(state: SearchSettingsState, handlers: SearchSettingsHa
     val title = stringResource(R.string.models_reading_disable_title)
     GalleryConfirmSheet(visible = true, onDismissRequest = { disabling = false }, paneTitle = title) {
       GallerySheetScaffold(
-        icon = Icons.Rounded.TextFields,
+        icon = FluidIcons.TextFields,
         tone = GallerySheetTone.Caution,
         title = title,
         message = stringResource(R.string.models_reading_disable_message),

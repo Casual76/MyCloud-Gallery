@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +34,8 @@ import dev.pampa.mycloudgallery.feature.memories.R
 import dev.pampa.mycloudgallery.feature.memories.contract.MemoriesMessage
 import dev.pampa.mycloudgallery.feature.memories.contract.UndoKind
 import dev.pampa.mycloudgallery.feature.memories.contract.UndoOffer
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // Le PARTI COMUNI delle schermate dei ricordi (Fase 9, P9): il segno di una scelta, una riga a scelta singola, "Annulla" per 10 secondi, i messaggi.
 // Solo componenti dell'engine e del design system (G2); nessun colore, raggio o dimensione di testo scritti a mano (NoHandWrittenStyleTest).
@@ -59,7 +59,7 @@ internal fun RadioMark(selected: Boolean) {
     contentAlignment = Alignment.Center,
   ) {
     if (selected) {
-      Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(MemoriesDimens.RadioCheck), tint = scheme.onPrimary)
+      Icon(imageVector = FluidIcons.Check, contentDescription = null, modifier = Modifier.size(MemoriesDimens.RadioCheck), tint = scheme.onPrimary)
     }
   }
 }

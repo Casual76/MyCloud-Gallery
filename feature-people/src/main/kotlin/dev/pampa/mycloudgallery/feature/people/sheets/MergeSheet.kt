@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CallMerge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +38,8 @@ import dev.pampa.mycloudgallery.feature.people.ui.PeopleDimens
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleText
 import dev.pampa.mycloudgallery.feature.people.ui.PersonAvatar
 import dev.pampa.mycloudgallery.feature.people.ui.RadioMark
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.CallMerge
 
 // IL FOGLIO DELL'UNIONE (Fase 8, P9; docs/fase8-progetto.md §1.5 `MergeSheetState`, §2.6 "Unisci" e "Proposte", E-F23, D22, D24). Un foglio di
 // vetro del design system che cambia contenuto con lo stato: si sceglie con chi unire, si sceglie quale nome tenere (con due nomi), si
@@ -92,7 +92,7 @@ internal fun MergeSheet(ui: MergeUi?, crops: PeopleCrops, handlers: MergeHandler
 private fun ChooseContent(title: String, sheet: MergeSheetState.Choose, crops: PeopleCrops, handlers: MergeHandlers) {
   val resources = LocalContext.current.resources
   GallerySheetScaffold(
-    icon = Icons.Rounded.CallMerge,
+    icon = FluidIcons.CallMerge,
     tone = GallerySheetTone.Brand,
     title = title,
     message = stringResource(R.string.persone_merge_choose_message),
@@ -107,7 +107,7 @@ private fun ChooseContent(title: String, sheet: MergeSheetState.Choose, crops: P
             disclosure = false,
             selected = chosen,
             onClick = { handlers.onToggleCandidate(card.id) },
-            leading = { PersonAvatar(card.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow)) },
+            leading = { PersonAvatar(card.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow), name = card.name, key = card.id.value) },
             badge = { FluidSelectionMark(selected = chosen, shape = FluidSelectionMarkShape.Rounded, contentDescription = null) },
             modifier = Modifier.semantics(mergeDescendants = true) {
               role = Role.Checkbox
@@ -131,7 +131,7 @@ private fun ChooseContent(title: String, sheet: MergeSheetState.Choose, crops: P
 private fun PickNameContent(title: String, sheet: MergeSheetState.PickName, crops: PeopleCrops, handlers: MergeHandlers) {
   val resources = LocalContext.current.resources
   GallerySheetScaffold(
-    icon = Icons.Rounded.CallMerge,
+    icon = FluidIcons.CallMerge,
     tone = GallerySheetTone.Brand,
     title = title,
     message = stringResource(R.string.persone_merge_pick_message),
@@ -146,7 +146,7 @@ private fun PickNameContent(title: String, sheet: MergeSheetState.PickName, crop
             disclosure = false,
             selected = chosen,
             onClick = { handlers.onPick(card.id) },
-            leading = { PersonAvatar(card.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow)) },
+            leading = { PersonAvatar(card.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow), name = card.name, key = card.id.value) },
             badge = { FluidSelectionMark(selected = chosen, shape = FluidSelectionMarkShape.Circle, contentDescription = null) },
             modifier = Modifier.semantics(mergeDescendants = true) {
               role = Role.RadioButton
@@ -182,7 +182,7 @@ private fun ConfirmContent(title: String, sheet: MergeSheetState.Confirm, busy: 
     else -> stringResource(R.string.persone_merge_keeps_none)
   }
   GallerySheetScaffold(
-    icon = Icons.Rounded.CallMerge,
+    icon = FluidIcons.CallMerge,
     tone = GallerySheetTone.Brand,
     title = title,
     message = message,
@@ -219,7 +219,7 @@ private fun ConfirmContent(title: String, sheet: MergeSheetState.Confirm, busy: 
 private fun FaceWithName(card: PersonCard, crops: PeopleCrops, modifier: Modifier) {
   val resources = LocalContext.current.resources
   Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(PeopleDimens.TightGap)) {
-    PersonAvatar(card.cover, crops, PeopleDimens.AvatarSheet, Modifier.size(PeopleDimens.AvatarSheet))
+    PersonAvatar(card.cover, crops, PeopleDimens.AvatarSheet, Modifier.size(PeopleDimens.AvatarSheet), name = card.name, key = card.id.value)
     Text(
       text = card.name ?: resources.getString(R.string.persone_unnamed_short),
       style = MaterialTheme.typography.titleSmall,

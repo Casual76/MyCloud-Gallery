@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +34,8 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeIconButton
 import dev.pampa.mycloudgallery.core.imaging.contract.ViewerImageState
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // CONFRONTO ORIGINALE / ATTUALE (`FluidBeforeAfter`, F8.15; Fase 2 Blocco 2E): attivato da «Vedi originale»
 // nel menu ⋮ quando il media ha almeno due versioni e l'originale non e' quella corrente. Blocca il pager sotto,
@@ -81,7 +81,7 @@ internal fun ViewerBeforeAfterOverlay(
     // Il tasto di chiusura sta in una fascia dedicata sopra la tendina: nessuna sovrapposizione con la capsula «ORIGINALE».
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
       GalleryChromeIconButton(
-        icon = Icons.Rounded.Close,
+        icon = FluidIcons.Close,
         contentDescription = stringResource(R.string.viewer_compare_close),
         onClick = onClose,
         modifier = Modifier.align(Alignment.CenterStart),

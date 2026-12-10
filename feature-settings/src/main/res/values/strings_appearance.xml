@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!--
+    Wave 3 (Cantiere 8, punto 4; Fase 6A, D-R35-4). L'ordine delle sezioni della pagina principale: Backup, Foto, Aspetto, Privacy, Famiglia, NAS,
+    Avanzate. Le parole della sezione Aspetto dell'engine (tema, nero assoluto, accento, aptica, vetro, «Da Pampa Store») sono quelle italiane
+    dell'engine (D-R35-7: l'app e' solo in italiano), passate dal codice: qui solo cio' che la galleria aggiunge.
+  -->
+  <string name="settings_section_appearance">Aspetto</string>
+  <string name="settings_section_nas">NAS</string>
+  <string name="settings_appearance">Aspetto</string>
+
+  <!-- La pagina Aspetto -->
+  <string name="appearance_title">Aspetto</string>
+  <string name="appearance_footnote">Valgono su questo telefono. Con il vetro più trasparente i tasti non sfocano lo sfondo: sui telefoni meno potenti l’app resta più leggera.</string>
+</resources>

@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +25,8 @@ import dev.pampa.mycloudgallery.feature.search.R
 import dev.pampa.mycloudgallery.feature.search.contract.AnalysisFlow
 import dev.pampa.mycloudgallery.feature.search.contract.SearchThumbnails
 import dev.pampa.mycloudgallery.feature.search.ui.SearchDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
 
 // LA PAGINA "ANALISI DELLE FOTO" (Pacchetto X; grafica XU, 12/11/2026). Due pezzi e basta:
 //  - **la testata**, sorella di quella del Backup ([AnalysisHero]): anello grande con le foto pronte, il segno dello stato, due parole, una riga, il
@@ -136,7 +136,7 @@ private fun heroButtons(status: LibraryAnalysisStatus, handlers: AnalysisHandler
   }
   // XU2-4 (giro 4): solo dove una richiesta la fa davvero partire (la stessa regola di Ricerca e modelli).
   return if (analyzeNowShown(status)) {
-    listOf(AnalysisHeroButton(stringResource(R.string.models_index_now), Icons.Rounded.PlayArrow, filled = false, onClick = handlers::onAnalyzeNow))
+    listOf(AnalysisHeroButton(stringResource(R.string.models_index_now), FluidIcons.Filled.PlayArrow, filled = false, onClick = handlers::onAnalyzeNow))
   } else {
     emptyList()
   }

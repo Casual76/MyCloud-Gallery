@@ -5,16 +5,8 @@ import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -57,6 +49,14 @@ import dev.pampa.mycloudgallery.feature.settings.ui.Note
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Description
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.QrCodeScanner
+import dev.pampa.mycloudgallery.core.designsystem.icons.AdminPanelSettings
+import dev.pampa.mycloudgallery.core.designsystem.icons.RestartAlt
+import dev.pampa.mycloudgallery.core.designsystem.icons.SwitchAccount
 
 /** Cio' che la pagina del recupero puo' chiedere. */
 internal class RecoveryActions(
@@ -129,7 +129,7 @@ internal fun AdminRecoveryScreen(state: RecoveryUiState, actions: RecoveryAction
           value = stringResource(R.string.recovery_done_value),
           title = stringResource(if (second) R.string.recovery_done_title_second else R.string.recovery_done_title_replace),
           description = stringResource(if (second) R.string.recovery_done_detail_second else R.string.recovery_done_detail_replace),
-          icon = Icons.Rounded.AdminPanelSettings,
+          icon = FluidIcons.AdminPanelSettings,
         )
       }
       item {
@@ -151,7 +151,7 @@ internal fun AdminRecoveryScreen(state: RecoveryUiState, actions: RecoveryAction
         value = stringResource(R.string.recovery_value),
         title = stringResource(if (second) R.string.recovery_hero_title_second else R.string.recovery_hero_title_replace),
         description = stringResource(if (second) R.string.recovery_hero_detail_second else R.string.recovery_hero_detail_replace),
-        icon = if (second) Icons.Rounded.AdminPanelSettings else Icons.Rounded.SwitchAccount,
+        icon = if (second) FluidIcons.AdminPanelSettings else FluidIcons.SwitchAccount,
       )
     }
 
@@ -159,7 +159,7 @@ internal fun AdminRecoveryScreen(state: RecoveryUiState, actions: RecoveryAction
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.Key,
+          icon = FluidIcons.Key,
           title = stringResource(R.string.recovery_unavailable_title),
           tone = GalleryIllustrationTone.Caution,
           fill = false,
@@ -189,7 +189,7 @@ internal fun AdminRecoveryScreen(state: RecoveryUiState, actions: RecoveryAction
             title = stringResource(R.string.family_startover_link),
             subtitle = stringResource(R.string.family_startover_link_detail),
             tone = FluidTone.Danger,
-            leading = { RowTile(Icons.Rounded.RestartAlt) },
+            leading = { RowTile(FluidIcons.RestartAlt) },
             leadingTile = false,
             onClick = guide,
           )
@@ -267,7 +267,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.recoveryPick(state: R
           title = stringResource(R.string.recovery_kit_row, index + 1),
           subtitle = kit.fileName,
           tone = FluidTone.Warning,
-          leading = { RowTile(Icons.Rounded.Description) },
+          leading = { RowTile(FluidIcons.Description) },
           leadingTile = false,
           onClick = { actions.onPickKit(index) },
         )
@@ -367,7 +367,7 @@ private fun StateScanSection(state: RecoveryUiState, actions: RecoveryActions) {
           title = stringResource(R.string.recovery_state_read, state.stateVersion),
           subtitle = stringResource(R.string.recovery_state_read_detail),
           tone = FluidTone.Success,
-          leading = { RowTile(Icons.Rounded.Check) },
+          leading = { RowTile(FluidIcons.Check) },
           leadingTile = false,
           disclosure = false,
         )
@@ -400,7 +400,7 @@ private fun StateScanSection(state: RecoveryUiState, actions: RecoveryActions) {
           onClick = { scanning = true },
           style = FluidButtonStyle.Tinted,
           size = FluidButtonSize.Medium,
-          leading = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer) },
+          leading = { Icon(FluidIcons.QrCodeScanner, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer) },
         )
       }
     }
@@ -417,7 +417,7 @@ private fun OldAdminRow(title: Int, detail: Int, selected: Boolean, onSelect: ()
     onClick = onSelect,
     badge = {
       if (selected) {
-        Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.selected), tint = MaterialTheme.colorScheme.primary)
+        Icon(FluidIcons.Check, contentDescription = stringResource(R.string.selected), tint = MaterialTheme.colorScheme.primary)
       }
     },
   )

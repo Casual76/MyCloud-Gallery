@@ -39,6 +39,10 @@ dependencies {
   implementation project(':core-nas')
   implementation project(':core-family')
   implementation project(':core-designsystem')
+  // Fase 6C (D-R35-5): «Segnala un problema» (`engine-feedback`, F8.24) **da solo**: senza `engine-diagnostics` (che puo' parlare HTTP, F8.69) e
+  // senza GitHub. Porta `engine-ui` (gia' qui) ed `engine-ink` (gia' nel build, per segnare lo screenshot). Nessun permesso, nessuna libreria nuova;
+  // il manifest del modulo dichiara solo i `<queries>` di WhatsApp (`com.whatsapp`, `com.whatsapp.w4b`), ammessi in `releaseManifestPolicy`.
+  implementation project(':engine-feedback')
 
   implementation appDeps.hiltAndroid
   ksp appDeps.hiltCompiler

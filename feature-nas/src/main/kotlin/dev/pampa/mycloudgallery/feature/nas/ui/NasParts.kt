@@ -12,12 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +47,12 @@ import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.theme.FluidGroupOpenEdge
 import dev.antigravity.fluidengine.ui.theme.FluidGroupSegment
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
@@ -208,7 +208,7 @@ internal fun NasSelectDot(selected: Boolean, modifier: Modifier = Modifier) {
     contentAlignment = Alignment.Center,
   ) {
     if (selected) {
-      Icon(imageVector = Icons.Rounded.Check, contentDescription = null, tint = s.onPrimary, modifier = Modifier.size(NasDimens.SelectGlyph))
+      Icon(imageVector = FluidIcons.Check, contentDescription = null, tint = s.onPrimary, modifier = Modifier.size(NasDimens.SelectGlyph))
     }
   }
 }
@@ -274,7 +274,7 @@ internal fun NasNoticeLine(
 ) {
   val style = nasToneStyle(notice.tone, MaterialTheme.colorScheme)
   val dismissText = stringResource(R.string.nas_notice_dismiss)
-  val glyph = if (notice.tone == NasTone.Alarm || notice.tone == NasTone.Attention) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle
+  val glyph = if (notice.tone == NasTone.Alarm || notice.tone == NasTone.Attention) FluidIcons.Error else FluidIcons.Filled.CheckCircle
   Row(
     modifier = modifier
       .fillMaxWidth()
@@ -312,7 +312,7 @@ internal fun NasNoticeLine(
         .fluidPressable(onClick = onDismiss, role = Role.Button, focusShape = FluidCapsuleShape),
       contentAlignment = Alignment.Center,
     ) {
-      Icon(imageVector = Icons.Rounded.Close, contentDescription = null, tint = style.glyph)
+      Icon(imageVector = FluidIcons.Close, contentDescription = null, tint = style.glyph)
     }
   }
 }
@@ -328,7 +328,7 @@ internal fun NasTrailingSlot(selecting: Boolean, selected: Boolean, opens: Boole
     when {
       selecting -> NasSelectDot(selected = selected)
       opens -> Icon(
-        imageVector = Icons.Rounded.ChevronRight,
+        imageVector = FluidIcons.ChevronRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(NasDimens.ChevronGlyph),

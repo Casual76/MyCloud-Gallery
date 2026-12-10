@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +41,9 @@ import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionsDimens
 import dev.pampa.mycloudgallery.feature.library.collections.GridEnvironment
 import dev.pampa.mycloudgallery.feature.library.collections.SelectionAction
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
 
 /**
  * La pagina dei **Nascosti** (D17, §2.4): la credenziale di sistema a ogni ingresso con un minuto di tolleranza (E-H3),
@@ -151,7 +151,7 @@ internal fun HiddenScreen(
       onOpenViewer = onOpenViewer,
       empty = {
         CollectionEmptyState(
-          icon = Icons.Rounded.Lock,
+          icon = FluidIcons.Lock,
           title = stringResource(R.string.hidden_empty_title),
         )
       },
@@ -160,7 +160,7 @@ internal fun HiddenScreen(
       contentPadding = contentPadding,
       backdropOut = backdropOut,
       footnote = stringResource(R.string.hidden_footnote),
-      actionsFor = { _, _ -> listOf(SelectionAction(Icons.Rounded.Visibility, R.string.selection_show, onShow)) },
+      actionsFor = { _, _ -> listOf(SelectionAction(FluidIcons.Visibility, R.string.selection_show, onShow)) },
       notice = notice,
       onDismissNotice = onDismissNotice,
     )
@@ -212,7 +212,7 @@ internal fun HiddenClosedPage(
       ) {
         when (state) {
           HiddenUiState.Locked -> CollectionEmptyState(
-            icon = Icons.Rounded.Lock,
+            icon = FluidIcons.Lock,
             title = stringResource(texts.lockedTitle),
             detail = stringResource(texts.lockedDetail),
             actionLabel = stringResource(R.string.hidden_unlock),
@@ -221,7 +221,7 @@ internal fun HiddenClosedPage(
           HiddenUiState.Authenticating -> Waiting(stringResource(R.string.hidden_unlocking))
           HiddenUiState.Loading -> Waiting(stringResource(R.string.hidden_loading))
           HiddenUiState.Failed -> CollectionEmptyState(
-            icon = Icons.Rounded.Lock,
+            icon = FluidIcons.Lock,
             title = stringResource(R.string.hidden_failed_title),
             tone = GalleryIllustrationTone.Caution,
             actionLabel = stringResource(R.string.hidden_retry),
@@ -249,7 +249,7 @@ internal fun HiddenClosedPage(
 private fun DeniedState(texts: GateTexts, reason: HiddenDenial, onUnlock: () -> Unit, onOpenSecuritySettings: () -> Unit) {
   if (reason == HiddenDenial.NO_SCREEN_LOCK) {
     CollectionEmptyState(
-      icon = Icons.Rounded.Lock,
+      icon = FluidIcons.Lock,
       title = stringResource(R.string.hidden_no_screen_lock_title),
       detail = stringResource(R.string.hidden_no_screen_lock_detail),
       tone = GalleryIllustrationTone.Caution,
@@ -266,7 +266,7 @@ private fun DeniedState(texts: GateTexts, reason: HiddenDenial, onUnlock: () -> 
     HiddenDenial.ERROR, HiddenDenial.NO_SCREEN_LOCK -> R.string.hidden_error_detail
   }
   CollectionEmptyState(
-    icon = Icons.Rounded.Lock,
+    icon = FluidIcons.Lock,
     title = stringResource(texts.lockedTitle),
     detail = stringResource(detail),
     tone = if (reason == HiddenDenial.CANCELLED) GalleryIllustrationTone.Brand else GalleryIllustrationTone.Caution,

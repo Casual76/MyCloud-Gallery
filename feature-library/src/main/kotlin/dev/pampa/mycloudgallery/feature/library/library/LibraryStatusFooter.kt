@@ -1,12 +1,5 @@
 package dev.pampa.mycloudgallery.feature.library.library
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,6 +23,13 @@ import dev.pampa.mycloudgallery.feature.library.countText
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.CloudDone
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderShared
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.PauseCircle
+import dev.pampa.mycloudgallery.core.designsystem.icons.VerifiedUser
 
 // Le frasi dello stato del NAS e del backup (G2, docs/grafica-progetto.md §12; Fase 4 §1.5; Fase 5A §1.5, D16). Fino alla beta erano
 // tre voci sorelle in fondo alla Libreria (la rete, il NAS, il backup); **dalla beta (B2) le tre voci non ci sono piu'**: lo stato lo
@@ -78,13 +78,13 @@ internal fun backupFooterNote(status: LibraryBackupStatus): GalleryFooterNote? =
   is LibraryBackupStatus.AllSafe -> GalleryFooterNote(
     tone = GalleryFooterTone.Calm,
     label = stringResource(R.string.backup_footer_all_safe),
-    glyph = Icons.Rounded.GppGood,
+    glyph = FluidIcons.VerifiedUser,
     detail = status.atNasMillis?.let { backupUpdatedAt(it) },
   )
   is LibraryBackupStatus.CompletedWithCommon -> GalleryFooterNote(
     tone = GalleryFooterTone.Attention,
     label = stringResource(R.string.backup_footer_common_only, GalleryNumbers.format(status.items)),
-    glyph = Icons.Rounded.FolderShared,
+    glyph = FluidIcons.FolderShared,
     detail = stringResource(R.string.backup_footer_common_detail),
   )
   // Fase I (BF-6): il primo backup pronto non e' «in coda al prossimo giro»: e' da avviare (tocca a te), e il piede porta alla pagina.
@@ -100,7 +100,7 @@ internal fun backupFooterNote(status: LibraryBackupStatus): GalleryFooterNote? =
       tone = GalleryFooterTone.Waiting,
       label = stringResource(R.string.backup_footer_queued, GalleryNumbers.format(status.items)),
       // CU-33: l'attesa e' la clessidra, sempre.
-      glyph = Icons.Rounded.HourglassTop,
+      glyph = FluidIcons.HourglassTop,
       detail = backupWaitText(status.wait),
     )
   }
@@ -131,7 +131,7 @@ internal fun backupFooterNote(status: LibraryBackupStatus): GalleryFooterNote? =
     tone = GalleryFooterTone.Waiting,
     label = stringResource(if (status.byUser) R.string.library_cloud_paused_label else R.string.library_cloud_interrupted_label),
     // CS-25 (fase I): la pausa ha le due barre, il lavoro fermato da Android (riparte da solo) la clessidra.
-    glyph = if (status.byUser) GalleryIconStatus.Paused.glyph() else Icons.Rounded.HourglassTop,
+    glyph = if (status.byUser) GalleryIconStatus.Paused.glyph() else FluidIcons.HourglassTop,
     detail = stringResource(if (status.byUser) R.string.library_cloud_paused_detail else R.string.library_cloud_interrupted_detail),
   )
   // CA-1 (Fase 10): le scritture ferme dal manifest firmato dicono la loro causa.
@@ -161,7 +161,7 @@ private fun searchNote(status: LibraryBackupStatus.Comparing): GalleryFooterNote
     wait != null -> GalleryFooterNote(
       tone = GalleryFooterTone.Waiting,
       label = stringResource(R.string.backup_footer_comparing_paused),
-      glyph = Icons.Rounded.HourglassTop,
+      glyph = FluidIcons.HourglassTop,
       detail = backupWaitText(wait),
     )
     seen != null -> GalleryFooterNote(
@@ -178,7 +178,7 @@ private fun searchNote(status: LibraryBackupStatus.Comparing): GalleryFooterNote
     else -> GalleryFooterNote(
       tone = GalleryFooterTone.Waiting,
       label = stringResource(R.string.backup_footer_comparing),
-      glyph = Icons.Rounded.HourglassTop,
+      glyph = FluidIcons.HourglassTop,
       detail = stringResource(R.string.backup_footer_search_soon),
     )
   }
@@ -284,13 +284,13 @@ internal fun nasFooterNote(status: LibraryNasStatus): GalleryFooterNote? = when 
   is LibraryNasStatus.UpToDate -> GalleryFooterNote(
     tone = GalleryFooterTone.Calm,
     label = stringResource(R.string.nas_footer_up_to_date),
-    glyph = Icons.Rounded.CloudDone,
+    glyph = FluidIcons.CloudDone,
     detail = updatedAt(status.atNasMillis),
   )
   is LibraryNasStatus.Frozen -> GalleryFooterNote(
     tone = GalleryFooterTone.Alarm,
     label = stringResource(R.string.nas_footer_frozen),
-    glyph = Icons.Rounded.PauseCircle,
+    glyph = FluidIcons.PauseCircle,
     detail = stringResource(
       R.string.nas_footer_frozen_detail,
       stringResource(
@@ -311,7 +311,7 @@ internal fun nasFooterNote(status: LibraryNasStatus): GalleryFooterNote? = when 
     GalleryFooterNote(
       tone = GalleryFooterTone.Attention,
       label = label,
-      glyph = Icons.Rounded.CloudOff,
+      glyph = FluidIcons.CloudOff,
       detail = stringResource(R.string.nas_footer_unavailable_detail),
     )
   }

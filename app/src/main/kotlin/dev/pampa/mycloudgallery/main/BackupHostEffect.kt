@@ -6,8 +6,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +18,8 @@ import androidx.navigation.NavController
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.pampa.mycloudgallery.R
 import dev.pampa.mycloudgallery.backup.AppBackupActions
 import dev.pampa.mycloudgallery.backup.BackupActionsHost
@@ -155,7 +155,7 @@ private fun BackupConfirmSheet(actions: AppBackupActions) {
   val title = stringResource(R.string.backup_confirm_title)
   GalleryConfirmSheet(visible = prompt != null, onDismissRequest = actions::dismissPrompt, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.CloudUpload,
+      icon = FluidIcons.CloudUpload,
       tone = GallerySheetTone.Caution,
       title = title,
       message = prompt?.message,

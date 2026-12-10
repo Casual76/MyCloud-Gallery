@@ -1,12 +1,12 @@
 package dev.pampa.mycloudgallery.feature.diagnostics
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.antigravity.fluidengine.feedback.FluidFeedbackRow
+import dev.antigravity.fluidengine.feedback.LocalFluidFeedback
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassBadge
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
@@ -21,10 +21,12 @@ import dev.pampa.mycloudgallery.core.common.diagnostics.DiagSeverity
 import dev.pampa.mycloudgallery.feature.diagnostics.ui.icon
 import dev.pampa.mycloudgallery.feature.diagnostics.ui.titleRes
 import dev.pampa.mycloudgallery.feature.diagnostics.ui.tone
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
 
 /**
  * La pagina d'ingresso della Diagnostica (docs/fase2-progetto.md §2.6): il riepilogo, le nove sezioni con quante
- * voci hanno e quante sono da guardare, e l'esportazione.
+ * voci hanno e quante sono da guardare, l'esportazione e (Fase 6C) «Segnala un problema».
  *
  * Le firme dello scheletro P0 (`state`, `onBack`, `onRefresh`) restano com'erano: gli screenshot di `:app` le
  * usano. Le uscite verso le sezioni e l'esportazione hanno un valore di partenza che non fa niente.
@@ -60,10 +62,16 @@ fun DiagnosticsScreen(
         FluidListRow(
           title = stringResource(R.string.diagnostics_export_row_title),
           subtitle = stringResource(R.string.diagnostics_export_row_subtitle),
-          leading = { Icon(imageVector = Icons.Rounded.IosShare, contentDescription = null) },
+          leading = { Icon(imageVector = FluidIcons.IosShare, contentDescription = null) },
           tone = FluidTone.Primary,
           onClick = onExport,
         )
+        // Fase 6C (D-R35-5): «Segnala un problema» di `engine-feedback`, solo se c'e' il suo ospite (`ProblemReportHost`, messo dalla navigazione della
+        // Diagnostica o, domani, alla radice dell'app): senza, la riga non si disegna (le anteprime e le prove della pagina restano quelle di prima).
+        if (LocalFluidFeedback.current != null) {
+          FluidListDivider()
+          FluidFeedbackRow()
+        }
       }
     }
     item {

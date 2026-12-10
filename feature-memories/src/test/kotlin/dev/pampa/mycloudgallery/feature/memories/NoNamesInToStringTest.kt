@@ -21,10 +21,10 @@ import dev.pampa.mycloudgallery.feature.memories.section.MemoriesEntryTarget
 import dev.pampa.mycloudgallery.feature.memories.section.SectionData
 import dev.pampa.mycloudgallery.feature.memories.section.SectionEntry
 import dev.pampa.mycloudgallery.feature.memories.testing.MemoriesSamples
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import org.junit.Test
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
 
 /**
  * Mai un titolo, un luogo, una data, un id o un nome in un `toString()` (Fase 9, P9; D33): finirebbe in un rapporto o in un log. Tutti i tipi che le
@@ -54,7 +54,7 @@ class NoNamesInToStringTest {
 
   @Test
   fun leRigheDellaSezioneEIlLoroTitoloNonSiVedono() {
-    val entry = SectionEntry("m_0123456789abcdef", "Citta' di prova, marzo 2024", "18 foto · 1 marzo 2024", Icons.Rounded.Person, FluidTone.Primary)
+    val entry = SectionEntry("m_0123456789abcdef", "Citta' di prova, marzo 2024", "18 foto · 1 marzo 2024", FluidIcons.Person, FluidTone.Primary)
     check(entry.toString())
     check(SectionData("memories", "Ricordi", listOf(entry)).toString())
     assertThat(entry.toString()).contains("m_0123456789abcdef")

@@ -12,6 +12,9 @@
   <string name="videobar_unmute">Attiva l\'audio</string>
   <string name="videobar_time_description">%1$s di %2$s</string>
   <string name="videobar_seek">Posizione nel video</string>
+  <!-- Wave 3 (FluidScrubber): le due azioni di TalkBack e della tastiera, dieci secondi per volta. -->
+  <string name="videobar_step_back">Indietro di 10 secondi</string>
+  <string name="videobar_step_forward">Avanti di 10 secondi</string>
 
   <!-- Pannello informazioni -->
   <string name="info_close">Chiudi le informazioni</string>

@@ -3,9 +3,6 @@ package dev.pampa.mycloudgallery.feature.diagnostics.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -25,6 +22,9 @@ import dev.pampa.mycloudgallery.feature.diagnostics.ConnectionTestUiState
 import dev.pampa.mycloudgallery.feature.diagnostics.DiagnosticsUiState
 import dev.pampa.mycloudgallery.feature.diagnostics.R
 import dev.pampa.mycloudgallery.feature.diagnostics.connection.ConnectionTestOutcome
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.pampa.mycloudgallery.core.designsystem.icons.TaskAlt
 
 /**
  * Una sezione della Diagnostica: le sue voci dalla piu' grave, ciascuna col «cosa fare» e, dove c'e', il tasto
@@ -64,7 +64,7 @@ fun DiagnosticsSectionScreen(
       item {
         // CS-17 (fase I): la forma comune dello stato vuoto; la frase dietro la «i».
         GalleryFigureState(
-          icon = Icons.Rounded.TaskAlt,
+          icon = FluidIcons.TaskAlt,
           title = stringResource(R.string.diagnostics_no_items),
           fill = false,
           why = stringResource(R.string.diagnostics_no_items_detail),
@@ -92,7 +92,7 @@ private fun ConnectionTestPanelContent(test: ConnectionTestUiState, running: Boo
     size = FluidButtonSize.Large,
     loading = running,
     fillWidth = true,
-    leading = { Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null) },
+    leading = { Icon(imageVector = FluidIcons.Filled.PlayArrow, contentDescription = null) },
   )
   FluidSectionFootnote(text = stringResource(R.string.diagnostics_test_hint))
   val outcome = (test as? ConnectionTestUiState.Finished)?.outcome

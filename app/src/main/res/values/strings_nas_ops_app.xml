@@ -17,4 +17,6 @@
   <string name="notify_nas_ops_paused">In pausa: il NAS non risponde o le scritture sono ferme</string>
   <string name="notify_nas_ops_stopping">Annullo il resto: mi fermo prima del prossimo elemento…</string>
   <string name="notify_nas_ops_stop">Annulla il resto</string>
+  <!-- Wave 3 (Fase 6B): nel Live Update la pausa la dice gia' Android («In pausa · …»). -->
+  <string name="notify_live_nas_ops_paused">Il NAS non risponde o le scritture sono ferme</string>
 </resources>

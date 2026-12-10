@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.people
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.model.PersonId
@@ -10,6 +8,8 @@ import dev.pampa.mycloudgallery.feature.people.nav.ReviewDestination
 import dev.pampa.mycloudgallery.feature.people.section.SectionData
 import dev.pampa.mycloudgallery.feature.people.section.SectionEntry
 import org.junit.Test
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * I4 (correzioni dopo le revisioni della Fase 8, pacchetto D): nessun `toString()` di Persone mostra un nome o l'id di una persona (D37, C120). Prima `SectionEntry`,
@@ -22,7 +22,7 @@ class NoNamesInToStringTest {
 
   @Test
   fun leVociDiSezioneEIDestinazioniNonStampanoNomiNeId() {
-    val entry = SectionEntry("person:1", "Marco Quarzo", "12 foto con Marco Quarzo", Icons.Rounded.Face, FluidTone.Primary, badge = 3, trailing = "Marco Quarzo")
+    val entry = SectionEntry("person:1", "Marco Quarzo", "12 foto con Marco Quarzo", FluidIcons.Face, FluidTone.Primary, badge = 3, trailing = "Marco Quarzo")
     val section = SectionData("people", "Persone di Marco Quarzo", listOf(entry), hint = "Marco Quarzo non e' qui")
     val texts = listOf(entry.toString(), section.toString(), PersonDestination(person.value).toString(), ReviewDestination(person.value, split = true).toString())
     for (text in texts) {

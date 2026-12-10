@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.settings.people
 
 import android.content.Context
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -23,6 +21,8 @@ import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // LA VOCE "PERSONE" DELLE IMPOSTAZIONI (Fase 8, P7, docs/fase8-progetto.md §1.3 "feature-settings", §2.1, D3, D4): una riga con lo stato di Persone su questo
 // dispositivo in una frase e un tocco che porta alla pagina Impostazioni -> Persone. La pagina e' di feature-people, che le Impostazioni non conoscono (i
@@ -95,7 +95,7 @@ internal fun PeopleEntryRow(summary: PeopleEntrySummary?, onClick: () -> Unit) {
     subtitle = "",
     badge = { RowValue(PeopleEntryTexts.subtitleOf(LocalContext.current, summary)) },
     tone = peopleEntryTone(summary),
-    leading = { RowTile(Icons.Rounded.Face, status = toneMark(peopleEntryTone(summary))) },
+    leading = { RowTile(FluidIcons.Face, status = toneMark(peopleEntryTone(summary))) },
     leadingTile = false,
     onClick = onClick,
   )

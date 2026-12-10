@@ -3,9 +3,6 @@ package dev.pampa.mycloudgallery.feature.viewer.info
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -22,6 +19,9 @@ import dev.antigravity.fluidengine.ui.fluid.FluidChip
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.viewer.R
 import kotlinx.coroutines.flow.Flow
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
 
 /**
  * Un album in cui sta un media: il nome per la UI e quanti elementi ha. [key] e' l'identita' dell'album, che usa solo chi lo apre
@@ -69,7 +69,7 @@ internal fun rememberAlbumsPanel(
     if (albums.isEmpty()) {
       emptyList()
     } else {
-      listOf(InfoSectionModel(header = header, rows = emptyList(), content = { AlbumEntries(albums) { open.value(it) } }, icon = Icons.Rounded.PhotoAlbum))
+      listOf(InfoSectionModel(header = header, rows = emptyList(), content = { AlbumEntries(albums) { open.value(it) } }, icon = FluidIcons.PhotoAlbum))
     }
   }
   return AlbumsPanel(sections)
@@ -88,7 +88,7 @@ private fun AlbumEntries(albums: List<ViewerAlbumEntry>, onOpen: (ViewerAlbumEnt
         onClick = { onOpen(album) },
         // Un album condiviso della famiglia: lo stesso segno della scheda Album (le persone), e TalkBack lo dice.
         modifier = if (album.shared) Modifier.semantics { stateDescription = sharedLabel } else Modifier,
-        leading = { Icon(imageVector = if (album.shared) Icons.Rounded.Group else Icons.Rounded.PhotoAlbum, contentDescription = null) },
+        leading = { Icon(imageVector = if (album.shared) FluidIcons.Group else FluidIcons.PhotoAlbum, contentDescription = null) },
       )
     }
   }

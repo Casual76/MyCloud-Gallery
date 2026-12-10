@@ -1,6 +1,14 @@
 package dev.pampa.mycloudgallery.feature.people
 
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.LayoutDirection
+import dev.pampa.mycloudgallery.feature.people.page.PersonPageTags
+import dev.pampa.mycloudgallery.feature.people.ui.PeopleDimens
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -30,22 +38,37 @@ class PersonPageScreensTest : PeopleScreenTest() {
   // --- La pagina ---------------------------------------------------------------------------------------------------------------------
 
   @Test
-  fun paginaConNome_haIlTitoloIlContoLeAzioniELeFotoMostrabili() {
+  fun paginaConNome_haIlTitoloIlContoIlVoltoELeFotoMostrabili() {
     showAll(content = page(scenes.pageUi(scenes.world.anna)))
-    assertShows("pagina", "Anna", "4 foto", "Rinomina", "Controlla", "FORSE È ANCHE…", "Marco")
-    // Giro 1 (CU-12): il tasto scrive una parola, TalkBack dice la frase intera.
-    assertThat(says("Controlla le foto")).isTrue()
+    assertShows("pagina", "Anna", "4 foto", "FORSE È ANCHE…", "Marco")
+    // Wave 3 (Cantiere 8): in testa il volto grande, le azioni nel menu ⋯: niente piu' fila di bottoni ("Rinomina", "Controlla").
+    composeRule.onNodeWithTag(PersonPageTags.Face, useUnmergedTree = true).assertExists()
+    assertDoesNotShow("pagina", "Rinomina", "Controlla", "Aggiungi un nome")
     // Le foto sono quelle mostrabili: l'ultima di Anna e' nascosta e non c'e' (D28).
     assertThat(countDescribed("Foto, ")).isEqualTo(4)
-    assertDoesNotShow("pagina", "Aggiungi un nome")
   }
 
   @Test
   fun paginaSenzaNome_invitaADareUnNome() {
     showAll(content = page(scenes.pageUnnamed()))
-    assertShows("pagina senza nome", "Persona senza nome", "Nome", "Controlla", "5 foto")
-    assertThat(says("Aggiungi un nome")).isTrue()
-    assertThat(says("Controlla le foto")).isTrue()
+    // Wave 3 (Cantiere 8): sotto il volto solo l'invito che manca; "Controlla le foto" sta nel menu.
+    assertShows("pagina senza nome", "Persona senza nome", "Aggiungi un nome", "5 foto")
+    assertDoesNotShow("pagina senza nome", "Controlla")
+  }
+
+  @Test
+  fun laTestataColTestoAl200EInRtl_ilVoltoGrandeAlCentroEL_invitoSiLegge() {
+    showAll(fontScale = 2f) {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { page(scenes.pageUnnamed())() }
+    }
+    val face = composeRule.onNodeWithTag(PersonPageTags.Face, useUnmergedTree = true).getUnclippedBoundsInRoot()
+    val header = composeRule.onNodeWithTag(PersonPageTags.Header, useUnmergedTree = true).getUnclippedBoundsInRoot()
+    // Il volto non cresce col testo (FluidAvatar) e resta al centro anche da destra a sinistra.
+    assertThat((face.right - face.left).value).isWithin(1f).of(PeopleDimens.AvatarHero.value)
+    val faceCenter = (face.left.value + face.right.value) / 2f
+    val headerCenter = (header.left.value + header.right.value) / 2f
+    assertThat(faceCenter).isWithin(1f).of(headerCenter)
+    assertShows("testata al 200% in RTL", "Aggiungi un nome")
   }
 
   @Test
@@ -93,12 +116,25 @@ class PersonPageScreensTest : PeopleScreenTest() {
   }
 
   @Test
-  fun toccareIBottoniDellaTestata() {
+  fun lInvitoDellaTestata_eLeAzioniDalMenu() {
     val handlers = RecordingPage()
     showAll(content = page(scenes.pageUnnamed(), handlers))
-    composeRule.onNodeWithContentDescription("Aggiungi un nome").performClick()
-    composeRule.onNodeWithContentDescription("Controlla le foto").performClick()
+    composeRule.onNodeWithText("Aggiungi un nome", useUnmergedTree = true).performClick()
+    // Wave 3 (Cantiere 8): "Controlla le foto" sta nel menu ⋯.
+    composeRule.onNodeWithContentDescription("Altre azioni").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Controlla le foto", useUnmergedTree = true).performClick()
     assertThat(handlers.actions).containsExactly(PersonAction.RENAME, PersonAction.REVIEW).inOrder()
+  }
+
+  @Test
+  fun ilMenuDiUnaPersonaSenzaNome_diceAggiungiUnNome() {
+    showAll(content = page(scenes.pageUnnamed()))
+    composeRule.onNodeWithContentDescription("Altre azioni").performClick()
+    composeRule.waitForIdle()
+    // L'invito sotto il volto e la prima voce del menu.
+    assertThat(composeRule.onAllNodesWithText("Aggiungi un nome", useUnmergedTree = true).fetchSemanticsNodes().size).isAtLeast(2)
+    assertDoesNotShow("menu senza nome", "Rinomina")
   }
 
   @Test

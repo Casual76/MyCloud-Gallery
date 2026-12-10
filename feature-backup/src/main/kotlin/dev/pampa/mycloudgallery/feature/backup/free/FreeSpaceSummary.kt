@@ -8,6 +8,20 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Layers
+import dev.antigravity.fluidengine.ui.fluid.icons.Pause
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.antigravity.fluidengine.ui.fluid.icons.Today
+import dev.pampa.mycloudgallery.core.designsystem.icons.AcUnit
+import dev.pampa.mycloudgallery.core.designsystem.icons.Backup
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderShared
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.PhonelinkErase
+import dev.pampa.mycloudgallery.core.designsystem.icons.SyncProblem
 import kotlinx.coroutines.awaitCancellation
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -26,30 +40,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AcUnit
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PhonelinkErase
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import dev.antigravity.fluidengine.ui.fluid.FluidSelectOption
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.History
 import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
 import dev.antigravity.fluidengine.ui.fluid.icons.Movie
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidSelect
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.SyncProblem
-import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -142,7 +138,7 @@ internal fun FreeHero(plan: FreeSpacePlan, modifier: Modifier = Modifier) {
       Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
         if (empty) {
           Icon(
-            imageVector = Icons.Rounded.CheckCircle,
+            imageVector = FluidIcons.Filled.CheckCircle,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(BackupDimens.HeroCenterGlyph),
@@ -173,7 +169,7 @@ internal fun FreeHero(plan: FreeSpacePlan, modifier: Modifier = Modifier) {
     )
     if (!empty) {
       FreePreviews(media = media, total = plan.itemCount)
-      FreeLine(icon = Icons.Rounded.Shield, text = stringResource(R.string.backup_free_guarantee))
+      FreeLine(icon = FluidIcons.Shield, text = stringResource(R.string.backup_free_guarantee))
     }
   }
 }
@@ -410,18 +406,18 @@ internal fun ExclusionRow(reason: FreeSpaceExclusion, count: Int) {
  * esaustivo: un motivo nuovo non compila senza la sua.
  */
 internal fun exclusionLook(reason: FreeSpaceExclusion): Pair<ImageVector, GalleryIconFamily> = when (reason) {
-  FreeSpaceExclusion.NOT_VERIFIED -> Icons.Rounded.HourglassTop to GalleryIconFamily.Backup
-  FreeSpaceExclusion.VERSION_NOT_SAFE -> Icons.Rounded.Layers to GalleryIconFamily.Photos
-  FreeSpaceExclusion.IN_PROGRESS_OR_ERROR -> Icons.Rounded.CloudUpload to GalleryIconFamily.Backup
-  FreeSpaceExclusion.AREA_FROZEN -> Icons.Rounded.AcUnit to GalleryIconFamily.Danger
-  FreeSpaceExclusion.NAS_UNREACHABLE -> Icons.Rounded.CloudOff to GalleryIconFamily.Network
-  FreeSpaceExclusion.OUTSIDE_TEST_FENCE -> Icons.Rounded.Pause to GalleryIconFamily.Backup
-  FreeSpaceExclusion.RECENT -> Icons.Rounded.Today to GalleryIconFamily.Memories
-  FreeSpaceExclusion.COPY_CHANGED -> Icons.Rounded.SyncProblem to GalleryIconFamily.Backup
-  FreeSpaceExclusion.GONE_FROM_PHONE -> Icons.Rounded.PhonelinkErase to GalleryIconFamily.Photos
-  FreeSpaceExclusion.NOT_MINE -> Icons.Rounded.Group to GalleryIconFamily.People
-  FreeSpaceExclusion.BACKUP_NOT_ACTIVE -> Icons.Rounded.Backup to GalleryIconFamily.Backup
-  FreeSpaceExclusion.AWAITING_PHONE -> Icons.Rounded.HourglassTop to GalleryIconFamily.Backup
+  FreeSpaceExclusion.NOT_VERIFIED -> FluidIcons.HourglassTop to GalleryIconFamily.Backup
+  FreeSpaceExclusion.VERSION_NOT_SAFE -> FluidIcons.Layers to GalleryIconFamily.Photos
+  FreeSpaceExclusion.IN_PROGRESS_OR_ERROR -> FluidIcons.CloudUpload to GalleryIconFamily.Backup
+  FreeSpaceExclusion.AREA_FROZEN -> FluidIcons.AcUnit to GalleryIconFamily.Danger
+  FreeSpaceExclusion.NAS_UNREACHABLE -> FluidIcons.CloudOff to GalleryIconFamily.Network
+  FreeSpaceExclusion.OUTSIDE_TEST_FENCE -> FluidIcons.Filled.Pause to GalleryIconFamily.Backup
+  FreeSpaceExclusion.RECENT -> FluidIcons.Today to GalleryIconFamily.Memories
+  FreeSpaceExclusion.COPY_CHANGED -> FluidIcons.SyncProblem to GalleryIconFamily.Backup
+  FreeSpaceExclusion.GONE_FROM_PHONE -> FluidIcons.PhonelinkErase to GalleryIconFamily.Photos
+  FreeSpaceExclusion.NOT_MINE -> FluidIcons.Group to GalleryIconFamily.People
+  FreeSpaceExclusion.BACKUP_NOT_ACTIVE -> FluidIcons.Backup to GalleryIconFamily.Backup
+  FreeSpaceExclusion.AWAITING_PHONE -> FluidIcons.HourglassTop to GalleryIconFamily.Backup
 }
 
 /** I media propri con la sola copia comune (D9): prima la copia privata. Una riga con la piastrella e il numero, come i motivi. */
@@ -433,7 +429,7 @@ internal fun GuardianRow(count: Int) {
   FluidListRow(
     title = title,
     subtitle = "",
-    leading = { GalleryIconTile(icon = Icons.Rounded.FolderShared, family = GalleryIconFamily.Security) },
+    leading = { GalleryIconTile(icon = FluidIcons.FolderShared, family = GalleryIconFamily.Security) },
     leadingTile = false,
     badge = { FluidRowValue(text = value) },
     disclosure = false,

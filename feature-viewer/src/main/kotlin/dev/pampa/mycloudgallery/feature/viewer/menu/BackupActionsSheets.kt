@@ -1,10 +1,5 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +20,11 @@ import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryNoticeProgress
 import dev.pampa.mycloudgallery.core.designsystem.viewer.GalleryViewerNotice
 import dev.pampa.mycloudgallery.feature.viewer.R
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.LocationOff
 
 // Fase 5B (P12, docs/fase5-progetto.md §2.7 "Condividere senza posizione", D22, D26, E-D15, E-V7, L41; §1.5 `ShareOutState`): cio' che il viewer mostra per
 // "Condividi" e per l'elenco di "Ovunque". Tutto nel linguaggio del viewer (G3): l'avviso con l'avanzamento sopra la foto e un foglio di conferma del design
@@ -40,7 +40,7 @@ internal fun BackupShareNotice(share: BackupShareUi, backdrop: GlassBackdropStat
   when (share) {
     BackupShareUi.Idle, is BackupShareUi.Refused -> Unit
     is BackupShareUi.Preparing -> GalleryViewerNotice(
-      icon = Icons.Rounded.IosShare,
+      icon = FluidIcons.IosShare,
       title = stringResource(if (share.removingLocation) R.string.viewer_backup_share_preparing_no_location else R.string.viewer_backup_share_preparing),
       detail = if (share.total > 1) stringResource(R.string.viewer_backup_share_preparing_detail, share.done.coerceAtMost(share.total), share.total) else null,
       progress = if (share.total > 0) GalleryNoticeProgress.Determinate((share.done.toFloat() / share.total).coerceIn(0f, 1f)) else GalleryNoticeProgress.Indeterminate,
@@ -50,7 +50,7 @@ internal fun BackupShareNotice(share: BackupShareUi, backdrop: GlassBackdropStat
       onAction = onCancel,
     )
     is BackupShareUi.Ready -> GalleryViewerNotice(
-      icon = Icons.Rounded.CheckCircle,
+      icon = FluidIcons.Filled.CheckCircle,
       title = if (share.verified > 0) {
         pluralStringResource(R.plurals.viewer_backup_share_ready_title, share.verified, share.verified)
       } else {
@@ -67,7 +67,7 @@ internal fun BackupShareNotice(share: BackupShareUi, backdrop: GlassBackdropStat
 @Composable
 internal fun BackupNoticeView(notice: BackupNotice, backdrop: GlassBackdropState, modifier: Modifier = Modifier) {
   GalleryViewerNotice(
-    icon = if (notice.ok) Icons.Rounded.CheckCircle else Icons.Rounded.ReportProblem,
+    icon = if (notice.ok) FluidIcons.Filled.CheckCircle else FluidIcons.Warning,
     title = notice.text,
     backdrop = backdrop,
     modifier = modifier,
@@ -97,7 +97,7 @@ internal fun BackupShareRefusedSheet(
 @Composable
 internal fun BackupShareRefusedContent(state: BackupShareUi.Refused, onShareWithLocation: () -> Unit, onDismiss: () -> Unit) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.LocationOff,
+    icon = FluidIcons.LocationOff,
     tone = GallerySheetTone.Caution,
     title = stringResource(R.string.viewer_backup_share_stopped_title),
     message = state.message,

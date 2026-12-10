@@ -3,7 +3,6 @@
   <!-- Le parole comuni alle schermate del backup (Fase 5A, docs/fase5-progetto.md §1.5, §2.6; D30). Solo numeri e codici: mai nomi di
        file, percorsi o share. Le apostrofi sono quelle tipografiche (’). -->
   <string name="backup_title">Backup</string>
-  <string name="backup_back">Indietro</string>
   <string name="backup_state_on">Attivo</string>
   <string name="backup_state_off">Spento</string>
 

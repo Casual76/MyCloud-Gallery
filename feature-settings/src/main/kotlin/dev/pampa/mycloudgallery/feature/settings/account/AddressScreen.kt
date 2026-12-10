@@ -6,13 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -69,6 +65,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.SwapHoriz
 
 /** Le fasi del cambio d'indirizzo: digitare, verificare l'identita', confermare, fatto. */
 internal enum class AddressPhase { FORM, VERIFYING, VERIFIED, MISMATCH, CONFIRM, DONE }
@@ -274,7 +275,7 @@ internal fun AddressScreen(state: AddressUiState, actions: AddressActions) {
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.CloudOff,
+          icon = FluidIcons.CloudOff,
           title = stringResource(R.string.account_unavailable_title),
           tone = GalleryIllustrationTone.Caution,
           fill = false,
@@ -293,7 +294,7 @@ internal fun AddressScreen(state: AddressUiState, actions: AddressActions) {
           value = stringResource(R.string.address_done_value),
           title = stringResource(R.string.address_done_title),
           description = stringResource(R.string.address_done_detail),
-          icon = Icons.Rounded.Check,
+          icon = FluidIcons.Check,
         )
       }
       state.saved?.let { saved ->
@@ -333,15 +334,25 @@ internal fun AddressScreen(state: AddressUiState, actions: AddressActions) {
       return@FluidScreen
     }
 
-    item {
-      FluidHero(
-        tone = FluidHeroTone.PrimaryToSecondary,
-        motif = FluidHeroMotif.Ripples,
-        eyebrow = stringResource(R.string.address_eyebrow),
-        value = state.currentIp.orEmpty(),
-        title = stringResource(R.string.address_hero_title),
-        description = stringResource(R.string.address_hero_detail),
-        icon = Icons.Rounded.Dns,
+    // Wave 3 (Cantiere 8, punto 2): l'indirizzo attuale e' un dato tecnico, non l'apertura della pagina. Era un `FluidHero` con l'IP scritto in
+    // grande; ora e' una riga come le altre (il valore a destra, come nel foglio di conferma) e il perche' sta dietro la «i».
+    item(key = "address-current") {
+      FluidListGroup {
+        FluidListRow(
+          title = stringResource(R.string.address_eyebrow),
+          subtitle = "",
+          disclosure = false,
+          leading = { RowTile(FluidIcons.Dns) },
+          leadingTile = false,
+          badge = { FluidRowValue(text = state.currentIp.orEmpty()) },
+        )
+      }
+    }
+    item(key = "address-why") {
+      GalleryInfoRow(
+        label = stringResource(R.string.address_hero_title),
+        detail = stringResource(R.string.address_hero_detail),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsDimens.CardPadding),
       )
     }
 
@@ -422,7 +433,7 @@ internal fun AddressScreen(state: AddressUiState, actions: AddressActions) {
   ConfirmSheet(
     visible = state.phase == AddressPhase.CONFIRM,
     onDismiss = actions.onCancelConfirm,
-    icon = Icons.Rounded.SwapHoriz,
+    icon = FluidIcons.SwapHoriz,
     tone = GallerySheetTone.Caution,
     title = stringResource(R.string.address_sheet_title),
     message = stringResource(if (state.admin) R.string.address_sheet_message_admin else R.string.address_sheet_message),
@@ -435,7 +446,7 @@ internal fun AddressScreen(state: AddressUiState, actions: AddressActions) {
           title = stringResource(R.string.address_sheet_old),
           subtitle = "",
           disclosure = false,
-          leading = { RowTile(Icons.Rounded.Dns) },
+          leading = { RowTile(FluidIcons.Dns) },
           leadingTile = false,
           badge = { FluidRowValue(text = state.currentIp.orEmpty()) },
         )
@@ -445,7 +456,7 @@ internal fun AddressScreen(state: AddressUiState, actions: AddressActions) {
           subtitle = "",
           disclosure = false,
           tone = FluidTone.Primary,
-          leading = { RowTile(Icons.Rounded.SwapHoriz) },
+          leading = { RowTile(FluidIcons.SwapHoriz) },
           leadingTile = false,
           badge = { FluidRowValue(text = state.typed) },
         )

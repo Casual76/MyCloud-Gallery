@@ -20,6 +20,7 @@ import dev.pampa.mycloudgallery.core.common.diagnostics.DiagAction
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagSection
 import dev.pampa.mycloudgallery.feature.diagnostics.actions.ActionIntents
 import dev.pampa.mycloudgallery.feature.diagnostics.actions.DiagnosticsActions
+import dev.pampa.mycloudgallery.feature.diagnostics.feedback.ProblemReportHost
 import dev.pampa.mycloudgallery.feature.diagnostics.ui.DiagActionPolicy
 import dev.pampa.mycloudgallery.feature.diagnostics.ui.DiagnosticsExportScreen
 import dev.pampa.mycloudgallery.feature.diagnostics.ui.DiagnosticsSectionScreen
@@ -63,13 +64,16 @@ fun NavGraphBuilder.diagnosticsGraph(
     composable<DiagnosticsHomeRoute> { entry ->
       val viewModel = graphViewModel(nav, entry)
       val state by viewModel.state.collectAsStateWithLifecycle()
-      DiagnosticsScreen(
-        state = state,
-        onBack = { nav.popBackStack() },
-        onRefresh = viewModel::refresh,
-        onOpenSection = { nav.navigate(DiagnosticsSectionRoute(it.name)) },
-        onExport = { nav.navigate(DiagnosticsExportRoute) },
-      )
+      // Fase 6C (D-R35-5): «Segnala un problema», con l'esportazione gia' ripulita come sezione del file (mai dati personali, mai rete).
+      ProblemReportHost(document = state.export) {
+        DiagnosticsScreen(
+          state = state,
+          onBack = { nav.popBackStack() },
+          onRefresh = viewModel::refresh,
+          onOpenSection = { nav.navigate(DiagnosticsSectionRoute(it.name)) },
+          onExport = { nav.navigate(DiagnosticsExportRoute) },
+        )
+      }
     }
 
     composable<DiagnosticsSectionRoute> { entry ->

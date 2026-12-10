@@ -1,12 +1,12 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import kotlin.random.Random
 import org.junit.Test
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
 
 /**
  * L'ordine e la visibilita' delle sezioni delle Raccolte (Fase 7, P11, D33, §2.7, E-L14), logica pura su JVM: l'ordine predefinito, una
@@ -17,7 +17,7 @@ class CollectionsLayoutTest {
   private fun section(code: String, rows: Int = 1, hideable: Boolean = true): CollectionsSection = CollectionsSection(
     code = code,
     title = SectionText.Raw(code),
-    rows = List(rows) { SectionRow.Entry(CollectionEntry("$code/$it", "$code $it", "", Icons.Rounded.Folder, FluidTone.Neutral)) },
+    rows = List(rows) { SectionRow.Entry(CollectionEntry("$code/$it", "$code $it", "", FluidIcons.Folder, FluidTone.Neutral)) },
     hideable = hideable,
   )
 
@@ -135,7 +135,7 @@ class CollectionsLayoutTest {
 
   // --- I gruppi di :app che non hanno ancora un fornitore ----------------------------------------------------------------------------
 
-  private fun entry(code: String) = CollectionEntry(code, code, "", Icons.Rounded.Folder, FluidTone.Neutral)
+  private fun entry(code: String) = CollectionEntry(code, code, "", FluidIcons.Folder, FluidTone.Neutral)
 
   @Test
   fun iGruppiDiAppSenzaCodiceLoPrendonoDalleLoroVoci() {

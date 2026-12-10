@@ -175,13 +175,14 @@ class PeopleRoutesTest : PeopleScreenTest() {
   @Test
   fun pagina_ilNomeSiDaDalFoglio_eLaPaginaEIlTitoloSiAggiornano() {
     show(content = pageRoute(world.bruno))
-    composeRule.onNodeWithContentDescription("Aggiungi un nome").performClick()
+    composeRule.onNodeWithText("Aggiungi un nome", useUnmergedTree = true).performClick()
     composeRule.waitForIdle()
     composeRule.onNode(hasSetTextAction()).performTextInput("  Zio Carlo ")
     composeRule.onNodeWithText("Salva", useUnmergedTree = true).performClick()
     composeRule.waitForIdle()
     assertThat(world.people.edits.last()).isEqualTo(PeopleEdit.Name(world.bruno, "Zio Carlo"))
-    assertShows("dopo il nome", "Zio Carlo", "Rinomina")
+    // Wave 3 (Cantiere 8): "Rinomina" sta nel menu ⋯; sotto il volto non c'e' piu' l'invito.
+    assertShows("dopo il nome", "Zio Carlo")
     assertDoesNotShow("dopo il nome", "Aggiungi un nome")
   }
 
@@ -200,7 +201,11 @@ class PeopleRoutesTest : PeopleScreenTest() {
   fun pagina_controllaEDividi_portanoAlleGrigliePerQuellaPersona() {
     val reviews = mutableListOf<Pair<PersonId, Boolean>>()
     show(content = pageRoute(world.anna, exits = PersonPageExits({}, { id, split -> reviews += id to split })))
-    composeRule.onNodeWithContentDescription("Controlla le foto").performClick()
+    // Wave 3 (Cantiere 8): "Controlla le foto" e "Dividi…" stanno nel menu ⋯.
+    composeRule.onNodeWithContentDescription("Altre azioni").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Controlla le foto", useUnmergedTree = true).performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithContentDescription("Altre azioni").performClick()
     composeRule.onNodeWithText("Dividi…", useUnmergedTree = true).performClick()
     composeRule.waitForIdle()

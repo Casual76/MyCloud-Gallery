@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbRequest
@@ -28,12 +29,14 @@ internal fun MemoryCover(
   media: MediaId,
   modifier: Modifier = Modifier,
   bucket: ThumbBucket = ThumbBucket.M,
+  /** L'angolo della copertina: quello delle schede, o nessuno per la copertina a tutto schermo della pagina (Wave 3, [MemoryHero]). */
+  shape: Shape = MaterialTheme.shapes.medium,
 ) {
   val index = remember(snapshot, media) { snapshot.indexOf(media) }
   val request = remember(snapshot, index, bucket) { if (index >= 0) thumbRequestOf(thumbnails, snapshot, index, bucket) else null }
   val image = request?.let { thumbnails.loader.image(it.key, it.ref).value }
   val placeholder = remember(snapshot, index) { if (index >= 0) snapshot.thumbHashAt(index)?.let { thumbnails.placeholders.image(it) } else null }
-  Box(modifier = modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+  Box(modifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
     val shown = image ?: placeholder
     if (shown != null) Image(bitmap = shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
   }

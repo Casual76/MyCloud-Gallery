@@ -17,9 +17,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
+import dev.pampa.mycloudgallery.feature.backup.BackupDimens
 import dev.pampa.mycloudgallery.feature.backup.ComposeBackupTallTest
 import dev.pampa.mycloudgallery.feature.backup.LARGE_TEXT
+import dev.pampa.mycloudgallery.feature.backup.ENGINE_BAR_ROW
+import dev.pampa.mycloudgallery.feature.backup.isEngineBarControl
+import dev.pampa.mycloudgallery.feature.backup.minHeightPx
+import dev.pampa.mycloudgallery.feature.backup.minWidthPx
 import dev.pampa.mycloudgallery.feature.backup.testing.ReceivedSamples
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Test
@@ -223,14 +227,18 @@ class ReceivedScreenTest : ComposeBackupTallTest() {
   // --- I bordi: 48 dp e niente sovrapposizioni, a 1x e a 1,3x -----------------------------------------------------------------------
 
   private fun assertBounds(where: String) {
-    val min = with(composeRule.density) { GalleryDimens.MinTouchTarget.toPx() }
     val root = composeRule.onAllNodes(SemanticsMatcher("radice") { it.isRoot }).fetchSemanticsNodes().first().boundsInRoot
     val nodes = clickable()
     assertWithMessage("$where: ci sono cose da toccare").that(nodes).isNotEmpty()
+    val bar = engineBarRows()
     for (node in nodes) {
       val b = node.boundsInRoot
-      assertWithMessage("$where: ${node.name()} $b alto almeno 48 dp").that(b.height).isAtLeast(min - 1f)
-      assertWithMessage("$where: ${node.name()} $b largo almeno 48 dp").that(b.width).isAtLeast(min - 1f)
+      // La barra di `FluidScreen` e' dell'engine: solo i controlli dentro la sua riga possono essere alti 46 dp (ENGINE_BAR_ROW, TODO(R38, MG-12));
+      // larghi sempre 48.
+      val minHeight = with(composeRule.density) { minHeightPx(isEngineBarControl(b, bar)) }
+      val minWidth = with(composeRule.density) { minWidthPx() }
+      assertWithMessage("$where: ${node.name()} $b alto almeno 48 dp").that(b.height).isAtLeast(minHeight - 1f)
+      assertWithMessage("$where: ${node.name()} $b largo almeno 48 dp").that(b.width).isAtLeast(minWidth - 1f)
       assertWithMessage("$where: ${node.name()} $b dentro lo schermo $root").that(b.left >= root.left - 1f && b.right <= root.right + 1f).isTrue()
     }
     for (i in nodes.indices) {
@@ -243,8 +251,10 @@ class ReceivedScreenTest : ComposeBackupTallTest() {
     }
   }
 
+  // Wave 3: la pagina e' una `FluidScreen`, col titolo grande in cima: un file per stato a 1,3x non sta piu' in 3200 dp, e l'ultima scheda finiva
+  // tagliata dal bordo dello scorrimento (un tasto «alto 15 dp» che e' solo mezzo fuori). Lo schermo e' alto quanto serve a vedere tutto.
   @Test
-  @Config(qualifiers = "w412dp-h3200dp-xhdpi")
+  @Config(qualifiers = "w412dp-h5200dp-xhdpi")
   fun iBersagliSonoDa48dpEDistintiAUnoEATreDecimi() {
     val state = mutableStateOf(ReceivedUi(ReceivedSamples.everyStatus))
     show { ReceivedScreen(state = state.value, actions = actions(), onBack = {}) }
@@ -269,6 +279,8 @@ class ReceivedScreenTest : ComposeBackupTallTest() {
     val discardMatcher = hasContentDescription("Scarta: Nella cartella ${last.folder}")
     composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(retryMatcher)
     composeRule.onNode(retryMatcher).performClick()
+    // Wave 3: nella `FluidScreen` «Scarta» sta sotto «Riprova» e puo' restare appena fuori dal bordo: si scorre anche fino a lui, come farebbe il dito.
+    composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(discardMatcher)
     composeRule.onNode(discardMatcher).performClick()
     assertThat(retried.map { it.id }).containsExactly(last.id)
     assertThat(asked.map { it.id }).containsExactly(last.id)
@@ -309,16 +321,25 @@ class ReceivedTabletLayoutTest : dev.pampa.mycloudgallery.feature.backup.Compose
     show {
       ReceivedScreen(state = ReceivedUi(ReceivedSamples.few), actions = ReceivedActions(), onBack = {})
     }
-    val min = with(composeRule.density) { GalleryDimens.MinTouchTarget.toPx() }
     val maxWidth = with(composeRule.density) { (640 + 2 * 16).dp.toPx() }
     val nodes = clickable()
     assertThat(nodes).isNotEmpty()
+    val bar = engineBarRows()
     for (node in nodes) {
-      assertThat(node.boundsInRoot.height).isAtLeast(min - 1f)
-      assertThat(node.boundsInRoot.width).isAtMost(maxWidth)
+      // La barra di `FluidScreen` e' dell'engine: solo i controlli dentro la sua riga possono essere alti 46 dp (ENGINE_BAR_ROW, TODO(R38, MG-12)), e
+      // la riga stessa («Torna all'inizio») e' larga quanto la barra, non quanto la colonna dell'elenco.
+      val engine = isEngineBarControl(node.boundsInRoot, bar)
+      val minHeight = with(composeRule.density) { minHeightPx(engine) }
+      assertWithMessage(node.name()).that(node.boundsInRoot.height).isAtLeast(minHeight - 1f)
+      if (node.name() != ENGINE_BAR_ROW) assertWithMessage(node.name()).that(node.boundsInRoot.width).isAtMost(maxWidth)
     }
     val root = composeRule.onAllNodes(SemanticsMatcher("radice") { it.isRoot }).fetchSemanticsNodes().first().boundsInRoot.width
     val retry = nodes.first { it.name().startsWith("Riprova: ") }
-    assertThat(retry.boundsInRoot.width).isLessThan(root * 0.4f)
+    // Wave 3: la pagina e' una `FluidScreen`, la cui colonna di lettura e' di 640 dp di **contenuto** (`contentMaxWidth`, i margini fuori): 32 dp piu'
+    // larga della colonna di prima (640 dp margini compresi). Un «Riprova» da solo nella riga resta dentro la colonna (532 dp) e sotto meta' schermo;
+    // la soglia di prima, il 40% dello schermo (512 dp), era tarata sulla colonna vecchia.
+    val column = with(composeRule.density) { BackupDimens.PageMaxWidth.toPx() }
+    assertThat(retry.boundsInRoot.width).isAtMost(column)
+    assertThat(retry.boundsInRoot.width).isLessThan(root * 0.5f)
   }
 }

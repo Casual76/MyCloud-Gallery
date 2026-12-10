@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.core.designsystem
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -36,6 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * L'accessibilita' dei componenti, provata sull'albero semantico: descrizioni che un lettore di
@@ -142,7 +142,7 @@ class GalleryAccessibilityTest {
   @Test
   fun iTastiDellaBarraHannoUnBersaglioDa48() {
     show {
-      GalleryBarButton(icon = Icons.Rounded.Favorite, contentDescription = "Preferito", onClick = {})
+      GalleryBarButton(icon = FluidIcons.Filled.Favorite, contentDescription = "Preferito", onClick = {})
     }
     composeRule.onNodeWithContentDescription("Preferito")
       .assertHeightIsAtLeast(48.dp)
@@ -154,7 +154,7 @@ class GalleryAccessibilityTest {
     show {
       GalleryActionBar(
         actions = listOf(
-          GalleryBarAction(Icons.Rounded.Favorite, "Metti tra i preferiti", onClick = {}),
+          GalleryBarAction(FluidIcons.Filled.Favorite, "Metti tra i preferiti", onClick = {}),
         ),
         backdrop = rememberGlassBackdrop(),
       )

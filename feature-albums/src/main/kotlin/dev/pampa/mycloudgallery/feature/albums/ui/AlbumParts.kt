@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +47,9 @@ import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.model.AlbumId
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.albums.contract.AlbumThumbnails
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
 
 // Le PARTI COMUNI delle schermate degli album (Fase 7, P10): copertina, opzione scelta, striscia, nota. Solo componenti dell'engine e del
 // design system (G2); nessun colore, raggio o dimensione di testo scritti a mano (NoHandWrittenStyleTest).
@@ -67,7 +67,7 @@ internal fun AlbumCoverThumb(
   thumbnails: AlbumThumbnails,
   modifier: Modifier = Modifier,
   shape: Shape = ContinuousCornerShape(FluidRadius.Control),
-  glyph: ImageVector = Icons.Rounded.PhotoAlbum,
+  glyph: ImageVector = FluidIcons.PhotoAlbum,
   albumId: AlbumId? = null,
 ) {
   val cropped = if (albumId != null && media != null) thumbnails.coverCrops.imageOf(albumId, media).value else null
@@ -104,7 +104,7 @@ internal fun RadioMark(selected: Boolean) {
     contentAlignment = Alignment.Center,
   ) {
     if (selected) {
-      Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(AlbumDimens.RadioCheck), tint = scheme.onPrimary)
+      Icon(imageVector = FluidIcons.Check, contentDescription = null, modifier = Modifier.size(AlbumDimens.RadioCheck), tint = scheme.onPrimary)
     }
   }
 }

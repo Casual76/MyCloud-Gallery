@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +38,9 @@ import dev.pampa.mycloudgallery.core.places.contract.PlacesAttribution
 import dev.pampa.mycloudgallery.feature.viewer.R
 import dev.pampa.mycloudgallery.feature.viewer.place.ViewerMapPlace
 import dev.pampa.mycloudgallery.feature.viewer.place.ViewerPlaceMap
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
+import dev.antigravity.fluidengine.ui.fluid.icons.OpenInNew
 
 // LA MINI-MAPPA DELLE INFORMAZIONI (CU-6: l'unico ingresso alla mappa; prima c'era anche la riga "Mostra sulla mappa") (Fase 9, P4; docs/fase9-progetto.md §1.5 `MiniMapState`, §2.10 "Mini-mappa del viewer", D29, D30, E-MAP16, E-MAP19, E-H9). Sotto il luogo del media, **solo se il media ha una
 // posizione**: la mini-mappa (un'immagine statica di 320 x 160 dp con la sola carta di base e un segno sul punto, disegnata dalla porta [ViewerPlaceMap]: **mai in rete**, con il credito della carta sotto) e la riga "Mostra sulla mappa", che
@@ -126,7 +126,7 @@ private fun PlaceMapCard(place: ViewerMapPlace.Located, onShow: () -> Unit, onOp
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.Center,
         ) {
-          Icon(imageVector = Icons.Rounded.Map, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(PinSize))
+          Icon(imageVector = FluidIcons.Map, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(PinSize))
           Text(text = resources.getString(R.string.viewer_place_show_map), style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
         }
       }
@@ -143,7 +143,7 @@ private fun PlaceMapCard(place: ViewerMapPlace.Located, onShow: () -> Unit, onOp
             modifier = Modifier.size(OpenMapsDisc).clip(FluidCapsuleShape).background(scheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(imageVector = Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(OpenMapsGlyph))
+            Icon(imageVector = FluidIcons.OpenInNew, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(OpenMapsGlyph))
           }
         }
       }

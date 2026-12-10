@@ -21,7 +21,7 @@ param([switch]$KeepWork)
 $ErrorActionPreference = "Stop"
 $script:Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $script:Overlay = $null
-foreach ($lib in @("release-lib-core.ps1", "release-lib-apk.ps1", "release-lib-launcher.ps1", "release-lib-check.ps1", "release-lib-verify.ps1", "release-lib-report.ps1", "test-release-lib.ps1")) {
+foreach ($lib in @("release-lib-core.ps1", "release-lib-apk.ps1", "release-lib-launcher.ps1", "release-lib-account.ps1", "release-lib-check.ps1", "release-lib-verify.ps1", "release-lib-report.ps1", "test-release-lib.ps1")) {
   . (Join-Path $PSScriptRoot $lib)
 }
 $realRoot = $script:Root
@@ -149,6 +149,14 @@ Expect-Fail "un alias verso un'altra attivita' fa fallire" (Invoke-Case (New-Min
 Expect-Fail "due alias abilitati di serie fanno fallire" (Invoke-Case (New-MiniApk $apkDir "alias-due" (Good @{ Launcher = (New-LauncherXml @{ Light = @{ Enabled = $true } }) })) $base) "un solo ingresso del launcher alla volta"
 Expect-Fail "nessun alias abilitato di serie fa fallire" (Invoke-Case (New-MiniApk $apkDir "alias-zero" (Good @{ Launcher = (New-LauncherXml @{ Auto = @{ Enabled = $false } }) })) $base) "deve essere abilitato"
 Expect-Fail "la MainActivity con il suo filtro LAUNCHER fa fallire" (Invoke-Case (New-MiniApk $apkDir "alias-main" (Good @{ Launcher = (New-LauncherXml -MainLauncher) })) $base) "fuori elenco"
+# R35, Fase 6 (D-R35-4, D-R35-5; revisione della Wave 3, B1): il ricevitore dell'avviso di Pampa Store (esportato, ammesso per nome e per forma da
+# pampaAccountReceiverPolicy) e il ricevitore del ripristino spento. Il caso buono (come nell'app vera) e' l'APK "giusto" qui sopra.
+Expect-Fail "l'avviso di Pampa Store con una categoria fa fallire" (Invoke-Case (New-MiniApk $apkDir "pampa-categoria" (Good @{ PampaAccount = (New-PampaAccountXml '<category android:name="android.intent.category.DEFAULT"/>') })) $base) "categorie ne' dati"
+Expect-Fail "l'avviso di Pampa Store con un dato fa fallire" (Invoke-Case (New-MiniApk $apkDir "pampa-dato" (Good @{ PampaAccount = (New-PampaAccountXml '<data android:scheme="content"/>') })) $base) "categorie ne' dati"
+Expect-Fail "l'avviso di Pampa Store con un'altra azione fa fallire" (Invoke-Case (New-MiniApk $apkDir "pampa-azione" (Good @{ PampaAccount = (New-PampaAccountXml '<action android:name="android.intent.action.BOOT_COMPLETED"/>') })) $base) "la sola azione dev.pampa.account.CHANGED"
+Expect-Fail "l'avviso di Pampa Store che manca fa fallire (lettura non affidabile)" (Invoke-Case (New-MiniApk $apkDir "pampa-manca" (Good @{ PampaAccount = (New-PampaAccountXml -Missing) })) $base) "una volta sola"
+Expect-Fail "un altro componente che ascolta l'avviso fa fallire" (Invoke-Case (New-MiniApk $apkDir "pampa-ascolta" (Good @{ PampaAccount = (New-PampaAccountXml -Listener) })) $base) "solo dev.antigravity.fluidengine.account.PampaAccountChangedReceiver"
+Expect-Fail "il ricevitore del ripristino acceso fa fallire" (Invoke-Case (New-MiniApk $apkDir "ripristino-acceso" (Good @{ PampaAccount = (New-PampaAccountXml -RestoreEnabled) })) $base) "deve essere spento"
 Expect-Fail "sharedUserId fa fallire" (Invoke-Case (New-MiniApk $apkDir "shared" (Good @{ ManifestAttributes = 'android:sharedUserId="dev.pampa.altro"' })) $base) "sharedUserId"
 Expect-Fail "un permesso fuori dall'elenco chiuso fa fallire" (Invoke-Case (New-MiniApk $apkDir "permesso" (Good @{ Permissions = @("android.permission.READ_SMS") })) $base) "permesso fuori dall'elenco chiuso"
 

@@ -85,10 +85,15 @@ function Test-ReleaseApk([string]$Apk, [string]$ExpectedFingerprint, $Tools) {
   $allowed = Get-AllowedExported
   $policyText = Read-Utf8 (Resolve-RepoFile "gradle\verify-release-manifest.gradle")
   $launcherPolicy = Get-LauncherAliasPolicy $policyText
+  $pampaPolicy = ConvertTo-PampaAccountPolicy (Get-ManifestPolicyMap $policyText "pampaAccountReceiverPolicy")
+  $disabledByDefault = Get-ManifestPolicyNames $policyText "disabledByDefault"
   $exported = @($manifest.Components | Where-Object { $_.Exported })
   foreach ($component in $exported) {
     # I5: un ingresso del launcher dell'elenco e' ammesso per nome qui; la forma la guarda Test-ApkLauncherAliases (release-lib-launcher.ps1).
     if (Test-LauncherAliasName $component $launcherPolicy) { continue }
+    # R35, Fase 6 (D-R35-4): il ricevitore dell'avviso di Pampa Store, solo come <receiver>; la forma la guarda Test-ApkPampaAccountReceiver
+    # (release-lib-account.ps1).
+    if (Test-PampaAccountReceiverName $component $pampaPolicy) { continue }
     if (-not $allowed.ContainsKey($component.Name)) {
       $problems.Add(("componente esportato non ammesso: <{0}> {1}" -f $component.Kind, $component.Name))
     } elseif ($allowed[$component.Name] -and $component.Permission -ne $allowed[$component.Name]) {
@@ -98,6 +103,8 @@ function Test-ReleaseApk([string]$Apk, [string]$ExpectedFingerprint, $Tools) {
   if (-not ($exported | Where-Object { $_.Name -eq "$($script:AppId).MainActivity" })) { $problems.Add("la MainActivity (bersaglio degli ingressi del launcher) non risulta esportata: il lettore del manifest non funziona o l'app non si avvia") }
   # I5: i tre ingressi del launcher (alias della MainActivity), per nome e per forma; nessun altro componente con la categoria LAUNCHER.
   foreach ($problem in @(Test-ApkLauncherAliases $Tools.Aapt2 $Apk $policyText)) { $problems.Add($problem) }
+  # R35, Fase 6 (D-R35-4, D-R35-5): il ricevitore dell'avviso di Pampa Store per forma e i componenti di disabledByDefault spenti.
+  foreach ($problem in @(Test-ApkPampaAccountReceiver $Tools.Aapt2 $Apk $pampaPolicy $disabledByDefault)) { $problems.Add($problem) }
   foreach ($component in @($manifest.Components | Where-Object { $_.Name -match 'debugtools\.probes\.|FieldProbe|androidx\.profileinstaller\.ProfileInstallReceiver' })) {
     $problems.Add("un componente di debug o di misura e' nella release: <$($component.Kind)> $($component.Name)")
   }

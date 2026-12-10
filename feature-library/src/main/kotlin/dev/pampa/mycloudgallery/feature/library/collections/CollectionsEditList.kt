@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +38,8 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.feature.library.R
+import dev.antigravity.fluidengine.ui.fluid.icons.DragHandle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // "Modifica Raccolte" (Fase 7, P11, D33, §2.7): l'elenco delle sezioni da riordinare e da mostrare o nascondere, fatto solo con i
 // componenti dell'engine (`FluidListGroup`, `FluidListRow`, `FluidSwitch`). Ogni riga e' UN controllo per chi usa TalkBack: l'interruttore
@@ -189,7 +189,7 @@ private fun EditRow(
         .clearAndSetSemantics { testTag = handleTag(code) },
       contentAlignment = Alignment.Center,
     ) {
-      Icon(imageVector = Icons.Rounded.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      Icon(imageVector = FluidIcons.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

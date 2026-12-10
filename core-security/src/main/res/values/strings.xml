@@ -4,4 +4,6 @@
        nessun dato personale. -->
   <string name="core_security_prompt_title">Sblocca MyCloud Gallery</string>
   <string name="core_security_prompt_subtitle">Usa l\'impronta, il volto o il blocco schermo del telefono</string>
+  <!-- Revisione della Wave 3 (M9): per TalkBack, il tasto della porta chiusa mentre la schermata di sistema e' aperta (non risponde). -->
+  <string name="core_security_waiting_unlock">In attesa dello sblocco</string>
 </resources>

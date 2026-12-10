@@ -4,10 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +18,11 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
 import dev.pampa.mycloudgallery.R
+import dev.pampa.mycloudgallery.core.designsystem.icons.RestartAlt
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
 import dev.pampa.mycloudgallery.core.family.contract.BlockReason
@@ -48,7 +48,7 @@ fun WipedScreen(onReconfigure: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(ScreenGap),
       ) {
-        GalleryFigureState(icon = Icons.Rounded.RestartAlt, title = stringResource(R.string.wiped_reason_title), fill = false) {
+        GalleryFigureState(icon = FluidIcons.RestartAlt, title = stringResource(R.string.wiped_reason_title), fill = false) {
           BlockingText(stringResource(R.string.wiped_detail))
           FluidButton(
             text = stringResource(R.string.wiped_reconfigure),
@@ -76,7 +76,7 @@ fun BlockedScreen(reason: BlockReason) {
   }
   FluidScreen(title = stringResource(R.string.blocked_title)) {
     item {
-      GalleryFigureState(icon = Icons.Rounded.Lock, title = stringResource(R.string.blocked_title), fill = false, tone = GalleryIllustrationTone.Caution) {
+      GalleryFigureState(icon = FluidIcons.Lock, title = stringResource(R.string.blocked_title), fill = false, tone = GalleryIllustrationTone.Caution) {
         BlockingText(stringResource(detail))
       }
     }
@@ -110,7 +110,7 @@ fun KeystoreUnavailableScreen(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(ScreenGap),
         ) {
-          GalleryFigureState(icon = Icons.Rounded.Key, title = stringResource(R.string.keystore_reason_title), fill = false, tone = GalleryIllustrationTone.Caution) {
+          GalleryFigureState(icon = FluidIcons.Key, title = stringResource(R.string.keystore_reason_title), fill = false, tone = GalleryIllustrationTone.Caution) {
             BlockingText(stringResource(R.string.keystore_detail))
           }
           FluidButton(

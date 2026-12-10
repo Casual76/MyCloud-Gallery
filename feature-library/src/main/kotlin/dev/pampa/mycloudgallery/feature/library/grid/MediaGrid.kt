@@ -66,7 +66,6 @@ import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridRowPresence
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryRowPresence
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryWall
 import dev.pampa.mycloudgallery.core.designsystem.grid.forWidth
-import dev.pampa.mycloudgallery.core.designsystem.grid.galleryScrubberShouldShow
 import dev.pampa.mycloudgallery.core.designsystem.grid.rememberGalleryGridCellStyle
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryTimelineHeader
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryTimelineHeaderAction
@@ -303,11 +302,10 @@ fun MediaGrid(
 /** D1: [x] (pixel della finestra larga [windowWidth]) sta nella fascia sinistra ([left]) o destra ([right]) dei gesti di sistema. */
 internal fun inSideBand(x: Float, windowWidth: Int, left: Int, right: Int): Boolean = (left > 0 && x < left) || (right > 0 && x > windowWidth - right)
 
-/** Gli effetti della griglia che non disegnano niente: miniature, selezione, scrubber, fondo. */
+/** Gli effetti della griglia che non disegnano niente: miniature, selezione, fondo. */
 @Composable
 private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
   val currentReduced by rememberUpdatedState(reducedMotion)
-  val scope = rememberCoroutineScope()
 
   // FAB-1: con l'app rimasta viva dalla sera, "Oggi" e "Ieri" si rileggono quando la finestra torna in primo piano (e a ogni vista nuova, in `view`).
   LifecycleEventEffect(Lifecycle.Event.ON_START) { state.refreshDay() }
@@ -397,24 +395,7 @@ private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
     val view = state.view
     state.selection.retain { view.viewIndexOf(it) >= 0 }
   }
-
-  // Lo scrubber compare con uno scorrimento lungo (piu' di tre quarti di schermata in un gesto) e sparisce in quiete.
-  LaunchedEffect(state) {
-    var startTop = 0
-    var wasScrolling = false
-    snapshotFlow { state.listState.isScrollInProgress to (state.layout?.let { state.contentTop(it) } ?: 0) }
-      .collect { (scrolling, top) ->
-        if (scrolling) {
-          if (!wasScrolling) startTop = top
-          if (galleryScrubberShouldShow((top - startTop).toFloat(), state.viewport.contentHeight.toFloat())) {
-            scope.launch { state.scrubberState.show(currentReduced) }
-          }
-        } else if (wasScrolling) {
-          state.scrubberState.hideLater(scope, currentReduced)
-        }
-        wasScrolling = scrolling
-      }
-  }
+  // MG-04 (Wave 3): lo scorrimento rapido (`MediaGridScrubber`, `FluidFastScroller`) compare e sparisce da se', con le regole dell'engine.
 }
 
 /** Cio' che la finestra delle miniature guarda, in un istante. */

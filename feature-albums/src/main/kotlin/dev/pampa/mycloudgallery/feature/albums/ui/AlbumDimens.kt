@@ -97,4 +97,21 @@ internal object AlbumDimens {
 
   /** G2b: le colonne della scheda Album sul tablet: oltre, le copertine diventerebbero francobolli su uno schermo che ha spazio. */
   const val TabMaxColumns: Int = 7
+
+  // --- La testata fotografica della pagina di un album (Wave 3, Cantiere 8) -----------------------------------------------------------
+
+  /** La copertina della testata, da bordo a bordo: 4:3, come le testate degli album di Foto... */
+  const val HeroRatio: Float = 4f / 3f
+
+  /** ...ma non piu' alta di cosi' (in orizzontale e sul tablet le foto dell'album restano in vista). */
+  val HeroMaxHeight: Dp = 420.dp
+
+  /** Il segno del calendario accanto alle date della testata. */
+  val HeroGlyph: Dp = 20.dp
+
+  /** Il mosaico dei membri di un album condiviso nella testata (il lato di serie di `FluidAvatar`). */
+  val MemberStack: Dp = 40.dp
+
+  /** Le tessere dello scheletro della pagina quando non si sa quante foto ha l'album. */
+  const val SkeletonCells: Int = 12
 }

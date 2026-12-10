@@ -17,9 +17,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +46,9 @@ import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionsDimens
 import kotlin.math.min
 import kotlinx.coroutines.flow.distinctUntilChanged
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
 
 // La griglia degli Eliminati di recente: il cestino di Android in celle squadrate (come le altre griglie, G2) e, sotto, il cestino del NAS in righe
 // (Fase 7, D26). Senza NAS la pagina e' quella di prima: nessuna intestazione, nessuna riga.
@@ -69,7 +69,7 @@ internal fun Explainer(hiddenNote: Boolean) {
     if (hiddenNote) stringResource(R.string.trash_hidden_note) else null,
   ).joinToString(" ")
   TrashInfoLine(
-    glyph = Icons.Rounded.Schedule,
+    glyph = FluidIcons.Schedule,
     label = stringResource(R.string.trash_explainer_short),
     detail = detail,
     modifier = Modifier.fillMaxWidth().padding(horizontal = GalleryDimens.Gutter, vertical = CollectionsDimens.ExplainerGap),
@@ -196,7 +196,7 @@ private fun HiddenPill() {
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Icon(
-      imageVector = Icons.Rounded.Lock,
+      imageVector = FluidIcons.Lock,
       contentDescription = null,
       modifier = Modifier.size(CollectionsDimens.PillGlyph),
       tint = GalleryOnPhoto.Content,

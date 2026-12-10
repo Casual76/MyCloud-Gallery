@@ -14,7 +14,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridInteractionState
-import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryScrubberState
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryGridLevel
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryGridLevels
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryGridPinchState
@@ -28,6 +27,7 @@ import dev.pampa.mycloudgallery.core.library.contract.GridLayout
 import dev.pampa.mycloudgallery.core.library.contract.GridLayoutEngine
 import dev.pampa.mycloudgallery.core.library.contract.GridLevel
 import dev.pampa.mycloudgallery.core.library.contract.GridStyle
+import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.contract.PixelRect
 import dev.pampa.mycloudgallery.core.library.contract.PositionIds
 import dev.pampa.mycloudgallery.core.library.contract.ScrubberModel
@@ -44,7 +44,6 @@ import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.places.contract.PlaceNames
 import java.time.LocalDate
 import kotlin.math.max
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -146,6 +145,8 @@ class MediaGridState(
     set(value) {
       viewState = value
       viewFlow.value = value
+      // Wave 3 (Cantiere 8): con un filtro attivo le celle dicono se un media e' solo sul telefono o solo sul NAS (GalleryPresence.shownIn).
+      interaction.filterActive = value.filtered
       // Una vista nuova e' un buon momento per rileggere il giorno: costa una lettura dell'orologio.
       refreshDay()
     }
@@ -183,8 +184,13 @@ class MediaGridState(
   internal var shownView: TimelineView by mutableStateOf(view)
     private set
 
-  internal val interaction = GalleryGridInteractionState()
-  internal val scrubberState = GalleryScrubberState()
+  internal val interaction = GalleryGridInteractionState().apply { filterActive = view.filtered }
+
+  /** MG-04: i salti chiesti dallo scorrimento rapido (`MediaGridFastScrollTarget.scrollToIndex`), contati: [MediaGridScrubber] ne ricava [fastScrolling]. */
+  internal var fastScrollRequests: Int by mutableIntStateOf(0)
+
+  /** MG-04: lo scorrimento rapido sta portando la griglia (il dito sulla maniglia o TalkBack), e per un momento dopo l'ultimo salto. */
+  internal var fastScrolling: Boolean by mutableStateOf(false)
   internal val layouts = GridLayoutStore(engine, layoutDispatcher)
 
   /** H3, giro 1 (CU-10): i giorni con foto della vista, per il calendario del salto a una data, tenuti per vista del catalogo. */
@@ -219,13 +225,13 @@ class MediaGridState(
 
   /**
    * La griglia **si muove per un gesto** (P2, 10/11): due dita che pizzicano, la scala del pinch che torna a posto dopo il rilascio (il
-   * livello puo' ancora cambiare), uno scorrimento o un lancio in corso, la maniglia dello scrubber trascinata. Lo legge l'etichetta di
+   * livello puo' ancora cambiare), uno scorrimento o un lancio in corso, la maniglia dello scorrimento rapido che porta la griglia (MG-04). Lo legge l'etichetta di
    * vetro in alto, che mentre e' vero prende subito la larghezza del testo nuovo invece di seguirla con la molla
    * (`GalleryChromeLabel(contentMoving)`). Sono letture di stato: chi lo guarda da un `derivedStateOf` si ricompone solo quando la
    * risposta cambia (all'inizio e alla fine del gesto), non a ogni fotogramma.
    */
   internal val inMotion: Boolean
-    get() = pinching || pinch.scale.value != 1f || listState.isScrollInProgress || scrubberState.dragging
+    get() = pinching || pinch.scale.value != 1f || listState.isScrollInProgress || fastScrolling
 
   /** Vero dopo che l'utente ha trascinato: da li' la griglia non si riporta piu' in fondo da sola. */
   internal var userScrolled: Boolean = false
@@ -583,7 +589,7 @@ class MediaGridState(
   }
 
   // ------------------------------------------------------------------------------------------
-  // Scorrimento: oggi, scrubber, porta in vista
+  // Scorrimento: oggi, porta in vista (lo scorrimento rapido passa da `MediaGridFastScrollTarget`, MG-04)
   // ------------------------------------------------------------------------------------------
 
   /**
@@ -596,25 +602,7 @@ class MediaGridState(
     userScrolled = false
   }
 
-  /** La frazione (0 in cima, 1 in fondo) della posizione corrente: la maniglia dello scrubber. */
-  internal fun scrollFraction(): Float {
-    val l = layout ?: return 1f
-    val max = GridGeometry.maxContentTop(l, footerHeight, viewport)
-    return if (max <= 0) 1f else (contentTop(l).toFloat() / max).coerceIn(0f, 1f)
-  }
-
-  /** Lo scrubber porta a [fraction] (0..1 della corsa): la riga dalla mappa dello scrubber, lo scostamento dal resto. */
-  internal fun scrubTo(fraction: Float) {
-    val l = layout ?: return
-    if (l.rowCount == 0) return
-    userScrolled = true
-    val max = GridGeometry.maxContentTop(l, footerHeight, viewport)
-    val top = (fraction.coerceIn(0f, 1f) * max).roundToInt()
-    val row = scrubber.rowAt(l, if (l.totalHeight > 0) top.toFloat() / l.totalHeight else 0f).coerceIn(0, l.rowCount - 1)
-    listState.requestScrollToItem(row, top - l.rowTop(row))
-  }
-
-  /** La riga al centro dell'area dei contenuti (la bolla dello scrubber). */
+  /** La riga al centro dell'area dei contenuti. */
   internal fun rowAtCenter(l: GridLayout): Int {
     val v = viewport
     val y = GridGeometry.contentY(v.padTop + v.contentHeight / 2f, contentTop(l), v)
@@ -812,3 +800,7 @@ internal interface GridProbe {
 
   fun cellComposed(position: Int)
 }
+
+/** Wave 3 (Cantiere 8): la vista ha un filtro attivo (tutto tranne «Tutto»): la griglia mostra i dischi «solo sul telefono» e «solo sul NAS». */
+internal val TimelineView.filtered: Boolean
+  get() = filter != LibraryFilter.ALL

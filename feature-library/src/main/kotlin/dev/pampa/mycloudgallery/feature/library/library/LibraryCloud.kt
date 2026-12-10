@@ -10,24 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudQueue
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.MonitorHeart
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -100,6 +82,23 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
+import dev.antigravity.fluidengine.ui.fluid.icons.CleaningServices
+import dev.antigravity.fluidengine.ui.fluid.icons.Cloud
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.LockOpen
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
+import dev.pampa.mycloudgallery.core.designsystem.icons.Backup
+import dev.pampa.mycloudgallery.core.designsystem.icons.CloudDone
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.KeyboardArrowRight
+import dev.pampa.mycloudgallery.core.designsystem.icons.MonitorHeart
+import dev.pampa.mycloudgallery.core.designsystem.icons.Timer
+import dev.pampa.mycloudgallery.core.designsystem.icons.VpnLock
 
 // La nuvola di stato della Libreria (B2 della beta, lista dell'utente del 31/10): le tre voci che stavano in fondo alla griglia (la
 // rete, il NAS, il backup) diventano **una nuvola** nella capsula dei comandi in alto a destra, con tanti stati quanti ne servono
@@ -476,7 +475,7 @@ internal fun LibraryCloudPanel(
           style = FluidButtonStyle.Tinted,
           size = FluidButtonSize.Large,
           fillWidth = true,
-          leading = { Icon(imageVector = Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(ButtonGlyph)) },
+          leading = { Icon(imageVector = FluidIcons.CleaningServices, contentDescription = null, modifier = Modifier.size(ButtonGlyph)) },
         )
       }
     }
@@ -554,7 +553,7 @@ private fun ProblemNote(note: GalleryFooterNote) {
  * ([etaGlyph]). La sezione dell'analisi (XN) ci mette le sue due righe: lo stato accanto al suo segno e, sotto, il conto o il perche' senza segno.
  */
 @Immutable
-private data class CloudGauge(val glyph: ImageVector?, val count: String, val eta: String?, val etaGlyph: ImageVector? = Icons.Rounded.Timer)
+private data class CloudGauge(val glyph: ImageVector?, val count: String, val eta: String?, val etaGlyph: ImageVector? = FluidIcons.Timer)
 
 /**
  * Il conto dei lavori che hanno un totale; null per gli altri (la coda, il confronto, la rete che si sveglia, il backup che sta partendo: giro 2, BF2-4, mai
@@ -564,17 +563,17 @@ private data class CloudGauge(val glyph: ImageVector?, val count: String, val et
 private fun gaugeOf(item: CloudItem): CloudGauge? = when (item) {
   is CloudItem.Backup -> when (val s = item.status) {
     is LibraryBackupStatus.Running ->
-      if (s.starting) null else CloudGauge(Icons.Rounded.CloudUpload, ofTotal(GalleryNumbers.format(s.done), GalleryNumbers.format(s.total)), etaText(s.etaMillis))
+      if (s.starting) null else CloudGauge(FluidIcons.CloudUpload, ofTotal(GalleryNumbers.format(s.done), GalleryNumbers.format(s.total)), etaText(s.etaMillis))
     is LibraryBackupStatus.FirstBackup ->
-      if (s.starting) null else CloudGauge(Icons.Rounded.CloudUpload, ofTotal(GalleryNumbers.format(s.done), GalleryNumbers.format(s.total)), etaText(s.etaMillis))
+      if (s.starting) null else CloudGauge(FluidIcons.CloudUpload, ofTotal(GalleryNumbers.format(s.done), GalleryNumbers.format(s.total)), etaText(s.etaMillis))
     else -> null
   }
   is CloudItem.Nas -> when (val s = item.status) {
     is LibraryNasStatus.FirstScan -> s.total?.takeIf { it > 0 }?.let { total ->
-      CloudGauge(Icons.Rounded.Storage, ofTotal(GalleryNumbers.format(s.done), GalleryNumbers.format(total)), etaText(s.etaMillis))
+      CloudGauge(FluidIcons.Dns, ofTotal(GalleryNumbers.format(s.done), GalleryNumbers.format(total)), etaText(s.etaMillis))
     }
     is LibraryNasStatus.Aligning -> s.bytesTotal.takeIf { it > 0 }?.let {
-      CloudGauge(Icons.Rounded.Sync, ofTotal(cloudBytes(s.bytesDone), cloudBytes(s.bytesTotal)), etaText(s.etaMillis))
+      CloudGauge(FluidIcons.Sync, ofTotal(cloudBytes(s.bytesDone), cloudBytes(s.bytesTotal)), etaText(s.etaMillis))
     }
     else -> null
   }
@@ -634,7 +633,7 @@ private fun ActivityRow(
         note.busy -> FluidSpinner(size = SpinnerSize, color = accent)
         else -> {
           GalleryProgressRing(progress = restingProgress, modifier = Modifier.fillMaxSize(), color = accent, strokeWidth = GaugeStroke)
-          Icon(imageVector = note.glyph ?: Icons.Rounded.HourglassTop, contentDescription = null, tint = accent, modifier = Modifier.size(GaugeGlyph))
+          Icon(imageVector = note.glyph ?: FluidIcons.HourglassTop, contentDescription = null, tint = accent, modifier = Modifier.size(GaugeGlyph))
         }
       }
       // Grafica XU: il segno di stato appoggiato sull'anello, come nella testata dell'analisi (solo per le voci che lo passano).
@@ -678,7 +677,7 @@ private fun ActivityRow(
         }
       }
     }
-    Icon(imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = ink, modifier = Modifier.size(InlineGlyph))
+    Icon(imageVector = FluidIcons.KeyboardArrowRight, contentDescription = null, tint = ink, modifier = Modifier.size(InlineGlyph))
   }
 }
 
@@ -739,7 +738,7 @@ private fun SpaceRow(shown: SpaceUi) {
         FluidSpinner(size = SpinnerSize, color = accent)
       } else {
         Icon(
-          imageVector = if (ready != null) Icons.Rounded.Storage else Icons.Rounded.CloudOff,
+          imageVector = if (ready != null) FluidIcons.Dns else FluidIcons.CloudOff,
           contentDescription = null,
           tint = accent,
           modifier = Modifier.size(GaugeGlyph),
@@ -775,7 +774,7 @@ private fun LastSyncRow(atNasMillis: Long) {
     horizontalArrangement = Arrangement.spacedBy(RowGap),
   ) {
     Box(modifier = Modifier.size(GaugeSize), contentAlignment = Alignment.Center) {
-      Icon(imageVector = Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(SyncGlyph))
+      Icon(imageVector = FluidIcons.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(SyncGlyph))
     }
     Text(text = moment, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium), color = ink)
   }
@@ -837,14 +836,14 @@ private fun unfreezes(item: CloudItem, actions: LibraryCloudActions): Boolean =
  * Il segno del tasto sotto un problema: la Diagnostica lo stetoscopio, WireGuard la VPN, la password la chiave, il backup la nuvola, lo sblocco di
  * un'area congelata il lucchetto aperto.
  */
-private fun actionGlyph(item: CloudItem, actions: LibraryCloudActions): ImageVector = if (unfreezes(item, actions)) Icons.Rounded.LockOpen else when (item) {
+private fun actionGlyph(item: CloudItem, actions: LibraryCloudActions): ImageVector = if (unfreezes(item, actions)) FluidIcons.LockOpen else when (item) {
   is CloudItem.Network -> when (item.status.action) {
-    LibraryNetworkAction.DIAGNOSTICS -> Icons.Rounded.MonitorHeart
-    LibraryNetworkAction.WIREGUARD -> Icons.Rounded.VpnLock
-    LibraryNetworkAction.PASSWORD -> Icons.Rounded.Key
+    LibraryNetworkAction.DIAGNOSTICS -> FluidIcons.MonitorHeart
+    LibraryNetworkAction.WIREGUARD -> FluidIcons.VpnLock
+    LibraryNetworkAction.PASSWORD -> FluidIcons.Key
   }
-  is CloudItem.Nas -> Icons.Rounded.MonitorHeart
-  is CloudItem.Backup -> Icons.Rounded.Backup
+  is CloudItem.Nas -> FluidIcons.MonitorHeart
+  is CloudItem.Backup -> FluidIcons.Backup
 }
 
 /** Vero se la frase dice le stesse parole del tasto (a meno di maiuscole e punto finale): sotto la capsula non si ripete. */
@@ -1067,7 +1066,7 @@ private fun IndexSyncLine(sync: LibraryIndexSync, underRing: Boolean) {
     horizontalArrangement = Arrangement.spacedBy(InlineGap),
   ) {
     Icon(
-      imageVector = if (sync is LibraryIndexSync.At) Icons.Rounded.CloudDone else Icons.Rounded.CloudQueue,
+      imageVector = if (sync is LibraryIndexSync.At) FluidIcons.CloudDone else FluidIcons.Cloud,
       contentDescription = null,
       tint = galleryRingColor(GalleryIconFamily.Search),
       modifier = Modifier.size(InlineGlyph),
@@ -1099,7 +1098,7 @@ private fun problemRes(code: String): Int = when (code) {
 }
 
 /** L'icona dell'analisi delle foto: la foto con la lente (la stessa di Ricerca e modelli e del visore). */
-private val AnalysisGlyph: ImageVector get() = Icons.Rounded.ImageSearch
+private val AnalysisGlyph: ImageVector get() = FluidIcons.ImageSearch
 
 /** Il motivo per cui l'analisi aspetta, a parole: con la batteria, col livello scelto («Batteria sotto il 60%»). */
 @Composable

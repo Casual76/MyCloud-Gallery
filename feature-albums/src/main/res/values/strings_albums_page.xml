@@ -204,4 +204,7 @@
   <string name="album_blocked_no_nas">Serve il NAS di famiglia: qui non è collegato.</string>
   <string name="album_blocked_too_many">L’album supera i 20.000 elementi e non si può condividere così grande.</string>
   <string name="album_blocked_not_active">Questo album non è più attivo.</string>
+  <!-- Wave 3 (Cantiere 8): la testata fotografica. TalkBack legge chi partecipa all'album condiviso (i nomi, poi «e altri N»). -->
+  <string name="album_members_spoken">Membri dell’album: %1$s</string>
+  <string name="album_dates_spoken">Foto dal %1$s al %2$s</string>
 </resources>

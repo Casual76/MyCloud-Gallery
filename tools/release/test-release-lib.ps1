@@ -58,14 +58,33 @@ function New-LauncherXml([hashtable]$Changes = @{}, [switch]$MainLauncher, [stri
   return ($lines -join "`n")
 }
 
+# R35, Fase 6 (D-R35-4, D-R35-5; revisione della Wave 3, B1): il ricevitore dell'avviso di Pampa Store come nell'app vera (esportato, un filtro con la
+# sola azione dell'avviso) e il ricevitore del ripristino di engine-notify spento. [Extra] va dentro il filtro dell'avviso, [Missing] lo toglie,
+# [RestoreEnabled] accende il ricevitore del ripristino, [Listener] aggiunge un altro ricevitore che ascolta l'azione dell'avviso.
+function New-PampaAccountXml([string]$Extra = "", [switch]$Missing, [switch]$RestoreEnabled, [switch]$Listener) {
+  $lines = @()
+  if (-not $Missing) {
+    $lines += '    <receiver android:name="dev.antigravity.fluidengine.account.PampaAccountChangedReceiver" android:exported="true">' +
+      '<intent-filter><action android:name="dev.pampa.account.CHANGED"/>' + $Extra + '</intent-filter></receiver>'
+  }
+  $lines += ('    <receiver android:name="dev.antigravity.fluidengine.notify.FluidNotifyRestoreReceiver" android:enabled="{0}" android:exported="false"/>' -f
+    ([string][bool]$RestoreEnabled).ToLowerInvariant())
+  if ($Listener) {
+    $lines += '    <receiver android:name="dev.pampa.mycloudgallery.Ascoltatore" android:exported="false"><intent-filter><action android:name="dev.pampa.account.CHANGED"/></intent-filter></receiver>'
+  }
+  return ($lines -join "`n")
+}
+
 # Un APK piccolo e FIRMATO. Opzioni (tutte facoltative, i valori di base fanno passare release.ps1):
 #   Keystore, Password, Package, VersionCode, VersionName, Debuggable, Lib ("aligned" | "align4096" | "unaligned" | "none"), Changelog (testo o $null),
 #   V3 ($false = firma senza v3), ExtraClasses (nome completo -> corpo della classe), Permissions, ExportedComponents, ManifestAttributes,
-#   Launcher (gli ingressi del launcher: di base quelli di New-LauncherXml, come nell'app vera).
+#   Launcher (gli ingressi del launcher: di base quelli di New-LauncherXml, come nell'app vera), PampaAccount (il ricevitore dell'avviso di
+#   Pampa Store e quello del ripristino: di base quelli di New-PampaAccountXml, come nell'app vera).
 function New-MiniApk([string]$Dir, [string]$Name, [hashtable]$Options) {
   $tools = Get-BuildTools
   $o = @{ Package = "dev.pampa.mycloudgallery"; VersionCode = 1; VersionName = "1.0.0"; Debuggable = $false; Lib = "aligned"; Changelog = $null; V3 = $true
-          ExtraClasses = @{}; Permissions = @(); ExportedComponents = @(); ManifestAttributes = ""; Password = "prova-12345"; Launcher = (New-LauncherXml) }
+          ExtraClasses = @{}; Permissions = @(); ExportedComponents = @(); ManifestAttributes = ""; Password = "prova-12345"; Launcher = (New-LauncherXml)
+          PampaAccount = (New-PampaAccountXml) }
   foreach ($key in $Options.Keys) { $o[$key] = $Options[$key] }
   if (-not $o.Keystore) { throw "New-MiniApk vuole un keystore di prova" }
   $work = Join-Path $Dir $Name
@@ -101,6 +120,7 @@ function New-MiniApk([string]$Dir, [string]$Name, [hashtable]$Options) {
 $permissions
   <application android:allowBackup="false" android:debuggable="$(([string]$o.Debuggable).ToLowerInvariant())">
 $($o.Launcher)
+$($o.PampaAccount)
 $extra
   </application>
 </manifest>

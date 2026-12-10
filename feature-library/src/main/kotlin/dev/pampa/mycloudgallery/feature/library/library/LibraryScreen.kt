@@ -12,13 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -106,6 +99,12 @@ import dev.pampa.mycloudgallery.feature.library.grid.rememberMediaGridSection
 import dev.pampa.mycloudgallery.feature.library.photoVideoSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.MoreHoriz
+import dev.antigravity.fluidengine.ui.fluid.icons.OpenInNew
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
+import dev.pampa.mycloudgallery.core.designsystem.icons.FilterAlt
+import dev.pampa.mycloudgallery.core.designsystem.icons.KeyboardDoubleArrowDown
 
 // La Libreria, "vetro adattivo" (direzione C, G2: docs/grafica-progetto.md §4, §11, §12). La struttura:
 //
@@ -552,7 +551,7 @@ private fun LibraryCommandsContent(
     } else {
       GalleryChromeSlot(visible = showToday && !permission) {
         GalleryChromeIconButton(
-          icon = Icons.Rounded.KeyboardDoubleArrowDown,
+          icon = FluidIcons.KeyboardDoubleArrowDown,
           contentDescription = stringResource(R.string.library_jump_today_description),
           onClick = { scope.launch { grid.scrollToNewest() } },
           modifier = Modifier.galleryChromeTag("oggi"),
@@ -574,7 +573,7 @@ private fun LibraryCommandsContent(
       GalleryChromeSlot(visible = showCloud) { cloud(Modifier.galleryChromeTag("nuvola")) }
       GalleryChromeSlot(visible = showSelect && !permission) {
         GalleryChromeIconButton(
-          icon = Icons.Rounded.CheckCircleOutline,
+          icon = FluidIcons.CheckCircle,
           contentDescription = stringResource(R.string.library_select),
           onClick = { grid.startSelecting() },
           modifier = Modifier.galleryChromeTag("seleziona"),
@@ -600,7 +599,7 @@ private fun LibraryViewMenu(state: LibraryTabState, onOpenSettings: () -> Unit, 
     modifier = Modifier.galleryChromeTag("vista"),
     entries = { libraryMenu(state, onOpenSettings, onOpenTransfers, scope, reducedMotion) },
   ) { open ->
-    GalleryChromeIconButton(icon = if (filterActive) Icons.Rounded.FilterAlt else Icons.Rounded.MoreHoriz, contentDescription = description, onClick = open)
+    GalleryChromeIconButton(icon = if (filterActive) FluidIcons.FilterAlt else FluidIcons.MoreHoriz, contentDescription = description, onClick = open)
   }
 }
 
@@ -650,7 +649,7 @@ private fun libraryMenu(
   // La finestra dell'app, non quella del pannello: con il viewer affiancato la Libreria e' un pannello stretto e la voce deve restare dov'era (Fase 10, P5).
   val window = rememberAppWindow()
   val openNewWindow = if (newWindow != null && newWindow.isOffered(window)) {
-    GalleryMenuEntry.Item(label = stringResource(R.string.library_open_new_window), onClick = newWindow::openLibrary, icon = Icons.AutoMirrored.Rounded.OpenInNew)
+    GalleryMenuEntry.Item(label = stringResource(R.string.library_open_new_window), onClick = newWindow::openLibrary, icon = FluidIcons.OpenInNew)
   } else {
     null
   }
@@ -662,7 +661,7 @@ private fun libraryMenu(
     trailing = listOfNotNull(
       openNewWindow,
       openTransfersEntry,
-      GalleryMenuEntry.Item(label = stringResource(R.string.library_open_settings), onClick = onOpenSettings, icon = Icons.Rounded.Settings),
+      GalleryMenuEntry.Item(label = stringResource(R.string.library_open_settings), onClick = onOpenSettings, icon = FluidIcons.Settings),
     ),
   )
 }

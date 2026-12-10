@@ -8,6 +8,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.google.common.truth.Truth.assertThat
+import dev.antigravity.fluidengine.foundation.EngineSettings
+import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAppearance
 import dev.pampa.mycloudgallery.core.imaging.noop.NoThumbnailSource
 import dev.pampa.mycloudgallery.core.library.testing.FakeVisibility
 import dev.pampa.mycloudgallery.core.library.testing.SyntheticLibrary
@@ -46,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -77,7 +81,11 @@ class WidgetGraphTest {
 
   private class Rig(val graph: WidgetGraph, val ledger: InMemoryWidgetLedger, val visibility: FakeVisibility, val refresher: RecordingWidgetRefresher, val stopped: MutableStateFlow<Boolean>)
 
-  private fun rig(snapshotReady: Boolean = true, prefs: FakeWidgetPrefs = FakeWidgetPrefs()): Rig {
+  private fun rig(
+    snapshotReady: Boolean = true,
+    prefs: FakeWidgetPrefs = FakeWidgetPrefs(),
+    appearance: () -> GalleryAppearance? = { null },
+  ): Rig {
     val ids = (0 until library.snapshot.size).map { library.snapshot.idAt(it) }.toSet()
     val visibility = FakeVisibility(snapshot = if (snapshotReady) library.snapshot else null, present = ids)
     val ledger = InMemoryWidgetLedger()
@@ -99,10 +107,45 @@ class WidgetGraphTest {
       clock = FakeWidgetClock(),
       ledger = ledger,
       releaseStopped = stopped,
+      chosenAppearance = appearance,
     )
     val refresher = RecordingWidgetRefresher()
     graph.refresher = refresher
     return Rig(graph, ledger, visibility, refresher, stopped)
+  }
+
+  /**
+   * Revisione della Wave 3 (M1): il widget dipinge con l'aspetto scelto in Impostazioni › Aspetto (lo stesso della `MainActivity`: tema, «Nero assoluto»,
+   * accento) e si ridisegna quando cambia, mai al primo valore. Senza widget sulla Home l'archivio dell'aspetto non si apre; senza aspetto, o se non si
+   * legge, il tema di serie.
+   */
+  @Test
+  fun ilWidgetSegueLAspettoScelto() = runTest {
+    val chosen = MutableStateFlow(EngineSettings(themeMode = ThemeMode.DARK, amoledEnabled = true))
+    var asked = 0
+    val appearance = object : GalleryAppearance {
+      override val current: EngineSettings get() = chosen.value
+      override val changes: Flow<EngineSettings> = chosen
+      override fun refreshShared() = Unit
+    }
+    val r = rig(appearance = { asked++; appearance })
+    assertThat(r.graph.services.appearance.settings()).isEqualTo(EngineSettings(themeMode = ThemeMode.DARK, amoledEnabled = true))
+
+    // Nessun widget sulla Home: niente iscrizione, l'archivio non si apre.
+    val before = asked
+    r.graph.followChosenAppearance()
+    assertThat(asked).isEqualTo(before)
+
+    addWidgets(1)
+    val follow = scope.launch { r.graph.followChosenAppearance() }
+    assertThat(r.refresher.calls).doesNotContain("appearanceChanged")
+    chosen.value = EngineSettings(themeMode = ThemeMode.LIGHT)
+    assertThat(r.refresher.calls.count { it == "appearanceChanged" }).isEqualTo(1)
+    assertThat(r.graph.services.appearance.settings().themeMode).isEqualTo(ThemeMode.LIGHT)
+    follow.cancel()
+
+    assertThat(rig(appearance = { error("archivio non leggibile") }).graph.services.appearance.settings()).isEqualTo(EngineSettings())
+    assertThat(rig().graph.services.appearance.settings()).isEqualTo(EngineSettings())
   }
 
   /** Un grafo con un registro dato (per un registro che lancia): il grafo e il suo ridisegno finto. */

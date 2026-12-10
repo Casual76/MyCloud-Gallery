@@ -3,12 +3,6 @@ package dev.pampa.mycloudgallery.core.designsystem.catalog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +18,12 @@ import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryNavigationIcon
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryTab
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryTabBar
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryTopBar
+import dev.antigravity.fluidengine.ui.fluid.icons.Checklist
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
 
 /** Le barre in vetro: superiore (Libreria e viewer), delle schede, azioni. */
 internal fun barSections(): List<CatalogSection> = listOf(
@@ -48,7 +48,7 @@ private fun LibraryBar() {
       modifier = Modifier.align(Alignment.TopCenter),
       actions = {
         GalleryBarButton(
-          icon = Icons.Rounded.Checklist,
+          icon = FluidIcons.Checklist,
           contentDescription = stringResource(R.string.bar_action_select),
           onClick = {},
         )
@@ -79,7 +79,7 @@ private fun ViewerBarStage(scene: SampleScene) {
       navigationIcon = GalleryNavigationIcon.Back,
       actions = {
         GalleryBarButton(
-          icon = Icons.Rounded.Info,
+          icon = FluidIcons.Info,
           contentDescription = stringResource(R.string.bar_action_info),
           onClick = {},
         )
@@ -126,10 +126,10 @@ private fun ActionBarStage(scene: SampleScene) {
   CatalogPhotoStage(scene = scene, height = ActionStageHeight) { backdrop ->
     GalleryActionBar(
       actions = listOf(
-        GalleryBarAction(Icons.Rounded.IosShare, stringResource(R.string.bar_action_share), onClick = {}),
-        GalleryBarAction(Icons.Rounded.Favorite, stringResource(R.string.bar_action_favorite), onClick = {}),
-        GalleryBarAction(Icons.Rounded.Info, stringResource(R.string.bar_action_info), onClick = {}),
-        GalleryBarAction(Icons.Rounded.Delete, stringResource(R.string.bar_action_delete), onClick = {}, destructive = true),
+        GalleryBarAction(FluidIcons.IosShare, stringResource(R.string.bar_action_share), onClick = {}),
+        GalleryBarAction(FluidIcons.Filled.Favorite, stringResource(R.string.bar_action_favorite), onClick = {}),
+        GalleryBarAction(FluidIcons.Info, stringResource(R.string.bar_action_info), onClick = {}),
+        GalleryBarAction(FluidIcons.Delete, stringResource(R.string.bar_action_delete), onClick = {}, destructive = true),
       ),
       backdrop = backdrop,
       onPhoto = true,

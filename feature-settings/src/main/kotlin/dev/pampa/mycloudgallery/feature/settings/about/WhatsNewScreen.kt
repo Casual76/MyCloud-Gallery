@@ -1,11 +1,6 @@
 package dev.pampa.mycloudgallery.feature.settings.about
 
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +15,11 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.pampa.mycloudgallery.core.designsystem.icons.Build
 
 /**
  * "Novita' di questa versione" (Fase 10, P12; D33): Impostazioni -> Informazioni e licenze -> la riga con questo nome. Una pagina semplice, con
@@ -86,10 +86,10 @@ private fun toneOf(title: String): FluidTone = when (title.lowercase()) {
 }
 
 private fun glyphOf(title: String): ImageVector = when (title.lowercase()) {
-  "novità", "novita'" -> Icons.Rounded.AutoAwesome
-  "correzioni" -> Icons.Rounded.Build
-  "sicurezza" -> Icons.Rounded.Lock
-  else -> Icons.Rounded.Info
+  "novità", "novita'" -> FluidIcons.AutoAwesome
+  "correzioni" -> FluidIcons.Build
+  "sicurezza" -> FluidIcons.Lock
+  else -> FluidIcons.Info
 }
 
 /** Il testo del changelog dalla risorsa dell'app, o null se non si legge (la pagina allora lo dice). */

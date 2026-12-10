@@ -3,7 +3,6 @@ package dev.pampa.mycloudgallery.feature.settings.devices
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.rounded.MobileOff
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,17 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Help
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.LockClock
-import androidx.compose.material.icons.rounded.PersonRemove
-import androidx.compose.material.icons.rounded.PhonelinkErase
-import androidx.compose.material.icons.rounded.Router
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,6 +62,18 @@ import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
 import dev.pampa.mycloudgallery.feature.settings.ui.StatusPill
 import dev.pampa.mycloudgallery.feature.settings.ui.agoText
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Edit
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.Block
+import dev.pampa.mycloudgallery.core.designsystem.icons.Help
+import dev.pampa.mycloudgallery.core.designsystem.icons.Inventory2
+import dev.pampa.mycloudgallery.core.designsystem.icons.LockClock
+import dev.pampa.mycloudgallery.core.designsystem.icons.MobileOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.PersonRemove
+import dev.pampa.mycloudgallery.core.designsystem.icons.PhonelinkErase
+import dev.pampa.mycloudgallery.core.designsystem.icons.Router
 
 /** Cio' che la pagina puo' chiedere al ViewModel (una sola riga per volta, tutte esplicite). */
 internal class DeviceDetailActions(
@@ -147,7 +147,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.MobileOff,
+          icon = FluidIcons.MobileOff,
           title = stringResource(R.string.device_not_found_title),
           tone = GalleryIllustrationTone.Caution,
           fill = false,
@@ -206,7 +206,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
             title = stringResource(R.string.rename_row),
             subtitle = stringResource(R.string.rename_row_detail),
             tone = FluidTone.Neutral,
-            leading = { RowTile(Icons.Rounded.Edit) },
+            leading = { RowTile(FluidIcons.Edit) },
             leadingTile = false,
             onClick = actions.onStartRename,
           )
@@ -224,7 +224,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
               title = stringResource(R.string.action_retire),
               subtitle = stringResource(R.string.action_retire_detail),
               tone = FluidTone.Neutral,
-              leading = { RowTile(Icons.Rounded.Inventory2) },
+              leading = { RowTile(FluidIcons.Inventory2) },
               leadingTile = false,
               onClick = { actions.onAskChange(PendingChange.RETIRE) },
             )
@@ -233,7 +233,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
               title = stringResource(R.string.action_revoke),
               subtitle = stringResource(R.string.action_revoke_detail),
               tone = FluidTone.Danger,
-              leading = { RowTile(Icons.Rounded.PersonRemove) },
+              leading = { RowTile(FluidIcons.PersonRemove) },
               leadingTile = false,
               onClick = { actions.onAskChange(PendingChange.REVOKE) },
             )
@@ -243,7 +243,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
             title = stringResource(if (state.canManage) R.string.action_lost else R.string.action_lost_own),
             subtitle = stringResource(if (state.canManage) R.string.action_lost_detail else R.string.action_lost_own_detail),
             tone = FluidTone.Danger,
-            leading = { RowTile(Icons.Rounded.PhonelinkErase) },
+            leading = { RowTile(FluidIcons.PhonelinkErase) },
             leadingTile = false,
             onClick = actions.onStartLost,
           )
@@ -260,7 +260,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
             title = stringResource(R.string.guide_reopen),
             subtitle = stringResource(R.string.guide_reopen_detail),
             tone = FluidTone.Warning,
-            leading = { RowTile(Icons.Rounded.Help) },
+            leading = { RowTile(FluidIcons.Help) },
             leadingTile = false,
             onClick = actions.onOpenGuide,
           )
@@ -274,7 +274,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
   ConfirmSheet(
     visible = state.lostStage == LostStage.FIRST_CONFIRM,
     onDismiss = actions.onCancelLost,
-    icon = Icons.Rounded.PhonelinkErase,
+    icon = FluidIcons.PhonelinkErase,
     tone = GallerySheetTone.Destructive,
     title = stringResource(R.string.lost_first_title, name),
     message = stringResource(R.string.lost_first_message),
@@ -285,7 +285,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
   ConfirmSheet(
     visible = state.lostStage == LostStage.SECOND_CONFIRM,
     onDismiss = actions.onCancelLost,
-    icon = Icons.Rounded.LockClock,
+    icon = FluidIcons.LockClock,
     tone = GallerySheetTone.Destructive,
     title = stringResource(R.string.lost_second_title),
     message = stringResource(R.string.lost_second_message, name),
@@ -298,7 +298,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
   ConfirmSheet(
     visible = renaming != null,
     onDismiss = actions.onCancelRename,
-    icon = Icons.Rounded.Edit,
+    icon = FluidIcons.Edit,
     tone = GallerySheetTone.Brand,
     title = stringResource(R.string.rename_title),
     message = stringResource(R.string.rename_message),
@@ -324,7 +324,7 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
   ConfirmSheet(
     visible = change != null,
     onDismiss = actions.onCancelChange,
-    icon = if (change == PendingChange.REVOKE) Icons.Rounded.Block else Icons.Rounded.Inventory2,
+    icon = if (change == PendingChange.REVOKE) FluidIcons.Block else FluidIcons.Inventory2,
     tone = if (change == PendingChange.REVOKE) GallerySheetTone.Destructive else GallerySheetTone.Caution,
     title = stringResource(if (change == PendingChange.REVOKE) R.string.revoke_title else R.string.retire_title, name),
     message = stringResource(if (change == PendingChange.REVOKE) R.string.revoke_message else R.string.retire_message),
@@ -439,7 +439,7 @@ private fun LostConsequences() {
       title = stringResource(R.string.lost_cons_wipe),
       subtitle = stringResource(R.string.lost_cons_wipe_detail),
       tone = FluidTone.Danger,
-      leading = { RowTile(Icons.Rounded.PhonelinkErase) },
+      leading = { RowTile(FluidIcons.PhonelinkErase) },
       leadingTile = false,
       disclosure = false,
     )
@@ -448,7 +448,7 @@ private fun LostConsequences() {
       title = stringResource(R.string.lost_cons_untrusted),
       subtitle = stringResource(R.string.lost_cons_untrusted_detail),
       tone = FluidTone.Danger,
-      leading = { RowTile(Icons.Rounded.VisibilityOff) },
+      leading = { RowTile(FluidIcons.VisibilityOff) },
       leadingTile = false,
       disclosure = false,
     )
@@ -457,7 +457,7 @@ private fun LostConsequences() {
       title = stringResource(R.string.lost_cons_final),
       subtitle = stringResource(R.string.lost_cons_final_detail),
       tone = FluidTone.Warning,
-      leading = { RowTile(Icons.Rounded.LockClock) },
+      leading = { RowTile(FluidIcons.LockClock) },
       leadingTile = false,
       disclosure = false,
     )
@@ -493,7 +493,7 @@ private fun LostGuideHero(done: Set<GuideStep>, deviceName: String) {
     value = stringResource(R.string.guide_progress, done.size, GuideStep.ordered.size),
     title = stringResource(R.string.guide_title),
     description = stringResource(R.string.guide_detail, deviceName),
-    icon = Icons.Rounded.PhonelinkErase,
+    icon = FluidIcons.PhonelinkErase,
   )
 }
 
@@ -534,7 +534,7 @@ internal fun LostGuideSteps(
           else -> FluidTone.Neutral
         },
         leading = {
-          if (isDone) RowGlyph(Icons.Rounded.Check) else if (step == GuideStep.REVOKE_PEER) RowGlyph(Icons.Rounded.Router) else RowNumber(index + 1)
+          if (isDone) RowGlyph(FluidIcons.Check) else if (step == GuideStep.REVOKE_PEER) RowGlyph(FluidIcons.Router) else RowNumber(index + 1)
         },
         labels = {
           when {

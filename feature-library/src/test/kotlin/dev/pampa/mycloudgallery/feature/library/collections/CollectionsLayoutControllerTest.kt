@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.library.collections.testing.CollectionsSectionSamples
@@ -14,6 +12,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
 
 /**
  * Le sezioni come dati e le scelte dell'utente (Fase 7, P11, D33): dei fornitori registrati dagli altri pacchetti, un ordine e una
@@ -42,7 +42,7 @@ class CollectionsLayoutControllerTest {
   private fun CollectionsLayoutController.codes() = layout().sections.map { it.code }
 
   private fun group(vararg entries: String, title: String = "Gruppo") = CollectionEntryGroup(
-    title, entries.map { CollectionEntry(it, it, "", Icons.Rounded.Folder, FluidTone.Neutral) },
+    title, entries.map { CollectionEntry(it, it, "", FluidIcons.Folder, FluidTone.Neutral) },
   )
 
   private class FailingStore(private val real: CollectionsLayoutStore = MemoryCollectionsLayoutStore()) : CollectionsLayoutStore by real {

@@ -4,10 +4,6 @@ import android.content.Context
 import android.content.res.Resources
 import android.text.format.Formatter
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GroupAdd
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -23,6 +19,10 @@ import dev.pampa.mycloudgallery.feature.albums.contract.WhyBlocked
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
+import dev.pampa.mycloudgallery.core.designsystem.icons.GroupAdd
 
 // I TESTI DELLE SCHERMATE DEGLI ALBUM che si compongono con dei numeri (Fase 7, P10): funzioni pure sopra `Resources`, cosi' le prova un test
 // senza Compose e le usano tutte le schermate. Mai un titolo, un nome o un percorso in un log (D37): qui i nomi arrivano gia' scritti.
@@ -87,9 +87,9 @@ internal object AlbumText {
 
   /** Il segno di un livello di condivisione: tutti fanno tutto (il gruppo), gli altri aggiungono (il gruppo con il +), gli altri guardano (l'occhio). */
   fun levelIcon(level: ShareLevel): ImageVector = when (level) {
-    ShareLevel.ALL -> Icons.Rounded.Groups
-    ShareLevel.ADD -> Icons.Rounded.GroupAdd
-    ShareLevel.VIEW -> Icons.Rounded.Visibility
+    ShareLevel.ALL -> FluidIcons.Group
+    ShareLevel.ADD -> FluidIcons.GroupAdd
+    ShareLevel.VIEW -> FluidIcons.Visibility
   }
 
   @StringRes
@@ -136,6 +136,23 @@ internal object AlbumText {
 
   /** "14 mar 2026": nelle righe strette. */
   fun shortDay(day: LocalDate): String = day.format(ShortDayFormat)
+
+  private val DayMonthFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM", Locale.ITALIAN)
+  private val MonthYearFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ITALIAN)
+
+  /**
+   * Wave 3 (Cantiere 8): le date della testata di un album, dalla piu' vecchia alla piu' recente, nella forma piu' corta che non perde niente:
+   * "14 marzo 2026" (un giorno), "3–14 marzo 2026" (un mese), "3 marzo – 14 aprile 2026" (un anno), "3 mar 2025 – 14 apr 2026" (piu' anni).
+   */
+  fun dateRange(first: LocalDate, last: LocalDate): String {
+    val (from, to) = if (first <= last) first to last else last to first
+    return when {
+      from == to -> day(from)
+      from.year == to.year && from.month == to.month -> "${from.dayOfMonth}–${to.dayOfMonth} ${to.format(MonthYearFormat)}"
+      from.year == to.year -> "${from.format(DayMonthFormat)} – ${day(to)}"
+      else -> "${shortDay(from)} – ${shortDay(to)}"
+    }
+  }
 
   /** Il giorno di una cella dell'istantanea (`aaaammgg`), o null se la cella non ha data. */
   fun dayOf(yyyymmdd: Int): LocalDate? {

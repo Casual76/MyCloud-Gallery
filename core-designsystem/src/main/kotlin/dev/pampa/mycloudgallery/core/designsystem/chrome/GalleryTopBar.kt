@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -287,31 +286,24 @@ private fun NavigationButton(onNavigate: () -> Unit, icon: GalleryNavigationIcon
 }
 
 /**
- * MG-05 (chiuso in R36: oltre `fontScale` 1,25 `FluidScreen` tiene da se' il solo titolo nella barra compatta; questa regola resta coerente e
- * si puo' togliere con il Cantiere 8). In Fluid Engine 4.0 R35 (`FluidScreen.kt:1690, 3086, 3133`), una `FluidScreen` con
- * `toolbar != null` e `subtitle != null` sottrae `FluidToolbarSubtitleLift = 16.dp` dalla barra fissa
- * `ControlRowHeight`, tagliando verticalmente il titolo agganciato a `fontScale = 2.0f`. Oltre
- * [GalleryToolbarSubtitleMaxScale] lasciamo il sottotitolo nel corpo della lista ([galleryLargeFontSubtitleItem]).
+ * MG-05 (Wave 3, chiuso dalla R36, CHANGELOG «R36 · E-105, MG-05»): il sottotitolo della barra si da' **sempre** a `FluidScreen`. Oltre
+ * `fontScale` 1,25 (o se titolo e sottotitolo non stanno nei 46 dp della riga) e' `FluidScreen` a mostrare nella barra compatta il solo
+ * titolo e a lasciare il sottotitolo sotto il titolo grande nella lista, con lo stesso stile che la galleria gli dava da se' (`bodyMedium`,
+ * `onSurfaceVariant`, due righe al piu'). Prima, con la R35, la galleria lo toglieva dalla barra e lo rimetteva come prima voce della lista
+ * ([galleryLargeFontSubtitleItem]): per chi guarda e' lo stesso posto e lo stesso testo, una volta sola.
+ *
+ * Resta (identita') perche' le pagine dei moduli la chiamano ancora: si puo' togliere con loro.
  */
 @Composable
-fun galleryToolbarSubtitle(subtitle: String?): String? =
-  if (LocalDensity.current.fontScale <= GalleryToolbarSubtitleMaxScale) subtitle else null
+fun galleryToolbarSubtitle(subtitle: String?): String? = subtitle
 
-/** Il sottotitolo in cima alla lista quando [galleryToolbarSubtitle] lo toglie dalla barra compatta (`MG-05`). */
-fun LazyListScope.galleryLargeFontSubtitleItem(subtitle: String?, fontScale: Float) {
-  if (subtitle.isNullOrBlank() || fontScale <= GalleryToolbarSubtitleMaxScale) return
-  item(key = "gallery-large-font-subtitle") {
-    Text(
-      text = subtitle,
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
-    )
-  }
-}
+/**
+ * MG-05 (Wave 3): non aggiunge piu' niente. Con la R36 il sottotitolo col testo grande lo mette `FluidScreen` sotto il titolo grande
+ * ([galleryToolbarSubtitle]); una seconda voce qui lo ripeterebbe. Resta perche' le pagine dei moduli la chiamano ancora.
+ */
+@Suppress("UnusedReceiverParameter", "UNUSED_PARAMETER")
+fun LazyListScope.galleryLargeFontSubtitleItem(subtitle: String?, fontScale: Float) = Unit
 
-private const val GalleryToolbarSubtitleMaxScale = 1.25f
 private val ActionSpacing = 2.dp
 private val ActionEndInset = 6.dp
 private val ClassicFadeTail = 34.dp

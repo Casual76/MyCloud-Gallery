@@ -6,12 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +43,12 @@ import dev.pampa.mycloudgallery.core.faces.contract.StepState
 import dev.pampa.mycloudgallery.feature.people.R
 import dev.pampa.mycloudgallery.feature.people.contract.EraseSheetState
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.Cloud
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.pampa.mycloudgallery.core.designsystem.icons.RadioButtonChecked
+import dev.pampa.mycloudgallery.core.designsystem.icons.RadioButtonUnchecked
 
 // IL FOGLIO E LA PAGINA "DISATTIVA E CANCELLA" (docs/fase8-progetto.md §2.8, D29, D30, D34, E-F30, E-F34; riga P8 del §4.4). Prima l'anteprima: cosa si
 // perde (i nomi, gli album smart con le persone e la scelta su cosa farne, le ricerche recenti con i nomi), i dispositivi dell'account e chi e' spento,
@@ -187,7 +187,7 @@ private fun ChoiceRow(choice: PeopleAlbumsChoice, selected: PeopleAlbumsChoice?,
     title = stringResource(title),
     subtitle = stringResource(message),
     tone = FluidTone.Neutral,
-    leading = { Glyph(if (isSelected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked) },
+    leading = { Glyph(if (isSelected) FluidIcons.RadioButtonChecked else FluidIcons.RadioButtonUnchecked) },
     onClick = { onChoose(choice) },
     selected = isSelected,
     disclosure = false,
@@ -241,7 +241,7 @@ private fun DeviceRow(device: DeviceAck) {
     title = title,
     subtitle = subtitle,
     tone = FluidTone.Neutral,
-    leading = { Glyph(Icons.Rounded.PhoneAndroid) },
+    leading = { Glyph(FluidIcons.PhoneAndroid) },
     // K4: la pillola sta in `labels` (va sotto il titolo se ruberebbe la riga), non in `badge`: a 360 dp, a testo grande, la frase restava in una colonna di una parola per riga.
     labels = { FluidStatusBadge(label = stringResource(EraseText.ack(device.state)), tone = tone) },
     disclosure = false,
@@ -273,9 +273,9 @@ private fun LazyListScope.progress(state: EraseSheetState.Progress, onClose: () 
   item(key = "progress-header") { GallerySectionHeader(title = stringResource(R.string.faces_erase_section_progress)) }
   item(key = "progress") {
     FluidListGroup(modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-      StepRow(R.string.faces_erase_row_local, state.local, Icons.Rounded.PhoneAndroid)
+      StepRow(R.string.faces_erase_row_local, state.local, FluidIcons.PhoneAndroid)
       FluidListDivider()
-      StepRow(R.string.faces_erase_row_nas, state.nas, Icons.Rounded.Cloud)
+      StepRow(R.string.faces_erase_row_nas, state.nas, FluidIcons.Cloud)
     }
   }
   state.waiting?.let { wait ->
@@ -298,7 +298,7 @@ private fun StepRow(title: Int, step: StepState, icon: ImageVector) {
     title = stringResource(title),
     subtitle = stringResource(EraseText.step(step)),
     tone = FluidTone.Neutral,
-    leading = { Glyph(if (step == StepState.DONE) Icons.Rounded.CheckCircle else icon) },
+    leading = { Glyph(if (step == StepState.DONE) FluidIcons.Filled.CheckCircle else icon) },
     disclosure = false,
   )
 }

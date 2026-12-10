@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +49,8 @@ import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.feature.update.R
 import dev.pampa.mycloudgallery.feature.update.UpdatesState
 import dev.pampa.mycloudgallery.feature.update.install.InstallStep
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // L'AVVISO (pacchetto U, 12/11/2026; giro 1 delle critiche, UU-5). Discreto e non bloccante: una scheda appoggiata SOPRA la barra delle schede della
 // galleria (la mette li' `:app`, nello scaffold: mai sopra la pillola, mai sopra il visore o le altre pagine), con la figura, due parole e i tasti.
@@ -183,7 +183,7 @@ private fun HideButton(onClick: () -> Unit) {
       .fluidPressable(onClick = onClick, role = Role.Button, focusShape = FluidCapsuleShape),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(Icons.Rounded.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(FluidIcons.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 

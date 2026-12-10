@@ -16,11 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.MoveToInbox
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -45,6 +40,11 @@ import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.pampa.mycloudgallery.core.designsystem.icons.MoveToInbox
+import dev.pampa.mycloudgallery.core.designsystem.icons.Videocam
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetTone
@@ -120,30 +120,22 @@ internal fun ReceivedScreen(
     onBack = onBack,
     backdropOut = backdropOut,
     hostPadding = hostPadding,
-  ) { insets ->
-    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-      LazyColumn(
-        modifier = Modifier.fillMaxHeight().widthIn(max = BackupDimens.PageMaxWidth).fillMaxWidth(),
-        contentPadding = PaddingValues(start = GalleryDimens.Gutter, end = GalleryDimens.Gutter, top = insets.top, bottom = insets.bottom),
-        verticalArrangement = Arrangement.spacedBy(BackupDimens.BlockGap),
-      ) {
-        state.notice?.let { notice -> item(key = "notice") { NoticeCard(notice) } }
-        if (state.items.isEmpty()) {
-          item(key = "empty") {
-            BackupCard(
-              tone = BackupTone.Waiting,
-              glyph = Icons.Rounded.MoveToInbox,
-              title = stringResource(R.string.backup_received_empty_title),
-              detail = stringResource(R.string.backup_received_empty_detail),
-            )
-          }
-        } else {
-          state.items.forEach { received ->
-            item(key = "received-${received.id.value}") { ReceivedCard(received, actions) }
-          }
-          item(key = "note") { BackupNote(stringResource(R.string.backup_received_note)) }
-        }
+  ) {
+    state.notice?.let { notice -> item(key = "notice") { NoticeCard(notice) } }
+    if (state.items.isEmpty()) {
+      item(key = "empty") {
+        BackupCard(
+          tone = BackupTone.Waiting,
+          glyph = FluidIcons.MoveToInbox,
+          title = stringResource(R.string.backup_received_empty_title),
+          detail = stringResource(R.string.backup_received_empty_detail),
+        )
       }
+    } else {
+      state.items.forEach { received ->
+        item(key = "received-${received.id.value}") { ReceivedCard(received, actions) }
+      }
+      item(key = "note") { BackupNote(stringResource(R.string.backup_received_note)) }
     }
   }
   GalleryConfirmSheet(
@@ -168,7 +160,7 @@ private fun ReceivedCard(item: ReceivedItem, actions: ReceivedActions) {
       ReceivedPhase.UPLOADING -> BackupTone.Working
       ReceivedPhase.WAITING -> BackupTone.Waiting
     },
-    glyph = Icons.Rounded.MoveToInbox,
+    glyph = FluidIcons.MoveToInbox,
     title = folder,
     detail = detail,
     leading = { ReceivedThumbnail(item, actions.thumbnail) },
@@ -231,7 +223,7 @@ private fun ReceivedThumbnail(item: ReceivedItem, load: suspend (ReceivedItem, I
       Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     } else {
       Icon(
-        imageVector = if (item.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Image,
+        imageVector = if (item.isVideo) FluidIcons.Videocam else FluidIcons.Image,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(BackupDimens.RowGlyph),
@@ -260,7 +252,7 @@ private fun NoticeCard(notice: ReceivedNotice) {
   // TalkBack dice com'e' andata appena la frase compare: l'utente ha toccato un tasto e non vede dove cambia qualcosa.
   BackupCard(
     tone = tone,
-    glyph = Icons.Rounded.MoveToInbox,
+    glyph = FluidIcons.MoveToInbox,
     title = text,
     modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
   )
@@ -270,7 +262,7 @@ private fun NoticeCard(notice: ReceivedNotice) {
 @Composable
 internal fun DiscardSheetContent(onConfirm: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.Delete,
+    icon = FluidIcons.Delete,
     tone = GallerySheetTone.Destructive,
     title = stringResource(R.string.backup_received_discard_title),
     message = stringResource(R.string.backup_received_discard_message),

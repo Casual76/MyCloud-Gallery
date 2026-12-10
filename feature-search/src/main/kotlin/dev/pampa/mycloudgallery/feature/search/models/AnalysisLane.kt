@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -85,6 +82,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 
 // IL NASTRO DELL'ANALISI (grafica XU, 12/11/2026). L'utente: «un menu' che mostra in maniera animata le foto e video scorrere nel mentre che vengono
 // analizzati». Scelta: **una corsia** orizzontale che passa sotto **un mirino fermo** al centro. Le prossime arrivano da destra (piu' piccole, un po'
@@ -451,7 +451,7 @@ private fun LaneThumb(thumb: AnalysisThumb, thumbnails: SearchThumbnails?, side:
       // Niente foto, niente sfocato: una casella del colore dei gruppi con l'occhio barrato; di passaggio, vuota.
       AnalysisThumb.Quiet -> if (!passing) {
         Icon(
-          imageVector = Icons.Rounded.VisibilityOff,
+          imageVector = FluidIcons.VisibilityOff,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.size(side * QuietGlyph).align(androidx.compose.ui.Alignment.Center),
@@ -471,7 +471,7 @@ private fun VideoBadge() {
       .background(GalleryOnPhoto.scrim()),
     contentAlignment = androidx.compose.ui.Alignment.Center,
   ) {
-    Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null, tint = GalleryOnPhoto.Content, modifier = Modifier.size(SearchDimens.LaneVideoGlyph))
+    Icon(imageVector = FluidIcons.Filled.PlayArrow, contentDescription = null, tint = GalleryOnPhoto.Content, modifier = Modifier.size(SearchDimens.LaneVideoGlyph))
   }
 }
 

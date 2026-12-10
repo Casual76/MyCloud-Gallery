@@ -1,5 +1,6 @@
 package dev.pampa.mycloudgallery.navigation
 
+import dev.pampa.mycloudgallery.core.designsystem.state.GalleryConnection
 import dev.pampa.mycloudgallery.feature.albums.nav.openAlbum
 import androidx.activity.compose.ReportDrawnAfter
 import androidx.compose.foundation.layout.fillMaxSize
@@ -668,6 +669,9 @@ private fun MainDestination(
         onOpenCollection = { kind -> nav.openCollection(kind) },
         onOpenSettings = { nav.navigate(SettingsGraphRoute) },
         statusHeader = slot.statusHeader,
+        // Wave 3 (Cantiere 8): a tutto collegato la riga di stato delle Raccolte sparisce (la capsula della connessione, nascosta quando e' tutto
+        // collegato); con un problema resta la riga di sempre, con il suo tocco (WireGuard, password, Diagnostica).
+        connection = if (status in ConnectedStatuses) GalleryConnection.Connected else null,
         // Fase 7 (P11, P13): le sezioni arrivano dai fornitori (`CollectionsModule`); le voci date come dati si aprono qui. Sul telefono la rotta, sul
         // tablet la pagina nel pannello di dettaglio (le pagine degli album sono rotte anche li').
         onOpenEntry = { entry ->
@@ -756,3 +760,8 @@ internal fun startRoute(destination: RootDestination): Any = when (destination) 
   RootDestination.Wiped -> WipedRoute
   is RootDestination.Blocked -> BlockedRoute(destination.reason.name)
 }
+
+/** Wave 3 (Cantiere 8): gli stati in cui la galleria raggiunge il NAS (in casa o fuori con la VPN): le Raccolte non mostrano la riga di stato. */
+private val ConnectedStatuses: Set<GlobalStatus> =
+  setOf(GlobalStatus.HOME_CONNECTED, GlobalStatus.HOME_IDLE, GlobalStatus.AWAY_VPN_WIFI, GlobalStatus.AWAY_VPN_MOBILE)
+

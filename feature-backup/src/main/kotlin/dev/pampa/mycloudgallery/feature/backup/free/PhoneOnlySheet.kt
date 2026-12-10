@@ -1,13 +1,13 @@
 package dev.pampa.mycloudgallery.feature.backup.free
 
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.Shield
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.glyph
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -383,7 +383,7 @@ internal fun PhoneOnlyContent(
     return
   }
   GallerySheetScaffold(
-    icon = Icons.Rounded.PhoneAndroid,
+    icon = FluidIcons.PhoneAndroid,
     tone = GallerySheetTone.Caution,
     title = stringResource(R.string.backup_free_phone_title),
     message = stringResource(R.string.backup_free_phone_message),
@@ -473,7 +473,7 @@ private fun NotOnNasContent(
   }
   val canSafeguard = state.assessment.preselectSafeFirst && state.note == null
   GallerySheetScaffold(
-    icon = Icons.Rounded.CloudOff,
+    icon = FluidIcons.CloudOff,
     tone = GallerySheetTone.Destructive,
     title = title,
     message = reason + " " + pluralStringResource(if (LocalPhoneTrash.current == PhoneTrash.GALLERY) R.plurals.backup_free_phone_not_on_nas_trash_gallery else R.plurals.backup_free_phone_not_on_nas_trash, notOnNas.size),
@@ -523,7 +523,7 @@ private fun QuickFreedRow(state: PhoneOnlyUi.Freed) {
       },
       subtitle = detail,
       tone = if (nothing) FluidTone.Neutral else FluidTone.Success,
-      leading = { Icon(imageVector = if (nothing) Icons.Rounded.PhoneAndroid else Icons.Rounded.CheckCircle, contentDescription = null) },
+      leading = { Icon(imageVector = if (nothing) FluidIcons.PhoneAndroid else FluidIcons.Filled.CheckCircle, contentDescription = null) },
       disclosure = false,
       titleMaxLines = 3,
     )
@@ -558,7 +558,7 @@ private fun SafeguardNoteRow(note: SafeguardNote) {
       title = stringResource(title),
       subtitle = stringResource(detail),
       tone = FluidTone.Warning,
-      leading = { Icon(imageVector = Icons.Rounded.Warning, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.Warning, contentDescription = null) },
       disclosure = false,
       titleMaxLines = 3,
     )
@@ -609,12 +609,12 @@ private fun AdviceBody(state: PhoneOnlyUi.Advice, onChoose: (Boolean) -> Unit) {
 private data class AdviceLook(val plural: Int, val tone: FluidTone, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 private fun adviceLook(advice: PhoneOnlyAdvice): AdviceLook = when (advice) {
-  PhoneOnlyAdvice.FREE -> AdviceLook(R.plurals.backup_free_phone_free, FluidTone.Success, Icons.Rounded.CheckCircle)
-  PhoneOnlyAdvice.GUARD_FIRST -> AdviceLook(R.plurals.backup_free_phone_guard, FluidTone.Info, Icons.Rounded.Shield)
-  PhoneOnlyAdvice.SAFE_FIRST -> AdviceLook(R.plurals.backup_free_phone_safe_first, FluidTone.Warning, Icons.Rounded.Warning)
+  PhoneOnlyAdvice.FREE -> AdviceLook(R.plurals.backup_free_phone_free, FluidTone.Success, FluidIcons.Filled.CheckCircle)
+  PhoneOnlyAdvice.GUARD_FIRST -> AdviceLook(R.plurals.backup_free_phone_guard, FluidTone.Info, FluidIcons.Shield)
+  PhoneOnlyAdvice.SAFE_FIRST -> AdviceLook(R.plurals.backup_free_phone_safe_first, FluidTone.Warning, FluidIcons.Warning)
   PhoneOnlyAdvice.WAIT -> AdviceLook(R.plurals.backup_free_phone_wait, FluidTone.Info, GalleryIconStatus.Waiting.glyph())
-  PhoneOnlyAdvice.FROZEN -> AdviceLook(R.plurals.backup_free_phone_frozen, FluidTone.Danger, Icons.Rounded.Warning)
-  PhoneOnlyAdvice.UNAVAILABLE -> AdviceLook(R.plurals.backup_free_phone_unavailable, FluidTone.Neutral, Icons.Rounded.CloudOff)
-  PhoneOnlyAdvice.OUTSIDE_TEST_FENCE -> AdviceLook(R.plurals.backup_free_phone_fence, FluidTone.Neutral, Icons.Rounded.Warning)
-  PhoneOnlyAdvice.NOT_ON_PHONE -> AdviceLook(R.plurals.backup_free_phone_not_on_phone, FluidTone.Neutral, Icons.Rounded.PhoneAndroid)
+  PhoneOnlyAdvice.FROZEN -> AdviceLook(R.plurals.backup_free_phone_frozen, FluidTone.Danger, FluidIcons.Warning)
+  PhoneOnlyAdvice.UNAVAILABLE -> AdviceLook(R.plurals.backup_free_phone_unavailable, FluidTone.Neutral, FluidIcons.CloudOff)
+  PhoneOnlyAdvice.OUTSIDE_TEST_FENCE -> AdviceLook(R.plurals.backup_free_phone_fence, FluidTone.Neutral, FluidIcons.Warning)
+  PhoneOnlyAdvice.NOT_ON_PHONE -> AdviceLook(R.plurals.backup_free_phone_not_on_phone, FluidTone.Neutral, FluidIcons.PhoneAndroid)
 }

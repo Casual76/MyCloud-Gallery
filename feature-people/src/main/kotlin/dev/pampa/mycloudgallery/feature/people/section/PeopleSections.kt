@@ -1,14 +1,6 @@
 package dev.pampa.mycloudgallery.feature.people.section
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PhonelinkOff
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -32,8 +24,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.HourglassTop
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.Sync
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
+import dev.pampa.mycloudgallery.core.designsystem.icons.PhonelinkOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.SystemUpdate
 
 // LA SEZIONE PERSONE DELLE RACCOLTE (Fase 8, P9; docs/fase8-progetto.md §1.5 `PeopleSectionState`, §2.6 "Cosa si vede", Q2 (b), D4, D25, D34;
 // "Fase 7 P11" in docs/decisioni.md, D33 della Fase 7). Ogni sezione delle Raccolte e' un dato che chi la possiede consegna con un
@@ -150,47 +150,47 @@ class PeopleSectionSources(
       val title = resources.getString(R.string.persone_section)
       val entries = when (state) {
         PeopleSectionState.Off -> listOf(
-          row(PeopleEntryTarget.ENABLE, resources.getString(R.string.persone_row_enable), resources.getString(R.string.persone_row_enable_detail), Icons.Rounded.Face, FluidTone.Primary),
+          row(PeopleEntryTarget.ENABLE, resources.getString(R.string.persone_row_enable), resources.getString(R.string.persone_row_enable_detail), FluidIcons.Face, FluidTone.Primary),
         )
         PeopleSectionState.OffElsewhere -> listOf(
           row(
             PeopleEntryTarget.OFF_ELSEWHERE, resources.getString(R.string.persone_row_off_elsewhere), resources.getString(R.string.persone_row_off_elsewhere_detail),
-            Icons.Rounded.PhoneAndroid, FluidTone.Info,
+            FluidIcons.PhoneAndroid, FluidTone.Info,
           ),
-          row(PeopleEntryTarget.ENABLE, resources.getString(R.string.persone_row_enable), resources.getString(R.string.persone_row_enable_detail), Icons.Rounded.Face, FluidTone.Primary),
+          row(PeopleEntryTarget.ENABLE, resources.getString(R.string.persone_row_enable), resources.getString(R.string.persone_row_enable_detail), FluidIcons.Face, FluidTone.Primary),
         )
         PeopleSectionState.AwaitingNotice -> listOf(
-          row(PeopleEntryTarget.NOTICE, resources.getString(R.string.persone_row_notice), resources.getString(R.string.persone_row_notice_detail), Icons.Rounded.Face, FluidTone.Info),
+          row(PeopleEntryTarget.NOTICE, resources.getString(R.string.persone_row_notice), resources.getString(R.string.persone_row_notice_detail), FluidIcons.Face, FluidTone.Info),
         )
         PeopleSectionState.Excluded -> listOf(
-          row(PeopleEntryTarget.EXCLUDED, resources.getString(R.string.persone_row_excluded), resources.getString(R.string.persone_row_excluded_detail), Icons.Rounded.PhoneAndroid, FluidTone.Neutral),
+          row(PeopleEntryTarget.EXCLUDED, resources.getString(R.string.persone_row_excluded), resources.getString(R.string.persone_row_excluded_detail), FluidIcons.PhoneAndroid, FluidTone.Neutral),
         )
         is PeopleSectionState.FirstRun -> listOf(
           row(
             PeopleEntryTarget.PROGRESS,
             state.percent?.let { resources.getString(R.string.persone_row_progress, it) } ?: resources.getString(R.string.persone_row_progress_waiting),
             // Giro 3: lo stesso segno dell'app per lo stesso stato: in corso le frecce che girano, in attesa (nessuna percentuale) la clessidra.
-            resources.getString(R.string.persone_row_progress_detail), if (state.percent != null) Icons.Rounded.Sync else Icons.Rounded.HourglassTop, FluidTone.Info,
+            resources.getString(R.string.persone_row_progress_detail), if (state.percent != null) FluidIcons.Sync else FluidIcons.HourglassTop, FluidTone.Info,
           ),
         )
         is PeopleSectionState.NotComputedHere -> listOf(
           row(
             PeopleEntryTarget.NOT_COMPUTED, resources.getString(R.string.persone_row_not_here), resources.getString(R.string.persone_row_not_here_detail),
-            Icons.Rounded.PhonelinkOff, FluidTone.Warning,
+            FluidIcons.PhonelinkOff, FluidTone.Warning,
           ),
         )
         is PeopleSectionState.Ready -> people(resources, state.top, state.total, state.othersCount, list.hiddenCount)
         is PeopleSectionState.LocalOnly -> people(resources, state.top, state.total, state.othersCount, list.hiddenCount) + row(
-          PeopleEntryTarget.LOCAL, resources.getString(R.string.persone_row_local), resources.getString(R.string.persone_row_local_detail), Icons.Rounded.PhoneAndroid, FluidTone.Neutral,
+          PeopleEntryTarget.LOCAL, resources.getString(R.string.persone_row_local), resources.getString(R.string.persone_row_local_detail), FluidIcons.PhoneAndroid, FluidTone.Neutral,
         )
         is PeopleSectionState.Unavailable -> listOf(
           when (state.reason) {
             PeopleUnavailable.NEEDS_UPDATE ->
-              row(PeopleEntryTarget.UPDATE, resources.getString(R.string.persone_row_update), resources.getString(R.string.persone_row_update_detail), Icons.Rounded.SystemUpdate, FluidTone.Warning)
+              row(PeopleEntryTarget.UPDATE, resources.getString(R.string.persone_row_update), resources.getString(R.string.persone_row_update_detail), FluidIcons.SystemUpdate, FluidTone.Warning)
             PeopleUnavailable.ERASING ->
-              row(PeopleEntryTarget.ERASING, resources.getString(R.string.persone_row_erasing), resources.getString(R.string.persone_row_erasing_detail), Icons.Rounded.Warning, FluidTone.Warning)
+              row(PeopleEntryTarget.ERASING, resources.getString(R.string.persone_row_erasing), resources.getString(R.string.persone_row_erasing_detail), FluidIcons.Warning, FluidTone.Warning)
             PeopleUnavailable.MODELS ->
-              row(PeopleEntryTarget.MODELS, resources.getString(R.string.persone_row_models), resources.getString(R.string.persone_row_models_detail), Icons.Rounded.Warning, FluidTone.Warning)
+              row(PeopleEntryTarget.MODELS, resources.getString(R.string.persone_row_models), resources.getString(R.string.persone_row_models_detail), FluidIcons.Warning, FluidTone.Warning)
           },
         )
       }
@@ -207,7 +207,7 @@ class PeopleSectionSources(
           code = PeopleEntryTarget.PERSON_PREFIX + card.id.value,
           title = PeopleText.title(resources, card),
           subtitle = PeopleText.photos(resources, card.photos),
-          icon = Icons.Rounded.Person,
+          icon = FluidIcons.Person,
           tone = if (card.name == null) FluidTone.Neutral else FluidTone.Primary,
           faces = listOfNotNull(card.cover),
           named = card.name != null,
@@ -217,22 +217,22 @@ class PeopleSectionSources(
         rows += SectionEntry(
           PeopleEntryTarget.ALL, resources.getString(R.string.persone_row_all),
           resources.getQuantityString(R.plurals.persone_row_all_detail, total, GalleryNumbers.format(total)),
-          Icons.Rounded.Group, FluidTone.Neutral,
+          FluidIcons.Group, FluidTone.Neutral,
           faces = top.mapNotNull { it.cover }.take(TRIO),
         )
       }
       if (others > 0) {
         rows += SectionEntry(
           PeopleEntryTarget.OTHERS, resources.getString(R.string.persone_others_row, others), resources.getString(R.string.persone_others_row_detail),
-          Icons.Rounded.Face, FluidTone.Info, badge = 0,
+          FluidIcons.Face, FluidTone.Info, badge = 0,
         )
       }
       if (rows.isEmpty() && hidden > 0) {
-        rows += SectionEntry(PeopleEntryTarget.ALL, resources.getString(R.string.persone_row_all), resources.getString(R.string.persone_row_hidden_only), Icons.Rounded.Group, FluidTone.Neutral)
+        rows += SectionEntry(PeopleEntryTarget.ALL, resources.getString(R.string.persone_row_all), resources.getString(R.string.persone_row_hidden_only), FluidIcons.Group, FluidTone.Neutral)
       }
       // AT-1: con Persone accesa la sezione dice sempre qualcosa; senza nessuna persona (e il calcolo in pari) la riga apre "Tutte le persone", che lo spiega.
       if (rows.isEmpty()) {
-        rows += SectionEntry(PeopleEntryTarget.ALL, resources.getString(R.string.persone_row_nobody), resources.getString(R.string.persone_row_nobody_detail), Icons.Rounded.Group, FluidTone.Neutral)
+        rows += SectionEntry(PeopleEntryTarget.ALL, resources.getString(R.string.persone_row_nobody), resources.getString(R.string.persone_row_nobody_detail), FluidIcons.Group, FluidTone.Neutral)
       }
       return rows
     }

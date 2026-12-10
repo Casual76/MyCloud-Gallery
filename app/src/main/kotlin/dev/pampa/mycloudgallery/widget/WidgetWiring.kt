@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.widget
 
 import android.content.Context
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAppearance
 import dev.pampa.mycloudgallery.core.memories.contract.MemoryId
 import dev.pampa.mycloudgallery.core.security.lock.AppLockController
 import dev.pampa.mycloudgallery.feature.settings.widget.WidgetSettings
@@ -38,6 +39,8 @@ object WidgetWiring {
     settings: () -> WidgetSettings,
     stoppedByRelease: () -> Boolean,
     releaseStopped: Flow<Boolean> = emptyFlow(),
+    /** Revisione della Wave 3 (M1): l'aspetto scelto in Impostazioni › Aspetto, chiesto solo quando serve. */
+    appearance: () -> GalleryAppearance? = { null },
   ): WidgetGraph {
     val counters = WidgetCounters()
     return WidgetGraph.create(
@@ -54,6 +57,7 @@ object WidgetWiring {
       stoppedByRelease = stoppedByRelease,
       counters = counters,
       releaseStopped = releaseStopped,
+      chosenAppearance = appearance,
     )
   }
 
@@ -97,6 +101,8 @@ object WidgetWiring {
     scope.launch { quietly { settings().content.drop(1).collect { widget.contentChanged() } } }
     scope.launch { quietly { settings().period.drop(1).collect { if (widget.slots().isNotEmpty()) glance.reschedulePeriodic() } } }
     widget.followAppearance(app.applicationContext)
+    // Revisione della Wave 3 (M1): l'aspetto scelto in Impostazioni › Aspetto (tema, «Nero assoluto», accento): un giro a ogni cambio.
+    scope.launch { quietly { widget.followChosenAppearance() } }
     followRelease(widget, scope)
   }
 

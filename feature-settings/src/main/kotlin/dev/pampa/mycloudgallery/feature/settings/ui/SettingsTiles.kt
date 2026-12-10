@@ -1,7 +1,6 @@
 package dev.pampa.mycloudgallery.feature.settings.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -229,8 +228,8 @@ internal object SettingsFamilies {
   private val byName: Map<String, GalleryIconFamily> = buildMap {
     fun put(family: GalleryIconFamily, vararg names: String) = names.forEach { put(it, family) }
     put(GalleryIconFamily.Photos, "PhotoLibrary", "Photo", "PhotoSizeSelectSmall", "HighQuality", "Album", "MotionPhotosOn", "Collections", "Image")
-    put(GalleryIconFamily.Backup, "Backup", "CloudUpload", "Dns", "Storage", "Schedule", "Sync", "Cloud", "SdStorage", "BatterySaver", "Balance", "AllInclusive")
-    put(GalleryIconFamily.People, "Groups", "Face", "Person", "PersonAdd", "SwitchAccount", "IosShare", "Share", "FamilyRestroom", "Inventory2", "QrCode2")
+    put(GalleryIconFamily.Backup, "Backup", "CloudUpload", "Dns", "Storage", "Schedule", "Sync", "Cloud", "SdStorage", "SdCard", "BatterySaver", "Balance", "AllInclusive")
+    put(GalleryIconFamily.People, "Groups", "Group", "Face", "Person", "PersonAdd", "SwitchAccount", "IosShare", "Share", "FamilyRestroom", "Inventory2", "QrCode2")
     put(GalleryIconFamily.Memories, "AutoAwesome", "Today", "NotificationImportant", "Notifications")
     put(GalleryIconFamily.Places, "Map", "LocationOff", "LocationOn", "Place", "Check", "Verified")
     put(GalleryIconFamily.Search, "ImageSearch", "Search", "ManageSearch", "Nightlight", "Bedtime")
@@ -243,6 +242,9 @@ internal object SettingsFamilies {
     // Giro 1 della fase I (regola comune: nessuna piastrella grigia accanto alle colorate): il widget mostra le foto, i dispositivi sono della
     // famiglia, la Diagnostica guarda il backup e il NAS, le informazioni e le licenze sono testi (la famiglia della ricerca).
     put(GalleryIconFamily.Photos, "Widgets")
+    // Wave 3 (Cantiere 8, FluidIcons): due icone hanno cambiato nome passando a Material Symbols (`Groups` -> `Group`, `SdStorage` -> `SdCard`, sopra
+    // accanto ai nomi di prima); «Aspetto» (la tavolozza) e' dell'app, quindi l'Ametista delle foto.
+    put(GalleryIconFamily.Photos, "Palette")
     put(GalleryIconFamily.People, "Devices", "Edit")
     put(GalleryIconFamily.Backup, "MonitorHeart")
     put(GalleryIconFamily.Search, "Info", "Description", "Code", "Help")

@@ -1,0 +1,146 @@
+# Le icone della galleria fuori dal set dell'engine (Wave 3, Cantiere 8): Material Symbols Rounded peso 500, come FluidIcons.
+# Generate con engine/tools/icons/gen_fluid_icons.py --app (vedi core-designsystem/icons/README.md); il codice non si tocca a mano.
+hourglass_top
+block
+text_fields
+location_off
+admin_panel_settings
+folder_off
+devices
+flight
+videocam
+restart_alt
+phonelink_erase
+folder_shared
+add_photo_alternate
+wifi_off
+vpn_lock
+system_update
+photo
+folder_open
+drive_file_rename_outline
+call_merge
+battery_charging_full
+vpn_key
+verified
+task_alt
+sd_card  # al posto di `sd_storage` (nome Material Icons che non c'e' in Material Symbols)
+qr_code_2
+person_off
+monitor_heart
+lock_clock
+gpp_bad
+cloud_done
+timer
+phonelink_off
+pause_circle
+move_to_inbox
+lan
+call_split
+keyboard_arrow_right
+vpn_key_off
+verified_user
+update
+switch_account
+signal_wifi_off
+signal_cellular_alt
+select_all
+router
+remove
+power_settings_new
+new_releases
+network_cell
+motion_photos_on
+luggage
+key_off
+gpp_maybe
+create_new_folder
+cloud_sync
+broken_image
+balance
+backup
+water_drop pieno
+near_me pieno
+monitor_weight pieno
+footprint pieno
+directions_run pieno
+auto_fix_high pieno
+auto_awesome_mosaic pieno
+wrong_location
+videocam_off
+travel_explore
+thermostat
+tablet_android
+smartphone
+radio_button_unchecked
+radio_button_checked
+power
+password
+notification_important
+mobile_off
+link_off
+keyboard_double_arrow_down
+inventory_2
+how_to_reg
+hide_image
+folder_special
+folder_delete
+data_usage
+compare
+burst_mode
+all_inclusive
+ac_unit
+rule
+article
+wifi_find
+vertical_split
+touch_app
+toggle_on
+sync_problem
+sync_alt
+stop_circle
+spellcheck
+settings_remote
+sd_card_alert
+rotate_left
+do_not_disturb_on
+public_off
+play_circle
+pin
+photo_size_select_small
+phonelink_lock
+call  # al posto di `phone` (nome Material Icons che non c'e' in Material Symbols)
+person_search
+person_remove
+panorama
+no_photography
+no_encryption
+network_check
+manage_accounts
+interests
+install_mobile
+high_quality
+help
+group_add
+fullscreen
+find_in_page
+filter_alt_off
+filter_alt
+family_restroom
+energy_savings_leaf
+mail  # al posto di `email` (nome Material Icons che non c'e' in Material Symbols)
+edit_off
+draw
+dock
+chat
+cell_tower
+celebration
+build
+battery_full  # al posto di `battery_std` (nome Material Icons che non c'e' in Material Symbols)
+battery_saver
+battery_alert
+bar_chart
+badge
+album
+center_focus_strong
+keyboard_arrow_left

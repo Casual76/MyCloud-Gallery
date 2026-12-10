@@ -1,11 +1,5 @@
 package dev.pampa.mycloudgallery.feature.settings.family
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.PhonelinkErase
-import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
@@ -22,6 +16,12 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.Note
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
+import dev.antigravity.fluidengine.ui.fluid.icons.Description
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.pampa.mycloudgallery.core.designsystem.icons.AdminPanelSettings
+import dev.pampa.mycloudgallery.core.designsystem.icons.PhonelinkErase
+import dev.pampa.mycloudgallery.core.designsystem.icons.Pin
 
 /**
  * Il kit di recupero spiegato (piano 2.4, E-S13): cos'e', dove sta, quando serve e cosa fare se manca.
@@ -50,7 +50,7 @@ internal fun RecoveryKitScreen(
         value = stringResource(R.string.kit_value),
         title = stringResource(R.string.kit_hero_title),
         description = stringResource(R.string.kit_hero_detail),
-        icon = Icons.Rounded.Key,
+        icon = FluidIcons.Key,
       )
     }
 
@@ -61,7 +61,7 @@ internal fun RecoveryKitScreen(
           title = stringResource(R.string.kit_what_code),
           subtitle = stringResource(R.string.kit_what_code_detail),
           tone = FluidTone.Warning,
-          leading = { RowTile(Icons.Rounded.Pin) },
+          leading = { RowTile(FluidIcons.Pin) },
           leadingTile = false,
           disclosure = false,
         )
@@ -70,7 +70,7 @@ internal fun RecoveryKitScreen(
           title = stringResource(R.string.kit_what_file),
           subtitle = stringResource(R.string.kit_what_file_detail),
           tone = FluidTone.Info,
-          leading = { RowTile(Icons.Rounded.Description) },
+          leading = { RowTile(FluidIcons.Description) },
           leadingTile = false,
           disclosure = false,
         )
@@ -84,7 +84,7 @@ internal fun RecoveryKitScreen(
           title = stringResource(R.string.kit_when_lost),
           subtitle = stringResource(R.string.kit_when_lost_detail),
           tone = FluidTone.Danger,
-          leading = { RowTile(Icons.Rounded.PhonelinkErase) },
+          leading = { RowTile(FluidIcons.PhonelinkErase) },
           leadingTile = false,
           onClick = if (isAdmin) null else onReplaceAdmin,
           disclosure = !isAdmin,
@@ -94,7 +94,7 @@ internal fun RecoveryKitScreen(
           title = stringResource(R.string.kit_when_second),
           subtitle = stringResource(R.string.kit_when_second_detail),
           tone = FluidTone.Primary,
-          leading = { RowTile(Icons.Rounded.AdminPanelSettings) },
+          leading = { RowTile(FluidIcons.AdminPanelSettings) },
           leadingTile = false,
           onClick = if (isAdmin) null else onSecondAdmin,
           disclosure = !isAdmin,

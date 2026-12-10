@@ -91,4 +91,11 @@ class NasStyleTest {
     val found = violations(Regex("navigate\\(\\s*\""))
     assertWithMessage("Rotte scritte a mano con un testo letterale:\n" + found.joinToString("\n")).that(found).isEmpty()
   }
+
+  @Test
+  fun nessunaIconaMaterial_SoloFluidIcons() {
+    // Wave 3 (Cantiere 8): tutte le icone sono FluidIcons (core-designsystem/icons/corrispondenza-galleria.csv), mai quelle Material.
+    val found = violations(Regex("""\bimport androidx\.compose\.material\.icons\b|(?<![A-Za-z])Icons\.(Rounded|Filled|Outlined|Sharp|TwoTone|AutoMirrored|Default)\b"""))
+    assertWithMessage("Icone Material nel codice di produzione (usa FluidIcons):\n" + found.joinToString("\n")).that(found).isEmpty()
+  }
 }

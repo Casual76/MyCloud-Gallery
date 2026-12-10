@@ -1,19 +1,6 @@
 package dev.pampa.mycloudgallery.feature.albums.page
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.PauseCircle
-import androidx.compose.material.icons.rounded.PersonOff
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.albums.contract.Album
@@ -27,6 +14,19 @@ import dev.pampa.mycloudgallery.feature.albums.contract.AlbumBanner
 import dev.pampa.mycloudgallery.feature.albums.contract.AlbumPageState
 import dev.pampa.mycloudgallery.feature.albums.contract.SuggestionsState
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.Error
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.Share
+import dev.pampa.mycloudgallery.core.designsystem.icons.CloudSync
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderOpen
+import dev.pampa.mycloudgallery.core.designsystem.icons.NewReleases
+import dev.pampa.mycloudgallery.core.designsystem.icons.PauseCircle
+import dev.pampa.mycloudgallery.core.designsystem.icons.PersonOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.Verified
 
 // LE STRISCE IN TESTA ALLA PAGINA (Fase 7, P10; docs/fase7-progetto.md §1.5 `AlbumBanner`, `ShareProgress`, `PermissionInfo`; D9, D17, D39; E-SH13,
 // E-SH16): cio' che la pagina dice prima delle foto. Una funzione pura sopra `Resources`: la schermata ne disegna le righe in un gruppo solo
@@ -74,7 +74,7 @@ internal object AlbumStrips {
       (suggested as? SuggestionsState.Some)?.let {
         add(
           Strip(
-            "suggested", Icons.Rounded.AutoAwesome, FluidTone.Primary, resources.getString(R.string.album_suggested_row),
+            "suggested", FluidIcons.AutoAwesome, FluidTone.Primary, resources.getString(R.string.album_suggested_row),
             resources.getQuantityString(R.plurals.album_suggested_row_detail, it.count, it.count), StripAction.OPEN_SUGGESTED,
           ),
         )
@@ -91,53 +91,53 @@ internal object AlbumStrips {
   private fun of(resources: Resources, banner: AlbumBanner, canAdopt: Boolean, canBringBack: Boolean, heldByRelease: Boolean): Strip = when (banner) {
     is AlbumBanner.Sharing -> sharing(resources, banner.progress, heldByRelease)
     is AlbumBanner.Incoming -> Strip(
-      "incoming", Icons.Rounded.CloudSync, FluidTone.Info, resources.getQuantityString(R.plurals.album_banner_incoming, banner.count, banner.count),
+      "incoming", FluidIcons.CloudSync, FluidTone.Info, resources.getQuantityString(R.plurals.album_banner_incoming, banner.count, banner.count),
       resources.getString(R.string.album_banner_incoming_detail),
     )
     is AlbumBanner.ToShare -> Strip(
-      "to_share", Icons.Rounded.Share, FluidTone.Primary, resources.getQuantityString(R.plurals.album_banner_to_share, banner.count, banner.count),
+      "to_share", FluidIcons.Share, FluidTone.Primary, resources.getQuantityString(R.plurals.album_banner_to_share, banner.count, banner.count),
       resources.getString(R.string.album_banner_to_share_detail), StripAction.OPEN_TO_SHARE,
     )
     is AlbumBanner.NewItems -> Strip(
-      "new", Icons.Rounded.NewReleases, FluidTone.Primary, resources.getQuantityString(R.plurals.album_banner_new, banner.count, banner.count),
+      "new", FluidIcons.NewReleases, FluidTone.Primary, resources.getQuantityString(R.plurals.album_banner_new, banner.count, banner.count),
       resources.getString(R.string.album_banner_new_detail),
     )
     is AlbumBanner.FilesFromPc -> Strip(
-      "files_from_pc", Icons.Rounded.FolderOpen, FluidTone.Info, resources.getQuantityString(R.plurals.album_banner_files_from_pc, banner.count, banner.count),
+      "files_from_pc", FluidIcons.FolderOpen, FluidTone.Info, resources.getQuantityString(R.plurals.album_banner_files_from_pc, banner.count, banner.count),
       resources.getString(R.string.album_banner_files_from_pc_detail), if (canAdopt) StripAction.ADOPT_FOLDER_FILES else StripAction.NONE,
     )
     AlbumBanner.FolderChanged -> Strip(
-      "folder_changed", Icons.Rounded.FolderOpen, FluidTone.Warning, resources.getString(R.string.album_banner_folder_changed),
+      "folder_changed", FluidIcons.FolderOpen, FluidTone.Warning, resources.getString(R.string.album_banner_folder_changed),
       resources.getString(R.string.album_banner_folder_changed_detail),
     )
     is AlbumBanner.UseNewFolder -> Strip(
-      "folder_changed", Icons.Rounded.FolderOpen, FluidTone.Warning, resources.getString(R.string.album_banner_folder_changed),
+      "folder_changed", FluidIcons.FolderOpen, FluidTone.Warning, resources.getString(R.string.album_banner_folder_changed),
       resources.getString(R.string.album_banner_use_new_folder_detail, banner.folder), StripAction.USE_NEW_FOLDER,
     )
     is AlbumBanner.RevokedItems -> Strip(
-      "revoked", Icons.Rounded.Restore, FluidTone.Info, resources.getQuantityString(R.plurals.album_banner_revoked, banner.count, banner.count),
+      "revoked", FluidIcons.History, FluidTone.Info, resources.getQuantityString(R.plurals.album_banner_revoked, banner.count, banner.count),
       resources.getString(R.string.album_banner_revoked_detail), StripAction.RESTORE_REVOKED,
     )
     is AlbumBanner.NotAdded -> Strip(
-      "not_added", Icons.Rounded.ErrorOutline, FluidTone.Warning, resources.getString(R.string.album_banner_not_added),
+      "not_added", FluidIcons.Error, FluidTone.Warning, resources.getString(R.string.album_banner_not_added),
       resources.getQuantityString(R.plurals.album_banner_not_added_detail, banner.count, banner.count),
       if (canBringBack) StripAction.BRING_BACK_REJECTED else StripAction.NONE,
     )
     AlbumBanner.PeopleOff -> Strip(
-      "people_off", Icons.Rounded.PersonOff, FluidTone.Info, resources.getString(R.string.album_banner_people_off), resources.getString(R.string.album_banner_people_off_detail),
+      "people_off", FluidIcons.PersonOff, FluidTone.Info, resources.getString(R.string.album_banner_people_off), resources.getString(R.string.album_banner_people_off_detail),
     )
     is AlbumBanner.PeopleLost -> Strip(
-      "people_lost", Icons.Rounded.ErrorOutline, FluidTone.Warning, resources.getQuantityString(R.plurals.album_banner_people_lost, banner.count, banner.count),
+      "people_lost", FluidIcons.Error, FluidTone.Warning, resources.getQuantityString(R.plurals.album_banner_people_lost, banner.count, banner.count),
       resources.getString(R.string.album_banner_people_lost_detail),
     )
     AlbumBanner.Inherited -> Strip(
-      "inherited", Icons.Rounded.Verified, FluidTone.Success, resources.getString(R.string.album_banner_inherited), resources.getString(R.string.album_banner_inherited_detail),
+      "inherited", FluidIcons.Verified, FluidTone.Success, resources.getString(R.string.album_banner_inherited), resources.getString(R.string.album_banner_inherited_detail),
     )
   }
 
   private fun sharing(resources: Resources, progress: ShareOpState, heldByRelease: Boolean): Strip = when (progress) {
     is ShareOpState.Running -> Strip(
-      "sharing", Icons.Rounded.CloudUpload, FluidTone.Primary, progressTitle(resources, progress.kind, progress.done, progress.total),
+      "sharing", FluidIcons.CloudUpload, FluidTone.Primary, progressTitle(resources, progress.kind, progress.done, progress.total),
       resources.getString(R.string.album_banner_sharing_running_detail),
       progress = if (progress.total > 0) (progress.done.toFloat() / progress.total).coerceIn(0f, 1f) else null,
     )
@@ -154,10 +154,10 @@ internal object AlbumStrips {
       )
       // Revisione B (SH-2): chi non e' ancora partito riparte da solo solo per 10 minuti (la conferma); poi la striscia offre "Riprova".
       val detail = if (progress.notStarted > 0) resources.getString(R.string.album_banner_paused_not_started, why) else why
-      Strip("sharing", Icons.Rounded.PauseCircle, FluidTone.Warning, resources.getString(R.string.album_banner_paused), detail)
+      Strip("sharing", FluidIcons.PauseCircle, FluidTone.Warning, resources.getString(R.string.album_banner_paused), detail)
     }
     is ShareOpState.PartlyDone -> Strip(
-      "sharing", Icons.Rounded.ErrorOutline, FluidTone.Warning, resources.getString(R.string.album_banner_sharing_partly),
+      "sharing", FluidIcons.Error, FluidTone.Warning, resources.getString(R.string.album_banner_sharing_partly),
       // Revisione B (SH-2): il motivo principale e il gesto ("Tocca per riprovare"): prima la striscia non diceva perche' e non faceva niente.
       resources.getString(
         R.string.album_banner_sharing_partly_retry, GalleryNumbers.format(progress.done),
@@ -166,7 +166,7 @@ internal object AlbumStrips {
       StripAction.RETRY_SHARE,
     )
     is ShareOpState.Done -> Strip(
-      "sharing", Icons.Rounded.Group, FluidTone.Success, resources.getString(R.string.album_banner_sharing_done, GalleryNumbers.format(progress.done)), "",
+      "sharing", FluidIcons.Group, FluidTone.Success, resources.getString(R.string.album_banner_sharing_done, GalleryNumbers.format(progress.done)), "",
     )
   }
 

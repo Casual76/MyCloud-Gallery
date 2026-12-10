@@ -6,15 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.res.stringResource
@@ -64,6 +56,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.AdminPanelSettings
+import dev.pampa.mycloudgallery.core.designsystem.icons.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icons.QrCode2
+import dev.pampa.mycloudgallery.core.designsystem.icons.RestartAlt
 
 /**
  * A che punto e' il reset della famiglia. **Due conferme distinte**, come chiede il piano: prima un foglio
@@ -239,7 +239,7 @@ internal fun FamilyResetScreen(
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.AdminPanelSettings,
+          icon = FluidIcons.AdminPanelSettings,
           title = stringResource(R.string.reset_not_admin_title),
           tone = GalleryIllustrationTone.Brand,
           fill = false,
@@ -258,7 +258,7 @@ internal fun FamilyResetScreen(
           value = stringResource(R.string.reset_done_value),
           title = stringResource(R.string.reset_done_title),
           description = stringResource(R.string.reset_done_detail),
-          icon = Icons.Rounded.RestartAlt,
+          icon = FluidIcons.RestartAlt,
         )
       }
       item { GallerySectionHeader(title = stringResource(R.string.reset_done_next)) }
@@ -268,7 +268,7 @@ internal fun FamilyResetScreen(
             title = stringResource(R.string.reset_next_save_kit),
             subtitle = stringResource(R.string.reset_next_save_kit_detail),
             tone = FluidTone.Warning,
-            leading = { RowTile(Icons.Rounded.Key) },
+            leading = { RowTile(FluidIcons.Key) },
             leadingTile = false,
             disclosure = false,
           )
@@ -277,7 +277,7 @@ internal fun FamilyResetScreen(
             title = stringResource(R.string.reset_next_reconfigure),
             subtitle = stringResource(R.string.reset_next_reconfigure_detail),
             tone = FluidTone.Primary,
-            leading = { RowTile(Icons.Rounded.QrCode2) },
+            leading = { RowTile(FluidIcons.QrCode2) },
             leadingTile = false,
             onClick = onInvite,
           )
@@ -294,7 +294,7 @@ internal fun FamilyResetScreen(
         value = stringResource(R.string.reset_value),
         title = stringResource(R.string.reset_hero_title),
         description = stringResource(R.string.reset_hero_detail),
-        icon = Icons.Rounded.RestartAlt,
+        icon = FluidIcons.RestartAlt,
       )
     }
 
@@ -305,7 +305,7 @@ internal fun FamilyResetScreen(
           title = stringResource(R.string.reset_happens_key),
           subtitle = stringResource(R.string.reset_happens_key_detail),
           tone = FluidTone.Danger,
-          leading = { RowTile(Icons.Rounded.Key) },
+          leading = { RowTile(FluidIcons.Key) },
           leadingTile = false,
           disclosure = false,
         )
@@ -314,7 +314,7 @@ internal fun FamilyResetScreen(
           title = stringResource(R.string.reset_happens_devices),
           subtitle = stringResource(R.string.reset_happens_devices_detail),
           tone = FluidTone.Danger,
-          leading = { RowTile(Icons.Rounded.Devices) },
+          leading = { RowTile(FluidIcons.Devices) },
           leadingTile = false,
           disclosure = false,
         )
@@ -323,7 +323,7 @@ internal fun FamilyResetScreen(
           title = stringResource(R.string.reset_happens_data),
           subtitle = stringResource(R.string.reset_happens_data_detail),
           tone = FluidTone.Success,
-          leading = { RowTile(Icons.Rounded.Storage) },
+          leading = { RowTile(FluidIcons.Dns) },
           leadingTile = false,
           disclosure = false,
         )
@@ -389,7 +389,7 @@ internal fun FamilyResetScreen(
   ConfirmSheet(
     visible = state.stage == ResetStage.FIRST_CONFIRM,
     onDismiss = onCancel,
-    icon = Icons.Rounded.Warning,
+    icon = FluidIcons.Warning,
     tone = GallerySheetTone.Destructive,
     title = stringResource(R.string.reset_sheet_title),
     message = stringResource(R.string.reset_sheet_message),

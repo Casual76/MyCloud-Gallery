@@ -38,6 +38,7 @@ import dev.pampa.mycloudgallery.feature.albums.contract.WhyBlocked
 import dev.pampa.mycloudgallery.feature.albums.share.CloseSheetController
 import dev.pampa.mycloudgallery.feature.albums.share.ShareSheetController
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -82,7 +84,17 @@ data class AlbumPageUi(
   /** "Scegli copertina": il tocco su una cella la sceglie invece di aprirla. */
   val pickingCover: Boolean = false,
   val itemMenu: ItemMenu? = null,
+  /**
+   * Wave 3 (Cantiere 8): chi partecipa a un album condiviso, per il mosaico della testata (`FluidAvatarStack`): il creatore per primo, poi l'erede e
+   * chi ha aggiunto qualcosa. Vuoto per un album personale. I nomi sono dati dell'utente: mai nei log ([toString] li conta e basta).
+   */
+  val members: List<AlbumMemberUi> = emptyList(),
 )
+
+/** Un membro di un album condiviso nella testata: [key] fa il colore stabile dell'avatar (l'account), [name] il monogramma e la frase di TalkBack. */
+data class AlbumMemberUi(val key: String, val name: String) {
+  override fun toString(): String = "AlbumMemberUi"
+}
 
 class AlbumPageController(
   val id: AlbumId,
@@ -138,11 +150,46 @@ class AlbumPageController(
     }
     .stateIn(scope, SharingStarted.Eagerly, null)
 
+  /**
+   * Wave 3 (Cantiere 8): gli account dei membri di questo album, se e' condiviso (creatore, erede, chi ha aggiunto qualcosa: [AlbumMembers.participants]).
+   * Si rilegge quando cambiano l'album o il suo conto; un errore della replica vale "solo chi si sa" (creatore ed erede), mai un crash.
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private val memberAccounts: StateFlow<List<AccountId>> = albums.content(id)
+    .map { content -> (content?.album as? Album.Shared)?.let { SharedKey(it.id, it.creator, it.heir, it.count) } }
+    .distinctUntilChanged()
+    .mapLatest { key ->
+      if (key == null) {
+        emptyList()
+      } else {
+        val added = try {
+          members.participants(key.album)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          emptyList()
+        }
+        (listOf(key.creator) + listOfNotNull(key.heir) + added).distinct()
+      }
+    }
+    .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+  /** Cio' che decide chi sono i membri: l'album, il creatore, l'erede e il conto (un elemento aggiunto puo' portare un membro nuovo). */
+  private data class SharedKey(val album: AlbumId, val creator: AccountId, val heir: AccountId?, val count: Int)
+
   val ui: StateFlow<AlbumPageUi> = combine(
     combine(albums.content(id), albums.status, albums.all) { content, status, list -> Triple(content, status, list.byId(id)) },
     combine(runner.operations, shared.notices, shared.left) { ops, notices, left -> Triple(ops, notices, left) },
-    combine(local, peopleBanner) { loc, people -> loc to people },
-  ) { (content, status, listed), (ops, notices, left), (loc, people) -> build(content, status, listed, ops, notices, left, loc, people) }
+    combine(local, peopleBanner, memberAccounts) { loc, people, accounts -> Triple(loc, people, accounts) },
+  ) { (content, status, listed), (ops, notices, left), (loc, people, accounts) ->
+    build(content, status, listed, ops, notices, left, loc, people).let { built ->
+      if (built.page is AlbumPageState.Ready && accounts.isNotEmpty()) {
+        built.copy(members = accounts.map { AlbumMemberUi(key = it.value, name = this.people.nameOf(it)) })
+      } else {
+        built
+      }
+    }
+  }
     .stateIn(scope, SharingStarted.Eagerly, AlbumPageUi())
 
   private fun build(

@@ -1,9 +1,6 @@
 package dev.pampa.mycloudgallery.feature.albums
 
 import android.app.Application
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
@@ -56,6 +53,9 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 
 /** Un foglio che non fa niente: per gli screenshot. */
 object NoShareHandlers : ShareSheetHandlers {
@@ -264,7 +264,7 @@ abstract class SheetShots(private val dark: Boolean, private val device: String)
     "foglio-elimina", content = {
       Behind(scenes.lake)
       ConfirmSheet(
-        visible = true, icon = Icons.Rounded.Delete, tone = GallerySheetTone.Destructive, title = "Eliminare l’album?",
+        visible = true, icon = FluidIcons.Delete, tone = GallerySheetTone.Destructive, title = "Eliminare l’album?",
         message = "Le foto restano dove sono.", confirm = "Elimina l’album", destructive = true, onConfirm = {}, onDismiss = {},
       )
     },
@@ -275,7 +275,7 @@ abstract class SheetShots(private val dark: Boolean, private val device: String)
     "foglio-lascia", content = {
       Behind(scenes.cabin)
       ConfirmSheet(
-        visible = true, icon = Icons.Rounded.VisibilityOff, tone = GallerySheetTone.Caution, title = "Non mostrare più «Natale in famiglia»?",
+        visible = true, icon = FluidIcons.VisibilityOff, tone = GallerySheetTone.Caution, title = "Non mostrare più «Natale in famiglia»?",
         message = "Resta agli altri.", confirm = "Non mostrare più", destructive = false, onConfirm = {}, onDismiss = {},
       )
     },

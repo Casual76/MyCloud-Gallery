@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +60,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // LE COPERTINE DELLE RACCOLTE (H5, fase H, 11/11; giro di correzione 1, CS-1). L'utente voleva voci "piu' rappresentative e meno standard":
 //
@@ -450,7 +450,7 @@ enum class CollectionArtFamily {
  * (lo stesso segno di Impostazioni), le altre voci prendono il colore della loro sezione.
  */
 internal fun iconFamilyOf(family: CollectionArtFamily, tone: FluidTone, icon: ImageVector? = null): GalleryIconFamily = when {
-  icon == Icons.Rounded.Delete || tone == FluidTone.Danger -> GalleryIconFamily.Danger
+  icon == FluidIcons.Delete || tone == FluidTone.Danger -> GalleryIconFamily.Danger
   else -> when (family) {
     CollectionArtFamily.People -> GalleryIconFamily.People
     CollectionArtFamily.Memories, CollectionArtFamily.Trips -> GalleryIconFamily.Memories

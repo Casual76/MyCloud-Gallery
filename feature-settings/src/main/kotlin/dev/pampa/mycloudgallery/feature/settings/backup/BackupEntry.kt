@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.settings.backup
 
 import android.content.Context
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -24,6 +22,8 @@ import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudUpload
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // La voce "Backup" delle Impostazioni (Fase 5A, docs/fase5-progetto.md §1.3, §1.5, D16; riga P5 del §4.4): una riga con lo stato del
 // backup in una frase e un tocco che porta alla pagina Backup. La pagina e le sue impostazioni sono di feature-backup; i feature non si
@@ -65,7 +65,7 @@ internal fun BackupEntryRow(status: BackupStatus?, onClick: () -> Unit) {
   FluidListRow(
     title = stringResource(R.string.settings_backup),
     subtitle = "",
-    leading = { RowTile(Icons.Rounded.CloudUpload, status = backupEntryMark(status)) },
+    leading = { RowTile(FluidIcons.CloudUpload, status = backupEntryMark(status)) },
     leadingTile = false,
     badge = { RowValue(backupEntrySubtitle(status)) },
     onClick = onClick,

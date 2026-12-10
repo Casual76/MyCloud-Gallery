@@ -4,11 +4,13 @@ import android.graphics.drawable.Animatable
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.view.SurfaceView
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.center
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -95,14 +97,32 @@ class ViewerMediaTest : ViewerTestBase() {
     show(request = fixture.request(startIndex = index))
     composeRule.onNodeWithContentDescription("Pausa").assertExists()
     val slider = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-    slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+    // Il dito che trascina sulla pista (Wave 3: il FluidScrubber dell'engine, che passa da onScrub a ogni passo e da onScrubFinished al
+    // rilascio): ogni passo cerca il fotogramma chiave piu' vicino, il rilascio quello esatto sullo stesso punto.
+    slider.performTouchInput {
+      down(center)
+      moveBy(Offset(viewConfiguration.touchSlop + 8f, 0f))
+      moveBy(Offset(40f, 0f))
+      up()
+    }
     composeRule.waitForIdle()
-    val target = (0.5f * 134_000).toLong()
-    assertThat(player.seeks.map { it.exact }).containsExactly(false, true).inOrder()
-    assertThat(player.seeks.map { it.positionMs }.distinct()).containsExactly(target)
+    val dragged = player.seeks
+    assertThat(dragged.size).isAtLeast(2)
+    assertThat(dragged.dropLast(1).map { it.exact }.distinct()).containsExactly(false)
+    assertThat(dragged.last().exact).isTrue()
+    assertThat(dragged.last().positionMs).isEqualTo(dragged[dragged.size - 2].positionMs)
+    assertThat(dragged.last().positionMs).isGreaterThan(0L)
     // Durante lo scorrimento il video si ferma e, finito, riparte: come in Foto.
     val relevant = player.calls.dropWhile { it !is PlayerCall.Pause }
     assertThat(relevant.map { it::class.simpleName }).containsAtLeast("Pause", "Seek", "Seek", "Play").inOrder()
+
+    // Un salto da TalkBack (o un tocco sulla pista) e' un salto solo: il fotogramma esatto, subito, senza fermare il video. L'intervallo
+    // del FluidScrubber e' la durata in millisecondi.
+    player.calls.clear()
+    val target = 134_000L / 2
+    slider.performSemanticsAction(SemanticsActions.SetProgress) { it(target.toFloat()) }
+    composeRule.waitForIdle()
+    assertThat(player.calls).containsExactly(PlayerCall.Seek(target, exact = true))
   }
 
   @Test

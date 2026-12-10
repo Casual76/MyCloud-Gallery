@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +64,8 @@ import dev.pampa.mycloudgallery.feature.library.library.SelectionKeeper
 import dev.pampa.mycloudgallery.feature.library.library.selectionSaver
 import dev.pampa.mycloudgallery.feature.library.photoVideoSummary
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * Un'azione sulla selezione di una griglia di questo modulo: un'icona, cosa dice a voce e cosa fa sull'insieme scelto.
@@ -202,7 +202,7 @@ internal fun CollectionGridPage(
         GalleryChromeTextButton(label = stringResource(R.string.library_done), onClick = { grid.stopSelecting() }, modifier = Modifier.galleryChromeTag("fine"))
       } else {
         GalleryChromeIconButton(
-          icon = Icons.Rounded.CheckCircleOutline,
+          icon = FluidIcons.CheckCircle,
           contentDescription = stringResource(R.string.collection_select),
           onClick = { grid.startSelecting() },
           modifier = Modifier.galleryChromeTag("seleziona"),

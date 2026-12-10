@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.settings.library
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -24,6 +22,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.MotionPhotosOn
 
 // Fase 6 (P14, docs/fase6-progetto.md D50, risposta Q16 (b), §2.11): l'interruttore "Animazione delle foto in movimento" nelle Impostazioni della
 // Libreria. E' un'impostazione personale sincronizzata fra i dispositivi dell'utente, accesa di default: la pagina non sa dove sta il valore,
@@ -67,7 +67,7 @@ internal fun MotionAnimationRow(on: Boolean, onToggle: (Boolean) -> Unit) {
     // I3 (fase I): la spiegazione non e' uno stato che cambia: in pagina c'e' solo il titolo con l'interruttore; TalkBack la legge nel nome.
     subtitle = "",
     tone = if (on) FluidTone.Primary else FluidTone.Neutral,
-    leading = { RowTile(Icons.Rounded.MotionPhotosOn) },
+    leading = { RowTile(FluidIcons.MotionPhotosOn) },
     leadingTile = false,
     disclosure = false,
     titleMaxLines = 3,

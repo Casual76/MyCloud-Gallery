@@ -14,7 +14,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAppearanceTheme
 import dev.pampa.mycloudgallery.core.imaging.noop.NoPlaceholderCache
 import dev.pampa.mycloudgallery.core.imaging.noop.NoThumbnailLoader
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
@@ -23,6 +23,7 @@ import dev.pampa.mycloudgallery.feature.integrations.R
 import dev.pampa.mycloudgallery.feature.integrations.provider.DocumentsAuthority
 import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationCounter
 import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationCounters
+import dev.pampa.mycloudgallery.feature.integrations.theme.IntegrationsAppearance
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -86,8 +87,10 @@ class PickerActivity : FragmentActivity() {
       },
     )
 
+    val appearance = IntegrationsAppearance.of(this)
     setContent {
-      MyCloudGalleryTheme {
+      // Revisione della Wave 3 (M1): l'aspetto scelto in Impostazioni › Aspetto, come nella MainActivity.
+      GalleryAppearanceTheme(appearance) {
         val ui by model.ui.collectAsStateWithLifecycle()
         val library = model.library
         val env = remember(library) { PickerEnv(library.thumbnails, library.placeholders) { id -> library.items.refOrNull(id) } }
@@ -177,8 +180,10 @@ class PickerActivity : FragmentActivity() {
     setResult(RESULT_CANCELED)
     val env = PickerEnv(NoThumbnailLoader, NoPlaceholderCache) { null }
     val request = PickerRequest(PickerAction.GET_CONTENT, images = true, videos = true, allowMultiple = false, localOnly = false, mimeFilters = emptyList())
+    val appearance = IntegrationsAppearance.of(this)
     setContent {
-      MyCloudGalleryTheme {
+      // Revisione della Wave 3 (M1): l'aspetto scelto in Impostazioni › Aspetto, come nella MainActivity.
+      GalleryAppearanceTheme(appearance) {
         val ui by unlockUi.collectAsStateWithLifecycle()
         PickerScreen(
           ui = ui,

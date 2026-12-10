@@ -10,11 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,6 +63,11 @@ import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
 import dev.pampa.mycloudgallery.feature.albums.ui.OptionRow
 import dev.pampa.mycloudgallery.feature.albums.ui.SectionNote
 import kotlin.math.roundToInt
+import dev.antigravity.fluidengine.ui.fluid.icons.CalendarMonth
+import dev.antigravity.fluidengine.ui.fluid.icons.Close
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.pampa.mycloudgallery.core.designsystem.icons.AddPhotoAlternate
 
 // LE SEZIONI DELL'EDITOR DELLE REGOLE (Fase 7, P10): ognuna e' un gruppo lista con la sua intestazione, e dice cosa vale adesso con le parole e non con
 // un controllo muto. Nessun controllo e' sopra un altro: le foto d'esempio sono miniature da toccare per toglierle, non miniature con una "x" sopra.
@@ -81,7 +81,7 @@ internal fun PeriodSection(period: SmartPeriod?, series: List<LocalDayRange>, ha
       when (period) {
         null -> FluidListRow(
           title = stringResource(R.string.editor_period_none), subtitle = stringResource(R.string.editor_period_none_detail), disclosure = false,
-          leading = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+          leading = { Icon(FluidIcons.CalendarMonth, contentDescription = null) },
         )
         is SmartPeriod.Ranges -> {
           // Piu' serie (E-AL12): ognuna si tiene o si lascia; se ce n'e' una sola, e' il periodo.
@@ -105,24 +105,24 @@ internal fun PeriodSection(period: SmartPeriod?, series: List<LocalDayRange>, ha
             val only = period.ranges.first()
             FluidListRow(
               title = rangeText(only), subtitle = resources.getQuantityString(R.plurals.editor_period_days, only.days.toInt(), only.days.toInt()), disclosure = false,
-              leading = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+              leading = { Icon(FluidIcons.CalendarMonth, contentDescription = null) },
             )
           }
         }
         is SmartPeriod.EveryYear -> FluidListRow(
           title = resources.getString(R.string.editor_period_every_year, "${period.from.dayOfMonth}/${period.from.monthValue}", "${period.to.dayOfMonth}/${period.to.monthValue}"),
-          subtitle = "", disclosure = false, leading = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+          subtitle = "", disclosure = false, leading = { Icon(FluidIcons.CalendarMonth, contentDescription = null) },
         )
         is SmartPeriod.Days -> FluidListRow(
           title = stringResource(R.string.editor_period_days_set), subtitle = resources.getQuantityString(R.plurals.editor_period_days, period.days.size, period.days.size), disclosure = false,
-          leading = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+          leading = { Icon(FluidIcons.CalendarMonth, contentDescription = null) },
         )
       }
       FluidListDivider()
-      FluidListRow(title = stringResource(R.string.editor_period_edit), subtitle = "", tone = FluidTone.Primary, onClick = onEditDates, leading = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) })
+      FluidListRow(title = stringResource(R.string.editor_period_edit), subtitle = "", tone = FluidTone.Primary, onClick = onEditDates, leading = { Icon(FluidIcons.CalendarMonth, contentDescription = null) })
       if (period != null) {
         FluidListDivider()
-        FluidListRow(title = stringResource(R.string.editor_period_remove), subtitle = "", tone = FluidTone.Danger, disclosure = false, onClick = handlers::onRemovePeriod, leading = { Icon(Icons.Rounded.Close, contentDescription = null) })
+        FluidListRow(title = stringResource(R.string.editor_period_remove), subtitle = "", tone = FluidTone.Danger, disclosure = false, onClick = handlers::onRemovePeriod, leading = { Icon(FluidIcons.Close, contentDescription = null) })
       }
     }
   }
@@ -141,7 +141,7 @@ internal fun PlaceSection(place: PlaceRule?, alternatives: List<PlaceAlternative
       if (place == null) {
         FluidListRow(
           title = stringResource(R.string.editor_place_none), subtitle = stringResource(R.string.editor_place_none_detail), disclosure = false,
-          leading = { Icon(Icons.Rounded.Place, contentDescription = null) },
+          leading = { Icon(FluidIcons.LocationOn, contentDescription = null) },
         )
       } else {
         val text = when (place.scope) {
@@ -149,7 +149,7 @@ internal fun PlaceSection(place: PlaceRule?, alternatives: List<PlaceAlternative
           PlaceScope.REGION -> resources.getString(R.string.editor_place_region, place.label)
           PlaceScope.COUNTRY -> resources.getString(R.string.editor_place_country, place.label)
         }
-        FluidListRow(title = text, subtitle = "", disclosure = false, leading = { Icon(Icons.Rounded.Place, contentDescription = null) })
+        FluidListRow(title = text, subtitle = "", disclosure = false, leading = { Icon(FluidIcons.LocationOn, contentDescription = null) })
         if (place.scope == PlaceScope.AROUND) {
           FluidListDivider()
           Column(modifier = Modifier.padding(horizontal = AlbumDimens.Inset, vertical = AlbumDimens.TightGap)) {
@@ -182,7 +182,7 @@ internal fun PlaceSection(place: PlaceRule?, alternatives: List<PlaceAlternative
           )
         }
         FluidListDivider()
-        FluidListRow(title = stringResource(R.string.editor_place_remove), subtitle = "", tone = FluidTone.Danger, disclosure = false, onClick = handlers::onRemovePlace, leading = { Icon(Icons.Rounded.Close, contentDescription = null) })
+        FluidListRow(title = stringResource(R.string.editor_place_remove), subtitle = "", tone = FluidTone.Danger, disclosure = false, onClick = handlers::onRemovePlace, leading = { Icon(FluidIcons.Close, contentDescription = null) })
       }
     }
   }
@@ -230,7 +230,7 @@ internal fun ExamplesSection(examples: List<MediaId>, thumbnails: AlbumThumbnail
         FluidListDivider()
         FluidListRow(
           title = stringResource(R.string.editor_examples_add), subtitle = "", tone = FluidTone.Primary, onClick = handlers::onAddExamples,
-          leading = { Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null) },
+          leading = { Icon(FluidIcons.AddPhotoAlternate, contentDescription = null) },
         )
       }
     }
@@ -331,7 +331,7 @@ internal fun DatesSheet(visible: Boolean, current: LocalDayRange?, onApply: (Loc
     var to by rememberSaveable(current) { mutableStateOf(current?.to?.let(DateInput::show).orEmpty()) }
     val range = DateInput.range(from, to)
     GallerySheetScaffold(
-      icon = Icons.Rounded.CalendarMonth,
+      icon = FluidIcons.CalendarMonth,
       tone = GallerySheetTone.Brand,
       title = stringResource(R.string.editor_period_edit),
       message = stringResource(R.string.editor_period_format),

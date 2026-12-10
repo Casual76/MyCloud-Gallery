@@ -1,10 +1,6 @@
 package dev.pampa.mycloudgallery.feature.viewer.info
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +31,10 @@ import dev.pampa.mycloudgallery.feature.viewer.R
 import dev.pampa.mycloudgallery.feature.viewer.people.ViewerFaceChip
 import dev.pampa.mycloudgallery.feature.viewer.people.ViewerFaceRef
 import dev.pampa.mycloudgallery.feature.viewer.people.ViewerPeople
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PersonAdd
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 
 // I FOGLI DELLA RIGA "PERSONE" (Fase 8, P9; docs/fase8-progetto.md §2.6, D24, E-F3, E-F21): il menu di un chip ("Chi e'?", "Non e' …", "Apri la
 // pagina", "Ignora questo volto"), "Chi e'?" (le persone con un nome, o un nome nuovo) e la conferma di "Ignora questo volto". Fogli di vetro del
@@ -69,7 +69,7 @@ private fun MenuSheet(sheet: PeopleSheet.Menu?, media: MediaId, controller: Peop
     }
     val notLabel = if (named != null) stringResource(R.string.viewer_people_not, named.name) else stringResource(R.string.viewer_people_not_this)
     GallerySheetScaffold(
-      icon = Icons.Rounded.Face,
+      icon = FluidIcons.Face,
       tone = GallerySheetTone.Brand,
       title = title,
       message = named?.name,
@@ -79,7 +79,7 @@ private fun MenuSheet(sheet: PeopleSheet.Menu?, media: MediaId, controller: Peop
             FluidListRow(
               title = stringResource(R.string.viewer_people_who), subtitle = stringResource(R.string.viewer_people_who_detail), tone = FluidTone.Primary,
               disclosure = false, onClick = { controller.who(media, face) },
-              leading = { Icon(Icons.Rounded.PersonAdd, contentDescription = null) },
+              leading = { Icon(FluidIcons.PersonAdd, contentDescription = null) },
             )
           }
           // GE-3: anche un gruppo senza nome ha la sua pagina (e li' si da' il nome al gruppo intero).
@@ -89,7 +89,7 @@ private fun MenuSheet(sheet: PeopleSheet.Menu?, media: MediaId, controller: Peop
               title = stringResource(R.string.viewer_people_open_page),
               subtitle = stringResource(if (named != null) R.string.viewer_people_open_page_detail else R.string.viewer_people_open_group_detail), tone = FluidTone.Primary,
               disclosure = false, onClick = { controller.openPage(person) },
-              leading = { Icon(Icons.Rounded.Face, contentDescription = null) },
+              leading = { Icon(FluidIcons.Face, contentDescription = null) },
             )
           }
           if (face != null && person != null) {
@@ -98,7 +98,7 @@ private fun MenuSheet(sheet: PeopleSheet.Menu?, media: MediaId, controller: Peop
               title = notLabel,
               subtitle = stringResource(R.string.viewer_people_not_detail), tone = FluidTone.Neutral,
               disclosure = false, onClick = { controller.notThisPerson(media, face, person) },
-              leading = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
+              leading = { Icon(FluidIcons.VisibilityOff, contentDescription = null) },
             )
           }
           if (face != null) {
@@ -106,7 +106,7 @@ private fun MenuSheet(sheet: PeopleSheet.Menu?, media: MediaId, controller: Peop
             FluidListRow(
               title = stringResource(R.string.viewer_people_ignore), subtitle = stringResource(R.string.viewer_people_ignore_detail), tone = FluidTone.Danger,
               disclosure = false, onClick = { controller.askIgnore(face) },
-              leading = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
+              leading = { Icon(FluidIcons.VisibilityOff, contentDescription = null) },
             )
           }
         }
@@ -122,7 +122,7 @@ private fun WhoSheet(sheet: PeopleSheet.Who?, media: MediaId, controller: People
   GalleryConfirmSheet(visible = sheet != null, onDismissRequest = controller::dismiss, paneTitle = title) {
     var name by rememberSaveable(sheet?.face?.token) { mutableStateOf("") }
     GallerySheetScaffold(
-      icon = Icons.Rounded.PersonAdd,
+      icon = FluidIcons.PersonAdd,
       tone = GallerySheetTone.Brand,
       title = title,
       message = stringResource(R.string.viewer_people_who_message),
@@ -135,7 +135,7 @@ private fun WhoSheet(sheet: PeopleSheet.Who?, media: MediaId, controller: People
               FluidListRow(
                 title = choice.name, subtitle = "", disclosure = false,
                 onClick = { sheet?.let { controller.choose(media, it.face, choice.person) } },
-                leading = { Icon(Icons.Rounded.Face, contentDescription = null) },
+                leading = { Icon(FluidIcons.Face, contentDescription = null) },
               )
             }
           }
@@ -172,7 +172,7 @@ private fun IgnoreSheet(sheet: PeopleSheet.ConfirmIgnore?, media: MediaId, contr
   val title = stringResource(R.string.viewer_people_ignore_title)
   GalleryConfirmSheet(visible = sheet != null, onDismissRequest = controller::dismiss, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.VisibilityOff,
+      icon = FluidIcons.VisibilityOff,
       tone = GallerySheetTone.Destructive,
       title = title,
       message = stringResource(R.string.viewer_people_ignore_message),

@@ -1,8 +1,6 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
 import android.app.Application
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDone
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryFooterNote
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryFooterTone
 import androidx.compose.foundation.background
@@ -42,6 +40,8 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.CloudDone
 
 /**
  * Grafica XU (12/11/2026): «Analizza adesso» nel visore. Il pannello informazioni vero con la capsula dell'analisi (in coda: il tasto), tutti i
@@ -98,7 +98,7 @@ abstract class AnalysisViewerScreenshotBase(private val dark: Boolean, private v
   fun pannelloConIlBackupELAnalisi() = shoot("info-backup-e-analisi") {
     Panel(
       MediaAnalysis(MediaAnalysisKind.QUEUED),
-      backup = GalleryFooterNote(tone = GalleryFooterTone.Calm, label = "Al sicuro", glyph = Icons.Rounded.CloudDone),
+      backup = GalleryFooterNote(tone = GalleryFooterTone.Calm, label = "Al sicuro", glyph = FluidIcons.CloudDone),
     )
   }
 

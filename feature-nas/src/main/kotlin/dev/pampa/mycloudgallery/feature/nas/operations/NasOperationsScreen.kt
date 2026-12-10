@@ -12,16 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.RestoreFromTrash
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.StopCircle
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +38,12 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.DriveFileMove
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.RestoreFromTrash
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -60,6 +56,10 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTileDefaults
 import dev.pampa.mycloudgallery.core.designsystem.icon.rememberGalleryIconColors
+import dev.pampa.mycloudgallery.core.designsystem.icons.CreateNewFolder
+import dev.pampa.mycloudgallery.core.designsystem.icons.DriveFileRenameOutline
+import dev.pampa.mycloudgallery.core.designsystem.icons.StopCircle
+import dev.pampa.mycloudgallery.core.designsystem.icons.TaskAlt
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryProgressRing
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GalleryConfirmSheet
 import dev.pampa.mycloudgallery.core.designsystem.sheet.GallerySheetScaffold
@@ -147,7 +147,7 @@ internal fun NasOperationsScreen(
           item(key = "clock-jump") {
             NasNotice(
               tone = NasTone.Attention,
-              glyph = Icons.Rounded.Schedule,
+              glyph = FluidIcons.Schedule,
               title = stringResource(R.string.nas_ops_clock_title),
               detail = stringResource(R.string.nas_ops_clock_detail),
               actionLabel = stringResource(R.string.nas_ops_clock_action),
@@ -158,7 +158,7 @@ internal fun NasOperationsScreen(
         if (state.isEmpty) {
           item(key = "empty") {
             NasEmptyState(
-              icon = Icons.Rounded.TaskAlt,
+              icon = FluidIcons.TaskAlt,
               title = stringResource(R.string.nas_ops_empty_title),
               detail = stringResource(R.string.nas_ops_empty_detail),
             )
@@ -198,7 +198,7 @@ internal fun ClockJumpSheet(visible: Boolean, onConfirm: () -> Unit, onDismiss: 
   val title = stringResource(R.string.nas_ops_clock_sheet_title)
   GalleryConfirmSheet(visible = visible, onDismissRequest = onDismiss, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.Schedule,
+      icon = FluidIcons.Schedule,
       tone = GallerySheetTone.Caution,
       title = title,
       message = stringResource(R.string.nas_ops_clock_sheet_message),
@@ -295,7 +295,7 @@ private fun ActiveCard(op: NasOperationState, onStop: (OpId) -> Unit) {
         grip = FluidPressGrip.YieldsToScroll,
         size = FluidButtonSize.Large,
         fillWidth = true,
-        leading = { Icon(imageVector = Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(StopGlyph)) },
+        leading = { Icon(imageVector = FluidIcons.StopCircle, contentDescription = null, modifier = Modifier.size(StopGlyph)) },
         modifier = Modifier.semantics { contentDescription = stopDescription },
       )
     }
@@ -446,12 +446,12 @@ private fun statusNote(op: NasOperationState): GalleryFooterNote = when (op) {
 }
 
 private fun kindIcon(kind: OpKind) = when (kind) {
-  OpKind.CREATE_FOLDER -> Icons.Rounded.CreateNewFolder
-  OpKind.RENAME -> Icons.Rounded.DriveFileRenameOutline
-  OpKind.MOVE -> Icons.AutoMirrored.Rounded.DriveFileMove
-  OpKind.TRASH -> Icons.Rounded.Delete
-  OpKind.RESTORE -> Icons.Rounded.RestoreFromTrash
-  OpKind.PURGE_NOW -> Icons.Rounded.DeleteForever
+  OpKind.CREATE_FOLDER -> FluidIcons.CreateNewFolder
+  OpKind.RENAME -> FluidIcons.DriveFileRenameOutline
+  OpKind.MOVE -> FluidIcons.DriveFileMove
+  OpKind.TRASH -> FluidIcons.Delete
+  OpKind.RESTORE -> FluidIcons.RestoreFromTrash
+  OpKind.PURGE_NOW -> FluidIcons.DeleteForever
 }
 
 private fun kindFamily(kind: OpKind) = when (kind) {

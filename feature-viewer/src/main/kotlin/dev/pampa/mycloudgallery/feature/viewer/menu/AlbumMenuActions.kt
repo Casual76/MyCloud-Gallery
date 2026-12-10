@@ -1,13 +1,13 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.viewer.R
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.pampa.mycloudgallery.core.designsystem.icons.AddPhotoAlternate
+import dev.pampa.mycloudgallery.core.designsystem.icons.DoNotDisturbOn
 
 // Le tre voci del menu ⋮ del viewer per gli album (Fase 7, P10, docs/fase7-progetto.md §1.3 "viewer", D21, D35, D39, E-D16): "Aggiungi ad album",
 // "Imposta come copertina" e "Rimuovi dall'album". Come "Trova simili" (Fase 6) e le voci del backup (5B): il viewer **non vede core-albums** (i feature
@@ -73,9 +73,9 @@ internal fun albumMenuEntries(
   onCover: () -> Unit,
   onRemove: () -> Unit,
 ): List<GalleryMenuEntry> = buildList {
-  if (menu.addToAlbum) add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_album_add), onAdd, Icons.Rounded.AddPhotoAlternate))
-  if (menu.setAsCover) add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_album_cover), onCover, Icons.Rounded.Image))
+  if (menu.addToAlbum) add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_album_add), onAdd, FluidIcons.AddPhotoAlternate))
+  if (menu.setAsCover) add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_album_cover), onCover, FluidIcons.Image))
   if (menu.removeFromAlbum) {
-    add(GalleryMenuEntry.Item(resources.getString(if (menu.removeIsExclude) R.string.viewer_album_exclude else R.string.viewer_album_remove), onRemove, Icons.Rounded.RemoveCircleOutline))
+    add(GalleryMenuEntry.Item(resources.getString(if (menu.removeIsExclude) R.string.viewer_album_exclude else R.string.viewer_album_remove), onRemove, FluidIcons.DoNotDisturbOn))
   }
 }

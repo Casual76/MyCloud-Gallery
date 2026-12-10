@@ -15,25 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +33,21 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.icons.Checklist
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Draft
+import dev.antigravity.fluidengine.ui.fluid.icons.DriveFileMove
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Image
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Movie
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.Refresh
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -69,6 +65,10 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryFooterNote
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryFooterTone
 import dev.pampa.mycloudgallery.core.designsystem.design.galleryChromeTag
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
+import dev.pampa.mycloudgallery.core.designsystem.icons.CreateNewFolder
+import dev.pampa.mycloudgallery.core.designsystem.icons.DriveFileRenameOutline
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.SelectAll
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.nasops.contract.NasFolderEntry
@@ -235,7 +235,7 @@ internal fun NasFoldersScreen(
             label = stringResource(R.string.nas_folders_pick_here),
             onClick = actions.onMoveHere,
             ink = style.ink,
-            icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+            icon = FluidIcons.DriveFileMove,
             enabled = state.canMoveHere,
           )
         }
@@ -314,7 +314,7 @@ private fun foldersLabel(state: FoldersUiState): NasLabel {
 private fun foldersCommands(state: FoldersUiState, actions: FoldersActions): (@Composable RowScope.() -> Unit)? = when {
   state.selecting -> {
     {
-      GalleryChromeIconButton(icon = Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.nas_select_all), onClick = actions.onSelectAll)
+      GalleryChromeIconButton(icon = FluidIcons.SelectAll, contentDescription = stringResource(R.string.nas_select_all), onClick = actions.onSelectAll)
       GalleryChromeTextButton(label = stringResource(R.string.nas_done), onClick = actions.onClearSelection)
     }
   }
@@ -324,20 +324,20 @@ private fun foldersCommands(state: FoldersUiState, actions: FoldersActions): (@C
       // NA-3: l'elenco si rilegge da solo quando si apre la cartella e quando finisce un'operazione, ma se i file li ha messi il PC
       // mentre si guardava serve un gesto per vederli: prima non ce n'era nessuno.
       GalleryChromeIconButton(
-        icon = Icons.Rounded.Refresh,
+        icon = FluidIcons.Refresh,
         contentDescription = stringResource(R.string.nas_folders_refresh),
         onClick = actions.onRetry,
         enabled = state.listing != NasFolderState.Loading,
       )
       GalleryChromeIconButton(
-        icon = Icons.Rounded.CreateNewFolder,
+        icon = FluidIcons.CreateNewFolder,
         contentDescription = stringResource(R.string.nas_folders_new_folder),
         onClick = actions.onNewFolder,
         enabled = state.canModify,
       )
       if (!state.picking) {
         GalleryChromeIconButton(
-          icon = Icons.Rounded.Checklist,
+          icon = FluidIcons.Checklist,
           contentDescription = stringResource(R.string.nas_folders_start_select),
           onClick = actions.onStartSelecting,
           enabled = state.canModify && state.entries.isNotEmpty(),
@@ -351,22 +351,22 @@ private fun foldersCommands(state: FoldersUiState, actions: FoldersActions): (@C
 private fun selectionActions(state: FoldersUiState, actions: FoldersActions): List<GalleryBarAction> {
   val any = state.selection.isNotEmpty()
   return buildList {
-    add(GalleryBarAction(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.nas_folders_action_rename), actions.onRename, enabled = state.selection.size == 1))
-    add(GalleryBarAction(Icons.AutoMirrored.Rounded.DriveFileMove, stringResource(R.string.nas_folders_action_move), actions.onMove, enabled = any))
+    add(GalleryBarAction(FluidIcons.DriveFileRenameOutline, stringResource(R.string.nas_folders_action_rename), actions.onRename, enabled = state.selection.size == 1))
+    add(GalleryBarAction(FluidIcons.DriveFileMove, stringResource(R.string.nas_folders_action_move), actions.onMove, enabled = any))
     // NA-10: nell'area privata una cartella si puo' escludere dalla Libreria (le sue foto restano sul NAS); solo se la scelta e' fatta di
     // sole cartelle.
     if (state.inPrivateArea) {
       val onlyFolders = state.selectedFolders.size == state.selection.size && any
       add(
         GalleryBarAction(
-          icon = if (state.selectionExcluded) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+          icon = if (state.selectionExcluded) FluidIcons.Visibility else FluidIcons.VisibilityOff,
           contentDescription = stringResource(if (state.selectionExcluded) R.string.nas_folders_action_include else R.string.nas_folders_action_exclude),
           onClick = actions.onToggleExcluded,
           enabled = onlyFolders,
         ),
       )
     }
-    add(GalleryBarAction(Icons.Rounded.Delete, stringResource(R.string.nas_folders_action_trash), actions.onTrash, destructive = true, enabled = any))
+    add(GalleryBarAction(FluidIcons.Delete, stringResource(R.string.nas_folders_action_trash), actions.onTrash, destructive = true, enabled = any))
   }
 }
 
@@ -387,7 +387,7 @@ private fun FolderPane(state: FoldersUiState, actions: FoldersActions, insets: N
         }
         NasFolderState.Denied -> StateBox(insets) {
           NasEmptyState(
-            icon = Icons.Rounded.Lock,
+            icon = FluidIcons.Lock,
             title = stringResource(R.string.nas_denied_title),
             detail = stringResource(R.string.nas_denied_detail),
             tone = GalleryIllustrationTone.Danger,
@@ -395,7 +395,7 @@ private fun FolderPane(state: FoldersUiState, actions: FoldersActions, insets: N
         }
         is NasFolderState.Error -> StateBox(insets) {
           NasEmptyState(
-            icon = Icons.Rounded.FolderOff,
+            icon = FluidIcons.FolderOff,
             title = stringResource(R.string.nas_error_title),
             detail = stringResource(R.string.nas_error_detail),
             tone = GalleryIllustrationTone.Caution,
@@ -437,7 +437,7 @@ private fun EntryList(state: FoldersUiState, actions: FoldersActions, insets: Na
     } else if (entries.isEmpty() && hiddenCount == 0 && !state.hiddenUnknown) {
       item(key = "empty") {
         NasEmptyState(
-          icon = Icons.Rounded.Folder,
+          icon = FluidIcons.Folder,
           title = stringResource(if (listing is NasFolderState.Offline) R.string.nas_folders_empty_offline_title else R.string.nas_folders_empty_title),
           detail = stringResource(
             when {
@@ -483,7 +483,7 @@ private fun EntryList(state: FoldersUiState, actions: FoldersActions, insets: Na
       item(key = "hidden-unknown") {
         NasNotice(
           tone = NasTone.Attention,
-          glyph = Icons.Rounded.VisibilityOff,
+          glyph = FluidIcons.VisibilityOff,
           title = stringResource(R.string.nas_hidden_unknown_title),
           detail = stringResource(R.string.nas_hidden_unknown_detail),
           modifier = Modifier.gapIf(entries.isNotEmpty()),
@@ -511,7 +511,7 @@ private fun HiddenFilesRow(count: Int, modifier: Modifier = Modifier) {
       title = title,
       subtitle = detail,
       tone = FluidTone.Neutral,
-      leading = { Icon(imageVector = Icons.Rounded.VisibilityOff, contentDescription = null) },
+      leading = { Icon(imageVector = FluidIcons.VisibilityOff, contentDescription = null) },
       disclosure = false,
       modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$title. $detail" },
     )
@@ -537,7 +537,7 @@ private fun LazyListScope.statusItems(state: FoldersUiState, actions: FoldersAct
     item(key = "read-only") {
       NasNotice(
         tone = NasTone.Waiting,
-        glyph = Icons.Rounded.Lock,
+        glyph = FluidIcons.Lock,
         title = stringResource(R.string.nas_readonly_title),
         detail = stringResource(R.string.nas_readonly_detail),
         modifier = Modifier.padding(bottom = NasDimens.BlockGap),
@@ -548,7 +548,7 @@ private fun LazyListScope.statusItems(state: FoldersUiState, actions: FoldersAct
     item(key = "offline") {
       NasNotice(
         tone = NasTone.Attention,
-        glyph = Icons.Rounded.CloudOff,
+        glyph = FluidIcons.CloudOff,
         title = stringResource(R.string.nas_offline_title),
         detail = offline.cachedAt?.let { stringResource(R.string.nas_offline_detail_saved, NasText.date(it), NasText.time(it)) } ?: stringResource(R.string.nas_offline_detail),
         modifier = Modifier.padding(bottom = NasDimens.BlockGap),
@@ -591,10 +591,10 @@ private fun EntryRow(
 ) {
   val kind = if (entry.isFolder) null else NasText.kindOf(entry.name)
   val icon = when {
-    entry.isFolder -> Icons.Rounded.Folder
-    kind == FileKind.IMAGE -> Icons.Rounded.Image
-    kind == FileKind.VIDEO -> Icons.Rounded.Movie
-    else -> Icons.Rounded.InsertDriveFile
+    entry.isFolder -> FluidIcons.Folder
+    kind == FileKind.IMAGE -> FluidIcons.Image
+    kind == FileKind.VIDEO -> FluidIcons.Movie
+    else -> FluidIcons.Draft
   }
   // I4 (fase I): la piastrella colorata dice il tipo a colpo d'occhio (la cartella del NAS, la foto, il video, un documento).
   val family = when {
@@ -659,7 +659,7 @@ private fun AreaList(state: FoldersUiState, actions: FoldersActions, insets: Nas
     if (state.areas.isEmpty()) {
       item(key = "no-areas") {
         NasEmptyState(
-          icon = Icons.Rounded.FolderOff,
+          icon = FluidIcons.FolderOff,
           title = stringResource(R.string.nas_folders_no_areas_title),
           detail = stringResource(R.string.nas_folders_no_areas_detail),
           tone = GalleryIllustrationTone.Caution,
@@ -689,7 +689,7 @@ private fun AreaGroup(state: FoldersUiState, actions: FoldersActions, selectedSh
         title = areaLabel(area.share, state.areas),
         subtitle = stringResource(if (area.kind == NasAreaKind.PRIVATE) R.string.nas_area_private_hint else R.string.nas_area_common_hint),
         tone = if (area.kind == NasAreaKind.PRIVATE) FluidTone.Primary else FluidTone.Info,
-        leading = { Icon(imageVector = if (area.kind == NasAreaKind.PRIVATE) Icons.Rounded.Person else Icons.Rounded.Group, contentDescription = null) },
+        leading = { Icon(imageVector = if (area.kind == NasAreaKind.PRIVATE) FluidIcons.Person else FluidIcons.Group, contentDescription = null) },
         selected = selectedShare != null && area.share.equals(selectedShare, ignoreCase = true),
         disclosure = disclosure,
         onClick = { actions.onOpenArea(area) },
@@ -722,7 +722,7 @@ private fun Sidebar(state: FoldersUiState, actions: FoldersActions, insets: NasI
               title = name,
               subtitle = "",
               tone = FluidTone.Primary,
-              leading = { Icon(imageVector = Icons.Rounded.Folder, contentDescription = null) },
+              leading = { Icon(imageVector = FluidIcons.Folder, contentDescription = null) },
               selected = here,
               disclosure = false,
               onClick = { actions.onGoTo(FolderWhere(where.share, target)) },

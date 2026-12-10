@@ -32,6 +32,7 @@ import dev.pampa.mycloudgallery.feature.settings.security.SecurityRoute
 import dev.pampa.mycloudgallery.feature.settings.sharing.SharingRoute
 import dev.pampa.mycloudgallery.feature.settings.widget.WidgetSettingsRoute
 import dev.pampa.mycloudgallery.feature.settings.appicon.AppIconRoute
+import dev.pampa.mycloudgallery.feature.settings.appearance.AppearanceRoute
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsHost
 import kotlinx.serialization.Serializable
 
@@ -116,6 +117,10 @@ data object SettingsWidgetRoute
 @Serializable
 data object SettingsAppIconRoute
 
+/** Aspetto: tema, nero assoluto, accento, aptica e cursore del vetro (Fase 6A, D-R35-4). */
+@Serializable
+data object SettingsAppearanceRoute
+
 /** "Quando lavora l'app": preset, tetto dei dati mobili e roaming (verifica funzionale, RE-8). */
 @Serializable
 data object SettingsRulesRoute
@@ -191,6 +196,7 @@ fun NavGraphBuilder.settingsGraph(
                 openWidget = { open(SettingsPage.WIDGET) },
                 openAppIcon = { open(SettingsPage.APP_ICON) },
                 openUpdates = openUpdates,
+                openAppearance = { open(SettingsPage.APPEARANCE) },
               ),
               openDiagnostics = openDiagnostics,
               resumeStep = resumeStep,
@@ -308,6 +314,7 @@ internal fun NavGraphBuilder.settingsPages(
   composable<SettingsSharingRoute>(backSwipe = backSwipe) { SettingsHost { SharingRoute(onBack = back) } }
   composable<SettingsWidgetRoute>(backSwipe = backSwipe) { SettingsHost { WidgetSettingsRoute(onBack = back, widgetShowcase = widgetShowcase) } }
   composable<SettingsAppIconRoute>(backSwipe = backSwipe) { SettingsHost { AppIconRoute(onBack = back) } }
+  composable<SettingsAppearanceRoute>(backSwipe = backSwipe) { SettingsHost { AppearanceRoute(onBack = back) } }
 
   // --- Informazioni e licenze ---
   composable<SettingsAboutRoute>(backSwipe = backSwipe) { SettingsHost { AboutRoute(onBack = back) } }

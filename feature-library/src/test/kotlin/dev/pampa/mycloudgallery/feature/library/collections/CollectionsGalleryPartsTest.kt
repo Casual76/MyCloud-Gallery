@@ -1,8 +1,5 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Map
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.model.ContentKey
@@ -10,6 +7,9 @@ import dev.pampa.mycloudgallery.core.model.FaceBox
 import dev.pampa.mycloudgallery.core.model.FaceLocator
 import dev.pampa.mycloudgallery.core.model.MediaId
 import org.junit.Test
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Map
 
 /**
  * I1 (fase I): come una sezione si divide nella galleria delle Raccolte. Le forme dichiarate vincono; senza, si ricavano dai dati (la mappa, una foto o
@@ -18,7 +18,7 @@ import org.junit.Test
 class CollectionsGalleryPartsTest {
 
   private fun entry(code: String, shape: EntryShape? = null, cover: MediaId? = null, faces: List<FaceLocator> = emptyList(), coverPlace: Int = 0, coverPlaces: List<Int> = emptyList()) =
-    CollectionEntry(code, code, "", Icons.Rounded.Face, FluidTone.Neutral, cover = cover, faces = faces, coverPlace = coverPlace, coverPlaces = coverPlaces, shape = shape)
+    CollectionEntry(code, code, "", FluidIcons.Face, FluidTone.Neutral, cover = cover, faces = faces, coverPlace = coverPlace, coverPlaces = coverPlaces, shape = shape)
 
   private val face = FaceLocator(ContentKey("%064x".format(1)), 0, FaceBox(10, 10, 90, 90))
 
@@ -89,12 +89,12 @@ class CollectionsGalleryPartsTest {
 
   @Test
   fun talkBackDiceTuttoQuelloCheLoSchermoNonScrive() {
-    val e = CollectionEntry("x", "Toscana, agosto 2025", "Viaggio · 640 elementi", Icons.Rounded.Map, FluidTone.Neutral, trailing = "Nuovo", caption = "Viaggio")
+    val e = CollectionEntry("x", "Toscana, agosto 2025", "Viaggio · 640 elementi", FluidIcons.Map, FluidTone.Neutral, trailing = "Nuovo", caption = "Viaggio")
     assertThat(e.spoken()).isEqualTo("Toscana, agosto 2025, Viaggio · 640 elementi, Nuovo")
-    val ops = CollectionEntry("ops", "Operazioni in corso", "2 in corso", Icons.Rounded.Map, FluidTone.Success, badge = 2)
+    val ops = CollectionEntry("ops", "Operazioni in corso", "2 in corso", FluidIcons.Map, FluidTone.Success, badge = 2)
     assertThat(ops.spoken()).isEqualTo("Operazioni in corso, 2 in corso, 2")
     // Giro 1 (CS-6): la riga piccola che la frase non contiene si dice lo stesso (il testo scritto sulla scheda non si rilegge).
-    val memory = CollectionEntry("m", "Un anno fa", "18 foto", Icons.Rounded.Map, FluidTone.Primary, caption = "ottobre 2025")
+    val memory = CollectionEntry("m", "Un anno fa", "18 foto", FluidIcons.Map, FluidTone.Primary, caption = "ottobre 2025")
     assertThat(memory.spoken()).isEqualTo("Un anno fa, 18 foto, ottobre 2025")
   }
 }

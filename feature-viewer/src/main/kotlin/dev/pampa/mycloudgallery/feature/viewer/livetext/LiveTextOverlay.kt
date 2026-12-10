@@ -15,10 +15,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +45,10 @@ import dev.pampa.mycloudgallery.feature.viewer.page.ZoomableMediaState
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import dev.antigravity.fluidengine.ui.fluid.icons.ContentCopy
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.IosShare
+import dev.pampa.mycloudgallery.core.designsystem.icons.SelectAll
 
 /**
  * Il testo dal vivo disegnato sopra la foto della pagina corrente (D43): il velo sulle righe ("Testo"), la selezione con le maniglie e la
@@ -230,9 +230,9 @@ private fun LiveTextBar(
   val share = stringResource(R.string.livetext_bar_share)
   val actions = remember(copy, selectAll, share, clipLabel, controller, aspect) {
     listOf(
-      GalleryBarAction(Icons.Rounded.ContentCopy, copy, { controller.copySelection(clipLabel) }),
-      GalleryBarAction(Icons.Rounded.SelectAll, selectAll, { controller.selectAll(aspect) }),
-      GalleryBarAction(Icons.Rounded.IosShare, share, controller::shareSelection),
+      GalleryBarAction(FluidIcons.ContentCopy, copy, { controller.copySelection(clipLabel) }),
+      GalleryBarAction(FluidIcons.SelectAll, selectAll, { controller.selectAll(aspect) }),
+      GalleryBarAction(FluidIcons.IosShare, share, controller::shareSelection),
     )
   }
   val density = androidx.compose.ui.platform.LocalDensity.current.density

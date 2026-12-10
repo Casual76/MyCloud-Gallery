@@ -1,12 +1,6 @@
 package dev.pampa.mycloudgallery.feature.albums.share
 
 import android.text.format.Formatter
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Undo
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +36,12 @@ import dev.pampa.mycloudgallery.feature.albums.contract.WhyBlocked
 import dev.pampa.mycloudgallery.feature.albums.page.CancelButton
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
 import dev.pampa.mycloudgallery.feature.albums.ui.OptionRow
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Undo
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.AddPhotoAlternate
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderOpen
 
 // IL FOGLIO DI CONDIVISIONE (Fase 7, P10; docs/fase7-progetto.md D12, D30, D35, §1.5 `ShareSheetState`, E-SH9, E-SH13): cio' che l'utente legge prima di
 // toccare il bottone che sposta le foto nell'area comune. Dice **quanto** ("12 foto e 3 video (1,2 GB) verranno spostati nell'area comune"), **dove**
@@ -118,7 +118,7 @@ private fun blockedDetail(reason: ShareBlock): String {
 @Composable
 private fun InfoContent(title: String, detail: String, handlers: ShareSheetHandlers, extra: @Composable () -> Unit = {}) {
   GallerySheetScaffold(
-    icon = Icons.Rounded.Warning,
+    icon = FluidIcons.Warning,
     tone = GallerySheetTone.Caution,
     title = title,
     message = detail,
@@ -134,9 +134,9 @@ private fun PlanContent(state: ShareSheetState.Plan, busy: Boolean, handlers: Sh
   val sharedKind = plan.kind == SharePlanKind.SHARE || plan.kind == SharePlanKind.ADOPT
   GallerySheetScaffold(
     icon = when (plan.kind) {
-      SharePlanKind.SHARE -> if (plan.level != null) Icons.Rounded.Group else Icons.Rounded.AddPhotoAlternate
-      SharePlanKind.BRING_BACK -> Icons.Rounded.Undo
-      SharePlanKind.ADOPT -> Icons.Rounded.FolderOpen
+      SharePlanKind.SHARE -> if (plan.level != null) FluidIcons.Group else FluidIcons.AddPhotoAlternate
+      SharePlanKind.BRING_BACK -> FluidIcons.Undo
+      SharePlanKind.ADOPT -> FluidIcons.FolderOpen
     },
     tone = if (plan.kind == SharePlanKind.BRING_BACK) GallerySheetTone.Caution else GallerySheetTone.Brand,
     title = planTitle(plan),

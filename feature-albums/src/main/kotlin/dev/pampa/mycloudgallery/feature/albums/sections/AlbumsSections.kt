@@ -1,14 +1,6 @@
 package dev.pampa.mycloudgallery.feature.albums.sections
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.Flight
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.PhotoAlbum
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -31,6 +23,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import dev.antigravity.fluidengine.ui.fluid.icons.Add
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.Event
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.pampa.mycloudgallery.core.designsystem.icons.Flight
 
 // LE SEZIONI ALBUM, ALBUM SMART E VIAGGI DELLE RACCOLTE (Fase 7, P10; docs/fase7-progetto.md D33, §2.7; "Fase 7 P11" in docs/decisioni.md). Ogni sezione
 // delle Raccolte e' un dato che chi la possiede consegna con un `CollectionsSectionProvider` (feature-library); `:app` lo lega con un
@@ -152,7 +152,7 @@ class AlbumsSectionSources(
         code = AlbumEntryTarget.ALBUM_PREFIX + album.id.value,
         title = album.title,
         subtitle = if (shared != null && !shared.mine) resources.getString(R.string.albums_row_by, items(album.count), people.nameOf(shared.creator)) else items(album.count),
-        icon = if (shared != null) Icons.Rounded.Group else Icons.Rounded.PhotoAlbum,
+        icon = if (shared != null) FluidIcons.Group else FluidIcons.PhotoAlbum,
         tone = if (shared != null) FluidTone.Info else FluidTone.Primary,
         trailing = if (shared != null) resources.getString(R.string.albums_badge_shared) else null,
       )
@@ -162,11 +162,11 @@ class AlbumsSectionSources(
     val more = listOf(
       SectionEntry(
         AlbumEntryTarget.ALL_ALBUMS, resources.getString(R.string.albums_all), resources.getQuantityString(R.plurals.albums_count, all.size, all.size),
-        Icons.Rounded.PhotoLibrary, FluidTone.Neutral,
+        FluidIcons.PhotoLibrary, FluidTone.Neutral,
       ),
     )
     val create = SectionEntry(
-      AlbumEntryTarget.NEW_ALBUM, resources.getString(R.string.albums_new), resources.getString(R.string.albums_new_detail), Icons.Rounded.Add, FluidTone.Primary,
+      AlbumEntryTarget.NEW_ALBUM, resources.getString(R.string.albums_new), resources.getString(R.string.albums_new_detail), FluidIcons.Add, FluidTone.Primary,
     )
     return SectionData(AlbumsSectionCodes.ALBUMS, resources.getString(R.string.albums_section), shown + more + create, hideable = false)
   }
@@ -178,14 +178,14 @@ class AlbumsSectionSources(
       } else {
         items(album.count)
       }
-      SectionEntry(AlbumEntryTarget.SMART_PREFIX + album.id.value, album.title, detail, Icons.Rounded.AutoAwesome, FluidTone.Primary, badge = album.newSinceSeen)
+      SectionEntry(AlbumEntryTarget.SMART_PREFIX + album.id.value, album.title, detail, FluidIcons.AutoAwesome, FluidTone.Primary, badge = album.newSinceSeen)
     }
     // RC-1: gli smart oltre il sesto si aprono dall'elenco intero (che li ha tutti sotto "Album smart"): la sezione ne mostra sei e non aveva una voce "altri".
     val more = if (smart.size > FIRST) {
       listOf(
         SectionEntry(
           AlbumEntryTarget.ALL_SMART, resources.getString(R.string.albums_smart_all), resources.getQuantityString(R.plurals.albums_count, smart.size, smart.size),
-          Icons.Rounded.PhotoLibrary, FluidTone.Neutral,
+          FluidIcons.PhotoLibrary, FluidTone.Neutral,
         ),
       )
     } else {
@@ -202,7 +202,7 @@ class AlbumsSectionSources(
       is TripsState.Proposals -> state.proposals.take(FIRST_TRIPS).map(::tripEntry) + moreTrips(state.proposals.size, state.hasOlder)
       is TripsState.NoGps -> listOf(
         SectionEntry(
-          AlbumEntryTarget.ALL_TRIPS, resources.getString(R.string.trips_no_gps_row), resources.getString(R.string.trips_no_gps_row_detail), Icons.Rounded.Flight, FluidTone.Neutral,
+          AlbumEntryTarget.ALL_TRIPS, resources.getString(R.string.trips_no_gps_row), resources.getString(R.string.trips_no_gps_row_detail), FluidIcons.Flight, FluidTone.Neutral,
         ),
       ) + state.events.take(FIRST_TRIPS).map(::tripEntry)
     }
@@ -216,14 +216,14 @@ class AlbumsSectionSources(
     // il titolo.
     subtitle = resources.getString(if (trip.kind == TripKind.TRIP) R.string.trips_kind_trip else R.string.trips_kind_event) + " · " +
       resources.getQuantityString(R.plurals.trips_count, trip.count, GalleryNumbers.format(trip.count)),
-    icon = if (trip.kind == TripKind.TRIP) Icons.Rounded.Flight else Icons.Rounded.Event,
+    icon = if (trip.kind == TripKind.TRIP) FluidIcons.Flight else FluidIcons.Event,
     tone = FluidTone.Info,
     cover = trip.cover,
   )
 
   private fun moreTrips(shown: Int, hasOlder: Boolean): List<SectionEntry> =
     if (shown > FIRST_TRIPS || hasOlder) {
-      listOf(SectionEntry(AlbumEntryTarget.ALL_TRIPS, resources.getString(R.string.trips_all), "", Icons.Rounded.PhotoLibrary, FluidTone.Neutral))
+      listOf(SectionEntry(AlbumEntryTarget.ALL_TRIPS, resources.getString(R.string.trips_all), "", FluidIcons.PhotoLibrary, FluidTone.Neutral))
     } else {
       emptyList()
     }

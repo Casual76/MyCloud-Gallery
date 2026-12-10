@@ -88,4 +88,15 @@ class NoHandWrittenStyleTest {
     val found = violations(Regex("""\bNasRef\b|\bMediaRef\.Nas\s*\(|\bNasSession\b|\bSmb[A-Z]\w*"""), allowedFiles = setOf("SearchPorts.kt"))
     assertWithMessage("Cerca nomina il NAS:\n" + found.joinToString("\n")).that(found).isEmpty()
   }
+
+  /**
+   * Wave 3 (Cantiere 8, «Salto grafico»): le icone sono `FluidIcons` (Material Symbols Rounded, peso 500), quelle dell'engine e quelle generate in
+   * `core-designsystem` (`core-designsystem/icons/corrispondenza-galleria.csv`). Nessuna icona Material nel codice di produzione del modulo: ne' gli
+   * import di `androidx.compose.material.icons` ne' `Icons.Rounded.*`, `Icons.Filled.*`, `Icons.AutoMirrored.*`, `Icons.Outlined.*`, `Icons.Default.*`.
+   */
+  @Test
+  fun nessunaIconaMaterial() {
+    val found = violations(Regex("""\bandroidx\.compose\.material\.icons\b|(?<![\w.])Icons\.(AutoMirrored\.)?(Rounded|Filled|Outlined|Default|Sharp|TwoTone)\b"""))
+    assertWithMessage("Icone Material (usa FluidIcons, corrispondenza-galleria.csv):\n" + found.joinToString("\n")).that(found).isEmpty()
+  }
 }

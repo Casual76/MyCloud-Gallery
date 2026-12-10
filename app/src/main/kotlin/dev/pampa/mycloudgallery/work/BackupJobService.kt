@@ -2,13 +2,8 @@ package dev.pampa.mycloudgallery.work
 
 import android.app.job.JobParameters
 import android.app.job.JobService
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -25,9 +20,11 @@ import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.gallery.GalleryGraph
 import dev.pampa.mycloudgallery.graph.AppGraph
 import dev.pampa.mycloudgallery.notify.AppNotifications
-import dev.pampa.mycloudgallery.notify.BackupNotification
 import dev.pampa.mycloudgallery.notify.BackupProgress
 import dev.pampa.mycloudgallery.notify.FreeSpaceNotification
+import dev.pampa.mycloudgallery.notify.LiveJob
+import dev.pampa.mycloudgallery.notify.LiveJobNotifier
+import dev.pampa.mycloudgallery.notify.LiveJobUpdates
 import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRunState
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +51,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Cio' che il servizio prende dal grafo (Hilt non inietta un `JobService` senza `@AndroidEntryPoint`: si chiede all'applicazione). */
@@ -410,10 +408,11 @@ internal fun incomingRun(
  * nascano dal catalogo locale. Gira dentro `GalleryGraph.runIfActive`: l'azzeramento lo ferma e lo aspetta (e toglie i lavori in coda,
  * `BackupJobs.cancelAll`). Con una share vera (D12) o un cancello chiuso la tappa non parte e il servizio finisce.
  *
- * **"Ferma"** dalla notifica: un broadcast immutabile sul pacchetto, ricevuto da un ricevitore registrato **mentre il lavoro gira** e
- * **non esportato** (`RECEIVER_NOT_EXPORTED`): nessun componente nuovo nel manifest, nessun'altra app lo puo' mandare. Ferma il giro
- * prima del file successivo (non distrugge niente: ogni temporaneo resta con il suo punto di ripresa). Lo "Stop" del Task Manager di
- * Android (motivo `STOP_REASON_USER`) vale lo stesso.
+ * **Wave 3 (Fase 6B): la notifica e' un Live Update** (`LiveJobUpdates`, `engine-notify`): su Android 16 promossa (gettone, barra, schermata di
+ * blocco), prima la notifica con l'avanzamento di sempre. Solo numeri. **"Ferma"** e' un tasto del Live Update: un `PendingIntent` immutabile ed
+ * esplicito verso il ricevitore **non esportato** dell'engine (`FluidNotifyReceiver`), che chiama la funzione di questo lavoro vivo (nessun'altra app
+ * lo puo' mandare; un tasto di un processo morto toglie solo la notifica). Ferma il giro prima del file successivo (non distrugge niente: ogni
+ * temporaneo resta con il suo punto di ripresa). Lo "Stop" del Task Manager di Android (motivo `STOP_REASON_USER`) vale lo stesso.
  *
  * **Sicurezza.** Nel manifest e' `exported="false"` e protetto da `BIND_JOB_SERVICE`: lo lega solo il sistema (`JobScheduler`).
  * `verifyReleaseManifest` e `tools/check.ps1` pretendono entrambe le cose per ogni `*JobService`.
@@ -423,11 +422,8 @@ class BackupJobService : JobService() {
   /** A5 (audit 1): tutto l'I/O del backup (diario, catalogo, NAS, telefono) gira su `Dispatchers.IO`, mai sui thread di calcolo. */
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val running = ConcurrentHashMap<Int, Job>()
-  private var stopReceiver: BroadcastReceiver? = null
 
-  /** IN-7: il "Ferma" dei file ricevuti ha un ricevitore suo e arriva al lavoro **in corso** (uno nuovo a ogni avvio), mai a uno vecchio. */
-  private var incomingStopReceiver: BroadcastReceiver? = null
-
+  /** IN-7: il "Ferma" dei file ricevuti (il tasto del loro Live Update) arriva al lavoro **in corso** (uno nuovo a ogni avvio), mai a uno vecchio. */
   @Volatile
   private var currentIncomingStop: IncomingStop? = null
 
@@ -443,26 +439,35 @@ class BackupJobService : JobService() {
     val trigger = JobSchedulerBackupJobs.triggerOf(params.extras.getString(JobSchedulerBackupJobs.EXTRA_TRIGGER))
     // IN-7: i file ricevuti ("Salva sul NAS") hanno la loro notifica, il loro avanzamento e il loro "Ferma", che ferma solo loro.
     val incoming = trigger == BackupTrigger.INCOMING
-    val notificationId = if (incoming) AppNotifications.ID_INCOMING else AppNotifications.ID_BACKUP
+    // Wave 3 (Fase 6B): il Live Update del lavoro (backup o file ricevuti, ognuno il suo), con il suo "Ferma".
+    val notifier = LiveJobNotifier(this, if (incoming) LiveJob.INCOMING else LiveJob.BACKUP)
+    val onStop = stopAction(notifier, incoming)
     // Un lavoro dell'utente deve mostrare la sua notifica subito (Android lo chiede entro pochi secondi dall'avvio).
     if (userInitiated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       val first = if (incoming) BackupProgress.incoming(0, 0) else BackupProgress.NONE
-      setNotification(params, notificationId, BackupNotification.build(this, first), JOB_END_NOTIFICATION_POLICY_REMOVE)
+      setNotification(
+        params,
+        notifier.job.notificationId,
+        notifier.foreground(LiveJobUpdates.backup(this, first, stopping = false, onStop = onStop)),
+        JOB_END_NOTIFICATION_POLICY_REMOVE,
+      )
     }
-    val entry = runCatching { entry() }.getOrNull() ?: return false
-    val gallery = entry.gallery()
-    val backup = gallery.backup ?: return false
-    if (!gallery.backgroundWorkAllowed) return false
+    val entry = runCatching { entry() }.getOrNull()
+    val gallery = entry?.gallery()
+    val backup = gallery?.backup
+    if (entry == null || gallery == null || backup == null || !gallery.backgroundWorkAllowed) {
+      notifier.end()
+      return false
+    }
     val confirmed = params.extras.getInt(JobSchedulerBackupJobs.EXTRA_CONFIRMED, 0) == 1
     val incomingStop = IncomingStop()
     if (incoming) currentIncomingStop = incomingStop
-    registerStop(backup, incoming)
     running[params.jobId] = scope.launch {
-      val notifier = launch {
+      val follower = launch {
         if (incoming) {
-          followIncomingProgress(entry.notifications(), backup, gallery.database, userInitiated)
+          followIncomingProgress(notifier, onStop, backup, gallery.database, userInitiated)
         } else {
-          followProgress(entry.notifications(), backup, userInitiated)
+          followProgress(notifier, onStop, backup, userInitiated)
         }
       }
       val graph = entry.graph()
@@ -485,8 +490,9 @@ class BackupJobService : JobService() {
           is StageAttempt.Done -> attempt.value
         }
       } finally {
-        notifier.cancel()
-        if (!userInitiated) NotificationManagerCompat.from(this@BackupJobService).cancel(notificationId)
+        // Il Live Update se ne va (anche un aggiornamento che aspettava il suo turno); per un lavoro dell'utente Android toglie anche la sua notifica.
+        // Revisione della Wave 3 (M2): prima chi segue l'avanzamento si ferma e si aspetta, cosi' nessun aggiornamento arriva dopo la fine.
+        notifier.endAfter(follower)
       }
       GalleryLog.d(TAG) { "lavoro del backup finito: ${end.name}" }
       // D-6: la rete non e' tornata in tempo. Il lavoro dell'utente passa a quello che riparte da solo con il Wi-Fi (regole dell'utente, mai
@@ -538,7 +544,7 @@ class BackupJobService : JobService() {
     val byUser = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && params.stopReason == JobParameters.STOP_REASON_USER
     // IN-7: lo "Stop" del lavoro dei file ricevuti ferma solo loro: non e' la pausa (R4) di tutto il backup. Restano in coda e riprendono col giro dopo.
     if (params.jobId == JobSchedulerBackupJobs.JOB_INCOMING) {
-      NotificationManagerCompat.from(this).cancel(AppNotifications.ID_INCOMING)
+      LiveJobNotifier(this, LiveJob.INCOMING).end()
       return !byUser
     }
     runCatching { entry().gallery().backup }.getOrNull()?.requestStop(if (byUser) StopBy.USER else StopBy.SYSTEM)
@@ -546,24 +552,31 @@ class BackupJobService : JobService() {
   }
 
   override fun onDestroy() {
-    stopReceiver?.let { runCatching { unregisterReceiver(it) } }
-    stopReceiver = null
-    incomingStopReceiver?.let { runCatching { unregisterReceiver(it) } }
-    incomingStopReceiver = null
     scope.cancel()
     super.onDestroy()
   }
 
-  /** La notifica segue lo stato del backup (solo numeri). Prima di Android 14 la posta il servizio, se si puo' notificare. */
-  private suspend fun followProgress(notifications: AppNotifications, backup: BackupGraph, userInitiated: Boolean) {
+  /**
+   * Il "Ferma" del Live Update (sul thread principale, dal ricevitore non esportato dell'engine): la notifica dice subito che si ferma, poi la richiesta.
+   * Per i file ricevuti ([incoming]) ferma **solo loro** (IN-7: prima era la pausa R4 di tutto il backup, e chi non aveva ancora fatto il primo backup non
+   * vedeva "Riprendi"): il giro finisce al passo dopo e i file restano in coda. Per il backup e' la pausa (R4), nello scope della galleria (che vive piu'
+   * del servizio) e nel diario subito.
+   */
+  private fun stopAction(notifier: LiveJobNotifier, incoming: Boolean): () -> Unit = {
+    val stopping = if (incoming) BackupProgress.incoming(0, 0) else BackupProgress.NONE
+    notifier.publish(LiveJobUpdates.backup(this, stopping, stopping = true, onStop = {}))
+    if (incoming) {
+      currentIncomingStop?.request()
+    } else {
+      runCatching { entry().gallery().backup }.getOrNull()?.requestStop(StopBy.USER)
+    }
+  }
+
+  /** Il Live Update segue lo stato del backup (solo numeri). Prima di Android 14 lo pubblica il servizio solo mentre il giro carica. */
+  private suspend fun followProgress(notifier: LiveJobNotifier, onStop: () -> Unit, backup: BackupGraph, userInitiated: Boolean) {
     backup.status.map { BackupProgress.of(it) }.distinctUntilChanged().collect { progress ->
-      if (!notifications.canNotify()) return@collect
       if (!userInitiated && !progress.running) return@collect
-      try {
-        NotificationManagerCompat.from(this).notify(AppNotifications.ID_BACKUP, BackupNotification.build(this, progress))
-      } catch (e: SecurityException) {
-        GalleryLog.w(TAG) { "notifica del backup non consentita" }
-      }
+      notifier.publish(LiveJobUpdates.backup(this, progress, stopping = false, onStop = onStop))
     }
   }
 
@@ -577,27 +590,24 @@ class BackupJobService : JobService() {
    */
   private fun startFreeSpace(params: JobParameters): Boolean {
     val userInitiated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && params.isUserInitiatedJob
+    // Wave 3 (Fase 6B): la verifica e' un Live Update (solo numeri, nessun tasto).
+    val notifier = LiveJobNotifier(this, LiveJob.FREE_SPACE)
     if (userInitiated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      setNotification(params, AppNotifications.ID_FREE_SPACE, FreeSpaceNotification.progress(this, null), JOB_END_NOTIFICATION_POLICY_DETACH)
+      setNotification(params, AppNotifications.ID_FREE_SPACE, notifier.foreground(LiveJobUpdates.freeSpace(this, null)), JOB_END_NOTIFICATION_POLICY_DETACH)
     }
-    val entry = runCatching { entry() }.getOrNull() ?: return false
-    val gallery = entry.gallery()
-    val backup = gallery.backup ?: return false
-    if (!gallery.backgroundWorkAllowed) return false
+    val entry = runCatching { entry() }.getOrNull()
+    val gallery = entry?.gallery()
+    val backup = gallery?.backup
+    if (entry == null || gallery == null || backup == null || !gallery.backgroundWorkAllowed) {
+      notifier.end()
+      return false
+    }
     val notifications = entry.notifications()
     val manager = NotificationManagerCompat.from(this)
     running[params.jobId] = scope.launch {
       val end = try {
         gallery.runIfActive {
-          backup.fiveB.freeRuns.host { run ->
-            if (notifications.canNotify()) {
-              try {
-                manager.notify(AppNotifications.ID_FREE_SPACE, FreeSpaceNotification.progress(this@BackupJobService, run))
-              } catch (e: SecurityException) {
-                GalleryLog.w(TAG) { "notifica di Libera spazio non consentita" }
-              }
-            }
-          }
+          backup.fiveB.freeRuns.host { run -> notifier.publish(LiveJobUpdates.freeSpace(this@BackupJobService, run)) }
         }
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
@@ -605,15 +615,20 @@ class BackupJobService : JobService() {
         GalleryLog.w(TAG) { "verifica di Libera spazio finita con un errore (${e.javaClass.simpleName})" }
         null
       }
-      // Pronto, e l'utente non e' sulla pagina: la notifica lo dice e resta. Altrimenti non serve piu'.
-      if (end?.state == FreeSpaceRunState.READY && !backup.fiveB.freeRuns.appInForeground && notifications.canNotify()) {
-        try {
-          manager.notify(AppNotifications.ID_FREE_SPACE, FreeSpaceNotification.ready(this@BackupJobService, end))
-        } catch (e: SecurityException) {
+      // Sul thread principale, in quest'ordine: il Live Update se ne va subito (anche un aggiornamento che aspettava il turno), poi "Pronto" prende il
+      // suo numero e resta (il lavoro finisce con `JOB_END_NOTIFICATION_POLICY_DETACH`).
+      withContext(Dispatchers.Main) {
+        notifier.end()
+        // Pronto, e l'utente non e' sulla pagina: la notifica lo dice e resta. Altrimenti non serve piu'.
+        if (end?.state == FreeSpaceRunState.READY && !backup.fiveB.freeRuns.appInForeground && notifications.canNotify()) {
+          try {
+            manager.notify(AppNotifications.ID_FREE_SPACE, FreeSpaceNotification.ready(this@BackupJobService, end))
+          } catch (e: SecurityException) {
+            manager.cancel(AppNotifications.ID_FREE_SPACE)
+          }
+        } else {
           manager.cancel(AppNotifications.ID_FREE_SPACE)
         }
-      } else {
-        manager.cancel(AppNotifications.ID_FREE_SPACE)
       }
       running.remove(params.jobId)
       jobFinished(params, false)
@@ -632,7 +647,7 @@ class BackupJobService : JobService() {
       if (runs != null) scope.launch { runCatching { runs.cancel() } }
     }
     // L'avanzamento non resta sullo schermo fermo: il lavoro ripreso (o la pagina) lo riporta.
-    NotificationManagerCompat.from(this).cancel(AppNotifications.ID_FREE_SPACE)
+    LiveJobNotifier(this, LiveJob.FREE_SPACE).end()
     return !byUser
   }
 
@@ -640,7 +655,7 @@ class BackupJobService : JobService() {
    * IN-7: la notifica dei file ricevuti ("Salva sul NAS", lavoro grande): "N di M" dal diario degli arrivi (soli numeri), non lo stato del backup delle
    * foto del telefono (prima mostrava "Sto riprendendo il backup…" o i numeri di un altro lavoro). Si aggiorna a ogni cambio del motore.
    */
-  private suspend fun followIncomingProgress(notifications: AppNotifications, backup: BackupGraph, database: GalleryDatabase, userInitiated: Boolean) {
+  private suspend fun followIncomingProgress(notifier: LiveJobNotifier, onStop: () -> Unit, backup: BackupGraph, database: GalleryDatabase, userInitiated: Boolean) {
     val dao = database.incomingDao()
     val start = dao.inState(IncomingStates.QUEUED).size
     val startProblems = dao.countInStates(IncomingStates.PROBLEMS)
@@ -650,44 +665,11 @@ class BackupJobService : JobService() {
       val problems = (problemsNow - startProblems).coerceAtLeast(0)
       val done = (start - queued - problems).coerceAtLeast(0)
       val progress = BackupProgress.incoming(done, maxOf(start, done + queued + problems), problems)
-      if (progress == last || !notifications.canNotify()) return@collect
+      if (progress == last) return@collect
       last = progress
       if (!userInitiated && queued == 0) return@collect
-      try {
-        NotificationManagerCompat.from(this).notify(AppNotifications.ID_INCOMING, BackupNotification.build(this, progress))
-      } catch (e: SecurityException) {
-        GalleryLog.w(TAG) { "notifica dei file ricevuti non consentita" }
-      }
+      notifier.publish(LiveJobUpdates.backup(this, progress, stopping = false, onStop = onStop))
     }
-  }
-
-  /**
-   * "Ferma" dalla notifica: un ricevitore non esportato, vivo solo mentre il servizio lavora. Per il lavoro dei file ricevuti ([incoming]) ferma
-   * **solo loro** (IN-7: prima era la pausa R4 di tutto il backup, e chi non aveva ancora fatto il primo backup non vedeva "Riprendi"): il giro
-   * finisce al passo dopo e i file restano in coda. Due ricevitori, uno per lavoro: nello stesso servizio possono girare tutti e due.
-   */
-  private fun registerStop(backup: BackupGraph, incoming: Boolean) {
-    if ((if (incoming) incomingStopReceiver else stopReceiver) != null) return
-    val receiver = object : BroadcastReceiver() {
-      override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != BackupNotification.stopAction(context, incoming)) return
-        try {
-          val id = if (incoming) AppNotifications.ID_INCOMING else AppNotifications.ID_BACKUP
-          val stopping = if (incoming) BackupProgress.incoming(0, 0) else BackupProgress.NONE
-          NotificationManagerCompat.from(context).notify(id, BackupNotification.build(context, stopping, stopping = true))
-        } catch (e: SecurityException) {
-          // Senza permesso delle notifiche non c'era nemmeno il tasto.
-        }
-        if (incoming) {
-          currentIncomingStop?.request()
-        } else {
-          // La richiesta arriva al motore (nello scope della galleria, che vive piu' del servizio) e al diario subito.
-          backup.requestStop(StopBy.USER)
-        }
-      }
-    }
-    ContextCompat.registerReceiver(this, receiver, IntentFilter(BackupNotification.stopAction(this, incoming)), ContextCompat.RECEIVER_NOT_EXPORTED)
-    if (incoming) incomingStopReceiver = receiver else stopReceiver = receiver
   }
 
   private companion object {

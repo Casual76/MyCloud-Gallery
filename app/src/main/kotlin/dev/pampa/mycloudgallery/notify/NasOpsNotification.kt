@@ -69,14 +69,18 @@ object NasOpsNotification {
   /** L'azione del broadcast di "Ferma": solo dentro il pacchetto (Intent esplicito sul pacchetto, ricevitore non esportato). */
   fun stopAction(context: Context): String = context.packageName + ACTION_STOP_SUFFIX
 
-  fun build(context: Context, progress: NasOpsProgress, stopping: Boolean = false): Notification {
+  /**
+   * Il testo della notifica (solo numeri e frasi fisse): lo stesso per la notifica classica e per il Live Update (Wave 3, `LiveJobUpdates`).
+   * Con [live] la pausa non si ripete: il Live Update la dice da se' («In pausa · …»).
+   */
+  fun text(context: Context, progress: NasOpsProgress, stopping: Boolean = false, live: Boolean = false): String {
     val app = context.applicationContext ?: context
-    val text = when {
+    return when {
       stopping -> app.getString(R.string.notify_nas_ops_stopping)
       progress.active == 0 -> app.getString(R.string.notify_nas_ops_starting)
       progress.locked > 0 && progress.done + progress.locked >= progress.total ->
         app.resources.getQuantityString(R.plurals.notify_nas_ops_locked, progress.locked, GalleryNumbers.format(progress.locked))
-      progress.paused -> app.getString(R.string.notify_nas_ops_paused)
+      progress.paused -> app.getString(if (live) R.string.notify_live_nas_ops_paused else R.string.notify_nas_ops_paused)
       else -> app.resources.getQuantityString(
         R.plurals.notify_nas_ops_progress,
         progress.total.coerceAtLeast(1),
@@ -84,6 +88,11 @@ object NasOpsNotification {
         GalleryNumbers.format(progress.total),
       )
     }
+  }
+
+  fun build(context: Context, progress: NasOpsProgress, stopping: Boolean = false): Notification {
+    val app = context.applicationContext ?: context
+    val text = text(app, progress, stopping)
     val publicVersion = NotificationCompat.Builder(app, AppNotifications.CHANNEL_NAS_OPS)
       .setSmallIcon(R.drawable.ic_stat_gallery)
       .setContentTitle(app.getString(R.string.notify_nas_ops_title))

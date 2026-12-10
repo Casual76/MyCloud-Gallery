@@ -66,6 +66,7 @@ import dev.pampa.mycloudgallery.feature.integrations.quick.ClipboardPreparer
 import dev.pampa.mycloudgallery.feature.integrations.quick.FileShareTargetStore
 import dev.pampa.mycloudgallery.feature.integrations.quick.LocalAvailabilitySaver
 import dev.pampa.mycloudgallery.feature.integrations.quick.MediaClipboard
+import dev.pampa.mycloudgallery.feature.integrations.quick.QuickShareChoices
 import dev.pampa.mycloudgallery.feature.integrations.quick.RecentShareTargets
 import dev.pampa.mycloudgallery.feature.integrations.quick.ShareChooser
 import dev.pampa.mycloudgallery.feature.integrations.quick.ShareTargetTracker
@@ -277,6 +278,21 @@ class IntegrationsGraph(
     // Cantiere 7: la scelta dell'app dice al ricevitore quale app l'utente ha scelto (l'invio rapido la propone la volta dopo).
     chooser = { send -> ShareChooser.chooser(context.applicationContext, send, null) },
     recentTargets = recentShareTargets,
+    // Wave 3: il foglio dell'invio rapido sotto «Condividi» con le ultime app scelte (al piu' 4, mai app suggerite): l'archivio e il `PackageManager` si
+    // leggono fuori dal thread principale. Senza app recenti l'elenco e' vuoto e si va dritti alla scelta di sistema. Revisione della Wave 3 (M4): solo
+    // le app che accettano l'invio vero (azione e tipo).
+    quickChoices = { send ->
+      val recent = recentShareTargets.targets.value ?: withContext(Dispatchers.IO) { recentShareTargets.recent() }
+      if (recent.isEmpty()) {
+        emptyList()
+      } else {
+        withContext(Dispatchers.IO) { QuickShareChoices.forSend(context.applicationContext, recent, send, max = RecentShareTargets.MAX) }
+      }
+    },
+    // Mai dai Nascosti (fallisce chiuso): con un nascosto niente foglio e la scelta di sistema senza ritorno.
+    hidden = gallery.hiddenMask,
+    // Revisione della Wave 3 (M4): un lancio fallito toglie l'app dalle recenti solo se non c'e' piu'.
+    targetGone = { target -> withContext(Dispatchers.IO) { QuickShareChoices.isGone(context.applicationContext, target) } },
   )
 
   /**

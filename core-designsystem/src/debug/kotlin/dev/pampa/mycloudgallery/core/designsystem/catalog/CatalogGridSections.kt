@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +49,10 @@ import dev.pampa.mycloudgallery.core.designsystem.grid.galleryFilterMenuEntries
 import dev.pampa.mycloudgallery.core.designsystem.grid.rememberGalleryGridCellStyle
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryGridLevels
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Settings
+import dev.pampa.mycloudgallery.core.designsystem.icons.KeyboardDoubleArrowDown
 
 /**
  * Il gruppo **Griglia** del catalogo (Fase 3, P7): la cella leggera della Libreria nei suoi stati, la selezione, i livelli
@@ -112,6 +112,7 @@ private fun GridCellStates() {
     CaptionedCell(captions[6]) {
       GalleryGridCell("c6", sampleState(seed = 5), GalleryGridCellBadges(presence = GalleryPresence.Problem), style, interaction, actions, Modifier.size(CellSide))
     }
+    // Wave 3 (Cantiere 8): «al sicuro» non ha piu' un disco (GalleryPresence.shownIn); restano preferito e copie.
     CaptionedCell(captions[7]) {
       GalleryGridCell("c7", sampleState(seed = 29), GalleryGridCellBadges(favorite = true, presence = GalleryPresence.Safe, copies = 3), style, interaction, actions, Modifier.size(CellSide))
     }
@@ -136,7 +137,12 @@ private fun GridCellSelection() {
           GalleryGridCell(
             key = "s$index",
             image = sampleState(seed = 30 + index),
-            badges = if (index == 3) GalleryGridCellBadges(duration = stringResource(R.string.grid_sample_duration)) else GalleryGridCellBadges.None,
+            // Wave 3 (Cantiere 8): in selezione si vede dove sta un media «solo sul NAS» (la cella 4); a riposo no.
+            badges = when (index) {
+              3 -> GalleryGridCellBadges(duration = stringResource(R.string.grid_sample_duration))
+              4 -> GalleryGridCellBadges(presence = GalleryPresence.NasOnly)
+              else -> GalleryGridCellBadges.None
+            },
             style = style,
             interaction = interaction,
             actions = actions,
@@ -184,7 +190,7 @@ private fun GridChrome() {
     photo = { CatalogStaticGrid(columns = StageColumns, rows = StageRows, firstSeed = 40) },
   ) { backdrop ->
     GalleryGridNotice(
-      icon = Icons.Rounded.PhotoLibrary,
+      icon = FluidIcons.PhotoLibrary,
       title = stringResource(R.string.grid_notice_title),
       message = stringResource(R.string.grid_notice_message),
       backdrop = backdrop,
@@ -199,7 +205,7 @@ private fun GridChrome() {
     ) {
       GalleryGridJumpButton(
         label = stringResource(R.string.grid_today),
-        icon = Icons.Rounded.KeyboardDoubleArrowDown,
+        icon = FluidIcons.KeyboardDoubleArrowDown,
         onClick = {},
         backdrop = backdrop,
       )
@@ -253,7 +259,7 @@ private fun GridViewMenu() {
       .mapIndexed { index, label -> GalleryFilterOption(stringResource(label), selected = index == 0) {} }
     val entries = galleryFilterMenuEntries(
       groups = listOf(filters, styles),
-      trailing = listOf(GalleryMenuEntry.Item(stringResource(R.string.menu_library_settings), {}, Icons.Rounded.Settings)),
+      trailing = listOf(GalleryMenuEntry.Item(stringResource(R.string.menu_library_settings), {}, FluidIcons.Settings)),
     )
     Box(modifier = Modifier.align(Alignment.TopEnd).padding(StagePadding)) {
       GalleryMenuSurface(backdrop = backdrop) { GalleryMenuPanel(entries = entries) }

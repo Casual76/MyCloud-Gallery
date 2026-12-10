@@ -69,7 +69,8 @@ class Media3ViewerPlayer(context: Context, private val nasVideo: NasVideoSource?
     override fun run() {
       if (released) return
       publish()
-      if (player.isPlaying) handler.postDelayed(this, PositionPollMs)
+      // Wave 3 (Cantiere 8): anche a video fermo, finche' il lettore carica, la parte caricata della barra cresce (stesso battito da 250 ms).
+      if (player.isPlaying || player.isLoading) handler.postDelayed(this, PositionPollMs)
     }
   }
 
@@ -77,7 +78,13 @@ class Media3ViewerPlayer(context: Context, private val nasVideo: NasVideoSource?
     override fun onIsPlayingChanged(isPlaying: Boolean) {
       publish()
       handler.removeCallbacks(ticker)
-      if (isPlaying) handler.post(ticker)
+      if (isPlaying || player.isLoading) handler.post(ticker)
+    }
+
+    override fun onIsLoadingChanged(isLoading: Boolean) {
+      publish()
+      handler.removeCallbacks(ticker)
+      if (isLoading || player.isPlaying) handler.post(ticker)
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) = publish()
@@ -199,6 +206,7 @@ class Media3ViewerPlayer(context: Context, private val nasVideo: NasVideoSource?
       playing = player.isPlaying,
       buffering = player.playbackState == Player.STATE_BUFFERING,
       ended = player.playbackState == Player.STATE_ENDED,
+      bufferedMs = player.bufferedPosition.coerceAtLeast(0L),
     )
   }
 

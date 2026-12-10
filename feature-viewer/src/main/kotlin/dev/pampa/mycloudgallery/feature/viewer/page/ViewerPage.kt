@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -95,6 +93,8 @@ import me.saket.telephoto.subsamplingimage.SubSamplingImage
 import me.saket.telephoto.subsamplingimage.SubSamplingImageErrorReporter
 import me.saket.telephoto.subsamplingimage.SubSamplingImageSource
 import me.saket.telephoto.subsamplingimage.rememberSubSamplingImageState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PlayArrow
 
 /** Cio' che serve a disegnare una pagina del pager e che non cambia mentre la si guarda. */
 @Immutable
@@ -126,6 +126,9 @@ internal class PageSpec(
  * nitida di questo caricamento (stesso schermo, stessi "Riprova") non la ridecodifica quando torna vicina; una vicina del NAS non scarica l'originale
  * ([ViewerPageRole.NEIGHBOR]); l'originale del NAS arrivato con lo zoom rifa solo le misure e i tasselli, non tutto il caricamento; i tasselli non
  * si aprono scorrendo: si accendono quando la pagina corrente resta ferma a 1x ([ZoomableMediaState.TilesSettleMillis]).
+ *
+ * **Wave 3 (Cantiere 8, MG-07).** Mentre la nitida di un media del NAS arriva dalla rete, sopra la foto c'e' la consegna animata dell'engine
+ * ([ViewerDeliveryEffect]): il rumore coi colori della foto che si scioglie, con la capsula dell'avanzamento sul bordo inferiore.
  *
  * **Foto in movimento** (D50, D51): il video sta SOTTO la foto, che si toglie solo al primo fotogramma (niente lampo nero) e torna con
  * una dissolvenza alla fine. La pressione lunga non lo avvia piu' (D45): lo avviano l'animazione d'apertura, il badge "Movimento" e
@@ -194,6 +197,8 @@ internal fun ViewerPage(
   val originals = services.originals
   val nasRef = spec.ref as? MediaRef.Nas
   val wantsOriginal = originals != null && nasRef != null && isCurrent && image.sharp != null && spec.kind != MediaKind.VIDEO
+  // MG-07: la consegna animata solo per la pagina che legge la nitida dalla rete (le vicine del NAS non scaricano: Cantiere 5A).
+  val deliveryActive = nasRef != null && loadActive && role == ViewerPageRole.CURRENT && spec.kind != MediaKind.VIDEO
   val peeked = remember(spec.thumbKey, services.thumbnails) { services.thumbnails.peek(spec.thumbKey) }
   val placeholder = remember(spec.thumbHash, services.placeholders) { spec.thumbHash?.let { services.placeholders.image(it) } }
   val best = image.best ?: peeked
@@ -518,8 +523,16 @@ internal fun ViewerPage(
                 quality = if (best != null) FilterQuality.High else FilterQuality.Low,
               )
             }
-            // TODO(Wave 3, MG-07): R36 ha corretto l'orologio della consegna per le prove Compose: montare qui l'effetto della consegna animata
-            // (`FluidDeliveryThumbnail`, engine-media) mentre l'originale arriva dal NAS, con la grafica del Cantiere 8.
+            // MG-07 (Wave 3, Cantiere 8): la consegna animata dell'engine mentre la nitida arriva dal NAS ([ViewerDelivery]). Sta dentro lo zoom e
+            // sotto lo stesso strato della foto: copre la foto e solo lei, e se ne va con lei (foto in movimento, chiusura).
+            ViewerDeliveryEffect(
+              page = id,
+              image = { state.images[id] },
+              active = deliveryActive,
+              photo = best ?: placeholder,
+              placeholder = placeholder,
+              aspect = drawAspect,
+            )
           }
         }
       }
@@ -739,7 +752,7 @@ private fun PlayBadge(modifier: Modifier = Modifier) {
     contentAlignment = Alignment.Center,
   ) {
     Icon(
-      imageVector = Icons.Rounded.PlayArrow,
+      imageVector = FluidIcons.Filled.PlayArrow,
       contentDescription = null,
       modifier = Modifier.size(BadgeGlyph),
       tint = GalleryOnPhoto.Content,

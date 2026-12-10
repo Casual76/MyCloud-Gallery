@@ -44,7 +44,7 @@ import dev.pampa.mycloudgallery.core.designsystem.design.rememberAnyContentChrom
 //  - ogni pezzo sceglie da se' pellicola e inchiostro dal contenuto che gli passa sotto (i ThumbHash delle celle, mai i
 //    pixel), con l'opacita' minima che tiene 4,5:1 sul caso peggiore;
 //  - in basso, in selezione, la barra delle azioni nel posto della pillola, alla stessa altezza (G2: la pillola esce); la griglia non si sposta;
-//  - un fondale di vetro solo, quello della pagina: lo scrubber e' disegnato fuori, la griglia non ne registra un secondo.
+//  - un fondale di vetro solo, quello della pagina: lo scorrimento rapido e' disegnato fuori, la griglia non ne registra un secondo.
 //
 // Fase 4B (P16): la riga in alto, la sfumatura e lo stile adattivo stanno in core-designsystem (`GalleryTopChrome`), cosi' le pagine
 // della 4B (feature-nas) usano la stessa chrome invece di una copia. Qui restano gli adattatori per la griglia, con gli stessi nomi:
@@ -75,7 +75,7 @@ internal fun rememberAdaptiveChromeStyle(grid: MediaGridState?, bounds: Rect?, v
 
 /**
  * Lo stile del vetro adattivo per un contenuto **qualunque** (nero e bianco pieni), nella polarita' del tema: per i pezzi
- * che corrono su tutta la griglia (lo scrubber) e per le pagine senza ThumbHash.
+ * che corrono su tutta la griglia e per le pagine senza ThumbHash.
  */
 @Composable
 internal fun rememberAnyContentChromeStyle(): GalleryChromeStyle = designAnyContentChromeStyle()
@@ -166,11 +166,13 @@ internal fun GridSelectionBar(
   }
 }
 
-/** Lo scrubber della griglia nello stile della chrome: maniglia e bolla di vetro adattivo per un contenuto qualunque. */
+/**
+ * Lo scorrimento rapido della griglia (MG-04, `FluidFastScroller`): la goccia dell'engine, che sceglie da se' la faccia del suo lato e
+ * rifrange il fondale della pagina; la bolla e' il pannello di vetro di tutti.
+ */
 @Composable
 internal fun GridScrubber(grid: MediaGridState, backdrop: GlassBackdropState, modifier: Modifier = Modifier) {
-  val style = rememberAnyContentChromeStyle()
-  MediaGridScrubber(state = grid, backdrop = backdrop, modifier = modifier.galleryChromeTag("scrubber"), tint = style.tint, ink = style.ink)
+  MediaGridScrubber(state = grid, backdrop = backdrop, modifier = modifier.galleryChromeTag("scrubber"))
 }
 
 /** Le opacita' della sfumatura della pagina in alto (`galleryTopEdgeStops`). */

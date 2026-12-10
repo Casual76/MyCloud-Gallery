@@ -10,12 +10,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +29,12 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.Code
+import dev.antigravity.fluidengine.ui.fluid.icons.Description
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Info
+import dev.antigravity.fluidengine.ui.fluid.icons.Language
 
 /**
  * "Informazioni e licenze" (Fase 3, P11; docs/fase3-progetto.md §1.3): cos'e' l'app, da dove vengono i nomi dei luoghi
@@ -79,7 +79,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             subtitle = stringResource(R.string.about_app_detail),
             meta = versionName?.let { stringResource(R.string.about_app_version, it) },
             tone = FluidTone.Primary,
-            leading = { RowTile(Icons.Rounded.Info) },
+            leading = { RowTile(FluidIcons.Info) },
             leadingTile = false,
             disclosure = false,
           )
@@ -90,7 +90,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             title = stringResource(R.string.about_app_license_title),
             subtitle = stringResource(R.string.about_app_license_detail),
             tone = FluidTone.Neutral,
-            leading = { RowTile(Icons.Rounded.Description) },
+            leading = { RowTile(FluidIcons.Description) },
             leadingTile = false,
             disclosure = false,
           )
@@ -106,7 +106,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             title = stringResource(R.string.whatsnew_row),
             subtitle = stringResource(R.string.whatsnew_row_detail),
             tone = FluidTone.Primary,
-            leading = { RowTile(Icons.Rounded.AutoAwesome) },
+            leading = { RowTile(FluidIcons.AutoAwesome) },
             leadingTile = false,
             onClick = onOpenNews,
           )
@@ -125,7 +125,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             title = stringResource(R.string.about_geonames_title),
             subtitle = stringResource(R.string.about_geonames_attribution),
             tone = FluidTone.Info,
-            leading = { RowTile(Icons.Rounded.Public) },
+            leading = { RowTile(FluidIcons.Language) },
             leadingTile = false,
             disclosure = false,
           )
@@ -135,7 +135,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             title = stringResource(R.string.about_license_cc_by),
             subtitle = stringResource(R.string.about_license_cc_by_url),
             tone = FluidTone.Neutral,
-            leading = { RowTile(Icons.Rounded.Description) },
+            leading = { RowTile(FluidIcons.Description) },
             leadingTile = false,
             disclosure = false,
           )
@@ -157,7 +157,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             title = stringResource(R.string.about_map_online_title),
             subtitle = stringResource(R.string.about_map_online_attribution),
             tone = FluidTone.Info,
-            leading = { RowTile(Icons.Rounded.Public) },
+            leading = { RowTile(FluidIcons.Language) },
             leadingTile = false,
             disclosure = false,
           )
@@ -167,7 +167,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             title = stringResource(R.string.about_license_odbl),
             subtitle = stringResource(R.string.about_license_odbl_url),
             tone = FluidTone.Neutral,
-            leading = { RowTile(Icons.Rounded.Description) },
+            leading = { RowTile(FluidIcons.Description) },
             leadingTile = false,
             disclosure = false,
           )
@@ -176,7 +176,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             title = stringResource(R.string.about_map_base_title),
             subtitle = stringResource(R.string.about_map_base_attribution),
             tone = FluidTone.Info,
-            leading = { RowTile(Icons.Rounded.Public) },
+            leading = { RowTile(FluidIcons.Language) },
             leadingTile = false,
             disclosure = false,
           )
@@ -185,7 +185,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             title = stringResource(R.string.about_map_style_title),
             subtitle = stringResource(R.string.about_map_style_attribution),
             tone = FluidTone.Neutral,
-            leading = { RowTile(Icons.Rounded.Code) },
+            leading = { RowTile(FluidIcons.Code) },
             leadingTile = false,
             disclosure = false,
           )
@@ -209,7 +209,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
               subtitle = library.subtitle,
               meta = stringResource(library.license.shortName),
               tone = FluidTone.Neutral,
-              leading = { RowTile(Icons.Rounded.Code) },
+              leading = { RowTile(FluidIcons.Code) },
               leadingTile = false,
               disclosure = false,
             )
@@ -236,7 +236,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
               // browser al tocco; qui nessun tocco apre niente).
               subtitle = "${work.author} · ${work.licence}\n${work.url}",
               tone = FluidTone.Neutral,
-              leading = { RowTile(Icons.Rounded.Code) },
+              leading = { RowTile(FluidIcons.Code) },
               leadingTile = false,
               disclosure = false,
             )
@@ -257,7 +257,7 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
               title = stringResource(license.fullName),
               subtitle = stringResource(license.url),
               tone = FluidTone.Neutral,
-              leading = { RowTile(Icons.Rounded.Description) },
+              leading = { RowTile(FluidIcons.Description) },
               leadingTile = false,
               disclosure = false,
             )

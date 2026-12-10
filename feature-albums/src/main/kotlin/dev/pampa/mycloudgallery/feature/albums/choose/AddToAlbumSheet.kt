@@ -2,10 +2,6 @@ package dev.pampa.mycloudgallery.feature.albums.choose
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +33,10 @@ import dev.pampa.mycloudgallery.feature.albums.contract.AlbumMessage
 import dev.pampa.mycloudgallery.feature.albums.page.CancelButton
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.pampa.mycloudgallery.core.designsystem.icons.AddPhotoAlternate
 
 // "AGGIUNGI AD ALBUM" (Fase 7, P10; docs/fase7-progetto.md D35, D12, D22): il foglio con cui si sceglie in quale album mettere dei media. Mostra quanti
 // sono (mai le miniature: i media da aggiungere non compaiono in nessun foglio), i miei album e i condivisi dove si puo' aggiungere, e le due strade
@@ -71,7 +71,7 @@ fun AddToAlbumSheet(ui: AddToAlbumUi, hidden: Boolean, handlers: AddToAlbumHandl
     val resources = LocalContext.current.resources
     val result = ui.result
     GallerySheetScaffold(
-      icon = Icons.Rounded.AddPhotoAlternate,
+      icon = FluidIcons.AddPhotoAlternate,
       tone = GallerySheetTone.Brand,
       title = stringResource(R.string.add_title),
       message = if (ui.count == 0) stringResource(R.string.add_nothing_title) else resources.getQuantityString(R.plurals.add_count, ui.count, ui.count),
@@ -127,7 +127,7 @@ private fun Choices(ui: AddToAlbumUi, handlers: AddToAlbumHandlers, onNew: (NewK
         title = album.title,
         subtitle = AlbumText.items(resources, album.count),
         tone = if (shared != null) FluidTone.Info else FluidTone.Primary,
-        leading = { Icon(if (shared != null) Icons.Rounded.Group else Icons.Rounded.PhotoAlbum, contentDescription = null) },
+        leading = { Icon(if (shared != null) FluidIcons.Group else FluidIcons.PhotoAlbum, contentDescription = null) },
         labels = if (shared != null) ({ FluidStatusBadge(label = stringResource(R.string.albums_badge_shared), tone = FluidTone.Info) }) else null,
         onClick = { handlers.onChoose(album) },
       )
@@ -139,12 +139,12 @@ private fun Choices(ui: AddToAlbumUi, handlers: AddToAlbumHandlers, onNew: (NewK
   FluidListGroup {
     FluidListRow(
       title = stringResource(R.string.add_new_album), subtitle = "", tone = FluidTone.Primary, onClick = { onNew(NewKind.MANUAL) },
-      leading = { Icon(Icons.Rounded.PhotoAlbum, contentDescription = null) },
+      leading = { Icon(FluidIcons.PhotoAlbum, contentDescription = null) },
     )
     FluidListDivider()
     FluidListRow(
       title = stringResource(R.string.add_new_shared), subtitle = stringResource(R.string.add_new_shared_detail), tone = FluidTone.Info, onClick = { onNew(NewKind.SHARED) },
-      leading = { Icon(Icons.Rounded.Group, contentDescription = null) },
+      leading = { Icon(FluidIcons.Group, contentDescription = null) },
     )
   }
 }

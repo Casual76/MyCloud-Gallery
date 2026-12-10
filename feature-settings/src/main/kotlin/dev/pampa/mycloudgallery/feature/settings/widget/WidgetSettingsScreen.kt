@@ -4,13 +4,7 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
 import dev.pampa.mycloudgallery.feature.settings.ui.ChoiceMark
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Collections
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -40,6 +34,12 @@ import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.antigravity.fluidengine.ui.fluid.icons.Today
+import dev.antigravity.fluidengine.ui.fluid.icons.Widgets
 
 // LA PAGINA "WIDGET" DELLE IMPOSTAZIONI (Fase 10, P3, docs/fase10-progetto.md D3, D6, §1.4, §2.2; risposte Q1 (a), Q2 (a), Q3 (c), Q4 (a)): che cosa mostra il widget e ogni quanto
 // cambia, e in chiaro cio' che il widget **non** fa (mai un nascosto, mai un nome, mai sulla schermata di blocco, con il blocco dell'app solo foto anche sul telefono e nessun
@@ -113,7 +113,7 @@ fun WidgetSettingsScreen(
         FluidSelectOption(
           value = option,
           label = stringResource(periodTitle(option)),
-          icon = Icons.Rounded.Schedule,
+          icon = FluidIcons.Schedule,
         )
       }
       GalleryFluidSelect(
@@ -173,9 +173,9 @@ private fun contentDetail(option: WidgetContent): Int = when (option) {
 }
 
 private fun contentIcon(option: WidgetContent) = when (option) {
-  WidgetContent.MEMORY_THEN_PHOTOS -> Icons.Rounded.AutoAwesome
-  WidgetContent.PHOTOS_ONLY -> Icons.Rounded.Collections
-  WidgetContent.MEMORIES_ONLY -> Icons.Rounded.Today
+  WidgetContent.MEMORY_THEN_PHOTOS -> FluidIcons.AutoAwesome
+  WidgetContent.PHOTOS_ONLY -> FluidIcons.PhotoLibrary
+  WidgetContent.MEMORIES_ONLY -> FluidIcons.Today
 }
 
 private fun periodTitle(option: WidgetRefresh): Int = when (option) {
@@ -211,7 +211,7 @@ internal fun WidgetEntryRow(summary: WidgetEntrySummary, onClick: () -> Unit) {
       contentDescription = title + ", " + content + ", " + period
     },
     tone = FluidTone.Info,
-    leading = { RowTile(Icons.Rounded.Widgets) },
+    leading = { RowTile(FluidIcons.Widgets) },
     leadingTile = false,
     onClick = onClick,
   )

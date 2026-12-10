@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +33,10 @@ import dev.pampa.mycloudgallery.core.family.contract.OnboardingProgress
 import dev.pampa.mycloudgallery.core.family.contract.OnboardingStep
 import dev.pampa.mycloudgallery.feature.onboarding.R
 import dev.pampa.mycloudgallery.feature.onboarding.titleRes
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
 
 /** In che stato e' un passo nella barra laterale. */
 internal enum class SidebarState { DONE, CURRENT, SKIPPED, TODO }
@@ -76,7 +76,7 @@ internal fun StepSidebar(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(OnboardingDimens.CardGap),
     ) {
-      GlyphTile(icon = Icons.Rounded.PhotoLibrary, tone = NoticeTone.Success)
+      GlyphTile(icon = FluidIcons.PhotoLibrary, tone = NoticeTone.Success)
       Column {
         Text(
           text = stringResource(R.string.sidebar_title),
@@ -138,8 +138,8 @@ private fun SidebarRow(number: Int, title: String, state: SidebarState, last: Bo
         contentAlignment = Alignment.Center,
       ) {
         when (state) {
-          SidebarState.DONE -> Icon(Icons.Rounded.Check, null, Modifier.size(OnboardingDimens.MarkGlyph), tint = scheme.onPrimary)
-          SidebarState.SKIPPED -> Icon(Icons.Rounded.Schedule, null, Modifier.size(OnboardingDimens.MarkGlyph), tint = scheme.onTertiaryContainer)
+          SidebarState.DONE -> Icon(FluidIcons.Check, null, Modifier.size(OnboardingDimens.MarkGlyph), tint = scheme.onPrimary)
+          SidebarState.SKIPPED -> Icon(FluidIcons.Schedule, null, Modifier.size(OnboardingDimens.MarkGlyph), tint = scheme.onTertiaryContainer)
           SidebarState.CURRENT -> Text(number.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = scheme.onPrimaryContainer)
           SidebarState.TODO -> Text(number.toString(), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
         }

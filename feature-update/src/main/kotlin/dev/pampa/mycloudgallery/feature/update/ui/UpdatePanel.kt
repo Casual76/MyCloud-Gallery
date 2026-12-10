@@ -8,14 +8,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.InstallMobile
-import androidx.compose.material.icons.rounded.SignalCellularAlt
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.ToggleOn
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,6 +62,12 @@ import dev.pampa.mycloudgallery.feature.update.R
 import dev.pampa.mycloudgallery.feature.update.UpdatesState
 import dev.pampa.mycloudgallery.feature.update.install.InstallStep
 import java.util.Locale
+import dev.pampa.mycloudgallery.core.designsystem.icons.InstallMobile
+import dev.pampa.mycloudgallery.core.designsystem.icons.SignalCellularAlt
+import dev.pampa.mycloudgallery.core.designsystem.icons.SystemUpdate
+import dev.pampa.mycloudgallery.core.designsystem.icons.ToggleOn
+import dev.pampa.mycloudgallery.core.designsystem.icons.TouchApp
+import dev.pampa.mycloudgallery.core.designsystem.icons.Verified
 
 // LA FIGURA DELL'AGGIORNAMENTO (pacchetto U; giro 1 delle critiche). Il metro dell'utente: «se non sapessi leggere potrei usarla?». La figura e' l'icona
 // VERA dell'app (quella scelta in «Icona dell'app», data da `:app` con [LocalUpdateAppIcon]) con il segno nell'angolo: il punto esclamativo per una
@@ -297,13 +295,13 @@ internal fun UpdateFigureView(model: UpdatePanelModel, hero: Boolean, step: Inst
             model.progress ?: 0f,
             if (hero) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.labelMedium,
           )
-          UpdateFigure.AWAITING -> RingGlyph(Icons.Rounded.TouchApp, glyphSize)
-          UpdateFigure.CHECKING -> RingGlyph(Icons.Rounded.SystemUpdate, glyphSize)
+          UpdateFigure.AWAITING -> RingGlyph(FluidIcons.TouchApp, glyphSize)
+          UpdateFigure.CHECKING -> RingGlyph(FluidIcons.SystemUpdate, glyphSize)
           else -> RingGlyph(
             when (step) {
-              InstallStep.Installing -> Icons.Rounded.InstallMobile
-              InstallStep.Verifying -> Icons.Rounded.Verified
-              else -> Icons.Rounded.Download
+              InstallStep.Installing -> FluidIcons.InstallMobile
+              InstallStep.Verifying -> FluidIcons.Verified
+              else -> FluidIcons.Download
             },
             glyphSize,
           )
@@ -311,10 +309,10 @@ internal fun UpdateFigureView(model: UpdatePanelModel, hero: Boolean, step: Inst
       }
     }
     UpdateFigure.METERED -> Box(Modifier.clearAndSetSemantics { }) {
-      GalleryIconTile(icon = Icons.Rounded.SignalCellularAlt, family = GalleryIconFamily.Network, size = iconSize, status = GalleryIconStatus.Attention)
+      GalleryIconTile(icon = FluidIcons.SignalCellularAlt, family = GalleryIconFamily.Network, size = iconSize, status = GalleryIconStatus.Attention)
     }
     UpdateFigure.PERMISSION -> Box(Modifier.clearAndSetSemantics { }) {
-      GalleryIconTile(icon = Icons.Rounded.ToggleOn, family = GalleryIconFamily.Photos, size = iconSize, status = GalleryIconStatus.Attention)
+      GalleryIconTile(icon = FluidIcons.ToggleOn, family = GalleryIconFamily.Photos, size = iconSize, status = GalleryIconStatus.Attention)
     }
     else -> AppFigure(size = iconSize, status = statusOf(model.figure))
   }
@@ -337,7 +335,7 @@ internal fun AppFigure(size: Dp, status: GalleryIconStatus?) {
   val appIcon = LocalUpdateAppIcon.current
   Box(modifier = Modifier.clearAndSetSemantics { }) {
     if (appIcon == null) {
-      GalleryIconTile(icon = Icons.Rounded.SystemUpdate, family = GalleryIconFamily.Photos, size = size, status = status)
+      GalleryIconTile(icon = FluidIcons.SystemUpdate, family = GalleryIconFamily.Photos, size = size, status = status)
     } else {
       Box(modifier = Modifier.size(size)) {
         appIcon(size)

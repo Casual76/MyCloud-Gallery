@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +61,9 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronLeft
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * Classificazione dei formati grafici speciali gestiti da `:engine-viewer-graphics` nel viewer:
@@ -285,7 +285,7 @@ internal fun MultipageTiffPill(
           modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         ) {
           Icon(
-            imageVector = Icons.Rounded.ChevronLeft,
+            imageVector = FluidIcons.ChevronLeft,
             contentDescription = stringResource(R.string.viewer_page_previous),
           )
         }
@@ -302,7 +302,7 @@ internal fun MultipageTiffPill(
           modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         ) {
           Icon(
-            imageVector = Icons.Rounded.ChevronRight,
+            imageVector = FluidIcons.ChevronRight,
             contentDescription = stringResource(R.string.viewer_page_next),
           )
         }

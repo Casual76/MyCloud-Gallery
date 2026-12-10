@@ -1,14 +1,6 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +32,14 @@ import dev.pampa.mycloudgallery.core.nasops.contract.PlanWarning
 import dev.pampa.mycloudgallery.core.nasops.contract.UserConfirmation
 import dev.pampa.mycloudgallery.feature.viewer.R
 import java.util.Locale
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.DriveFileMove
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Person
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.CloudSync
+import dev.pampa.mycloudgallery.core.designsystem.icons.DriveFileRenameOutline
 
 // I fogli delle voci "Elimina…", "Rinomina" e "Sposta" per un media del NAS. Sono fogli di conferma del design system
 // (`GalleryConfirmSheet`, con la difesa dal tapjacking); la conferma dell'operazione nasce **solo** dal gestore del pulsante di
@@ -175,7 +175,7 @@ internal fun NasDeleteSheetContent(
     // Sta solo sul NAS (E-D2): niente scelta del luogo, solo il cestino del NAS.
     val title = stringResource(if (target.isVideo) R.string.viewer_nas_delete_nas_only_video_title else R.string.viewer_nas_delete_nas_only_photo_title)
     GallerySheetScaffold(
-      icon = Icons.Rounded.DeleteForever,
+      icon = FluidIcons.DeleteForever,
       tone = GallerySheetTone.Destructive,
       title = title,
       // Fase 5B (E-D15): anche le versioni precedenti vanno nel cestino del NAS, e il foglio lo dice prima di confermare.
@@ -283,7 +283,7 @@ internal fun NasRenameSheetContent(state: NasActionsState.Rename, onText: (Strin
     is RenameCheck.Refused -> stringResource(check.text)
   }
   GallerySheetScaffold(
-    icon = Icons.Rounded.DriveFileRenameOutline,
+    icon = FluidIcons.DriveFileRenameOutline,
     tone = GallerySheetTone.Brand,
     title = stringResource(R.string.viewer_nas_rename_title),
     message = stringResource(R.string.viewer_nas_rename_message),
@@ -331,7 +331,7 @@ private fun ColumnScope.PickBody(state: NasActionsState.PickDestination, onPick:
 @Composable
 internal fun NasPickSheetContent(state: NasActionsState.PickDestination, onPick: (NasMoveDestination) -> Unit, onCancel: () -> Unit) {
   GallerySheetScaffold(
-    icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+    icon = FluidIcons.DriveFileMove,
     tone = GallerySheetTone.Brand,
     title = stringResource(R.string.viewer_nas_move_pick_title),
     message = stringResource(R.string.viewer_nas_move_pick_message),
@@ -344,7 +344,7 @@ internal fun NasPickSheetContent(state: NasActionsState.PickDestination, onPick:
             subtitle = "",
             tone = if (destination.scope == NasAreaScope.COMMON) FluidTone.Info else FluidTone.Primary,
             leading = {
-              Icon(imageVector = if (destination.scope == NasAreaScope.COMMON) Icons.Rounded.Group else Icons.Rounded.Person, contentDescription = null)
+              Icon(imageVector = if (destination.scope == NasAreaScope.COMMON) FluidIcons.Group else FluidIcons.Person, contentDescription = null)
             },
             onClick = { onPick(destination) },
           )
@@ -389,7 +389,7 @@ internal fun NasMoveSheetContent(state: NasActionsState.ConfirmMove, onConfirm: 
   val toCommon = state.destination.scope == NasAreaScope.COMMON && target.scope != NasAreaScope.COMMON
   val cross = PlanWarning.CROSS_SHARE_COPY in state.plan.warnings
   GallerySheetScaffold(
-    icon = if (toCommon) Icons.Rounded.Group else Icons.AutoMirrored.Rounded.DriveFileMove,
+    icon = if (toCommon) FluidIcons.Group else FluidIcons.DriveFileMove,
     tone = GallerySheetTone.Brand,
     title = if (toCommon) stringResource(R.string.viewer_nas_move_common_title) else stringResource(R.string.viewer_nas_move_title, state.destination.label),
     message = if (toCommon) {
@@ -413,7 +413,7 @@ internal fun NasMoveSheetContent(state: NasActionsState.ConfirmMove, onConfirm: 
             subtitle = stringResource(R.string.viewer_nas_move_common_note_detail),
             tone = FluidTone.Info,
             disclosure = false,
-            leading = { Icon(imageVector = Icons.Rounded.Group, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.Group, contentDescription = null) },
           )
         }
         // R11: l'utente l'ha nascosto; nell'area comune lo vedranno i familiari (i loro dispositivi non sanno cosa ha nascosto).
@@ -424,7 +424,7 @@ internal fun NasMoveSheetContent(state: NasActionsState.ConfirmMove, onConfirm: 
             subtitle = stringResource(R.string.viewer_nas_move_hidden_detail),
             tone = FluidTone.Warning,
             disclosure = false,
-            leading = { Icon(imageVector = Icons.Rounded.VisibilityOff, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.VisibilityOff, contentDescription = null) },
           )
         }
         if (cross) {
@@ -434,7 +434,7 @@ internal fun NasMoveSheetContent(state: NasActionsState.ConfirmMove, onConfirm: 
             subtitle = stringResource(R.string.viewer_nas_move_cross_detail),
             tone = FluidTone.Neutral,
             disclosure = false,
-            leading = { Icon(imageVector = Icons.Rounded.CloudSync, contentDescription = null) },
+            leading = { Icon(imageVector = FluidIcons.CloudSync, contentDescription = null) },
           )
         }
       }

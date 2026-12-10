@@ -26,16 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.FolderShared
-import androidx.compose.material.icons.rounded.MoveToInbox
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,6 +59,14 @@ import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowUpward
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Checklist
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.ExpandMore
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -83,6 +81,8 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryStatusMark
 import dev.pampa.mycloudgallery.core.designsystem.icon.rememberGalleryIconColors
 import dev.pampa.mycloudgallery.core.designsystem.icon.rememberGalleryStatusColors
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderShared
+import dev.pampa.mycloudgallery.core.designsystem.icons.MoveToInbox
 import dev.pampa.mycloudgallery.core.designsystem.state.LocalWritesHeldByRelease
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import dev.pampa.mycloudgallery.feature.backup.BackupDimens
@@ -160,11 +160,11 @@ private fun SourceCard(source: SourceStatus, halt: SourcesHalt?, cell: Dp, showM
   val stateLabel = stringResource(if (state == SourceState.Halted && halt != null) halt.pill else state.label)
   val missing = (source.media - source.safe - source.onlyCommonCopy).coerceAtLeast(0)
   val count = when {
-    !source.active -> CountLine(Icons.Rounded.CloudOff, source.media, mark)
-    problems > 0 -> CountLine(Icons.Rounded.Warning, problems, mark)
-    missing > 0 -> CountLine(Icons.Rounded.ArrowUpward, missing, mark)
-    source.onlyCommonCopy > 0 -> CountLine(Icons.Rounded.FolderShared, source.onlyCommonCopy, mark)
-    else -> CountLine(Icons.Rounded.Check, source.media, mark)
+    !source.active -> CountLine(FluidIcons.CloudOff, source.media, mark)
+    problems > 0 -> CountLine(FluidIcons.Warning, problems, mark)
+    missing > 0 -> CountLine(FluidIcons.ArrowUpward, missing, mark)
+    source.onlyCommonCopy > 0 -> CountLine(FluidIcons.FolderShared, source.onlyCommonCopy, mark)
+    else -> CountLine(FluidIcons.Check, source.media, mark)
   }
   val numbers = when {
     !source.active -> pluralStringResource(R.plurals.backup_source_media, source.media, BackupText.count(source.media)) + ", " +
@@ -319,7 +319,7 @@ internal fun ToCheckGroup(pendingTasks: Int, received: ReceivedCounts, problems:
       FluidListRow(
         title = stringResource(R.string.backup_tasks_entry_title),
         subtitle = "",
-        leading = { GalleryIconTile(icon = Icons.Rounded.Checklist, family = GalleryIconFamily.Backup, status = GalleryIconStatus.Attention) },
+        leading = { GalleryIconTile(icon = FluidIcons.Checklist, family = GalleryIconFamily.Backup, status = GalleryIconStatus.Attention) },
         leadingTile = false,
         badge = { CountBadge(pendingTasks) },
         onClick = { actions.open(BackupScreen.PENDING_TASKS) },
@@ -364,7 +364,7 @@ private fun ReceivedRow(received: ReceivedCounts, onOpen: () -> Unit) {
   FluidListRow(
     title = stringResource(R.string.backup_received_entry_title),
     subtitle = parts.joinToString(" · "),
-    leading = { GalleryIconTile(icon = Icons.Rounded.MoveToInbox, family = GalleryIconFamily.Backup, status = mark) },
+    leading = { GalleryIconTile(icon = FluidIcons.MoveToInbox, family = GalleryIconFamily.Backup, status = mark) },
     leadingTile = false,
     onClick = onOpen,
   )
@@ -405,11 +405,11 @@ private fun ProblemRow(code: BackupProblemCode, count: Int, actions: BackupPageA
               onClick = actions.acknowledgeLost,
               style = FluidButtonStyle.Tinted,
               size = FluidButtonSize.Medium,
-              leading = { Icon(imageVector = Icons.Rounded.Check, contentDescription = null) },
+              leading = { Icon(imageVector = FluidIcons.Check, contentDescription = null) },
             )
           }
           Icon(
-            imageVector = Icons.Rounded.ExpandMore,
+            imageVector = FluidIcons.ExpandMore,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.graphicsLayer { rotationZ = turn },
@@ -489,7 +489,7 @@ internal fun DeviceGroup(state: BackupPageUi, actions: BackupPageActions) {
     FluidListRow(
       title = stringResource(R.string.backup_common_copy_title),
       subtitle = "",
-      leading = { GalleryIconTile(icon = Icons.Rounded.FolderShared, family = GalleryIconFamily.Security) },
+      leading = { GalleryIconTile(icon = FluidIcons.FolderShared, family = GalleryIconFamily.Security) },
       leadingTile = false,
       badge = { GalleryStatusMark(status = GalleryIconStatus.Done, size = BackupDimens.CoverMark, ring = MaterialTheme.colorScheme.surfaceContainerLow) },
       disclosure = false,
@@ -513,7 +513,7 @@ internal fun DeviceGroup(state: BackupPageUi, actions: BackupPageActions) {
       title = stringResource(R.string.backup_settings_title),
       subtitle = "",
       // Giro 1: nessuna piastrella grigia accanto alle colorate (le impostazioni del backup sono del backup).
-      leading = { GalleryIconTile(icon = Icons.Rounded.Tune, family = GalleryIconFamily.Backup) },
+      leading = { GalleryIconTile(icon = FluidIcons.Tune, family = GalleryIconFamily.Backup) },
       leadingTile = false,
       onClick = { actions.open(BackupScreen.SETTINGS) },
     )

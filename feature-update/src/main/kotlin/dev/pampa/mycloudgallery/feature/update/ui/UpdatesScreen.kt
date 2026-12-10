@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +31,9 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.feature.update.R
 import dev.pampa.mycloudgallery.feature.update.UpdatesState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Science
+import dev.pampa.mycloudgallery.core.designsystem.icons.Verified
 
 // LA PAGINA IMPOSTAZIONI -> AGGIORNAMENTI (pacchetto U, 12/11/2026; giro 1 delle critiche). Dall'alto: la figura con lo stato e il tasto che serve
 // (Controlla adesso, Aggiorna, Consenti, Installa, Riprova); quando c'e' una versione, che cosa cambia in poche righe; le versioni da ricevere come due
@@ -58,7 +58,7 @@ fun UpdatesScreen(state: UpdatesState, actions: UpdateActions, onBack: () -> Uni
         ChannelRow(
           title = stringResource(R.string.update_channel_stable),
           detail = stringResource(R.string.update_channel_stable_detail),
-          icon = Icons.Rounded.Verified,
+          icon = FluidIcons.Verified,
           selected = state.channel == UpdateChannel.STABLE,
           enabled = !state.installing,
           onClick = { actions.chooseChannel(UpdateChannel.STABLE) },
@@ -67,7 +67,7 @@ fun UpdatesScreen(state: UpdatesState, actions: UpdateActions, onBack: () -> Uni
         ChannelRow(
           title = stringResource(R.string.update_channel_beta),
           detail = stringResource(R.string.update_channel_beta_detail),
-          icon = Icons.Rounded.Science,
+          icon = FluidIcons.Science,
           selected = state.channel == UpdateChannel.BETA,
           enabled = !state.installing,
           onClick = { actions.chooseChannel(UpdateChannel.BETA) },

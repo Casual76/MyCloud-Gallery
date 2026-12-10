@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.res.Configuration
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
+import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryAppearance
 import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
 import dev.pampa.mycloudgallery.core.library.contract.VisibleMedia
 import dev.pampa.mycloudgallery.core.library.contract.WidgetFeed
@@ -42,6 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -89,6 +91,11 @@ class WidgetGraph(
   val clock: WidgetClock = SystemWidgetClock,
   /** Vero finche' la versione e' fermata dal manifest (`ALL`, R1): `WidgetWiring.install` lo segue e svuota o ridisegna i widget a ogni cambio. */
   val releaseStopped: Flow<Boolean> = emptyFlow(),
+  /**
+   * Revisione della Wave 3 (M1): l'aspetto scelto in Impostazioni › Aspetto (lo stesso archivio della `MainActivity`), chiesto solo quando serve (un giro del
+   * widget, mai all'avvio del processo). Null, o un errore: il tema di serie, che segue il sistema.
+   */
+  private val chosenAppearance: () -> GalleryAppearance? = { null },
 ) {
   private val stopped = AtomicBoolean(false)
 
@@ -103,10 +110,27 @@ class WidgetGraph(
     prefs = prefs,
     clock = clock,
     places = places,
-    // Il tema dell'app e' quello di serie (`MyCloudGalleryTheme()` senza impostazioni): l'Ametista che segue il sistema. Quando ci saranno le impostazioni d'aspetto
-    // (fase grafica) si leggono qui, con `appearanceChanged()` a ogni cambio.
-    appearance = WidgetAppearance { EngineSettings() },
+    // Revisione della Wave 3 (M1): l'aspetto scelto (tema, «Nero assoluto», accento), lo stesso della `MainActivity`; `followChosenAppearance` ridisegna a ogni cambio.
+    // Senza (o se non si legge) il tema di serie: l'Ametista che segue il sistema.
+    appearance = WidgetAppearance { chosen()?.current ?: EngineSettings() },
   )
+
+  private fun chosen(): GalleryAppearance? = try {
+    chosenAppearance()
+  } catch (e: RuntimeException) {
+    null
+  }
+
+  /**
+   * Revisione della Wave 3 (M1): a ogni cambio dell'aspetto scelto (mai al primo valore) i widget si ridisegnano. Solo se ci sono widget sulla Home: senza,
+   * l'archivio dell'aspetto non si apre per loro (un processo nato per un lavoro non legge niente in piu'); un widget aggiunto dopo prende l'aspetto al suo
+   * giro.
+   */
+  suspend fun followChosenAppearance() {
+    if (stopped.get() || slots().isEmpty()) return
+    val appearance = chosen() ?: return
+    appearance.changes.drop(1).collect { if (!stopped.get()) refresher.appearanceChanged() }
+  }
 
   /** Il fornitore del processo (§2.1 passo 2): l'orologio subito, le porte quando l'istantanea c'e' (al piu' [budgetMs]). */
   val provider: WidgetServicesProvider = object : WidgetServicesProvider {
@@ -331,10 +355,12 @@ class WidgetGraph(
       clock: WidgetClock = SystemWidgetClock,
       ledger: WidgetLedger = FileWidgetLedger(File(context.noBackupFilesDir, DIR)),
       releaseStopped: Flow<Boolean> = emptyFlow(),
+      chosenAppearance: () -> GalleryAppearance? = { null },
     ): WidgetGraph {
       val planner = CountingWidgetPlanner(DefaultWidgetPlanner(feed, memories, visible, mask, thumbs, lock, prefs, clock, ledger), counters)
       return WidgetGraph(
         context.applicationContext, ledger, planner, thumbs, prefs, lock, visible.snapshot, visible, mask, places, awaitShelf, stoppedByRelease, counters, clock, releaseStopped,
+        chosenAppearance,
       )
     }
   }

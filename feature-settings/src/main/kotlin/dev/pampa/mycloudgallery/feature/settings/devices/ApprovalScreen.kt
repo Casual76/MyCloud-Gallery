@@ -4,16 +4,10 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +72,11 @@ import dev.pampa.mycloudgallery.feature.settings.ui.agoText
 import dev.pampa.mycloudgallery.feature.settings.ui.rememberSystemAuthenticator
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
+import dev.antigravity.fluidengine.ui.fluid.icons.SearchOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.AdminPanelSettings
+import dev.pampa.mycloudgallery.core.designsystem.icons.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
 
 /** Cio' che la pagina di approvazione puo' chiedere. */
 internal class ApprovalActions(
@@ -202,7 +201,7 @@ private fun ApprovalPage(state: ApprovalUiState, actions: ApprovalActions, modif
           value = stringResource(R.string.approve_done_value),
           title = stringResource(R.string.approve_done_title),
           description = stringResource(R.string.approve_done_detail),
-          icon = Icons.Rounded.CheckCircle,
+          icon = FluidIcons.Filled.CheckCircle,
         )
       }
       item {
@@ -220,7 +219,7 @@ private fun ApprovalPage(state: ApprovalUiState, actions: ApprovalActions, modif
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.SearchOff,
+          icon = FluidIcons.SearchOff,
           title = stringResource(R.string.approve_missing_title),
           tone = GalleryIllustrationTone.Caution,
           fill = false,
@@ -283,7 +282,7 @@ private fun ApprovalPage(state: ApprovalUiState, actions: ApprovalActions, modif
           title = stringResource(R.string.approve_account_confirm, request.declaredNasUser),
           subtitle = stringResource(R.string.approve_account_confirm_detail),
           tone = FluidTone.Info,
-          leading = { RowTile(Icons.Rounded.AdminPanelSettings) },
+          leading = { RowTile(FluidIcons.AdminPanelSettings) },
           leadingTile = false,
           disclosure = false,
           onClick = { actions.onAccountConfirmed(!state.accountConfirmed) },
@@ -340,7 +339,7 @@ private fun RequestCard(request: RequestUi) {
     value = stringResource(if (request.windowOpen) R.string.approve_value_open else R.string.approve_value_expired),
     title = request.name,
     description = stringResource(R.string.approve_request_detail, request.model, agoText(request.ageMs)),
-    icon = if (request.windowOpen) Icons.Rounded.HourglassTop else Icons.Rounded.Devices,
+    icon = if (request.windowOpen) FluidIcons.HourglassTop else FluidIcons.Devices,
   )
 }
 

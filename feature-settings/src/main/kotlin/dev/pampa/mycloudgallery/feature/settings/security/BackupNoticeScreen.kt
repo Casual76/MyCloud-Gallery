@@ -12,13 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.PublicOff
-import androidx.compose.material.icons.rounded.Router
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.SyncAlt
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,8 +36,6 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -68,12 +59,21 @@ import dev.pampa.mycloudgallery.core.family.contract.OnboardingStep
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsStatusHeader
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIcons
-import androidx.compose.material.icons.rounded.SdStorage
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import dev.antigravity.fluidengine.ui.fluid.icons.Checklist
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Wifi
+import dev.pampa.mycloudgallery.core.designsystem.icons.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icons.PublicOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.Router
+import dev.pampa.mycloudgallery.core.designsystem.icons.SdCard
+import dev.pampa.mycloudgallery.core.designsystem.icons.SyncAlt
 
 /**
  * Rivedere la checklist ha senso solo dove il passo 13 c'e': nel piano di chi ha creato la famiglia. Chi e' entrato con
@@ -124,7 +124,7 @@ internal fun BackupNoticeScreen(onBack: () -> Unit, onReviewChecklist: (() -> Un
     // non ha deciso. La figura non porta segni fissi: l'app non vede un disco staccato.
     item {
       SettingsStatusHeader(
-        icon = Icons.Rounded.SdStorage,
+        icon = FluidIcons.SdCard,
         family = GalleryIconFamily.Backup,
         value = stringResource(R.string.backup_hero_title),
         label = if (undecided) stringResource(R.string.backup_value) else null,
@@ -153,7 +153,7 @@ internal fun BackupNoticeScreen(onBack: () -> Unit, onReviewChecklist: (() -> Un
           onClick = review,
           size = FluidButtonSize.Large,
           fillWidth = true,
-          leading = { androidx.compose.material3.Icon(Icons.Rounded.Checklist, contentDescription = null) },
+          leading = { androidx.compose.material3.Icon(FluidIcons.Checklist, contentDescription = null) },
         )
       }
     }
@@ -175,11 +175,11 @@ private class ChecklistItem(val icon: ImageVector, val family: GalleryIconFamily
 /** Le sei voci, nell'ordine di rischio (`sicurezza.md` §1): la copia esterna e' seconda solo alla rete, ma qui viene prima perche' e' l'unica difesa dalla perdita totale. */
 private val CHECKLIST: List<ChecklistItem> = listOf(
   ChecklistItem(GalleryIcons.ExternalCopy.icon, GalleryIcons.ExternalCopy.family, R.string.backup_item_copy, R.string.backup_item_copy_detail),
-  ChecklistItem(Icons.Rounded.PublicOff, GalleryIconFamily.Security, R.string.backup_item_public, R.string.backup_item_public_detail),
-  ChecklistItem(Icons.Rounded.Wifi, GalleryIconFamily.Network, R.string.backup_item_wifi, R.string.backup_item_wifi_detail),
-  ChecklistItem(Icons.Rounded.Devices, GalleryIconFamily.Network, R.string.backup_item_guest, R.string.backup_item_guest_detail),
-  ChecklistItem(Icons.Rounded.CloudOff, GalleryIconFamily.Security, R.string.backup_item_cloud, R.string.backup_item_cloud_detail),
-  ChecklistItem(Icons.Rounded.Router, GalleryIconFamily.Network, R.string.backup_item_dhcp, R.string.backup_item_dhcp_detail),
+  ChecklistItem(FluidIcons.PublicOff, GalleryIconFamily.Security, R.string.backup_item_public, R.string.backup_item_public_detail),
+  ChecklistItem(FluidIcons.Wifi, GalleryIconFamily.Network, R.string.backup_item_wifi, R.string.backup_item_wifi_detail),
+  ChecklistItem(FluidIcons.Devices, GalleryIconFamily.Network, R.string.backup_item_guest, R.string.backup_item_guest_detail),
+  ChecklistItem(FluidIcons.CloudOff, GalleryIconFamily.Security, R.string.backup_item_cloud, R.string.backup_item_cloud_detail),
+  ChecklistItem(FluidIcons.Router, GalleryIconFamily.Network, R.string.backup_item_dhcp, R.string.backup_item_dhcp_detail),
 )
 
 /** Le prime due voci contano di piu' (prima «Le prime due contano di piu'»): hanno il segno di attenzione. */
@@ -236,9 +236,9 @@ private fun RaidFigure() {
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SettingsDimens.PillGap)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SettingsDimens.TightGap)) {
-        GalleryIconTile(icon = Icons.Rounded.Storage, family = GalleryIconFamily.Backup, size = SettingsDimens.ChoiceTile)
-        Icon(Icons.Rounded.SyncAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        GalleryIconTile(icon = Icons.Rounded.Storage, family = GalleryIconFamily.Backup, size = SettingsDimens.ChoiceTile)
+        GalleryIconTile(icon = FluidIcons.Dns, family = GalleryIconFamily.Backup, size = SettingsDimens.ChoiceTile)
+        Icon(FluidIcons.SyncAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        GalleryIconTile(icon = FluidIcons.Dns, family = GalleryIconFamily.Backup, size = SettingsDimens.ChoiceTile)
       }
       Text(text = stringResource(R.string.backup_raid_nas), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

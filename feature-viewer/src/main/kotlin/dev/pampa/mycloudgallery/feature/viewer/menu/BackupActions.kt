@@ -1,14 +1,6 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.EditCalendar
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Photo
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.runtime.Immutable
 import dev.pampa.mycloudgallery.core.backup.contract.NasVersionPlan
 import dev.pampa.mycloudgallery.core.backup.contract.RestoreAvailability
@@ -19,6 +11,14 @@ import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.feature.viewer.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.Edit
+import dev.antigravity.fluidengine.ui.fluid.icons.EditCalendar
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.History
+import dev.antigravity.fluidengine.ui.fluid.icons.Layers
+import dev.antigravity.fluidengine.ui.fluid.icons.RotateRight
+import dev.pampa.mycloudgallery.core.designsystem.icons.Photo
 
 // Fase 5B (P12, docs/fase5-progetto.md §1.3 "viewer", §1.5, §2.4, §2.7, D17-D19, D22, D25, D26, E-D15, E-V7; riga P12 del §4.4): le voci del menu ⋮ del
 // viewer per il backup — Versioni, Vedi originale, Ripristina originale, Correggi data e luogo, Ruota, Modifica con…, Condividi (con la posizione secondo
@@ -240,30 +240,30 @@ internal fun backupMenuEntries(
   val onAction = handlers.onAction
   val versions = target?.versions ?: 0
   if (versions >= 2) {
-    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_versions), { onAction(BackupMenuAction.VERSIONS) }, Icons.Rounded.Layers))
+    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_versions), { onAction(BackupMenuAction.VERSIONS) }, FluidIcons.Layers))
     if (capabilities.viewOriginal && target?.originalIsCurrent == false) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_view_original), { onAction(BackupMenuAction.VIEW_ORIGINAL) }, Icons.Rounded.Photo))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_view_original), { onAction(BackupMenuAction.VIEW_ORIGINAL) }, FluidIcons.Photo))
     }
     if (target?.restoreOffered == true) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_restore), { onAction(BackupMenuAction.RESTORE_ORIGINAL) }, Icons.Rounded.Restore))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_restore), { onAction(BackupMenuAction.RESTORE_ORIGINAL) }, FluidIcons.History))
     }
   }
   val owned = target?.owned != false
   if (capabilities.correct && owned) {
-    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_correct), { onAction(BackupMenuAction.CORRECT) }, Icons.Rounded.EditCalendar))
+    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_correct), { onAction(BackupMenuAction.CORRECT) }, FluidIcons.EditCalendar))
     // VE-4 / M1: niente "Ruota" per un video ne' per un formato non scrivibile in EXIF se l'editor nativo non e' pronto/permesso.
     val canRotateEntry = target?.isVideo != true &&
       target?.rotatable != false &&
       (target?.preferEditorRotate != true || editorRotateAllowed)
     if (canRotateEntry) {
-      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_rotate), { onAction(BackupMenuAction.ROTATE) }, Icons.Rounded.RotateRight))
+      add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_rotate), { onAction(BackupMenuAction.ROTATE) }, FluidIcons.RotateRight))
     }
   }
   if (capabilities.editWith && owned) {
-    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_edit_with), { onAction(BackupMenuAction.EDIT_WITH) }, Icons.Rounded.Edit))
+    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_edit_with), { onAction(BackupMenuAction.EDIT_WITH) }, FluidIcons.Edit))
   }
   // MC-5: per un solo-NAS anche "Scarica e modifica in Galleria" (la Galleria non apre i file di un'altra app).
   if (capabilities.editDownload && owned && target?.onPhone == false) {
-    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_edit_download), { onAction(BackupMenuAction.EDIT_DOWNLOAD) }, Icons.Rounded.Download))
+    add(GalleryMenuEntry.Item(resources.getString(R.string.viewer_backup_action_edit_download), { onAction(BackupMenuAction.EDIT_DOWNLOAD) }, FluidIcons.Download))
   }
 }

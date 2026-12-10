@@ -6,13 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PhonelinkOff
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +42,13 @@ import dev.pampa.mycloudgallery.feature.people.R
 import dev.pampa.mycloudgallery.feature.people.contract.EraseSheetState
 import dev.pampa.mycloudgallery.feature.people.contract.PeopleSettingsState
 import dev.pampa.mycloudgallery.feature.people.contract.PeopleSwitchShown
+import dev.antigravity.fluidengine.ui.fluid.icons.DeleteForever
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Gavel
+import dev.antigravity.fluidengine.ui.fluid.icons.PhoneAndroid
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.PhonelinkOff
 
 // IMPOSTAZIONI -> PERSONE (docs/fase8-progetto.md §1.5 `PeopleSettingsState`, §2.1, D4, D34; riga P7 del §4.4): lo stato in una frase, "Attiva riconoscimento dei
 // volti" (che porta alla pagina di attivazione), chi analizza le foto e a che punto e', "Non su questo dispositivo" / "Attiva qui", le persone nascoste, i modelli
@@ -164,7 +164,7 @@ private fun LazyListScope.workSection(state: PeopleSettingsState, handlers: Peop
           title = stringResource(R.string.faces_settings_devices_none),
           subtitle = "",
           tone = FluidTone.Warning,
-          leading = { Glyph(Icons.Rounded.PhonelinkOff) },
+          leading = { Glyph(FluidIcons.PhonelinkOff) },
           disclosure = false,
         )
       }
@@ -174,7 +174,7 @@ private fun LazyListScope.workSection(state: PeopleSettingsState, handlers: Peop
           title = if (device.thisDevice) stringResource(R.string.faces_settings_device_here) else device.label,
           subtitle = if (device.excluded) stringResource(R.string.faces_settings_device_excluded) else stringResource(R.string.faces_settings_device_computing),
           tone = if (device.excluded) FluidTone.Neutral else FluidTone.Primary,
-          leading = { Glyph(Icons.Rounded.PhoneAndroid) },
+          leading = { Glyph(FluidIcons.PhoneAndroid) },
           disclosure = false,
         )
       }
@@ -186,7 +186,7 @@ private fun LazyListScope.workSection(state: PeopleSettingsState, handlers: Peop
           title = stringResource(R.string.faces_settings_not_here_title),
           subtitle = stringResource(R.string.faces_settings_not_here_detail),
           tone = FluidTone.Warning,
-          leading = { Glyph(Icons.Rounded.PhonelinkOff) },
+          leading = { Glyph(FluidIcons.PhonelinkOff) },
           disclosure = false,
         )
       } else {
@@ -196,7 +196,7 @@ private fun LazyListScope.workSection(state: PeopleSettingsState, handlers: Peop
             title = text,
             subtitle = "",
             tone = tone,
-            leading = { Glyph(Icons.Rounded.Face) },
+            leading = { Glyph(FluidIcons.Face) },
             onClick = if (state.progress is FacesStatus.Problem) handlers.onOpenDiagnostics else null,
             disclosure = state.progress is FacesStatus.Problem && handlers.onOpenDiagnostics != null,
           )
@@ -260,7 +260,7 @@ private fun LazyListScope.deviceSection(
           title = stringResource(R.string.faces_settings_include_title),
           subtitle = stringResource(R.string.faces_settings_include_message),
           tone = FluidTone.Primary,
-          leading = { Glyph(Icons.Rounded.PhoneAndroid) },
+          leading = { Glyph(FluidIcons.PhoneAndroid) },
           onClick = handlers.onInclude,
         )
       }
@@ -308,7 +308,7 @@ private fun LazyListScope.deviceSection(
         title = stringResource(R.string.faces_settings_exclude_title),
         subtitle = stringResource(R.string.faces_settings_exclude_message),
         tone = FluidTone.Neutral,
-        leading = { Glyph(Icons.Rounded.PhonelinkOff) },
+        leading = { Glyph(FluidIcons.PhonelinkOff) },
         // In attesa dell'avviso qui non c'e' ancora niente da cancellare: si esclude subito, come dall'avviso.
         onClick = if (dataHere) onAsk else handlers.onExclude,
       )
@@ -323,7 +323,7 @@ private fun LazyListScope.hiddenSection(count: Int, onOpen: () -> Unit) {
         title = stringResource(R.string.faces_settings_hidden_title),
         subtitle = stringResource(R.string.faces_settings_hidden_message),
         tone = FluidTone.Neutral,
-        leading = { Glyph(Icons.Rounded.VisibilityOff) },
+        leading = { Glyph(FluidIcons.VisibilityOff) },
         // K4: in `labels` (sotto il titolo se ruberebbe la riga), non in `badge`.
         labels = { FluidStatusBadge(label = stringResource(R.string.faces_settings_hidden_count, count), tone = FluidTone.Neutral) },
         onClick = onOpen,
@@ -342,7 +342,7 @@ private fun LazyListScope.modelsSection(state: PeopleSettingsState, handlers: Pe
           title = stringResource(R.string.faces_settings_model_row, model.name, model.version),
           subtitle = stringResource(R.string.faces_settings_model_license, model.license),
           tone = FluidTone.Neutral,
-          leading = { Glyph(Icons.Rounded.Face) },
+          leading = { Glyph(FluidIcons.Face) },
           disclosure = false,
         )
         FluidListDivider()
@@ -351,7 +351,7 @@ private fun LazyListScope.modelsSection(state: PeopleSettingsState, handlers: Pe
         title = stringResource(R.string.faces_settings_licenses),
         subtitle = "",
         tone = FluidTone.Neutral,
-        leading = { Glyph(Icons.Rounded.Gavel) },
+        leading = { Glyph(FluidIcons.Gavel) },
         onClick = handlers.onOpenLicenses,
       )
     }
@@ -369,7 +369,7 @@ private fun LazyListScope.eraseSection(state: PeopleSettingsState, onErase: (() 
           title = stringResource(R.string.faces_settings_erase_title),
           subtitle = stringResource(R.string.faces_settings_erase_message),
           tone = FluidTone.Danger,
-          leading = { Glyph(Icons.Rounded.DeleteForever) },
+          leading = { Glyph(FluidIcons.DeleteForever) },
           onClick = onErase,
         )
       }

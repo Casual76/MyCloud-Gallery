@@ -1,12 +1,5 @@
 package dev.pampa.mycloudgallery.feature.onboarding.steps
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lan
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,6 +30,13 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.ProblemPanel
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.Notifications
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.Tune
+import dev.pampa.mycloudgallery.core.designsystem.icons.Lan
 
 internal class PermissionsActions(
   val onRequest: (PermissionKind) -> Unit = {},
@@ -47,10 +47,10 @@ internal class PermissionsActions(
 )
 
 private fun PermissionKind.icon(): ImageVector = when (this) {
-  PermissionKind.NOTIFICATIONS -> Icons.Rounded.Notifications
-  PermissionKind.MEDIA -> Icons.Rounded.PhotoLibrary
-  PermissionKind.MEDIA_LOCATION -> Icons.Rounded.LocationOn
-  PermissionKind.LOCAL_NETWORK -> Icons.Rounded.Lan
+  PermissionKind.NOTIFICATIONS -> FluidIcons.Notifications
+  PermissionKind.MEDIA -> FluidIcons.PhotoLibrary
+  PermissionKind.MEDIA_LOCATION -> FluidIcons.LocationOn
+  PermissionKind.LOCAL_NETWORK -> FluidIcons.Lan
 }
 
 private fun PermissionKind.family(): GalleryIconFamily = when (this) {
@@ -121,7 +121,7 @@ internal fun PermissionsScreen(
       item(key = "reduced") {
         NoticeCard(
           tone = NoticeTone.Caution,
-          icon = Icons.Rounded.Tune,
+          icon = FluidIcons.Tune,
           title = stringResource(R.string.permissions_reduced_title),
           body = stringResource(reducedDetail(snapshot)),
           bodyBehindInfo = true,
@@ -138,7 +138,7 @@ internal fun PermissionsScreen(
       item(key = "screen-lock") {
         NoticeCard(
           tone = NoticeTone.Caution,
-          icon = Icons.Rounded.Lock,
+          icon = FluidIcons.Lock,
           title = stringResource(R.string.warning_no_screen_lock_title),
           body = stringResource(R.string.warning_no_screen_lock_detail),
         ) {

@@ -13,15 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +67,15 @@ import dev.pampa.mycloudgallery.feature.search.contract.ModelRow
 import dev.pampa.mycloudgallery.feature.search.contract.ModelsState
 import dev.pampa.mycloudgallery.feature.search.sizeText
 import dev.pampa.mycloudgallery.feature.search.ui.SearchDimens
+import dev.antigravity.fluidengine.ui.fluid.icons.ContentCut
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Download
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Memory
+import dev.antigravity.fluidengine.ui.fluid.icons.Search
+import dev.antigravity.fluidengine.ui.fluid.icons.Warning
+import dev.pampa.mycloudgallery.core.designsystem.icons.SdCard
 
 // I MODELLI (Fase 6, P8, §1.5 `ModelsState`, D20; I2 della fase I). Ogni modello e' **un anello** con il suo segno: pieno e con la spunta quando e' pronto,
 // che si riempie mentre arriva, vuoto con la freccia quando manca, con il segno d'attenzione o di problema quando serve qualcosa. Sotto, il nome corto e la
@@ -108,14 +108,14 @@ internal fun modelMark(state: ModelState): GalleryIconStatus? = when (state) {
 }
 
 private fun glyphOf(role: ModelRole?): ImageVector = when (role) {
-  ModelRole.QUERY_TEXT -> Icons.Rounded.Search
+  ModelRole.QUERY_TEXT -> FluidIcons.Search
   // CU-25: il chip (questo dispositivo calcola), come l'interruttore dell'analisi; le scintille sono i Ricordi.
-  ModelRole.INDEX_MULTIMODAL -> Icons.Rounded.Memory
-  ModelRole.CUTOUT -> Icons.Rounded.ContentCut
+  ModelRole.INDEX_MULTIMODAL -> FluidIcons.Memory
+  ModelRole.CUTOUT -> FluidIcons.ContentCut
   // Fase 8 (P0): i modelli dei volti stanno nell'APK e non compaiono in questa pagina (si gestiscono da Impostazioni -> Persone, P7);
   // i rami ci sono perche' il `when` resti completo.
-  ModelRole.FACE_DETECT, ModelRole.FACE_EMBED -> Icons.Rounded.Face
-  null -> Icons.Rounded.Warning
+  ModelRole.FACE_DETECT, ModelRole.FACE_EMBED -> FluidIcons.Face
+  null -> FluidIcons.Warning
 }
 
 @Composable
@@ -261,7 +261,7 @@ private fun SpaceLine(models: ModelsState) {
     modifier = Modifier.padding(top = SearchDimens.TightGap, start = SearchDimens.TilePadding).clearAndSetSemantics { contentDescription = sentence },
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(Icons.Rounded.SdStorage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(SearchDimens.InlineGlyph))
+    Icon(FluidIcons.SdCard, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(SearchDimens.InlineGlyph))
     Spacer(Modifier.width(SearchDimens.TightGap))
     Text(
       text = stringResource(R.string.models_index_space_short, sizeText(models.vectorBytes + models.textBytes)),
@@ -302,8 +302,8 @@ private fun ModelSheet(row: ModelRow, handlers: SearchSettingsHandlers, onDismis
       actions = {
         fun act(block: () -> Unit): () -> Unit = { onDismiss(); block() }
         when (state) {
-          ModelState.Absent -> SheetButton(R.string.models_download_now, Icons.Rounded.Download, act { handlers.onDownloadModel(row.id) })
-          is ModelState.NeedsConfirmation -> SheetButton(R.string.models_confirm_action, Icons.Rounded.Download, act { handlers.onConfirmMobileDownload(row.id) })
+          ModelState.Absent -> SheetButton(R.string.models_download_now, FluidIcons.Download, act { handlers.onDownloadModel(row.id) })
+          is ModelState.NeedsConfirmation -> SheetButton(R.string.models_confirm_action, FluidIcons.Download, act { handlers.onConfirmMobileDownload(row.id) })
           is ModelState.Failed -> for (action in SearchCodes.actions(failureCode(state.code))) {
             SheetButton(action.label, codeActionIcon(action), act {
               when (action) {
@@ -314,7 +314,7 @@ private fun ModelSheet(row: ModelRow, handlers: SearchSettingsHandlers, onDismis
               }
             })
           }
-          is ModelState.Ready -> if (row.removable) SheetButton(R.string.models_remove, Icons.Rounded.Delete, { removing = true })
+          is ModelState.Ready -> if (row.removable) SheetButton(R.string.models_remove, FluidIcons.Delete, { removing = true })
           else -> Unit
         }
         FluidButton(text = stringResource(R.string.models_close), onClick = onDismiss, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true)
@@ -334,7 +334,7 @@ private fun RemoveSheet(role: ModelRole, onConfirm: () -> Unit, onDismiss: () ->
   val title = stringResource(R.string.models_remove_title)
   GalleryConfirmSheet(visible = true, onDismissRequest = onDismiss, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.Warning,
+      icon = FluidIcons.Warning,
       tone = GallerySheetTone.Caution,
       title = title,
       message = stringResource(if (role == ModelRole.QUERY_TEXT) R.string.models_remove_message_query else R.string.models_remove_message_index),

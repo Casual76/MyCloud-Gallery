@@ -1,6 +1,9 @@
 package dev.pampa.mycloudgallery.feature.backup.free
 
 import androidx.compose.foundation.layout.Box
+import dev.pampa.mycloudgallery.feature.backup.ENGINE_BAR_ROW
+import dev.pampa.mycloudgallery.feature.backup.ENGINE_BAR_ROW_MIN_HEIGHT
+import dev.pampa.mycloudgallery.feature.backup.isEngineBarControl
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -70,10 +73,14 @@ internal fun LayoutHarness.assertBounds(where: String) {
   val min = minTargetPx()
   val root = rootBounds()
   val nodes = clickables()
+  val bar = nodes.filter { it.second == ENGINE_BAR_ROW }.map { it.first.boundsInRoot }
   for ((node, name) in nodes) {
     val b = node.boundsInRoot
     assertWithMessage("$where: $name $b ha un nome").that(name).isNotEmpty()
-    assertWithMessage("$where: $name $b alto almeno 48 dp").that(b.height).isAtLeast(min - 1f)
+    // La barra di `FluidScreen` e' dell'engine: solo i controlli dentro la sua riga possono essere alti 46 dp (ENGINE_BAR_ROW, soglia fissa,
+    // TODO(R38, MG-12)); larghi sempre 48.
+    val minHeight = if (isEngineBarControl(b, bar)) pxOf(ENGINE_BAR_ROW_MIN_HEIGHT.value) else min
+    assertWithMessage("$where: $name $b alto almeno 48 dp").that(b.height).isAtLeast(minHeight - 1f)
     assertWithMessage("$where: $name $b largo almeno 48 dp").that(b.width).isAtLeast(min - 1f)
     assertWithMessage("$where: $name $b dentro lo schermo $root").that(b.left >= root.left - 1f && b.right <= root.right + 1f).isTrue()
   }

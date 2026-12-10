@@ -6,17 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.TabletAndroid
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +40,17 @@ import dev.pampa.mycloudgallery.feature.onboarding.ui.ProblemPanel
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepChrome
 import dev.pampa.mycloudgallery.feature.onboarding.ui.StepScaffold
 import dev.pampa.mycloudgallery.feature.onboarding.ui.stepAmbient
+import dev.antigravity.fluidengine.ui.fluid.icons.CloudOff
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.Edit
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Group
+import dev.antigravity.fluidengine.ui.fluid.icons.Key
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
+import dev.antigravity.fluidengine.ui.fluid.icons.QrCodeScanner
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.AdminPanelSettings
+import dev.pampa.mycloudgallery.core.designsystem.icons.TabletAndroid
 
 /**
  * Passo 1: benvenuto e privacy, e la scelta del percorso (§2.1).
@@ -82,22 +82,22 @@ internal fun WelcomeScreen(
         modifier = Modifier.fillMaxWidth().padding(vertical = OnboardingDimens.CardGap),
         contentAlignment = Alignment.Center,
       ) {
-        GalleryIllustration(icon = Icons.Rounded.PhotoLibrary, tone = GalleryIllustrationTone.Brand)
+        GalleryIllustration(icon = FluidIcons.PhotoLibrary, tone = GalleryIllustrationTone.Brand)
       }
     }
     // I4 (fase I, «l'app parla troppo»): le tre promesse sono tre segni con due parole sotto, in fila; la frase intera la dice TalkBack.
     item(key = "promises") {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        Promise(Icons.Rounded.VisibilityOff, GalleryIconFamily.Security, R.string.welcome_promise_telemetry, R.string.welcome_promise_telemetry_detail, Modifier.weight(1f))
-        Promise(Icons.Rounded.CloudOff, GalleryIconFamily.Network, R.string.welcome_promise_cloud, R.string.welcome_promise_cloud_detail, Modifier.weight(1f))
-        Promise(Icons.Rounded.Storage, GalleryIconFamily.Backup, R.string.welcome_promise_home, R.string.welcome_promise_home_detail, Modifier.weight(1f))
+        Promise(FluidIcons.VisibilityOff, GalleryIconFamily.Security, R.string.welcome_promise_telemetry, R.string.welcome_promise_telemetry_detail, Modifier.weight(1f))
+        Promise(FluidIcons.CloudOff, GalleryIconFamily.Network, R.string.welcome_promise_cloud, R.string.welcome_promise_cloud_detail, Modifier.weight(1f))
+        Promise(FluidIcons.Dns, GalleryIconFamily.Backup, R.string.welcome_promise_home, R.string.welcome_promise_home_detail, Modifier.weight(1f))
       }
     }
     if (!isSystemUser) {
       item(key = "profile") {
         NoticeCard(
           tone = NoticeTone.Info,
-          icon = Icons.Rounded.TabletAndroid,
+          icon = FluidIcons.TabletAndroid,
           title = stringResource(R.string.welcome_profile_title),
           bodyBehindInfo = true,
           body = stringResource(R.string.welcome_profile_detail),
@@ -110,23 +110,23 @@ internal fun WelcomeScreen(
     item(key = "header-start") { GallerySectionHeader(title = stringResource(R.string.welcome_section_start)) }
     item(key = "found") {
       FluidListGroup {
-        PathRow(Icons.Rounded.Groups, GalleryIconFamily.People, R.string.welcome_path_found, R.string.welcome_path_found_detail, choose(OnboardingPath.FOUND_FAMILY))
+        PathRow(FluidIcons.Group, GalleryIconFamily.People, R.string.welcome_path_found, R.string.welcome_path_found_detail, choose(OnboardingPath.FOUND_FAMILY))
       }
     }
     item(key = "header-join") { GallerySectionHeader(title = stringResource(R.string.welcome_section_join)) }
     item(key = "join") {
       FluidListGroup {
-        PathRow(Icons.Rounded.QrCodeScanner, GalleryIconFamily.People, R.string.welcome_path_join_qr, R.string.welcome_path_join_qr_detail, choose(OnboardingPath.JOIN_QR))
+        PathRow(FluidIcons.QrCodeScanner, GalleryIconFamily.People, R.string.welcome_path_join_qr, R.string.welcome_path_join_qr_detail, choose(OnboardingPath.JOIN_QR))
         FluidListDivider()
-        PathRow(Icons.Rounded.Edit, GalleryIconFamily.People, R.string.welcome_path_join_manual, R.string.welcome_path_join_manual_detail, choose(OnboardingPath.JOIN_MANUAL))
+        PathRow(FluidIcons.Edit, GalleryIconFamily.People, R.string.welcome_path_join_manual, R.string.welcome_path_join_manual_detail, choose(OnboardingPath.JOIN_MANUAL))
       }
     }
     item(key = "header-admin") { GallerySectionHeader(title = stringResource(R.string.welcome_section_admin)) }
     item(key = "admin") {
       FluidListGroup {
-        PathRow(Icons.Rounded.Key, GalleryIconFamily.Security, R.string.welcome_path_recover, R.string.welcome_path_recover_detail, choose(OnboardingPath.RECOVER_ADMIN))
+        PathRow(FluidIcons.Key, GalleryIconFamily.Security, R.string.welcome_path_recover, R.string.welcome_path_recover_detail, choose(OnboardingPath.RECOVER_ADMIN))
         FluidListDivider()
-        PathRow(Icons.Rounded.AdminPanelSettings, GalleryIconFamily.Security, R.string.welcome_path_second_admin, R.string.welcome_path_second_admin_detail, choose(OnboardingPath.SECOND_ADMIN))
+        PathRow(FluidIcons.AdminPanelSettings, GalleryIconFamily.Security, R.string.welcome_path_second_admin, R.string.welcome_path_second_admin_detail, choose(OnboardingPath.SECOND_ADMIN))
       }
     }
     item(key = "footnote") { FluidSectionFootnote(text = stringResource(R.string.welcome_footnote)) }

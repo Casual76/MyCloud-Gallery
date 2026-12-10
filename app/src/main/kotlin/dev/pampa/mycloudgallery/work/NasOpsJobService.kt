@@ -2,13 +2,7 @@ package dev.pampa.mycloudgallery.work
 
 import android.app.job.JobParameters
 import android.app.job.JobService
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -19,7 +13,9 @@ import dev.pampa.mycloudgallery.core.nasops.contract.RunStop
 import dev.pampa.mycloudgallery.gallery.GalleryGraph
 import dev.pampa.mycloudgallery.nas.NasOrganizer
 import dev.pampa.mycloudgallery.notify.AppNotifications
-import dev.pampa.mycloudgallery.notify.NasOpsNotification
+import dev.pampa.mycloudgallery.notify.LiveJob
+import dev.pampa.mycloudgallery.notify.LiveJobNotifier
+import dev.pampa.mycloudgallery.notify.LiveJobUpdates
 import dev.pampa.mycloudgallery.notify.NasOpsProgress
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
@@ -30,8 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Cio' che il servizio prende dal grafo (Hilt non inietta un `JobService` senza `@AndroidEntryPoint`: si chiede all'applicazione). */
@@ -114,10 +108,11 @@ class NasOpsJobRun(
  * locale** cio' che l'utente ha gia' confermato. Non crea mai un'operazione e non legge niente che la possa creare. Gira dentro
  * `GalleryGraph.runIfActive`: l'azzeramento lo ferma e lo aspetta (e toglie i lavori in coda, `NasOpsJobs.cancelAll`).
  *
- * **"Ferma"** dalla notifica: un broadcast immutabile sul pacchetto, ricevuto da un ricevitore registrato **mentre il lavoro gira** e
- * **non esportato** (`RECEIVER_NOT_EXPORTED`): nessun componente nuovo nel manifest, nessun'altra app lo puo' mandare. Ferma le
- * operazioni attive prima dell'elemento successivo (non distrugge niente). Lo "Stop" del Task Manager di Android (motivo
- * `STOP_REASON_USER`) vale lo stesso.
+ * **Wave 3 (Fase 6B): la notifica e' un Live Update** (`LiveJobUpdates`, `engine-notify`): su Android 16 promossa, prima la notifica con
+ * l'avanzamento di sempre; solo numeri (il titolo e' un conteggio, «Sposto 12 elementi»). **"Annulla il resto"** e' un tasto del Live Update: un
+ * `PendingIntent` immutabile ed esplicito verso il ricevitore **non esportato** dell'engine (`FluidNotifyReceiver`), che chiama la funzione di questo
+ * lavoro vivo: nessun'altra app lo puo' mandare. Ferma le operazioni attive prima dell'elemento successivo (non distrugge niente). Lo "Stop" del Task
+ * Manager di Android (motivo `STOP_REASON_USER`) vale lo stesso.
  *
  * **Sicurezza.** Nel manifest e' `exported="false"` e protetto da `BIND_JOB_SERVICE`: lo lega solo il sistema (`JobScheduler`).
  * `verifyReleaseManifest` e `tools/check.ps1` pretendono entrambe le cose per ogni `*JobService`.
@@ -126,23 +121,32 @@ class NasOpsJobService : JobService() {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   private val running = ConcurrentHashMap<Int, Job>()
-  private var stopReceiver: BroadcastReceiver? = null
 
   private fun entry(): NasOpsEntryPoint = EntryPointAccessors.fromApplication(applicationContext, NasOpsEntryPoint::class.java)
 
   override fun onStartJob(params: JobParameters): Boolean {
     val userInitiated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && params.isUserInitiatedJob
+    // Wave 3 (Fase 6B): il Live Update delle operazioni, con "Annulla il resto".
+    val notifier = LiveJobNotifier(this, LiveJob.NAS_OPS)
+    val onStop = stopAction(notifier)
     // Un lavoro dell'utente deve mostrare la sua notifica subito (Android lo chiede entro pochi secondi dall'avvio).
     if (userInitiated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      setNotification(params, AppNotifications.ID_NAS_OPS, NasOpsNotification.build(this, NasOpsProgress.NONE), JOB_END_NOTIFICATION_POLICY_REMOVE)
+      setNotification(
+        params,
+        AppNotifications.ID_NAS_OPS,
+        notifier.foreground(LiveJobUpdates.nasOps(this, emptyList(), stopping = false, onStop = onStop)),
+        JOB_END_NOTIFICATION_POLICY_REMOVE,
+      )
     }
     val gallery = runCatching { entry().gallery() }.getOrNull()
-    val nas = gallery?.nas ?: return false
+    val nas = gallery?.nas
+    if (gallery == null || nas == null || !gallery.backgroundWorkAllowed) {
+      notifier.end()
+      return false
+    }
     val organizer = nas.organizer
-    if (!gallery.backgroundWorkAllowed) return false
-    registerStop(organizer)
     running[params.jobId] = scope.launch {
-      val notifier = launch { followProgress(organizer, userInitiated) }
+      val follower = launch { followProgress(notifier, onStop, organizer, userInitiated) }
       val end = try {
         NasOpsJobRun(
           // NA-12: il motore del NAS parte qui se il processo e' appena nato (il servizio girava prima che la galleria lo avesse agganciato,
@@ -157,8 +161,9 @@ class NasOpsJobService : JobService() {
         GalleryLog.w(TAG) { "operazioni non riprese: ${e.javaClass.simpleName}" }
         NasOpsJobEnd.Reschedule
       } finally {
-        notifier.cancel()
-        if (!userInitiated) NotificationManagerCompat.from(this@NasOpsJobService).cancel(AppNotifications.ID_NAS_OPS)
+        // Il Live Update se ne va (anche un aggiornamento che aspettava il suo turno); per un lavoro dell'utente Android toglie anche la sua notifica.
+        // Revisione della Wave 3 (M2): prima chi segue l'avanzamento si ferma e si aspetta, cosi' nessun aggiornamento arriva dopo la fine.
+        notifier.endAfter(follower)
       }
       GalleryLog.d(TAG) { "lavoro delle operazioni finito: ${end.javaClass.simpleName}" }
       if (end is NasOpsJobEnd.Later) JobSchedulerNasOpsJobs(this@NasOpsJobService).resumeLater(end.delayMs)
@@ -182,43 +187,26 @@ class NasOpsJobService : JobService() {
   }
 
   override fun onDestroy() {
-    stopReceiver?.let { runCatching { unregisterReceiver(it) } }
-    stopReceiver = null
     scope.cancel()
     super.onDestroy()
   }
 
-  /** La notifica segue lo stato delle operazioni (solo numeri). Prima di Android 14 la posta il servizio, se si puo' notificare. */
-  private suspend fun followProgress(organizer: NasOrganizer, userInitiated: Boolean) {
-    val notifications = entry().notifications()
-    organizer.operations.operations.map { NasOpsProgress.of(it) }.distinctUntilChanged().collect { progress ->
-      if (!notifications.canNotify()) return@collect
-      if (!userInitiated && progress.active == 0) return@collect
-      try {
-        NotificationManagerCompat.from(this).notify(AppNotifications.ID_NAS_OPS, NasOpsNotification.build(this, progress))
-      } catch (e: SecurityException) {
-        GalleryLog.w(TAG) { "notifica delle operazioni non consentita" }
-      }
-    }
+  /**
+   * "Annulla il resto" del Live Update (sul thread principale, dal ricevitore non esportato dell'engine): la notifica dice subito che si ferma, poi la
+   * richiesta, nello scope della galleria (R9: vive piu' del servizio); la richiesta si scrive subito nel diario.
+   */
+  private fun stopAction(notifier: LiveJobNotifier): () -> Unit = {
+    notifier.publish(LiveJobUpdates.nasOps(this, emptyList(), stopping = true, onStop = {}))
+    runCatching { entry().gallery().nas?.organizer }.getOrNull()?.stopActiveFromService()
   }
 
-  /** "Ferma" dalla notifica: un ricevitore non esportato, vivo solo mentre il servizio lavora. */
-  private fun registerStop(organizer: NasOrganizer) {
-    if (stopReceiver != null) return
-    val receiver = object : BroadcastReceiver() {
-      override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != NasOpsNotification.stopAction(context)) return
-        try {
-          NotificationManagerCompat.from(context).notify(AppNotifications.ID_NAS_OPS, NasOpsNotification.build(context, NasOpsProgress.NONE, stopping = true))
-        } catch (e: SecurityException) {
-          // Senza permesso delle notifiche non c'era nemmeno il tasto.
-        }
-        // R9: nello scope della galleria (vive piu' del servizio); la richiesta si scrive subito nel diario.
-        organizer.stopActiveFromService()
-      }
+  /** Il Live Update segue lo stato delle operazioni (solo numeri). Prima di Android 14 lo pubblica il servizio solo con operazioni attive. */
+  private suspend fun followProgress(notifier: LiveJobNotifier, onStop: () -> Unit, organizer: NasOrganizer, userInitiated: Boolean) {
+    // Uno `StateFlow`: ogni valore e' gia' diverso dal precedente (e l'engine pubblica al piu' quattro volte al secondo, l'ultimo stato).
+    organizer.operations.operations.collect { states ->
+      if (!userInitiated && NasOpsProgress.of(states).active == 0) return@collect
+      notifier.publish(LiveJobUpdates.nasOps(this, states, stopping = false, onStop = onStop))
     }
-    ContextCompat.registerReceiver(this, receiver, IntentFilter(NasOpsNotification.stopAction(this)), ContextCompat.RECEIVER_NOT_EXPORTED)
-    stopReceiver = receiver
   }
 
   private companion object {

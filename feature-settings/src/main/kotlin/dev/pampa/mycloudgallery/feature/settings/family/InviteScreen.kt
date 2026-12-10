@@ -4,19 +4,11 @@ import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -57,6 +49,14 @@ import dev.pampa.mycloudgallery.feature.settings.ui.Note
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.Dns
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Lock
+import dev.antigravity.fluidengine.ui.fluid.icons.PersonAdd
+import dev.antigravity.fluidengine.ui.fluid.icons.Schedule
+import dev.pampa.mycloudgallery.core.designsystem.icons.AdminPanelSettings
+import dev.pampa.mycloudgallery.core.designsystem.icons.Devices
 
 /** Cio' che la pagina d'invito puo' chiedere. */
 internal class InviteActions(
@@ -112,7 +112,7 @@ internal fun InviteScreen(state: InviteUiState, actions: InviteActions) {
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.AdminPanelSettings,
+          icon = FluidIcons.AdminPanelSettings,
           title = stringResource(R.string.invite_not_admin_title),
           tone = GalleryIllustrationTone.Brand,
           fill = false,
@@ -138,7 +138,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inviteForm(state: Inv
       value = stringResource(R.string.invite_value),
       title = stringResource(R.string.invite_hero_title),
       description = stringResource(R.string.invite_hero_detail),
-      icon = Icons.Rounded.PersonAdd,
+      icon = FluidIcons.PersonAdd,
     )
   }
   state.feedback?.let { item { FeedbackNote(it) } }
@@ -237,7 +237,7 @@ private fun PresetRow(title: String, detail: String, selected: Boolean, onSelect
     badge = {
       if (selected) {
         Icon(
-          imageVector = Icons.Rounded.Check,
+          imageVector = FluidIcons.Check,
           contentDescription = stringResource(R.string.selected),
           tint = MaterialTheme.colorScheme.primary,
         )
@@ -278,7 +278,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inviteShown(state: In
           title = stringResource(R.string.invite_summary_device),
           subtitle = "",
           disclosure = false,
-          leading = { RowTile(Icons.Rounded.Devices) },
+          leading = { RowTile(FluidIcons.Devices) },
           leadingTile = false,
           badge = { FluidRowValue(text = summary.deviceName) },
         )
@@ -287,7 +287,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inviteShown(state: In
           title = stringResource(R.string.invite_summary_account),
           subtitle = "",
           disclosure = false,
-          leading = { RowTile(Icons.Rounded.Lock) },
+          leading = { RowTile(FluidIcons.Lock) },
           leadingTile = false,
           badge = { FluidRowValue(text = summary.user) },
         )
@@ -296,7 +296,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inviteShown(state: In
           title = stringResource(R.string.invite_summary_share),
           subtitle = "",
           disclosure = false,
-          leading = { RowTile(Icons.Rounded.Storage) },
+          leading = { RowTile(FluidIcons.Dns) },
           leadingTile = false,
           badge = { FluidRowValue(text = summary.privateShare) },
         )
@@ -305,7 +305,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inviteShown(state: In
           title = stringResource(R.string.invite_summary_expires),
           subtitle = "",
           disclosure = false,
-          leading = { RowTile(Icons.Rounded.Schedule) },
+          leading = { RowTile(FluidIcons.Schedule) },
           leadingTile = false,
           badge = { FluidRowValue(text = pluralStringResource(R.plurals.invite_expires_value, summary.hoursLeft, summary.hoursLeft)) },
         )

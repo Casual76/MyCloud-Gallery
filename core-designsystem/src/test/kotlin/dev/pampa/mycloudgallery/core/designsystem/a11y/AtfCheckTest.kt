@@ -5,8 +5,6 @@ import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -26,6 +24,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 /**
  * Fase 10, P8 (D28, §5.3 punto 2): il controllo ATF (Accessibility Test Framework, via `roborazzi-accessibility-check`) sui componenti
@@ -59,7 +59,7 @@ class AtfCheckTest {
     composeRule.setContent {
       MyCloudGalleryTheme {
         Column(Modifier.fillMaxSize()) {
-          GalleryBarButton(icon = Icons.Rounded.Favorite, contentDescription = "Preferito", onClick = {})
+          GalleryBarButton(icon = FluidIcons.Filled.Favorite, contentDescription = "Preferito", onClick = {})
           GalleryStatusIndicator(status = GalleryStatus.AllSafe, onClick = {})
         }
       }

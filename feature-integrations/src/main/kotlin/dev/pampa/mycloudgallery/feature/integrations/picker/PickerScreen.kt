@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,10 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -71,17 +70,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
+import dev.antigravity.fluidengine.media.FluidDeliveryThumbnailEffect
+import dev.antigravity.fluidengine.media.FluidDeliveryThumbnailState
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import dev.antigravity.fluidengine.ui.fluid.FluidPreviewGridSection
+import dev.antigravity.fluidengine.ui.fluid.FluidPreviewGrid
 import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMode
+import dev.antigravity.fluidengine.ui.fluid.FluidSelectionMark
 import dev.antigravity.fluidengine.ui.fluid.FluidSelectionState
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import dev.antigravity.fluidengine.ui.fluid.fluidDragSelection
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidPreviewGridState
 import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBack
 import dev.antigravity.fluidengine.ui.fluid.icons.CalendarMonth
 import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
@@ -97,7 +101,7 @@ import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryDialog
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeIconButton
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryBadge
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryBadgeView
-import dev.pampa.mycloudgallery.core.designsystem.media.GalleryMediaCell
+import dev.pampa.mycloudgallery.core.designsystem.media.GalleryPlaceholder
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustration
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
@@ -124,7 +128,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 // Fase 5B (P10, docs/fase5-progetto.md §1.5 `PickerState`, §2.7, D23, D30; E-X1, E-X6, E-X7): la schermata del selettore. Funzionale, solo con
-// i componenti che il design system ha gia' (D30): `GalleryMediaCell` per le celle, `GalleryChromeIconButton`, `GalleryIllustration`, i bottoni
+// i componenti che il design system ha gia' (D30): la griglia di anteprime dell'engine (`FluidPreviewGrid`, Wave 3, MG-04), `GalleryChromeIconButton`, `GalleryIllustration`, i bottoni
 // di Fluid, i colori e le forme del tema. **Niente vetro e niente sovrapposizioni**: la riga in alto e la barra in basso sono in colonna con la
 // griglia, non sopra: i controlli non coprono mai una foto e le foto non passano mai sotto i controlli (il filone grafico rifinisce).
 //
@@ -139,6 +143,11 @@ import kotlin.math.min
 /** Le dimensioni della schermata. */
 private object PickerDimens {
   val CellMin = 104.dp
+
+  // MG-04: le colonne di partenza (a 104 dp per cella, come prima: 3 sul telefono), il velo sulla foto scelta e il margine del segno a un tocco.
+  const val MinColumns = 3
+  const val SelectedVeilAlpha = 0.2f
+  val MarkInset = 4.dp
   val BarPadding = 16.dp
   val BarGap = 12.dp
   val MessageMaxWidth = 420.dp
@@ -643,66 +652,83 @@ private fun coverKey(id: MediaId): ThumbKey = ThumbKey(id, DEFAULT_VERSION_KEY, 
 
 private const val ALBUM_COVERS_OWNER = "picker-albums"
 
-// TODO(Wave 3, MG-04): R36 porta `FluidFastScrollerDefaults.AccessibilityStrip` a 48 dp: passare `PickerGrid` su `FluidPreviewGrid` con la pulizia
-// della griglia del Cantiere 8 (in R35 `FluidPreviewGrid` monta `FluidFastScroller` a 24 dp
-// sopra 30 elementi, violando ATF / `A11yRule.TARGET`). Nel frattempo adottiamo direttamente i primitivi pubblici R35:
-// `Modifier.fluidDragSelection`, `FluidSelectionMark` ordinato numerato (`selectionNumber`), anteprima long-press e `FluidDeliveryThumbnailEffect`.
+/**
+ * MG-04 (Wave 3, R36): la griglia del selettore e' una [FluidPreviewGrid], col pizzico fra le densita' (e «Meno colonne» / «Piu' colonne» per
+ * TalkBack), lo scorrimento rapido con la striscia di TalkBack a 48 dp (R36), la selezione trascinando e la scelta numerata dell'engine.
+ *
+ * - **Le scelte restano del ViewModel.** La griglia sceglie nel suo [FluidSelectionState]; ogni cambio torna a [PickerActions]: una cella sola che
+ *   entra o esce e' un tocco ([PickerActions.onTap], con i tetti e gli avvisi di sempre), piu' celle insieme sono un trascinamento
+ *   ([PickerActions.onApplySelection]). Poi lo stato della griglia si riallinea a [PickerUi.selected]: una scelta che il ViewModel rifiuta (un tetto)
+ *   non resta segnata.
+ * - **A un tocco** ([PickerRequest.allowMultiple] falso) la griglia non ha selezione propria: il tocco va al ViewModel e il segno lo disegna la cella.
+ * - **Gli elementi sono le posizioni** di [PickerItems] (gia' senza nascosti, filtrati a monte): nessuna copia degli id, la chiave e' l'id del media.
+ * - **TalkBack** legge la cella come prima («Foto, solo sul NAS») e il segno dell'engine («Selezionato, numero 2»); nessun nome di file.
+ */
 @Composable
 private fun PickerGrid(ui: PickerUi, request: PickerRequest, env: PickerEnv, actions: PickerActions, modifier: Modifier) {
   val items = ui.items
-  val state = rememberLazyGridState()
-  val selectionOrder = remember(ui.selected) { ui.selected.withIndex().associate { (i, id) -> id to (i + 1) } }
-  val dragSelection = remember { FluidSelectionState<MediaId>() }
+  val sections = remember(items) { listOf(FluidPreviewGridSection(key = PICKER_SECTION, title = null, items = PickerPositions(items.size))) }
+  val gridState = rememberFluidPreviewGridState(initialDensity = 0)
+  val multiple = request.allowMultiple
+  val selection = remember(multiple) { if (multiple) FluidSelectionState<String>() else null }
   val currentSelected by rememberUpdatedState(ui.selected)
+  val currentTap by rememberUpdatedState(actions.onTap)
   val currentApply by rememberUpdatedState(actions.onApplySelection)
   var previewId by remember { mutableStateOf<MediaId?>(null) }
+  // Cresce a ogni scelta passata al ViewModel: se la rifiuta (un tetto) [PickerUi.selected] non cambia, ma la griglia si riallinea lo stesso.
+  var echo by remember { mutableIntStateOf(0) }
 
-  LaunchedEffect(ui.selected) {
-    val dragKeys = (dragSelection.mode as? FluidSelectionMode.Explicit)?.keys.orEmpty()
-    if (dragKeys != ui.selected) {
-      dragSelection.clear()
-      for (id in ui.selected) dragSelection.select(id)
+  if (selection != null) {
+    // Il ViewModel decide: la griglia segue sempre la sua scelta, nell'ordine (il numero di ogni segno).
+    LaunchedEffect(selection, ui.selected, echo) {
+      val wanted = ui.selected.mapTo(LinkedHashSet()) { it.value }
+      val shown = (selection.mode as? FluidSelectionMode.Explicit)?.keys.orEmpty()
+      if (shown.toList() != wanted.toList()) {
+        selection.clear()
+        for (key in wanted) selection.select(key)
+      }
+    }
+    LaunchedEffect(selection) {
+      snapshotFlow { (selection.mode as? FluidSelectionMode.Explicit)?.keys }.collect { keys ->
+        if (keys == null) return@collect
+        val chosen = currentSelected
+        val desired = keys.mapTo(LinkedHashSet()) { MediaId(it) }
+        if (desired == chosen) return@collect
+        val changed = (desired - chosen) + (chosen - desired)
+        if (changed.size == 1) currentTap(changed.first()) else currentApply(desired)
+        echo++
+      }
     }
   }
-  LaunchedEffect(dragSelection, request.allowMultiple) {
-    if (!request.allowMultiple) return@LaunchedEffect
-    snapshotFlow { (dragSelection.mode as? FluidSelectionMode.Explicit)?.keys }.collect { keys ->
-      if (keys != null && keys != currentSelected) currentApply(keys)
-    }
-  }
 
-  ThumbnailWindow(state, items, env)
-  LazyVerticalGrid(
-    columns = GridCells.Adaptive(PickerDimens.CellMin),
-    state = state,
-    modifier = modifier.then(
-      if (request.allowMultiple) {
-        Modifier.fluidDragSelection(
-          selection = dragSelection,
-          gridState = state,
-          keyAt = { index -> if (index in 0 until items.size) items.idAt(index) else null },
-          enabled = true,
-          startWithLongPress = false,
-          inSelectionMode = true,
-        )
-      } else {
-        Modifier
-      },
-    ),
-    contentPadding = PaddingValues(GalleryDimens.GridGap),
-    horizontalArrangement = Arrangement.spacedBy(GalleryDimens.GridGap),
-    verticalArrangement = Arrangement.spacedBy(GalleryDimens.GridGap),
-  ) {
-    items(count = items.size, key = { items.idAt(it).value }) { position ->
+  BoxWithConstraints(modifier = modifier) {
+    val base = (maxWidth / PickerDimens.CellMin).toInt().coerceAtLeast(PickerDimens.MinColumns)
+    val columns = remember(base) { listOf(base, (base * 5 + 2) / 3, base * 3) }
+    val dense = gridState.density >= columns.lastIndex
+    ThumbnailWindow(gridState.gridState, items, env)
+    FluidPreviewGrid(
+      sections = sections,
+      itemKey = { position -> items.idAt(position).value },
+      modifier = Modifier.fillMaxSize(),
+      state = gridState,
+      columns = columns,
+      spacing = GalleryDimens.GridGap,
+      contentPadding = PaddingValues(GalleryDimens.GridGap),
+      selection = selection,
+      inSelectionMode = selection != null,
+      onItemClick = { position -> currentTap(items.idAt(position)) },
+      numbered = selection != null,
+      onItemLongPress = { position -> previewId = items.idAt(position) },
+    ) { position, selectedInGrid ->
       val id = items.idAt(position)
       PickerCell(
         items = items,
         position = position,
-        selected = id in ui.selected,
-        selectionOrder = if (request.allowMultiple) (selectionOrder[id] ?: 0) else null,
+        // A un tocco la griglia non ha selezione: lo stato e' quello del ViewModel, e il segno lo disegna la cella.
+        selected = if (selection != null) selectedInGrid else id in ui.selected,
+        ownMark = selection == null,
+        dense = dense,
         env = env,
-        onTap = actions.onTap,
-        onLongPress = { previewId = it },
       )
     }
   }
@@ -728,15 +754,29 @@ private fun PickerGrid(ui: PickerUi, request: PickerRequest, env: PickerEnv, act
   }
 }
 
+/** Le posizioni di [PickerItems] come lista, senza copiarle: la griglia ne legge una alla volta. */
+private class PickerPositions(override val size: Int) : AbstractList<Int>() {
+  override fun get(index: Int): Int {
+    if (index !in 0 until size) throw IndexOutOfBoundsException()
+    return index
+  }
+}
+
+private const val PICKER_SECTION = "picker"
+
+/**
+ * Il contenuto di una cella di [FluidPreviewGrid]: la miniatura (o il segnaposto), i segni di «solo sul NAS» e della durata. Il tocco, la
+ * pressione lunga e il segno della scelta sono della griglia; qui solo cio' che TalkBack legge della cella («Foto, solo sul NAS») e lo stato
+ * scelto, che si fondono nel nodo della griglia. Con [ownMark] (a un tocco) il segno lo disegna la cella, nello stesso angolo.
+ */
 @Composable
 private fun PickerCell(
   items: PickerItems,
   position: Int,
   selected: Boolean,
-  selectionOrder: Int?,
+  ownMark: Boolean,
+  dense: Boolean,
   env: PickerEnv,
-  onTap: (MediaId) -> Unit,
-  onLongPress: (MediaId) -> Unit,
 ) {
   val snapshot = items.snapshot
   val index = items.snapshotIndex(position)
@@ -754,18 +794,34 @@ private fun PickerCell(
     append(if (kind == MediaKind.VIDEO) video else photo)
     if (nasOnly) append(", ").append(onNas)
   }
-  GalleryMediaCell(
-    contentDescription = description,
-    selectionMode = true,
-    selected = selected,
-    selectionNumber = selectionOrder,
-    loaded = shown != null,
-    onClick = { onTap(id) },
-    onLongClick = { onLongPress(id) },
-    topEnd = if (nasOnly) ({ GalleryBadgeView(GalleryBadge.NasOnly) }) else null,
-    bottomEnd = if (kind == MediaKind.VIDEO) ({ GalleryBadgeView(GalleryBadge.VideoDuration(duration(snapshot.durationMsAt(index)))) }) else null,
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .semantics {
+        contentDescription = description
+        this.selected = selected
+      },
   ) {
+    GalleryPlaceholder(modifier = Modifier.matchParentSize(), active = shown == null)
     shown?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    if (selected) {
+      // La foto scelta si vela appena, come nel selettore di sistema: il segno resta quello che dice il numero.
+      Box(modifier = Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = PickerDimens.SelectedVeilAlpha)))
+    }
+    Box(modifier = Modifier.matchParentSize().padding(GalleryDimens.BadgeInset)) {
+      if (nasOnly) Box(Modifier.align(Alignment.TopEnd)) { GalleryBadgeView(GalleryBadge.NasOnly) }
+      // La durata in basso a sinistra: in basso a destra c'e' il segno della scelta. Alla densita' piu' fitta non c'e' spazio per tutti e due.
+      if (kind == MediaKind.VIDEO && !dense) {
+        Box(Modifier.align(Alignment.BottomStart)) { GalleryBadgeView(GalleryBadge.VideoDuration(duration(snapshot.durationMsAt(index)))) }
+      }
+    }
+    if (ownMark) {
+      FluidSelectionMark(
+        selected = selected,
+        onPhoto = true,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(PickerDimens.MarkInset),
+      )
+    }
   }
 }
 
@@ -998,16 +1054,16 @@ private fun PickerBusy(ui: PickerUi, env: PickerEnv, onCancel: () -> Unit) {
         previewPhoto?.let {
           Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        // TODO(Wave 3, MG-07): R36 ha corretto l'orologio della consegna: riattivare `FluidDeliveryThumbnailEffect(state = deliveryState, photo = previewPhoto, placeholder = ...)`
-        // non appena R36 rende `FluidDeliveryClock` (`FluidDeliveryLook.kt:242`) compatibile con l'idling dei test Compose (`withInfiniteAnimationFrameNanos`).
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)),
-          contentAlignment = Alignment.Center,
-        ) {
-          FluidSpinner(size = 24.dp, color = MaterialTheme.colorScheme.onPrimary)
-        }
+        // MG-07 (Wave 3, R36): la consegna animata dell'engine sulla miniatura dell'elemento in corso. Un tentativo per elemento: quando la
+        // preparazione passa al successivo, l'effetto riparte col suo stato. Senza avanzamento ("Rimuovi la posizione" spento) e' indeterminato.
+        val delivery = remember(activeId) { FluidDeliveryThumbnailState() }
+        val fraction = progress?.let { if (it.bytesTotal > 0) (it.bytesDone.toFloat() / it.bytesTotal).coerceIn(0f, 1f) else Float.NaN } ?: Float.NaN
+        LaunchedEffect(delivery, fraction) { delivery.updateProgress(fraction) }
+        FluidDeliveryThumbnailEffect(
+          state = delivery,
+          photo = previewPhoto,
+          placeholder = MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
       }
     } else {
       FluidSpinner(size = 32.dp)

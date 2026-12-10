@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.PhotoAlbum
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -46,9 +41,6 @@ import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryWall
 import dev.pampa.mycloudgallery.core.designsystem.grid.rememberGalleryGridCellStyle
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
-import dev.pampa.mycloudgallery.core.designsystem.instant.InstantBlock
-import dev.pampa.mycloudgallery.core.designsystem.instant.InstantShape
-import dev.pampa.mycloudgallery.core.designsystem.instant.instantSkeleton
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryProgressRing
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryProgressRingDefaults
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryRingPercent
@@ -69,9 +61,14 @@ import dev.pampa.mycloudgallery.feature.albums.ui.AlbumFigureState
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
 import dev.pampa.mycloudgallery.feature.albums.ui.SectionNote
 import dev.pampa.mycloudgallery.feature.albums.ui.StripRow
+import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
+import dev.antigravity.fluidengine.ui.fluid.icons.SearchOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.FolderOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
 
 // LA PAGINA DI UN ALBUM (Fase 7, P10; docs/fase7-progetto.md §1.5 `AlbumPageState`, D9, D21, D22, D39). In stile Foto: il titolo grande, sotto una riga
-// di fatti ("42 elementi · dal piu' recente"), le strisce (cosa e' in corso, cosa chiede un gesto, i permessi) **incolonnate in un gruppo**, poi la
+// di fatti ("42 elementi · dal piu' recente"), la testata fotografica (Wave 3, Cantiere 8: la copertina da bordo a bordo, le date, i membri di un
+// condiviso in un `FluidAvatarStack`; mentre carica, lo scheletro in `FluidSkeletonTile`), le strisce (cosa e' in corso, cosa chiede un gesto, i permessi) **incolonnate in un gruppo**, poi la
 // parete di foto. Il menu ⋮ e' un solo tasto da 48 dp in alto a destra, accanto alla freccia indietro: niente galleggia sopra le foto.
 // Solo componenti G2 (`FluidScreen`, gruppi lista, bottoni dell'engine; cella e menu del design system).
 
@@ -135,11 +132,22 @@ fun AlbumPageScreen(
   skeletonCells: Int? = null,
 ) {
   when (val page = ui.page) {
-    null -> if (skeletonCells != null && skeletonCells > 0) {
-      val columns = rememberFluidScreenMetrics().columns(minColumn = AlbumDimens.CellMin, spacing = GalleryWall.Gap, maxColumns = MaxColumns)
-      PlainPage(fallbackTitle, handlers, modifier, listState) { instantSkeleton(InstantShape.of(InstantBlock.Tiles(skeletonCells, columns)), "instant-album") }
-    } else {
-      PlainPage(fallbackTitle, handlers, modifier, listState) { item(key = "loading") { Text(stringResource(R.string.album_loading)) } }
+    null -> {
+      // Wave 3 (Cantiere 8): finche' l'album non e' letto, lo scheletro della testata e della griglia in `FluidSkeletonTile` (prima: lo scheletro
+      // generico dell'avvio istantaneo, o la riga "Apro l'album…"). Le tessere sono quante ne ha l'album se si sa ([skeletonCells]).
+      val metrics = rememberFluidScreenMetrics()
+      val columns = metrics.columns(minColumn = AlbumDimens.CellMin, spacing = GalleryWall.Gap, maxColumns = MaxColumns)
+      val cells = skeletonCells?.takeIf { it > 0 } ?: AlbumDimens.SkeletonCells
+      val loading = stringResource(R.string.album_loading)
+      FluidScreen(
+        title = fallbackTitle,
+        modifier = modifier,
+        onBack = handlers::onBack,
+        listState = listState,
+        metrics = metrics,
+        itemSpacing = GalleryWall.Gap,
+        contentMaxWidth = AlbumDimens.PageWidth,
+      ) { albumSkeleton(columns = columns, cells = cells, description = loading) }
     }
     is AlbumPageState.Ready -> ReadyPage(ui, page, thumbnails, handlers, modifier, listState)
     is AlbumPageState.Recomputing -> PlainPage(page.album.title, handlers, modifier, listState) { recomputing(page) }
@@ -162,7 +170,7 @@ private fun LazyListScope.recomputing(page: AlbumPageState.Recomputing) {
     } else {
       stringResource(R.string.album_recomputing_progress, GalleryNumbers.format(page.done), GalleryNumbers.format(page.total))
     }
-    AlbumFigureState(icon = Icons.Rounded.HourglassTop, title = stringResource(R.string.album_recomputing_title)) {
+    AlbumFigureState(icon = FluidIcons.HourglassTop, title = stringResource(R.string.album_recomputing_title)) {
       GalleryProgressRing(
         progress = fraction,
         modifier = Modifier.size(GalleryProgressRingDefaults.Card).semantics { contentDescription = spoken },
@@ -177,7 +185,7 @@ private fun LazyListScope.recomputing(page: AlbumPageState.Recomputing) {
 private fun LazyListScope.closed(page: AlbumPageState.Closed, handlers: AlbumPageHandlers) {
   item(key = "closed") {
     AlbumFigureState(
-      icon = Icons.Rounded.FolderOff,
+      icon = FluidIcons.FolderOff,
       title = stringResource(R.string.album_closed_title),
       detail = stringResource(R.string.album_closed_detail, page.notice.title) + page.notice.keptCopy?.let { " " + stringResource(R.string.album_closed_copy) }.orEmpty(),
     ) {
@@ -195,7 +203,7 @@ private fun LazyListScope.unavailable(reason: AlbumUnavailableReason, handlers: 
       AlbumUnavailableReason.LEFT -> R.string.album_unavailable_left_title to R.string.album_unavailable_left_detail
       AlbumUnavailableReason.NO_FAMILY -> R.string.album_unavailable_family_title to R.string.album_unavailable_family_detail
     }
-    AlbumFigureState(icon = Icons.Rounded.SearchOff, title = stringResource(title), detail = stringResource(detail)) {
+    AlbumFigureState(icon = FluidIcons.SearchOff, title = stringResource(title), detail = stringResource(detail)) {
       FluidButton(text = stringResource(R.string.album_back_to_list), onClick = handlers::onBackToList, style = FluidButtonStyle.Tinted)
     }
   }
@@ -229,7 +237,10 @@ private fun ReadyPage(
     onTap = { media -> if (ui.pickingCover) handlers.onPickCover(media) else handlers.onOpenItem(media) },
     onLong = handlers::onItemMenu,
   )
-  FollowGridWindow(listState, thumbnails, listOf(GridWindowSource("items", content.items, columns)))
+  // Wave 3 (Cantiere 8): la copertina della testata (solo se e' fra gli elementi visibili: fail-closed sui Nascosti) entra nella finestra del caricatore.
+  val heroCover = remember(album, content.items) { heroCoverOf(album, content.items) }
+  val heroRequest = remember(heroCover) { heroCover?.let { thumbnails.refs.request(it) } }
+  FollowGridWindow(listState, thumbnails, listOf(GridWindowSource("items", content.items, columns)), extra = listOfNotNull(heroRequest))
   // Fase 10 (P5, D16): da finestra estesa il menu offre "Apri in una nuova finestra" su questo album.
   val newWindow = rememberNewWindowEntry(stringResource(R.string.album_open_new_window)) { port -> port.openAlbum(album.id.value) }
   val moreLabel = stringResource(R.string.album_more)
@@ -254,6 +265,8 @@ private fun ReadyPage(
     },
   ) {
     galleryLargeFontSubtitleItem(pageSubtitle, fontScale)
+    // Wave 3 (Cantiere 8, «aperture fotografiche»): la testata con la copertina da bordo a bordo, le date e, se condiviso, i membri.
+    item(key = "hero", contentType = "hero") { AlbumHero(album = album, items = content.items, members = ui.members, thumbnails = thumbnails) }
     header(ui, strips, handlers, page.permissions != null)
     if (content.items.size == 0) {
       emptyAlbum(album, ui, handlers)
@@ -354,7 +367,7 @@ private fun LazyListScope.emptyAlbum(album: Album, ui: AlbumPageUi, handlers: Al
         else -> R.string.album_empty_title
       }
       // CU-23 (fase I): la forma comune dello stato vuoto (figura, titolo, i tasti); i tasti dicono che cosa si puo' fare, senza la frase.
-      GalleryFigureState(icon = Icons.Rounded.PhotoAlbum, title = stringResource(title), fill = false) {
+      GalleryFigureState(icon = FluidIcons.PhotoAlbum, title = stringResource(title), fill = false) {
         if (album is Album.Smart && AlbumAction.EDIT_RULES in ui.actions) {
           FluidButton(text = stringResource(R.string.album_action_edit_rules), onClick = { handlers.onAction(AlbumAction.EDIT_RULES) }, style = FluidButtonStyle.Tinted)
         }

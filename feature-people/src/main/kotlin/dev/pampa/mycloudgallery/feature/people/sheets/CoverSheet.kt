@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Face
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +27,8 @@ import dev.pampa.mycloudgallery.feature.people.contract.PeopleCrops
 import dev.pampa.mycloudgallery.feature.people.ui.CancelButton
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleDimens
 import dev.pampa.mycloudgallery.feature.people.ui.PersonAvatar
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
 // "SCEGLI COPERTINA" (Fase 8, P9; docs/fase8-progetto.md §2.6 "Copertina", D25, D28): i volti della persona (solo di media mostrabili) in una
 // griglia di avatar rotondi, dal piu' sicuro; un tocco sceglie. Le miniature si ritagliano al momento e non si salvano. In fondo "Usa
@@ -43,7 +43,7 @@ internal fun CoverSheet(choices: CoverChoicesUi?, crops: PeopleCrops, onPick: (F
   val title = stringResource(R.string.persone_cover_title)
   GalleryConfirmSheet(visible = choices != null, onDismissRequest = onDismiss, paneTitle = title) {
     GallerySheetScaffold(
-      icon = Icons.Rounded.Face,
+      icon = FluidIcons.Face,
       tone = GallerySheetTone.Brand,
       title = title,
       message = stringResource(R.string.persone_cover_message),

@@ -3,7 +3,6 @@ package dev.pampa.mycloudgallery.feature.people.page
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,16 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CallMerge
-import androidx.compose.material.icons.rounded.CallSplit
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.HowToReg
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -30,10 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.semantics
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
@@ -74,14 +62,23 @@ import dev.pampa.mycloudgallery.feature.people.ui.PeopleDimens
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleMessageBlock
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleText
 import dev.pampa.mycloudgallery.feature.people.ui.PersonAvatar
-import androidx.compose.material.icons.rounded.PersonOff
-import androidx.compose.material.icons.rounded.PersonSearch
-import androidx.compose.material.icons.rounded.HideImage
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleFigureState
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryInfoRow
+import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
+import dev.antigravity.fluidengine.ui.fluid.icons.Delete
+import dev.antigravity.fluidengine.ui.fluid.icons.Edit
+import dev.antigravity.fluidengine.ui.fluid.icons.Face
+import dev.antigravity.fluidengine.ui.fluid.icons.Visibility
+import dev.antigravity.fluidengine.ui.fluid.icons.VisibilityOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.CallMerge
+import dev.pampa.mycloudgallery.core.designsystem.icons.CallSplit
+import dev.pampa.mycloudgallery.core.designsystem.icons.HideImage
+import dev.pampa.mycloudgallery.core.designsystem.icons.PersonOff
+import dev.pampa.mycloudgallery.core.designsystem.icons.PersonSearch
 
 // LA PAGINA DI UNA PERSONA (Fase 8, P9; docs/fase8-progetto.md §1.5 `PersonPageState`, §2.6 "Pagina persona", D25). In stile Foto: in testa il volto
-// grande e rotondo con il nome (o l'invito "Aggiungi un nome") e il conto **sotto**; due bottoni da 50 dp ("Rinomina" e "Controlla le foto"),
+// grande e rotondo (Wave 3, Cantiere 8: il `FluidAvatar` di tutta l'app, piu' grande; le azioni nel menu ⋯, sotto il volto solo l'invito "Aggiungi un
+// nome" per chi non ce l'ha). Prima: due bottoni da 50 dp ("Rinomina" e "Controlla le foto"),
 // "Forse e' anche…" come righe di un gruppo, poi la parete di foto della persona (nell'ordine della Libreria, stesso viewer). Il resto delle azioni sta
 // nel menu ⋮ (un solo tasto da 48 dp accanto alla freccia): niente galleggia sulle foto. Una persona nascosta o dimenticata ha la sua pagina, senza
 // foto. Solo componenti G2.
@@ -133,7 +130,7 @@ internal fun PersonPageScreen(
     is PersonPageState.AllHidden -> Plain(titleOf(page.header), handlers, modifier, listState) {
       item(key = "all-hidden") {
         PeopleFigureState(
-          icon = Icons.Rounded.VisibilityOff,
+          icon = FluidIcons.VisibilityOff,
           title = stringResource(R.string.persone_all_hidden_title),
           why = stringResource(R.string.persone_all_hidden_detail),
           action = { FluidButton(text = stringResource(R.string.persone_back), onClick = handlers::onBack, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true) },
@@ -142,12 +139,12 @@ internal fun PersonPageScreen(
     }
     PersonPageState.Forgotten -> Plain(stringResource(R.string.persone_page_title_unknown), handlers, modifier, listState) {
       item(key = "forgotten") {
-        PeopleFigureState(icon = Icons.Rounded.PersonOff, title = stringResource(R.string.persone_forgotten_title), action = { FluidButton(text = stringResource(R.string.persone_back), onClick = handlers::onBack, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true) })
+        PeopleFigureState(icon = FluidIcons.PersonOff, title = stringResource(R.string.persone_forgotten_title), action = { FluidButton(text = stringResource(R.string.persone_back), onClick = handlers::onBack, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true) })
       }
     }
     PersonPageState.NotFound -> Plain(stringResource(R.string.persone_page_title_unknown), handlers, modifier, listState) {
       item(key = "not-found") {
-        PeopleFigureState(icon = Icons.Rounded.PersonSearch, title = stringResource(R.string.persone_not_found_title), action = { FluidButton(text = stringResource(R.string.persone_back), onClick = handlers::onBack, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true) })
+        PeopleFigureState(icon = FluidIcons.PersonSearch, title = stringResource(R.string.persone_not_found_title), action = { FluidButton(text = stringResource(R.string.persone_back), onClick = handlers::onBack, style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true) })
       }
     }
   }
@@ -198,7 +195,7 @@ private fun ReadyPage(
   val actions = rememberCellActions(page.view, stringResource(R.string.persone_cell_open), handlers::onOpenPhoto)
   FollowGridWindow(listState, thumbnails, "photos", page.view, columns)
   val moreLabel = stringResource(R.string.persone_more)
-  val moreActions = menuEntries(page.actions, handlers).toContextActions()
+  val moreActions = menuEntries(page.actions, handlers, unnamed = page.header.name == null).toContextActions()
   val pageSubtitle = PeopleText.photos(LocalContext.current.resources, page.header.count)
   val fontScale = LocalDensity.current.fontScale
   FluidScreen(
@@ -221,48 +218,49 @@ private fun ReadyPage(
     header(page, crops, handlers)
     proposals(page.proposals, crops, handlers)
     if (page.view.size == 0) {
-      item(key = "empty") { PeopleFigureState(icon = Icons.Rounded.HideImage, title = stringResource(R.string.persone_page_empty_title)) }
+      item(key = "empty") { PeopleFigureState(icon = FluidIcons.HideImage, title = stringResource(R.string.persone_page_empty_title)) }
     } else {
       peopleGrid("photos", page.view, columns, thumbnails, style, interaction, actions, handlers::onOpenPhoto)
     }
   }
 }
 
-/** Il volto grande, il nome (o l'invito) e i due bottoni. Ogni blocco ha il suo spazio: fra le foto la fessura e' una sola. */
+/** I segni delle prove sulla testata della pagina di una persona (Wave 3, Cantiere 8). */
+internal object PersonPageTags {
+  const val Header = "persona_testata"
+  const val Face = "persona_volto"
+}
+
+/**
+ * La testata (Wave 3, Cantiere 8, «aperture fotografiche»): **il volto grande**, centrato, nello stesso `FluidAvatar` di ogni altra persona
+ * dell'app; il nome e' il titolo della schermata e il conto il suo sottotitolo. Le azioni stanno tutte nel menu ⋯ (prima erano una fila di
+ * bottoni, «Rinomina» e «Controlla»): sotto il volto resta solo, per una persona senza nome, l'invito «Aggiungi un nome», l'unica cosa che le
+ * manca. Ogni blocco ha il suo spazio: fra le foto la fessura e' una sola.
+ */
 private fun LazyListScope.header(page: PersonPageState.Ready, crops: PeopleCrops, handlers: PersonPageHandlers) {
   item(key = "header") {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(vertical = PeopleDimens.BlockGap),
+      modifier = Modifier.fillMaxWidth().padding(vertical = PeopleDimens.BlockGap).testTag(PersonPageTags.Header),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(PeopleDimens.BlockGap),
     ) {
       // Il nome sta gia' nel titolo della schermata (che scorre via con la pagina): qui solo il volto, senza ripeterlo.
-      PersonAvatar(page.header.cover, crops, PeopleDimens.AvatarHeader, Modifier.size(PeopleDimens.AvatarHeader))
-      // Giro 1 (CU-12): tasti con l'icona e una parola, su una riga anche a 360 dp e col testo grande; la frase intera la dice TalkBack.
-      Row(horizontalArrangement = Arrangement.spacedBy(PeopleDimens.TightGap), modifier = Modifier.fillMaxWidth()) {
-        if (PersonAction.RENAME in page.actions) {
-          val unnamed = page.header.name == null
-          val spoken = stringResource(if (unnamed) R.string.persone_add_name else R.string.persone_rename)
-          FluidButton(
-            text = stringResource(if (unnamed) R.string.persone_button_name else R.string.persone_rename),
-            onClick = { handlers.onAction(PersonAction.RENAME) },
-            style = if (unnamed) FluidButtonStyle.Filled else FluidButtonStyle.Tinted,
-            size = FluidButtonSize.Large,
-            modifier = Modifier.weight(1f).semantics { contentDescription = spoken },
-            leading = { Icon(imageVector = Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(PeopleDimens.ButtonGlyph)) },
-          )
-        }
-        if (PersonAction.REVIEW in page.actions) {
-          val spoken = stringResource(R.string.persone_review)
-          FluidButton(
-            text = stringResource(R.string.persone_button_review),
-            onClick = { handlers.onAction(PersonAction.REVIEW) },
-            style = FluidButtonStyle.Tinted,
-            size = FluidButtonSize.Large,
-            modifier = Modifier.weight(1f).semantics { contentDescription = spoken },
-            leading = { Icon(imageVector = Icons.Rounded.HowToReg, contentDescription = null, modifier = Modifier.size(PeopleDimens.ButtonGlyph)) },
-          )
-        }
+      PersonAvatar(
+        face = page.header.cover,
+        crops = crops,
+        cropSize = PeopleDimens.AvatarHero,
+        modifier = Modifier.size(PeopleDimens.AvatarHero).testTag(PersonPageTags.Face),
+        name = page.header.name,
+        key = page.header.id.value,
+      )
+      if (page.header.name == null && PersonAction.RENAME in page.actions) {
+        FluidButton(
+          text = stringResource(R.string.persone_add_name),
+          onClick = { handlers.onAction(PersonAction.RENAME) },
+          style = FluidButtonStyle.Tinted,
+          size = FluidButtonSize.Medium,
+          leading = { Icon(imageVector = FluidIcons.Edit, contentDescription = null, modifier = Modifier.size(PeopleDimens.ButtonGlyph)) },
+        )
       }
     }
   }
@@ -283,7 +281,7 @@ private fun LazyListScope.proposals(list: List<MergeProposal>, crops: PeopleCrop
           // I1: il nome e il volto; quante foto ha lo dice la sua pagina.
           subtitle = "",
           onClick = { handlers.onOpenProposal(proposal) },
-          leading = { PersonAvatar(other.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow)) },
+          leading = { PersonAvatar(other.cover, crops, PeopleDimens.AvatarRow, Modifier.size(PeopleDimens.AvatarRow), name = other.name, key = other.id.value) },
           // Giro 1 (CU-12): il volto tondo da solo, senza la piastrella grigia dietro.
           leadingTile = false,
         )
@@ -299,7 +297,7 @@ private fun LazyListScope.hidden(header: PersonHeader, crops: PeopleCrops, handl
   ui.message?.let { message -> item(key = "message") { PeopleMessageBlock(message, handlers::onDismissMessage) } }
   item(key = "hidden") {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(PeopleDimens.BlockGap), modifier = Modifier.fillMaxWidth()) {
-      PersonAvatar(header.cover, crops, PeopleDimens.AvatarHeader, Modifier.size(PeopleDimens.AvatarHeader))
+      PersonAvatar(header.cover, crops, PeopleDimens.AvatarHero, Modifier.size(PeopleDimens.AvatarHero), name = header.name, key = header.id.value)
       // Giro 1 (CU-23): la figura e' il suo volto (sopra), poi il titolo; giro 2: il titolo e la «i» sono la riga comune (GalleryInfoRow), che apre
       // sotto che cosa vuol dire "nascosta" e lo dice a TalkBack.
       GalleryInfoRow(
@@ -323,24 +321,28 @@ private fun LazyListScope.hidden(header: PersonHeader, crops: PeopleCrops, handl
 private class MenuSpec(val action: PersonAction, @StringRes val label: Int, val icon: ImageVector, val destructive: Boolean = false)
 
 private val MenuSpecs = listOf(
-  MenuSpec(PersonAction.RENAME, R.string.persone_rename, Icons.Rounded.Edit),
-  MenuSpec(PersonAction.MERGE, R.string.persone_merge_with, Icons.Rounded.CallMerge),
-  MenuSpec(PersonAction.REVIEW, R.string.persone_review, Icons.Rounded.Face),
-  MenuSpec(PersonAction.SPLIT, R.string.persone_split, Icons.Rounded.CallSplit),
-  MenuSpec(PersonAction.SET_COVER, R.string.persone_set_cover, Icons.Rounded.Face),
-  MenuSpec(PersonAction.SMART_ALBUM, R.string.persone_smart_album, Icons.Rounded.AutoAwesome),
-  MenuSpec(PersonAction.HIDE, R.string.persone_hide, Icons.Rounded.VisibilityOff),
-  MenuSpec(PersonAction.UNHIDE, R.string.persone_show_again, Icons.Rounded.Visibility),
+  MenuSpec(PersonAction.RENAME, R.string.persone_rename, FluidIcons.Edit),
+  MenuSpec(PersonAction.MERGE, R.string.persone_merge_with, FluidIcons.CallMerge),
+  MenuSpec(PersonAction.REVIEW, R.string.persone_review, FluidIcons.Face),
+  MenuSpec(PersonAction.SPLIT, R.string.persone_split, FluidIcons.CallSplit),
+  MenuSpec(PersonAction.SET_COVER, R.string.persone_set_cover, FluidIcons.Face),
+  MenuSpec(PersonAction.SMART_ALBUM, R.string.persone_smart_album, FluidIcons.AutoAwesome),
+  MenuSpec(PersonAction.HIDE, R.string.persone_hide, FluidIcons.VisibilityOff),
+  MenuSpec(PersonAction.UNHIDE, R.string.persone_show_again, FluidIcons.Visibility),
 )
 
-private val ForgetSpec = MenuSpec(PersonAction.FORGET, R.string.persone_forget, Icons.Rounded.Delete, destructive = true)
+private val ForgetSpec = MenuSpec(PersonAction.FORGET, R.string.persone_forget, FluidIcons.Delete, destructive = true)
 
-/** Il menu ⋮: le azioni nell'ordine d'uso; "Dimentica" in fondo, dopo un'interruzione, col colore di errore. */
+/**
+ * Il menu ⋮: le azioni nell'ordine d'uso; "Dimentica" in fondo, dopo un'interruzione, col colore di errore. Wave 3 (Cantiere 8): e' il posto di
+ * tutte le azioni della persona (la testata ha solo il volto); per una persona senza nome la prima voce dice «Aggiungi un nome».
+ */
 @Composable
-private fun menuEntries(actions: Set<PersonAction>, handlers: PersonPageHandlers): List<GalleryMenuEntry> {
+private fun menuEntries(actions: Set<PersonAction>, handlers: PersonPageHandlers, unnamed: Boolean = false): List<GalleryMenuEntry> {
   val entries = ArrayList<GalleryMenuEntry>()
   for (spec in MenuSpecs.filter { it.action in actions }) {
-    entries += GalleryMenuEntry.Item(label = stringResource(spec.label), onClick = { handlers.onAction(spec.action) }, icon = spec.icon)
+    val label = if (spec.action == PersonAction.RENAME && unnamed) R.string.persone_add_name else spec.label
+    entries += GalleryMenuEntry.Item(label = stringResource(label), onClick = { handlers.onAction(spec.action) }, icon = spec.icon)
   }
   if (ForgetSpec.action in actions) {
     entries += GalleryMenuEntry.GroupBreak

@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryFigureState
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.NotificationImportant
 import androidx.compose.runtime.Composable
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
@@ -36,6 +33,9 @@ import dev.pampa.mycloudgallery.feature.settings.ui.FeedbackNote
 import dev.pampa.mycloudgallery.feature.settings.ui.Note
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
 import androidx.compose.runtime.getValue
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.pampa.mycloudgallery.core.designsystem.icons.Devices
+import dev.pampa.mycloudgallery.core.designsystem.icons.NotificationImportant
 
 @Composable
 internal fun DevicesRoute(
@@ -82,7 +82,7 @@ internal fun DevicesScreen(
       item {
         // Giro 2 della fase I (CS-17): la forma unica dello stato vuoto (figura e titolo); la frase dietro la «i» del componente.
         GalleryFigureState(
-          icon = Icons.Rounded.Devices,
+          icon = FluidIcons.Devices,
           title = stringResource(R.string.devices_empty_title),
           tone = GalleryIllustrationTone.Brand,
           fill = false,
@@ -96,7 +96,7 @@ internal fun DevicesScreen(
     // attivi) li dicono i gruppi qui sotto.
     item {
       SettingsStatusHeader(
-        icon = Icons.Rounded.Devices,
+        icon = FluidIcons.Devices,
         family = GalleryIconFamily.People,
         value = pluralStringResource(R.plurals.devices_active_value, state.activeCount, state.activeCount),
         status = if (state.requests.any { it.windowOpen }) GalleryIconStatus.Attention else null,
@@ -134,7 +134,7 @@ internal fun DevicesScreen(
             title = stringResource(R.string.devices_reissue),
             subtitle = stringResource(R.string.devices_reissue_detail),
             tone = FluidTone.Danger,
-            leading = { RowTile(Icons.Rounded.NotificationImportant, status = GalleryIconStatus.Problem, family = GalleryIconFamily.Danger) },
+            leading = { RowTile(FluidIcons.NotificationImportant, status = GalleryIconStatus.Problem, family = GalleryIconFamily.Danger) },
             leadingTile = false,
             onClick = onReissue,
           )
@@ -195,7 +195,7 @@ internal fun DevicesScreen(
           DescribedRow(
             title = stringResource(R.string.devices_convert_reports),
             detail = stringResource(R.string.devices_convert_reports_detail),
-            icon = Icons.Rounded.NotificationImportant,
+            icon = FluidIcons.NotificationImportant,
             tone = FluidTone.Warning,
             onClick = onConvertReports,
           )

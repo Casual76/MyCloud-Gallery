@@ -1,11 +1,11 @@
 package dev.pampa.mycloudgallery.feature.viewer.menu
 
 import android.content.res.Resources
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ImageSearch
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.viewer.R
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
 
 // La voce "Trova simili" del menu ⋮ del viewer (Fase 6, P8, docs/fase6-progetto.md D30, §1.5 "Azione Trova simili", E-Q14).
 // Il viewer non vede core-search ne' core-ai (Phase6ArchitectureTest): chiede a questa porta se la voce c'e', e quando la si sceglie
@@ -51,6 +51,6 @@ internal fun similarMenuEntries(
   onExplain: () -> Unit,
 ): List<GalleryMenuEntry> = when (availability) {
   SimilarAvailability.HIDDEN -> emptyList()
-  SimilarAvailability.AVAILABLE -> listOf(GalleryMenuEntry.Item(resources.getString(R.string.similar_find), onFind, Icons.Rounded.ImageSearch))
-  SimilarAvailability.EXPLAINED -> listOf(GalleryMenuEntry.Item(resources.getString(R.string.similar_find), onExplain, Icons.Rounded.ImageSearch))
+  SimilarAvailability.AVAILABLE -> listOf(GalleryMenuEntry.Item(resources.getString(R.string.similar_find), onFind, FluidIcons.ImageSearch))
+  SimilarAvailability.EXPLAINED -> listOf(GalleryMenuEntry.Item(resources.getString(R.string.similar_find), onExplain, FluidIcons.ImageSearch))
 }

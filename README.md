@@ -1,24 +1,37 @@
 # MyCloud Gallery
 
-Galleria Android privata per una famiglia di soli adulti, complementare a Samsung Gallery: foto del
-telefono e del NAS WD My Cloud EX2 Ultra in una sola libreria, backup automatico, ricerca sul
-dispositivo, nessun cloud di terzi e nessuna telemetria. Telefono e tablet.
+MyCloud Gallery riunisce in una sola libreria le foto e i video del dispositivo Android e del NAS di casa
+(WD My Cloud EX2 Ultra). Il backup salva i file sul NAS di famiglia. La ricerca e la lettura del testo
+nelle immagini funzionano sul dispositivo, senza inviare le foto a un servizio di indicizzazione.
 
-Stato: **Fasi 0-10 complete; beta in preparazione** (fase grafica ridotta e rilascio: `docs/fase-grafica-e-rilascio.md`; le decisioni sono in `docs/decisioni.md`, la sicurezza in `docs/sicurezza.md`). Cosa fa l'app, per fasi: oltre alla Fase 2 (rete e casa, sessione SMB verso il NAS, famiglia, QR, Impostazioni e
-Diagnostica) l'app mostra la **galleria del telefono**: Libreria (griglia della timeline su anni, mesi, giorni e tutte, con
-selezione, preferiti, nascosti ed eliminazione dal telefono), viewer (zoom, video, foto in movimento, informazioni) e Raccolte
-(Preferiti, Video, Screenshot, WhatsApp, Nascosti ed Eliminati di recente dietro lo sblocco). Tutto sul telefono, senza rete:
-il NAS nella Libreria e' la Fase 4 (`docs/fase4-progetto.md`). Con il **P11 della 4A** (milestone M1) i pacchetti P0–P10
-sono collegati nel grafo vero dell'app (`nas/NasGraph`): la scansione del NAS porta i media nella Libreria (data, presenza
-"solo NAS", miniature EXIF provvisorie), la preparazione produce le anteprime e le pubblica nell'indice della share, gli altri
-dispositivi sincronizzano l'indice e vedono le miniature senza preparare niente, il viewer apre gli originali dal NAS e
-"Scarica" li copia sul telefono. Nessuna operazione sui media del NAS (D1): le scritture sono solo nell'area dell'app
-(`.mycloudgallery/`), e nella 4A solo nelle share di prova (D31). Con la **4B** (P0-B, P12–P16) il NAS si **organizza**: da
-Raccolte → "Sul NAS" si sfogliano le Cartelle NAS, si crea, rinomina, sposta (anche fra area privata e comune) ed elimina nel
-cestino del NAS per 30 giorni, si ripristina da "Eliminati di recente del NAS", si guardano Spazio NAS e Operazioni in corso con
-"Ferma"; dal viewer "Sposta", "Rinomina" ed "Elimina…" per un media del NAS. Le operazioni lunghe continuano anche uscendo
-dall'app (lavoro avviato dall'utente, UIDT, con notifica di avanzamento e "Ferma"); preferiti, nascosti e impostazioni personali
-viaggiano fra i dispositivi dello stesso account, nella sua area privata.
+**Su questo ramo:** migrazione a [Fluid Engine 4.0 R36](engine.properties), ancora in verifica.
+L’ultima versione pubblicata è indicata nel [registro delle versioni](release/versions.txt).
+Per lo stato delle prove e i limiti noti vedi [STATO.md](STATO.md).
+
+## Cosa puoi fare
+
+- **Libreria e ricerca.** Scorri per data, filtra per posizione delle copie o tieni premuta l’icona
+  dell’app e scegli «Cerca foto». Puoi aprire le Impostazioni anche senza concedere l’accesso alle foto.
+- **Backup e spazio.** Scegli le cartelle da salvare, segui le copie in Trasferimenti e usa «Libera spazio»
+  dopo la verifica della copia sul NAS. Dal cestino del NAS puoi ripristinare i file per 30 giorni.
+- **Foto e video.** Ingrandisci una foto, leggi il testo in italiano e inglese, ritaglia o annota
+  un’immagine e confronta la modifica con l’originale. Sul tablet puoi affiancare il visore alla griglia.
+- **Condivisione.** Scegli foto anche dal NAS nelle app che usano il selettore di Android. Nella
+  direzione opposta, condividi verso MyCloud Gallery e scegli dove salvarle prima del caricamento.
+- **Aspetto.** Imposta tema, accento e intensità del vetro. Con «Nero assoluto» lo sfondo è nero
+  e la parte alta mantiene una lieve tinta del colore scelto.
+
+## Video
+
+Le clip mostrano la build di prova del 10 dicembre con immagini sintetiche. Le prime tre sono
+registrate sul Galaxy Tab S9; l’ultima usa un emulatore per non mostrare contatti personali.
+
+| Operazione | Durata |
+|---|---:|
+| [Scorrere una libreria di 100.000 elementi](docs/video/libreria-scorrimento-rapido.mp4) | 7 s |
+| [Aprire una foto, ingrandirla e passare alla successiva](docs/video/viewer-apertura-zoom.mp4) | 6 s |
+| [Scegliere Nero assoluto, accento e intensità del vetro](docs/video/aspetto-nero-assoluto.mp4) | 17 s |
+| [Inviare una foto a un’app recente](docs/video/invio-rapido-emulatore.mp4) | 11 s |
 
 ## Verifica in un comando
 
@@ -36,10 +49,9 @@ Esegue, in ordine, e finisce con un riepilogo OK/FAIL (codice di uscita 0 solo s
    sono `testDebugUnitTest` e `lintDebug` dei soli moduli della galleria (l'engine ha la sua CI);
    `assembleRelease` esegue anche `verifyReleaseManifest` (vedi sotto);
 6. ogni modulo ha eseguito almeno un test e nessuno e' fallito;
-7. ispezione dell'**APK di release** con aapt2: non debuggable, backup escluso, nessun componente
-   esportato oltre quelli ammessi (la launcher e il JobService di WorkManager, solo con
-   `BIND_JOB_SERVICE`; ogni `*JobService`, anche quello delle operazioni lunghe sui file del NAS della 4B, deve avere
-   `BIND_JOB_SERVICE`), nessun codice solo-debug dentro;
+7. ispezione dell'**APK di release** con aapt2: non debuggable, backup di sistema escluso, nessun componente
+   esportato fuori dall’[elenco ammesso](gradle/verify-release-manifest.gradle), permesso `BIND_JOB_SERVICE`
+   su ogni `*JobService`, nessun codice riservato alla build di debug;
 8. nessuna classe di un package `testing` (i fake dei contratti) nel dex dell'APK di release.
 
 `-SkipGradle` salta i passi 5-8 (controllo statico, pochi secondi). `-NoDaemon` non lascia Gradle residente.
@@ -84,7 +96,7 @@ Package base `dev.pampa.mycloudgallery`, namespace `dev.pampa.mycloudgallery.<mo
 | `:feature-backup` | Fase 5A e 5B: impostazioni e pagina Backup, primo backup, stato nel piede e nel viewer; nella 5B Versioni, "Libera spazio", "Da decidere". Stati e contratti, composable con i soli componenti G2. **Cieca a `core-nas` e `core-nasops`** | backup (contratti), library, imaging, designsystem |
 | `:feature-integrations` | Fase 5B: selettore per le altre app (`PickerActivity`), provider di documenti (`MediaDocumentsProvider`), ricezione delle condivisioni ("Salva sul NAS"), sessioni di "Modifica con…", condivisione senza posizione. **Cieca a `core-nas` e `core-nasops`** | backup, library, imaging, mediastore (contratti), designsystem |
 | `:core-models` | Fase 6: catalogo dei modelli fissato nell'app (id, dimensione, SHA-256), sorgenti (NAS, HTTPS, cartella dal PC), scaricamento con ripresa, verifica a ogni caricamento, spazio e rimozione, copia sul NAS. **L'unico modulo dell'app che apre connessioni HTTPS** (pacchetto `download/https/`, solo host ammessi) | common, model, trust (`SharePath`, `NasLayout`, `NasFileSystem`), nas (lettura; pubblicazione esclusiva nella propria cartella), rules. **Non vede** index, ai, search, database |
-| `:core-ai` | Fase 6: motori on-device (vettori di testo e immagini con LiteRT-LM; OCR con ML Kit solo con la lettura del testo attiva; ritaglio del soggetto con MagicTouch su LiteRT) e calcolo AI (unita', prenotazioni, buffer degli indicizzatori, ripresa, pubblicazione). **L'unico modulo che vede `litertlm`, `litert` e ML Kit** | common, model, trust, index (contratti), prepare (solo per i media del telefono), models (solo `ModelFiles`), rules. **Non vede** nas (i byte del NAS arrivano dalle porte di core-index), nasops, backup, search |
+| `:core-ai` | Fase 6: motori on-device (vettori di testo e immagini con LiteRT-LM; OCR offline con Tesseract 5 tramite `engine-viewer-ocr`; ritaglio del soggetto con MagicTouch su LiteRT) e calcolo AI (unita', prenotazioni, buffer degli indicizzatori, ripresa, pubblicazione). **L'unico modulo che vede `litertlm`, `litert` e `engine-viewer-ocr`** | common, model, trust, index (contratti), prepare (solo per i media del telefono), models (solo `ModelFiles`), rules. **Non vede** nas (i byte del NAS arrivano dalle porte di core-index), nasops, backup, search |
 | `:core-search` | Fase 6: indice locale (vettori e testo), analizzatore delle query italiane, fusione e soglie di convinzione, "Trova simili", copertura, cronologia. **Nessuna rete, nessun NAS** | common, model, database (porte), library, places, ai (solo contratti). **Non vede** nas, index, models, prepare, nasops, backup |
 | `:feature-search` | Fase 6: schermata Cerca e pagina Ricerca e modelli. Stati e contratti, composable con i soli componenti G2. **Cieca a `core-nas`, `core-index`, `core-nasops`, `core-backup`** | search, library, imaging, designsystem; ai e models solo nei contratti di stato |
 | `:core-albums` | Fase 7: album personali (manuali e smart, nei dati personali), regole degli album smart, viaggi ed eventi con la "casa" solo locale, replica, fusione e permessi degli album condivisi, orchestratore della condivisione e del "Riporta" (diario proprio). **Non sposta, non carica, non cancella da se'**: porte sue (`AlbumMover`, `AlbumUploader`, `SafeCopyRequester`, `AlbumPublisher`) legate da `:app`, solo con una `ShareConfirmation` emessa dal foglio | common, model, library (viste e visibilita'), trust (`NasFileSystem` solo in `shared/`), database, personal, places, search (solo contratti). **Non vede** nasops, backup, nas, nasmedia, index, ai, models, rete |
@@ -139,8 +151,8 @@ scrive i contratti, i null-object e i fake). Le regole:
   pacchetto ha `NoNetworkSourcesTest`, e un test d'architettura prova che nessun altro nomina un client HTTP o TLS (`javax.net.ssl`,
   `java.net.URL`, le `URLConnection`, i socket SSL, le librerie di rete; i socket verso il NAS di `core-network` e `core-nas` restano).
   Il resto dell'app riceve solo `ModelManager` e `ModelFiles`;
-- `litertlm`, `litert` e ML Kit compaiono **solo** nel `build.gradle` di `core-ai`, e `com.google.mlkit` (con `MlKit.initialize`) solo
-  in `core-ai/.../ocr/`, dietro il cancello della lettura del testo (spenta di default);
+- `core-ai` integra LiteRT e il lettore di testo di `engine-viewer-ocr`. I modelli italiano e inglese sono
+  inclusi nell’app. ML Kit e DataTransport non fanno più parte della build;
 - `core-search` e `feature-search` non vedono ne' rete ne' NAS: `core-search` non vede `core-models`, `core-index` ne' `core-nas`, e
   `feature-search` non vede `core-nas`, `core-index`, `core-nasops` ne' `core-backup`;
 - `feature-viewer` non vede `core-ai` ne' `core-search`: il testo dal vivo e il ritaglio passano da porte sue, che `:app` lega;
@@ -452,9 +464,9 @@ ricerca/album(P10)-> PeopleBridge (ricerca per persona, regola Persone degli sma
   l'altro account non vede niente, «Disattiva e cancella» con un dispositivo spento che torna, azzeramento completo), `FacesFenceSourcesTest`,
   `AppFacesWriteGateTest`, `Phase8DiagCatalogTest`, `FacesWorkSchedulingTest`, `FacesStageWatchTest` e i test del registro dei Nascosti sul codice legato.
 
-Il Fluid Engine e' in `engine/` (submodule, agganciato al tag **engine-2.13.1**); entrano nel build solo
-`engine-foundation` e `engine-ui`. Per aggiungerne altri: `engine\tools\engine-install.ps1 -AppRoot . -Modules
-engine-ui,engine-storage` (e rigenerare i checksum).
+Fluid Engine è il submodule `engine/`. Il commit e l’elenco dei moduli inclusi sono in
+[`engine.properties`](engine.properties). Dopo il clone esegui `git submodule update --init --recursive`:
+per riprodurre la build serve il commit registrato nel ramo, non la punta del ramo del motore.
 
 ## SDK e toolchain
 
@@ -594,5 +606,5 @@ l'SDK 36 richiede Java 21.
 
 MyCloud Gallery e' software libero: si distribuisce con la **GNU General Public License, versione 3**
 (file `LICENSE`), e chi riceve l'APK ha diritto ai sorgenti completi, con la stessa licenza. Viene dal
-Fluid Engine 3.0, che contiene codice GPL-3.0 di LibrePods (`engine/LICENSES/LibrePods.md`); le licenze
+Fluid Engine 4.0, che contiene codice GPL-3.0 di LibrePods (`engine/LICENSES/LibrePods.md`); le licenze
 delle librerie e delle opere dentro l'engine sono nella pagina Impostazioni -> Informazioni e licenze.

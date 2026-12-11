@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,12 +23,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.imaging.testing.FakePlaceholderCache
@@ -102,13 +106,13 @@ class LibraryTabTest {
     override val canDeleteFromPhone: Boolean get() = true
   }
 
-  private fun show(state: LibraryTabState) {
+  private fun show(state: LibraryTabState, onOpenSettings: () -> Unit = {}) {
     composeRule.showThemed {
       LibraryTab(
         contentPadding = PaddingValues(bottom = 96.dp),
         backdropOut = {},
         onOpenViewer = {},
-        onOpenSettings = {},
+        onOpenSettings = onOpenSettings,
         state = state,
       )
     }
@@ -151,6 +155,32 @@ class LibraryTabTest {
     assertThat(commands.calls).isEmpty()
     composeRule.onNodeWithText("Consenti accesso").performClick()
     assertThat(commands.calls).containsExactly("access")
+  }
+
+  @Test
+  fun senzaPermessoIlMenuVistaApreLeImpostazioniSenzaChiedereAccesso() {
+    val commands = RecordingCommands()
+    var openings = 0
+    val state = syntheticLibraryState(count = 100, commands = commands)
+    show(state) { openings++ }
+    composeRule.onNodeWithContentDescription("Vista").assertIsDisplayed()
+    composeRule.onNodeWithContentDescription("Seleziona").assertIsDisplayed()
+    composeRule.runOnIdle {
+      (state.phone as MutableStateFlow<LibraryPhoneStatus>).value = LibraryPhoneStatus(access = MediaAccess.NONE)
+    }
+
+    composeRule.onNodeWithText("Consenti accesso").assertIsDisplayed()
+    composeRule.onNodeWithContentDescription("Seleziona").assertDoesNotExist()
+    composeRule.onNodeWithContentDescription("Vista").assertIsDisplayed().assertIsEnabled()
+      .performSemanticsAction(SemanticsActions.OnClick)
+    val settings = composeRule.onNodeWithText("Impostazioni").assertIsEnabled()
+    composeRule.onNodeWithText("Anni").assertDoesNotExist()
+    assertThat(openings).isEqualTo(0)
+    settings.performSemanticsAction(SemanticsActions.OnClick)
+    composeRule.waitForIdle()
+
+    assertThat(openings).isEqualTo(1)
+    assertThat(commands.calls).isEmpty()
   }
 
   @Test
@@ -348,6 +378,14 @@ class LibraryTabTest {
     composeRule.onAllNodesWithText("Nascondere $groupSize elementi?").onFirst().assertExists()
     composeRule.onAllNodesWithText("tutto il gruppo", substring = true).onFirst().assertExists()
     assertThat(hidden).hasSize(1)
+    composeRule.runOnIdle { state.grid.stopSelecting() }
+    composeRule.waitForIdle()
+    composeRule.onAllNodesWithText("Nascondere", substring = true).assertCountEquals(0)
+    assertThat(hidden).containsExactly(setOf(single))
+    composeRule.onNodeWithContentDescription("Seleziona").performClick()
+    composeRule.runOnIdle { state.grid.selection.toggle(coverId) }
+    composeRule.onNodeWithContentDescription("Nascondi").performClick()
+    composeRule.waitForIdle()
     composeRule.onAllNodesWithText("Nascondi").onFirst().performClick()
     composeRule.waitForIdle()
     assertThat(hidden).containsExactly(setOf(single), setOf(coverId)).inOrder()

@@ -74,8 +74,14 @@ sealed interface FiveBSheet {
     val offerTrash: Boolean = false,
     val isVideo: Boolean = false,
     /** FAB-7: il foglio e' stato aperto dalla selezione della Libreria: chi la tiene aperta aspetta di sapere se l'utente e' andato avanti. */
-    val fromSelection: Boolean = false,
-  ) : FiveBSheet
+    val selectionRequest: SelectionRequest? = null,
+  ) : FiveBSheet {
+    data class SelectionRequest(val taskId: Int, val revision: Long)
+
+    val fromSelection: Boolean get() = selectionRequest != null
+
+    fun forWindow(taskId: Int?): PhoneOnly? = takeIf { selectionRequest == null || selectionRequest.taskId == taskId }
+  }
 }
 
 /**
@@ -196,11 +202,22 @@ class FiveBUi(
   // --- Fogli alla radice -------------------------------------------------------------------------------------------------------
 
   private val sheetFlow = MutableStateFlow<FiveBSheet?>(null)
+  private var selectionSheetRevision = 0L
 
   val sheet: StateFlow<FiveBSheet?> = sheetFlow.asStateFlow()
 
   fun dismissSheet() {
     sheetFlow.value = null
+  }
+
+  fun dismissPhoneSheet(shown: FiveBSheet.PhoneOnly) {
+    sheetFlow.compareAndSet(shown, null)
+  }
+
+  private fun dismissSelectionSheet(revision: Long) = synchronized(this) {
+    if (selectionSheetRevision == revision) selectionSheetRevision++
+    val shown = sheetFlow.value
+    if (shown is FiveBSheet.PhoneOnly && shown.selectionRequest?.revision == revision) dismissPhoneSheet(shown)
   }
 
   /**
@@ -215,12 +232,19 @@ class FiveBUi(
    * quanti non sono ancora al sicuro, "Prima mettilo al sicuro" (preselezionata, E-D14) o "Togli solo quelli gia' al sicuro" (che apre "Libera
    * spazio" con quelli), e per i media che non sono sul NAS il cestino di Android dopo l'avviso (LS-1). Niente si toglie da qui.
    */
-  fun deleteFromPhoneSafely(ids: Set<MediaId>) {
-    if (ids.isEmpty()) return
+  fun deleteFromPhoneSafely(ids: Set<MediaId>, taskId: Int): () -> Unit {
+    if (ids.isEmpty()) return {}
+    val revision = synchronized(this) { ++selectionSheetRevision }
     scope.launch {
       val video = ids.size == 1 && catalog()?.media(ids.first())?.kind == MediaKind.VIDEO
-      sheetFlow.value = FiveBSheet.PhoneOnly(ids, offerTrash = true, isVideo = video, fromSelection = true)
+      synchronized(this@FiveBUi) {
+        if (revision == selectionSheetRevision) {
+          val request = FiveBSheet.PhoneOnly.SelectionRequest(taskId, revision)
+          sheetFlow.value = FiveBSheet.PhoneOnly(ids, offerTrash = true, isVideo = video, selectionRequest = request)
+        }
+      }
     }
+    return { dismissSelectionSheet(revision) }
   }
 
   private val phoneSheetProceededFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)

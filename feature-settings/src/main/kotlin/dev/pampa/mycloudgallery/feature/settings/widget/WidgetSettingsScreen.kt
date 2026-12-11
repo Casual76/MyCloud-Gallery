@@ -30,7 +30,7 @@ import dev.pampa.mycloudgallery.core.designsystem.a11y.GalleryFluidSelect
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
-import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -206,7 +206,7 @@ internal fun WidgetEntryRow(summary: WidgetEntrySummary, onClick: () -> Unit) {
     title = title,
     // I3 (fase I): a destra ogni quanto cambia; che cosa mostra lo dice la pagina (e TalkBack nel nome della riga).
     subtitle = "",
-    badge = { RowValue(stringResource(entryPeriod(summary.period))) },
+    labels = { RowStatus(stringResource(entryPeriod(summary.period))) },
     modifier = Modifier.semantics {
       contentDescription = title + ", " + content + ", " + period
     },

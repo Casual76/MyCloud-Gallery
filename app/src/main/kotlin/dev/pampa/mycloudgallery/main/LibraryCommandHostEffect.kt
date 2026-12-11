@@ -56,6 +56,8 @@ internal fun LibraryCommandHostEffect(commands: LibraryCommands, onAccessChanged
   }
   val host = remember(context) {
     object : LibraryCommandHost {
+      override val taskId = context.findActivity()?.taskId
+
       override fun requestMediaAccess() = request(mediaPermissions() + Manifest.permission.ACCESS_MEDIA_LOCATION, full = mediaPermissions())
 
       override fun requestMediaLocation() = request(arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION), full = arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION))

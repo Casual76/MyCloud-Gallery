@@ -14,7 +14,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
-import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import dev.pampa.mycloudgallery.feature.settings.ui.toneMark
 import java.util.Optional
 import javax.inject.Inject
@@ -73,7 +73,7 @@ internal fun MapEntryRow(summary: MapEntrySummary?, onClick: () -> Unit) {
     title = stringResource(R.string.settings_map),
     // I3 (fase I): lo stato e' un valore corto a destra («Accesa», «Spenta»).
     subtitle = "",
-    badge = { RowValue(MapEntryTexts.subtitleOf(LocalContext.current, summary)) },
+    labels = { RowStatus(MapEntryTexts.subtitleOf(LocalContext.current, summary)) },
     tone = mapEntryTone(summary),
     leading = { RowTile(FluidIcons.Map, status = toneMark(mapEntryTone(summary))) },
     leadingTile = false,

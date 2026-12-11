@@ -62,7 +62,7 @@
   <string name="integrations_picker_notice_nothing">Nessuno degli elementi scelti è disponibile adesso.</string>
   <string name="integrations_picker_notice_no_location_removed">Questo file non si può condividere senza posizione: l’ho tolto dalla scelta e non ho consegnato niente. Tocca “Scegli” per consegnare gli altri, oppure spegni “Rimuovi la posizione” in Impostazioni → Condivisioni.</string>
   <string name="integrations_picker_notice_no_location_format">Un file scelto non si può condividere senza posizione e non ho consegnato niente. Togli i file che non vanno, oppure spegni “Rimuovi la posizione” in Impostazioni → Condivisioni.</string>
-  <string name="integrations_picker_notice_no_location_space">Non c’è abbastanza spazio libero sul telefono per togliere la posizione dai file scelti: non ho consegnato niente. Libera spazio o scegline meno.</string>
+  <string name="integrations_picker_notice_no_location_space">Non c’è abbastanza spazio libero sul dispositivo per togliere la posizione dai file scelti: non ho consegnato niente. Libera spazio o scegline meno.</string>
   <string name="integrations_picker_notice_no_location_big">I file scelti sono troppi o troppo grandi per togliere la posizione tutti insieme: non ho consegnato niente. Scegline meno.</string>
   <string name="integrations_picker_notice_no_location_gone">Un file scelto non è più disponibile: l’ho tolto dalla scelta e non ho consegnato niente. Tocca “Scegli” per consegnare gli altri.</string>
   <string name="integrations_picker_notice_no_location_failed">Non sono riuscito a togliere la posizione dai file scelti: non ho consegnato niente. Riprova.</string>

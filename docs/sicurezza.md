@@ -391,6 +391,11 @@ Ogni riga: minaccia, contromisura, dove si realizza nel piano, come si verifica.
 
 ### 4-bis. Permessi Android sensibili
 
+Con il permesso foto negato, «Vista» permette di raggiungere le Impostazioni, senza aprire il selettore di sistema
+né avviare una richiesta di autorizzazione. La scorciatoia «Cerca foto» non concede accesso ai media: la finestra
+principale serve la richiesta dopo il blocco dell’app. L’azione chiude l’eventuale selezione e apre la ricerca,
+senza condividere o modificare i file selezionati.
+
 | Permesso | Perché serve | Quando si chiede | Note |
 |---|---|---|---|
 | Lettura di foto e video (anche "foto selezionate") | Libreria del telefono e backup | Onboarding, passo 9; dalla Fase 3 anche dalla Libreria ("Consenti accesso", "Consenti tutto"), solo da un tocco dell'utente | Con "foto selezionate" l'app lavora in modalità limitata e non deduce cancellazioni (E-P1). Lo stato si rilegge ogni volta. |

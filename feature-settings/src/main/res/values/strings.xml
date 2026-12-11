@@ -48,7 +48,7 @@
 
   <!-- L'apertura della pagina principale -->
   <string name="hero_none_value">Nessuna</string>
-  <string name="hero_none_title">Nessuna famiglia su questo telefono</string>
+  <string name="hero_none_title">Nessuna famiglia configurata</string>
   <string name="hero_none_detail">Compare a configurazione finita.</string>
   <string name="hero_stale_title">Il registro potrebbe essere vecchio</string>
   <string name="hero_inactive_value">Fermo</string>

@@ -403,7 +403,7 @@ class GalleryGraph(
     /** 5B I3 (G2): il backup e' attivo, e "Elimina dal telefono" della selezione passa dal foglio "Prima mettilo al sicuro". Letto al tocco. */
     val backupActive: () -> Boolean = { false },
     /** 5B I3: apre il foglio "Prima mettilo al sicuro" per i media della selezione con una copia sul telefono. */
-    val deleteFromPhoneSafely: (Set<MediaId>) -> Unit = {},
+    val deleteFromPhoneSafely: (Set<MediaId>, Int) -> (() -> Unit)? = { _, _ -> null },
     /** FAB-7: l'utente e' andato avanti dal foglio aperto dalla selezione ("Continua", il cestino), non l'ha chiuso: la Libreria chiude la selezione. */
     val phoneSheetProceeded: Flow<Unit> = emptyFlow(),
     // Ultimo, come prima: chi lo passa come lambda finale non cambia.

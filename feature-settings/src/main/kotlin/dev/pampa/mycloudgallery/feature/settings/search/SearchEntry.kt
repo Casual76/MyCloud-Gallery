@@ -1,7 +1,7 @@
 package dev.pampa.mycloudgallery.feature.settings.search
 
 import android.content.Context
-import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,7 +91,7 @@ internal fun SearchEntryRow(summary: SearchEntrySummary?, onClick: () -> Unit) {
     tone = tone,
     leading = { RowTile(FluidIcons.ImageSearch, status = toneMark(tone)) },
     leadingTile = false,
-    badge = value?.let { v -> { RowValue(v) } },
+    labels = value?.let { v -> { RowStatus(v) } },
     onClick = onClick,
     modifier = Modifier.semantics { contentDescription = "$title. $spoken" },
   )

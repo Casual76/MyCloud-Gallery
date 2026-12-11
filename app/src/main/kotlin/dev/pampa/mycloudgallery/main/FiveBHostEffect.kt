@@ -135,13 +135,12 @@ internal fun FiveBHostEffect(ui: FiveBUi?, nav: NavController) {
     onDismiss = ui::dismissSheet,
     mode = (current as? FiveBSheet.Correction)?.mode ?: CorrectionMode.ALL,
   )
-  val phoneOnly = current as? FiveBSheet.PhoneOnly
+  val phoneOnly = (current as? FiveBSheet.PhoneOnly)?.forWindow(context.findActivity()?.taskId)
   val fromSelection = phoneOnly?.fromSelection == true
   PhoneOnlySheetHost(
     ids = phoneOnly?.ids,
-    onDismiss = ui::dismissSheet,
+    onDismiss = { phoneOnly?.let(ui::dismissPhoneSheet) },
     onFree = { filter ->
-      ui.dismissSheet()
       ui.openFreeSpace(filter.selection)
       // FAB-7: l'utente e' andato avanti (non ha chiuso il foglio): la selezione della Libreria, se e' lei che l'ha aperto, si chiude.
       if (fromSelection) ui.phoneSheetContinued()

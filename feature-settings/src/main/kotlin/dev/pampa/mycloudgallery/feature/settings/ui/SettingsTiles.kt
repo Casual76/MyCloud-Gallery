@@ -66,13 +66,18 @@ internal fun toneMark(tone: dev.antigravity.fluidengine.ui.theme.FluidTone): Gal
 /** Il valore corto a destra di una riga: uno stato («Attiva», «Ogni 3 h», il nome di una cartella), mai una descrizione. */
 @Composable
 internal fun RowValue(text: String) {
+  RowStatus(text, modifier = Modifier.widthIn(max = SettingsDimens.ValueMaxWidth), maxLines = 1)
+}
+
+@Composable
+internal fun RowStatus(text: String, modifier: Modifier = Modifier, maxLines: Int = 2) {
   Text(
     text = text,
     style = MaterialTheme.typography.bodyMedium,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
-    maxLines = 1,
+    maxLines = maxLines,
     overflow = TextOverflow.Ellipsis,
-    modifier = Modifier.widthIn(max = SettingsDimens.ValueMaxWidth),
+    modifier = modifier,
   )
 }
 

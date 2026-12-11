@@ -224,9 +224,9 @@ internal class PositionKeeper(private var saved: SavedGridPosition?) {
 internal class SelectionKeeper(private var saved: SavedSelection?) {
   suspend fun restoreWhenReady(grid: MediaGridState) {
     val selection = saved ?: return
-    snapshotFlow { grid.view.size }.first { it > 0 }
+    snapshotFlow { grid.view.size > 0 || grid.selectionDismissals != 0 }.first { it }
     saved = null
-    grid.restoreSelection(selection)
+    if (grid.selectionDismissals == 0 && !grid.selecting) grid.restoreSelection(selection)
   }
 }
 

@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
  * fanno niente (mai una richiesta senza un tocco dell'utente e senza un'activity).
  */
 interface LibraryCommandHost {
+  val taskId: Int? get() = null
+
   fun requestMediaAccess()
 
   fun requestMediaLocation()
@@ -168,10 +170,18 @@ class AppLibraryCommands(
   // dal foglio "Prima mettilo al sicuro" della 5B, lo stesso del viewer. Backup spento o non legato: il foglio di sempre della Libreria.
   override val deletesThroughSafeSheet: Boolean get() = gallery.intents.canTrash && gallery.fiveB?.backupActive?.invoke() == true
 
+  private var dismissDelete: (() -> Unit)? = null
+
   override fun deleteFromPhoneSafely(ids: Set<MediaId>) {
+    val taskId = host?.taskId ?: return
     // Difesa in profondita': solo i media con una copia sul telefono (GA-8), come il foglio di sempre.
     val onPhone = onPhone(ids)
-    if (onPhone.isNotEmpty()) gallery.fiveB?.deleteFromPhoneSafely?.invoke(onPhone)
+    if (onPhone.isNotEmpty()) dismissDelete = gallery.fiveB?.deleteFromPhoneSafely?.invoke(onPhone, taskId)
+  }
+
+  override fun dismissSelectionSheet() {
+    dismissDelete?.invoke()
+    dismissDelete = null
   }
 
   override fun deleteFromPhone(ids: Set<MediaId>): Boolean {

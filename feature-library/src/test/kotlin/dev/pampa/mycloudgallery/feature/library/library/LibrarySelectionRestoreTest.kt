@@ -14,11 +14,17 @@ import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
+import dev.pampa.mycloudgallery.core.library.noop.EmptyTimelineSnapshot
+import dev.pampa.mycloudgallery.core.library.testing.FakeTimelineRepository
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.library.grid.MediaGridState
 import dev.pampa.mycloudgallery.feature.library.grid.RegisterComponentActivity
 import dev.pampa.mycloudgallery.feature.library.grid.SavedSelection
 import dev.pampa.mycloudgallery.feature.library.library.testing.syntheticLibraryState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -84,6 +90,43 @@ class LibrarySelectionRestoreTest {
       alive = true
     }
     composeRule.waitForIdle()
+  }
+
+  @Test
+  fun raccoltaInizialmenteVuotaLaNuovaGrigliaRiceveLaSelezioneDopoIlCaricamento() = runBlocking<Unit> {
+    val empty = emptyLibraryTabState().grid
+    val populated = syntheticLibraryState(count = 100).grid
+    val ids = idsOf(populated, 2)
+    val keeper = SelectionKeeper(SavedSelection(ids.map { it.value }, all = false))
+    val waiting = launch(start = CoroutineStart.UNDISPATCHED) { keeper.restoreWhenReady(empty) }
+    waiting.cancelAndJoin()
+    keeper.restoreWhenReady(populated)
+    assertThat(populated.selection.selected.value.ids).containsExactlyElementsIn(ids)
+  }
+
+  @Test
+  fun uscireDallaSelezionePrimaDelCaricamentoAnnullaIlRipristino() {
+    val first = syntheticLibraryState(count = 100)
+    val second = syntheticLibraryState(count = 100)
+    val repository = second.timeline as FakeTimelineRepository
+    val snapshot = second.grid.view.snapshot
+    repository.publish(EmptyTimelineSnapshot)
+    second.grid.view = repository.view(second.filter).value
+
+    recreate(first, second) { state ->
+      state.grid.startSelecting()
+      state.grid.selection.selectAll(idsOf(state.grid, 2))
+    }
+
+    composeRule.runOnIdle {
+      assertThat(second.grid.view.size).isEqualTo(0)
+      second.grid.stopSelecting()
+    }
+    composeRule.runOnIdle { repository.publish(snapshot) }
+    composeRule.waitForIdle()
+    assertThat(second.grid.view.size).isGreaterThan(0)
+    assertThat(second.grid.selecting).isFalse()
+    assertThat(second.grid.selection.selected.value.isEmpty).isTrue()
   }
 
   @Test

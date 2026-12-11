@@ -14,7 +14,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
-import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import dev.pampa.mycloudgallery.feature.settings.ui.toneMark
 import dev.pampa.mycloudgallery.feature.settings.ui.StatusPill
 import java.util.Optional
@@ -84,8 +84,8 @@ internal fun MemoriesEntryRow(summary: MemoriesEntrySummary?, onClick: () -> Uni
     title = stringResource(R.string.settings_memories),
     // I3 (fase I): lo stato e' un valore corto a destra («Poche», «Spente»); quando serve uno sguardo il valore e' «Da sistemare» e la piastrella ha il segno.
     subtitle = "",
-    badge = {
-      RowValue(if (summary?.needsAttention == true) stringResource(R.string.settings_memories_pill_attention) else MemoriesEntryTexts.subtitleOf(LocalContext.current, summary))
+    labels = {
+      RowStatus(if (summary?.needsAttention == true) stringResource(R.string.settings_memories_pill_attention) else MemoriesEntryTexts.subtitleOf(LocalContext.current, summary))
     },
     tone = memoriesEntryTone(summary),
     leading = { RowTile(FluidIcons.AutoAwesome, status = toneMark(memoriesEntryTone(summary))) },

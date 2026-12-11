@@ -9,6 +9,25 @@ Come si scrive (per chi prepara una versione):
 - sotto ogni titolo, frasi corte che cominciano con `- `. Niente sigle, niente parole da tecnici: le legge tutta la famiglia;
 - la copia che sta dentro l'app è `feature-settings/src/main/res/raw/changelog.md` e deve essere uguale a questo file (un test lo controlla).
 
+**In preparazione — versione da assegnare**
+
+### Novità
+- La Libreria, il visore e le Impostazioni hanno un nuovo aspetto. Puoi scegliere il tema, il colore e quanto si vede attraverso il vetro.
+- Con «Cerca foto» sull’icona dell’app apri subito la ricerca. Puoi scegliere anche foto del NAS da altre app.
+- Ritaglia, modifica e annota le foto, poi confrontale con gli originali.
+- In Trasferimenti trovi i lavori in corso e puoi riprovare quelli interrotti.
+
+### Correzioni
+- Se non concedi l’accesso alle foto puoi comunque aprire le Impostazioni dal menu «Vista».
+- Il backup non ripete gli avvisi per le foto che hai eliminato prima del salvataggio.
+
+### Sicurezza
+- La lettura del testo nelle immagini funziona sul dispositivo, senza inviare dati a Google.
+- Prima di inviare una foto a un’app recente, la galleria ricontrolla che non sia stata nascosta.
+
+### Da sapere
+- La ricerca locale non richiede Aria. Per «Chiedi ad Aria» serve PampAI.
+
 ## 1.1.0
 
 ### Novità

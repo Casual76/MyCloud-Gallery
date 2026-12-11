@@ -3,6 +3,7 @@ package dev.pampa.mycloudgallery.feature.backup
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -116,5 +117,9 @@ class BackupLaneTest : BackupComposeBase() {
     composeRule.waitForIdle()
     assertThat(loader.kept["backup-lane"].orEmpty().map { it.key.mediaId }).containsNoneIn(ids.subList(4, 7))
     composeRule.onRoot().captureRoboImage("build/queue-truth/backup-finished.png")
+    composeRule.onNodeWithContentDescription("Backup: 0 file in lavorazione, 3 copie completate in questa sessione").assertExists()
+    composeRule.runOnIdle { state.value = state.value.copy(live = BackupLive.EMPTY) }
+    composeRule.onNodeWithContentDescription("Backup: 0 file in lavorazione, 0 copie completate in questa sessione").assertDoesNotExist()
+    assertThat(loader.kept["backup-lane"].orEmpty()).isEmpty()
   }
 }

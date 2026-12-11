@@ -304,7 +304,6 @@ private fun PickerBottomBar(selected: Int, onConfirm: () -> Unit) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .background(MaterialTheme.colorScheme.surfaceContainer)
       .padding(PickerDimens.BarPadding),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(PickerDimens.BarGap),

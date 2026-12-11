@@ -3,10 +3,14 @@ package dev.pampa.mycloudgallery.feature.update.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -15,6 +19,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -22,6 +28,7 @@ import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.antigravity.fluidengine.foundation.UpdateChannel
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
+import dev.pampa.mycloudgallery.feature.update.CheckState
 import dev.pampa.mycloudgallery.feature.update.R
 import dev.pampa.mycloudgallery.feature.update.UpdatesState
 import org.junit.Rule
@@ -305,6 +312,28 @@ class UpdatesScreenTest {
     rule.onNodeWithText(string(R.string.update_later)).performClick()
     rule.onNodeWithText(string(R.string.update_action)).performClick()
     assertThat(called).containsExactly("later", "install").inOrder()
+  }
+
+  @Test
+  @Config(qualifiers = "ar-rSA-ldrtl-w360dp-h1800dp-xhdpi")
+  fun lAvvisoInRtl_mostraDaSinistraVersioneSeparatorePesoEUnita() {
+    val offer = UpdateSamples.offer.copy(sizeBytes = 105L * 1024 * 1024)
+    val state = UpdateSamples.found.copy(check = CheckState.Found(offer))
+    show {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        UpdatePromptCard(state = state, actions = actions)
+      }
+    }
+
+    val text = "1.1.0 · 105 MB"
+    val node = rule.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+    val results = mutableListOf<TextLayoutResult>()
+    checkNotNull(node.config[SemanticsActions.GetTextLayoutResult].action).invoke(results)
+    val layout = results.single()
+    assertThat(layout.lineCount).isEqualTo(1)
+    assertThat(layout.isLineEllipsized(0)).isFalse()
+    val positions = text.indices.filterNot { text[it].isWhitespace() }.map { layout.getBoundingBox(it).center.x }
+    assertThat(positions).isInStrictOrder()
   }
 
   @Test

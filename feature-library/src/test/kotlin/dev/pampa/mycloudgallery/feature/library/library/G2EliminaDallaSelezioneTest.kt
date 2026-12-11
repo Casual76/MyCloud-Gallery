@@ -142,6 +142,19 @@ class G2EliminaDallaSelezioneTest {
 
   private fun assertNotShown(text: String) = composeRule.onAllNodesWithText(text, substring = true).assertCountEquals(0)
 
+  @Test
+  fun uscireDallaSelezioneChiudeIlFoglioSenzaEliminare() {
+    val commands = Commands(safeSheet = false)
+    val state = state(safe = 3, commands = commands)
+    selectAndDelete(state, idsOf(state, 2))
+    composeRule.onAllNodesWithText("Eliminare 2 foto?").onFirst().assertExists()
+    composeRule.runOnIdle { state.grid.stopSelecting() }
+    composeRule.waitForIdle()
+    assertNotShown("Eliminare ")
+    assertThat(commands.trashed).isEmpty()
+    assertThat(commands.safely).isEmpty()
+  }
+
   /** Selezione mista (tre al sicuro, due no), backup attivo: tutti e cinque al foglio della 5B, che dice quanti non sono al sicuro. */
   @Test
   fun i3_backupAttivo_selezioneMista_vaAlFoglioPrimaMettiloAlSicuro() {

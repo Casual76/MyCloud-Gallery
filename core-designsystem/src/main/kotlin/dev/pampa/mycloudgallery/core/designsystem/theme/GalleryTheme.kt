@@ -56,7 +56,7 @@ object GalleryAccent {
   /**
    * I pallini del selettore dell'accento (Impostazioni › Aspetto) oltre a quello del marchio: solo i preset Fluid. Il selettore dell'engine mette il
    * marchio (l'Ametista) sempre per primo e toglie dai preset solo i doppioni di Iris; con [presets] l'Ametista compariva due volte, una spuntata e
-   * l'altra no (collaudo Fase 7 sul Tab S9). Un "amethyst" salvato come preset si legge comunque come il marchio: fuori da questa lista
+   * l'altra no (collaudo Fase 7 sull'emulatore). Un "amethyst" salvato come preset si legge comunque come il marchio: fuori da questa lista
    * l'engine ripiega sul marchio, e il tema (che usa [presets]) da' gli stessi colori.
    */
   val pickerPresets: List<AccentPreset> = presets.filterNot { it.name == AMETHYST_NAME }

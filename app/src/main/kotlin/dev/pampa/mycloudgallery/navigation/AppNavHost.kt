@@ -605,7 +605,7 @@ private fun MainDestination(
   // Cantiere 7 (Wave 2D): la scorciatoia «Cerca foto» apre la barra di ricerca con la tastiera, come il cerchio (dopo il blocco app, solo la finestra principale).
   val searchShortcut: SearchShortcutHostViewModel = hiltViewModel()
   ServesEntryRequests {
-    ServeSearchShortcutRequests(searchShortcut.requests) {
+    ServeSearchShortcutRequests(searchShortcut.requests, state) {
       // Il viewer si chiude anche qui: chi consuma per primo la richiesta non deve lasciare Cerca sotto un viewer aperto.
       viewer?.close()
       mainSearch.openFromCircle()
@@ -741,8 +741,7 @@ private fun RestoreLibraryViewer(state: LibraryTabState, services: ViewerService
     val ready = id != null && withTimeoutOrNull(RESTORE_WAIT_MS) {
       snapshotFlow { state.grid.layout != null && state.grid.view.viewIndexOf(id) >= 0 }.first { it }
     } == true
-    viewer.consumeLibraryRestore()
-    if (ready && id != null) {
+    if (viewer.consumeLibraryRestore() == pending && ready && id != null) {
       viewer.open(ViewerRequest(state.viewerItems, id, state.grid.viewerAnchor, secure = false), services, fromLibrary = true)
     }
   }

@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.debugtools.probes
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /**
  * Le correzioni delle prove guidate dalla verifica funzionale della Fase 5B (`docs/review/funzionale-5b.md`): LA-6 ("Azzera i numeri" cancellava
@@ -167,6 +169,7 @@ class FieldProbeCorrezioni5BTest {
   }
 
   @Test
+  @Config(application = Application::class)
   fun laCopiaInModificaSiRitrovaEFinisceConIPermessiRevocatiELaCopiaTolta() {
     val editDir = File(context.cacheDir, "edit").also { it.mkdirs() }
     val file = File(editDir, "probe-1.jpg").apply { writeBytes(ByteArray(16) { 1 }) }

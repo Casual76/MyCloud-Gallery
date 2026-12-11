@@ -48,7 +48,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryStatusMark
 import dev.pampa.mycloudgallery.feature.settings.R
-import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import dev.pampa.mycloudgallery.feature.settings.ui.SettingsDimens
 
 // LA PAGINA «ICONA DELL'APP» (I5, 12/11/2026), con il metro della fase I («se non sapessi leggere, potrei usarla?»): tre anteprime grandi
@@ -207,7 +207,7 @@ internal fun AppIconEntryRow(choice: AppIconChoice, art: AppIconArt, onClick: ()
   FluidListRow(
     title = title,
     subtitle = "",
-    badge = { RowValue(value) },
+    labels = { RowStatus(value) },
     modifier = Modifier.semantics { contentDescription = "$title, $value" },
     tone = FluidTone.Info,
     leading = { AppIconPreview(choice = choice, art = art, side = SettingsDimens.AppIconRow, radius = SettingsDimens.AppIconRowRadius) },

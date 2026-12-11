@@ -2,7 +2,14 @@ package dev.pampa.mycloudgallery.feature.viewer.editor
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,10 +17,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.editor.FluidImageEdit
 import dev.antigravity.fluidengine.editor.FluidImageEditorTags
 import dev.antigravity.fluidengine.ink.FluidInkEditorTags
+import dev.pampa.mycloudgallery.core.designsystem.testing.A11yAssertions
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.VersionId
 import dev.pampa.mycloudgallery.feature.viewer.ViewerTestBase
@@ -85,6 +94,39 @@ class ViewerNativeEditorTest : ViewerTestBase() {
   private fun openMenu() {
     composeRule.onNodeWithContentDescription("Altre azioni").performClick()
     composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithText("Informazioni").fetchSemanticsNodes().isNotEmpty() }
+  }
+
+  @Test
+  fun conEditorApertoTalkBackNonRaggiungeLeAzioniDelViewerEAnnullaLeRipristina() {
+    fun actions() = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+      .fetchSemanticsNodes().flatMap(A11yAssertions::customActionLabels)
+
+    show(services = services(editor = FakeViewerEditorPort()))
+    assertThat(actions()).containsAtLeast("Foto precedente", "Foto successiva")
+    composeRule.onNodeWithContentDescription("Modifica").performSemanticsAction(SemanticsActions.OnClick)
+    composeRule.onNodeWithTag(FluidImageEditorTags.Cancel).assertIsDisplayed()
+    composeRule.onNodeWithContentDescription("Altre azioni").assertDoesNotExist()
+    composeRule.onNodeWithContentDescription("Modifica").assertDoesNotExist()
+    assertThat(actions()).containsNoneOf("Foto precedente", "Foto successiva")
+
+    composeRule.onNodeWithTag(FluidImageEditorTags.Cancel).performSemanticsAction(SemanticsActions.OnClick)
+    composeRule.onNodeWithContentDescription("Modifica").assertIsDisplayed()
+    assertThat(actions()).containsAtLeast("Foto precedente", "Foto successiva")
+  }
+
+  @Test
+  fun leFrecceDellaCronologiaHannoRuoloPulsanteENomiDistintiDaAnnulla() {
+    show(services = services(editor = FakeViewerEditorPort()))
+    composeRule.onNodeWithContentDescription("Modifica").performSemanticsAction(SemanticsActions.OnClick)
+    composeRule.onNodeWithText("Annulla").assertIsDisplayed()
+    val arrows = listOf(FluidImageEditorTags.Undo to "Annulla l'ultima modifica", FluidImageEditorTags.Redo to "Ripristina")
+    for ((tag, label) in arrows) {
+      composeRule.onNodeWithTag(tag)
+        .assert(hasContentDescription(label))
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        .assertIsNotEnabled()
+    }
   }
 
   @Test

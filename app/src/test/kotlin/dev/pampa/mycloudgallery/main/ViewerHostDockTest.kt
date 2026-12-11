@@ -65,6 +65,16 @@ class ViewerHostDockTest {
   }
 
   @Test
+  fun chiuderePerLaRicercaAnnullaAncheIlRipristinoInAttesa() {
+    val saved = library.snapshot.idAt(0).value
+    val host = ViewerHostState(saved)
+    assertThat(host.pendingLibraryRestore).isEqualTo(saved)
+    host.close()
+    assertThat(host.consumeLibraryRestore()).isNull()
+    assertThat(host.request).isNull()
+  }
+
+  @Test
   fun senzaViewerAperto_nonCeNienteDaAffiancare() {
     val host = host()
     assertThat(host.offered).isFalse()

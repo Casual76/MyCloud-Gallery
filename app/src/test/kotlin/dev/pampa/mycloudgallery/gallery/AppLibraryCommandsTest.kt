@@ -75,6 +75,7 @@ class AppLibraryCommandsTest {
   }
 
   private class RecordingHost(var accepts: Boolean = true) : LibraryCommandHost {
+    override val taskId = 12
     var choosers = 0
     var trashRequests = 0
 
@@ -265,7 +266,11 @@ class AppLibraryCommandsTest {
       },
       freeSpace = {},
       backupActive = { active },
-      deleteFromPhoneSafely = { ids -> safely += ids },
+      deleteFromPhoneSafely = { ids, taskId ->
+        assertThat(taskId).isEqualTo(host.taskId)
+        safely += ids
+        null
+      },
       phoneSheetProceeded = proceeded,
     )
   }

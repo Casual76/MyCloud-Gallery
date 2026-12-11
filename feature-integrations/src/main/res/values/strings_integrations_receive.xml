@@ -14,7 +14,7 @@
   <string name="integrations_receive_unlock_no_screen_lock">Il telefono non ha un blocco schermo: impostalo nelle impostazioni del telefono, oppure apri MyCloud Gallery e spegni il suo blocco.</string>
 
   <string name="integrations_receive_trial_title">Backup in pausa</string>
-  <string name="integrations_receive_trial_detail">Il backup vero non è ancora acceso: i file ricevuti restano sul telefono. Non ho copiato niente.</string>
+  <string name="integrations_receive_trial_detail">Il backup vero non è ancora acceso: i file ricevuti restano sul dispositivo. Non ho copiato niente.</string>
 
   <!-- CA-2 (Fase 10): la versione fermata o in sola lettura per il manifest firmato. -->
   <string name="integrations_receive_stopped_detail">Aggiorna MyCloud Gallery: finché non la aggiorni non ricevo file. Non ho copiato niente.</string>
@@ -25,7 +25,7 @@
   <string name="integrations_receive_not_ready_detail">Apri l’app e completa la configurazione, poi condividi di nuovo i file.</string>
 
   <string name="integrations_receive_staging_title">Copio i file</string>
-  <string name="integrations_receive_staging_detail">Li metto al sicuro sul telefono prima di salvarli: l’altra app potrebbe toglierne l’accesso.</string>
+  <string name="integrations_receive_staging_detail">Li metto al sicuro sul dispositivo prima di salvarli: l’altra app potrebbe toglierne l’accesso.</string>
 
   <plurals name="integrations_receive_photos">
     <item quantity="one">%1$d foto</item>
@@ -39,16 +39,37 @@
   <string name="integrations_receive_summary_one">%1$s · %2$s</string>
 
   <string name="integrations_receive_rejected_title">Non ho copiato alcuni file</string>
-  <string name="integrations_receive_rejected_file_scheme">%1$d indicati come percorso del telefono, non come file</string>
-  <string name="integrations_receive_rejected_own_provider">%1$d sono file di MyCloud Gallery stessa</string>
-  <string name="integrations_receive_rejected_not_granted">%1$d non autorizzati dall’app che condivide</string>
-  <string name="integrations_receive_rejected_too_large">%1$d troppo grandi (al massimo %2$s per file)</string>
+  <plurals name="integrations_receive_rejected_file_scheme">
+    <item quantity="one">%1$d indicato come percorso del dispositivo, non come file</item>
+    <item quantity="other">%1$d indicati come percorsi del dispositivo, non come file</item>
+  </plurals>
+  <plurals name="integrations_receive_rejected_own_provider">
+    <item quantity="one">%1$d è un file di MyCloud Gallery</item>
+    <item quantity="other">%1$d sono file di MyCloud Gallery</item>
+  </plurals>
+  <plurals name="integrations_receive_rejected_not_granted">
+    <item quantity="one">%1$d non autorizzato dall’app che condivide</item>
+    <item quantity="other">%1$d non autorizzati dall’app che condivide</item>
+  </plurals>
+  <plurals name="integrations_receive_rejected_too_large">
+    <item quantity="one">%1$d troppo grande (al massimo %2$s per file)</item>
+    <item quantity="other">%1$d troppo grandi (al massimo %2$s per file)</item>
+  </plurals>
   <string name="integrations_receive_rejected_too_many">%1$d oltre i %2$d file per volta</string>
   <string name="integrations_receive_rejected_stage_too_big">%1$d oltre i %2$s in tutto</string>
-  <string name="integrations_receive_rejected_no_space">%1$d senza spazio: sul telefono deve restare almeno %2$s libero</string>
-  <string name="integrations_receive_rejected_not_media">%1$d non sono foto né video</string>
-  <string name="integrations_receive_rejected_unreadable">%1$d non si leggono</string>
-  <string name="integrations_receive_rejected_not_available">%1$d non disponibili adesso</string>
+  <string name="integrations_receive_rejected_no_space">%1$d senza spazio: sul dispositivo deve restare almeno %2$s libero</string>
+  <plurals name="integrations_receive_rejected_not_media">
+    <item quantity="one">%1$d non è una foto né un video</item>
+    <item quantity="other">%1$d non sono foto né video</item>
+  </plurals>
+  <plurals name="integrations_receive_rejected_unreadable">
+    <item quantity="one">%1$d non si legge</item>
+    <item quantity="other">%1$d non si leggono</item>
+  </plurals>
+  <plurals name="integrations_receive_rejected_not_available">
+    <item quantity="one">%1$d non disponibile adesso</item>
+    <item quantity="other">%1$d non disponibili adesso</item>
+  </plurals>
 
   <string name="integrations_receive_where">Dove li salvo</string>
   <string name="integrations_receive_up">Cartella di sopra</string>
@@ -71,12 +92,12 @@
     <item quantity="other">%1$d file in coda</item>
   </plurals>
   <string name="integrations_receive_done_detail">Li carico sul NAS e controllo che arrivino interi. Puoi chiudere: la coda prosegue da sola.</string>
-  <string name="integrations_receive_done_metered">Stai usando i dati mobili: tengo i file sul telefono e li carico appena sei sul Wi-Fi di casa.</string>
+  <string name="integrations_receive_done_metered">Stai usando i dati mobili: tengo i file sul dispositivo e li carico appena sei sul Wi-Fi di casa.</string>
   <plurals name="integrations_receive_done_not_queued">
     <item quantity="one">%1$d file copiato non si legge più e non l’ho messo in coda.</item>
     <item quantity="other">%1$d file copiati non si leggono più e non li ho messi in coda.</item>
   </plurals>
-  <string name="integrations_receive_done_offline">Il NAS non risponde adesso: tengo i file sul telefono e li carico appena risponde.</string>
+  <string name="integrations_receive_done_offline">Il NAS non risponde adesso: tengo i file sul dispositivo e li carico appena risponde.</string>
 
   <string name="integrations_receive_failed_title">Non sono riuscito a salvare</string>
   <string name="integrations_receive_failed_confirmation">La conferma non è più valida. Controlla la cartella e tocca di nuovo “Salva sul NAS”.</string>

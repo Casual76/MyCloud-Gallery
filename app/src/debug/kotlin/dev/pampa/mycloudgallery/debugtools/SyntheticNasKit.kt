@@ -64,6 +64,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,7 +88,7 @@ import kotlinx.coroutines.withContext
 internal object SyntheticNasKit : DebugLibraryKit {
 
   /** I file sul NAS sintetico (foto, tracce e copertine). */
-  const val FILES: Int = 20_000
+  const val FILES: Int = SyntheticNasContent.FILES
 
   /** La forma del database scritto: se cambia, il database separato si rifa' da capo. */
   const val VERSION: Int = 1
@@ -130,7 +131,7 @@ internal class SyntheticNasStack(
   private val catalogActions = CompletableDeferred<CatalogLocalMediaActions>()
   @Volatile private var database: GalleryDatabase? = null
   @Volatile private var thumbs: ProvisionalThumbnails? = null
-  private val phone = MutableStateFlow(LibraryPhoneStatus(MediaAccess.FULL, SyncStatus.Scanning(0, SyntheticNasKit.FILES, full = true)))
+  private val phone = MutableStateFlow(LibraryPhoneStatus(MediaAccess.FULL, SyntheticNasContent.progress()))
 
   private val repository = CatalogTimelineRepository(
     DeferredTimelineSource { ready.await() },
@@ -274,14 +275,16 @@ internal class SyntheticNasStack(
       val progress = scope.launch {
         scanner.status.collect { status ->
           if (status is NasScanStatus.Scanning) {
-            val done = (before + status.filesSeen).coerceAtMost(SyntheticNasKit.FILES)
-            phone.value = LibraryPhoneStatus(MediaAccess.FULL, SyncStatus.Scanning(done, SyntheticNasKit.FILES, full = true))
+            phone.value = LibraryPhoneStatus(MediaAccess.FULL, SyntheticNasContent.progress(before, status))
           }
         }
       }
-      val report = scanner.scan(ScanMode.Full, SCAN_BUDGET)
-      progress.cancel()
-      before += report.files
+      val report = try {
+        scanner.scan(ScanMode.Full, SCAN_BUDGET)
+      } finally {
+        progress.cancelAndJoin()
+      }
+      before += report.detected
       GalleryLog.i(TAG) { "NAS sintetico: ${report.files} file, ${report.detected} rilevati, ${report.albumCovers} copertine, ${report.notMedia} non media" }
     }
   }
@@ -329,6 +332,11 @@ internal object SyntheticNasContent {
   private const val FAMILY = 3_000
   private const val ALBUMS = 250
   private const val TRACKS = 3
+  private const val PHOTOS = CAMERA + WHATSAPP + SCREENSHOTS + OLD_SCANS + FAMILY
+  const val FILES = PHOTOS + ALBUMS * (TRACKS + 1)
+
+  fun progress(before: Int = 0, current: NasScanStatus.Scanning? = null): SyncStatus.Scanning =
+    SyncStatus.Scanning((before + (current?.detected ?: 0)).coerceAtMost(PHOTOS), PHOTOS, full = true)
 
   private const val TEMPLATES = 16
   private const val DAY = 24L * 60 * 60 * 1000

@@ -242,8 +242,10 @@ class GalleryIntegrationTest {
       ownerAccount = { AccountId.of("test") },
       clock = { NOW },
     )
-    stoppable.startWhenReady()
-    withTimeout(TIMEOUT_MS) { stoppable.started.first { it } }
+    val startupFinished = kotlinx.coroutines.CompletableDeferred<Unit>()
+    stoppable.startWhenReady { startupFinished.complete(Unit) }
+    withTimeout(TIMEOUT_MS) { startupFinished.await() }
+    assertThat(stoppable.started.value).isTrue()
 
     stoppable.onForeground()
     assertThat(withTimeout(TIMEOUT_MS) { asked.receive() }).isTrue()

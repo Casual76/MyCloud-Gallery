@@ -13,7 +13,7 @@
   <string name="quality_high_detail">Anche le anteprime grandi: le foto si vedono nitide pure senza il NAS.</string>
   <string name="quality_estimate">circa %1$s</string>
   <string name="quality_current">Ora le anteprime occupano %1$s.</string>
-  <string name="quality_converging">Ora le anteprime occupano %1$s: il telefono sta adattando lo spazio, un po\' alla volta.</string>
+  <string name="quality_converging">Ora le anteprime occupano %1$s: l’app sta adattando lo spazio, un po’ alla volta.</string>
   <string name="quality_section_covers">Cartelle di musica</string>
   <string name="quality_covers">Mostra le copertine degli album</string>
   <string name="quality_covers_detail">Entrano nella Libreria alla prossima verifica.</string>

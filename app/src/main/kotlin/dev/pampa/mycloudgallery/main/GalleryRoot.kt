@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHost
 import dev.antigravity.fluidengine.ui.fluid.FluidSelectHost
@@ -146,6 +148,7 @@ class ViewerHostState internal constructor(restoreLibraryId: String?) : ViewerDo
   }
 
   fun close() {
+    pendingLibraryRestore = null
     request = null
     jump = null
     libraryCurrent = null
@@ -247,8 +250,13 @@ internal fun GalleryPanesLayout(
   viewer: @Composable () -> Unit,
 ) {
   val docked = panes as? GalleryPanes.Docked
+  val libraryModifier = when {
+    docked != null -> Modifier.fillMaxHeight().fillMaxWidth(docked.gridFraction)
+    LocalViewerActive.current -> Modifier.fillMaxSize().clearAndSetSemantics { hideFromAccessibility() }
+    else -> Modifier.fillMaxSize()
+  }
   Box(modifier = Modifier.fillMaxSize()) {
-    Box(modifier = if (docked != null) Modifier.fillMaxHeight().fillMaxWidth(docked.gridFraction) else Modifier.fillMaxSize()) {
+    Box(modifier = libraryModifier) {
       ProvidePaneWindow(split?.grid, library)
     }
     Box(

@@ -53,6 +53,8 @@ import dev.pampa.mycloudgallery.feature.search.rememberSearchSource
 import dev.pampa.mycloudgallery.feature.search.searchResultTag
 import dev.pampa.mycloudgallery.feature.viewer.ViewerServices
 import dev.pampa.mycloudgallery.integration.Attese
+import dev.pampa.mycloudgallery.integrations.SearchShortcutRequests
+import dev.pampa.mycloudgallery.integrations.ServeSearchShortcutRequests
 import dev.pampa.mycloudgallery.status.GlobalStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +118,7 @@ class RicercaCablaggioTest {
     }
   }
   private var tab by mutableStateOf(GalleryTab.Library)
+  private val shortcuts = SearchShortcutRequests()
   private lateinit var main: MainSearch
 
   @After
@@ -127,6 +130,7 @@ class RicercaCablaggioTest {
         CompositionLocalProvider(LocalViewerHost provides host) {
           // Come `MainDestination`: il cablaggio, la sorgente del controller, la ricerca dello scaffold.
           val mainSearch = rememberMainSearch(controller)
+          ServeSearchShortcutRequests(shortcuts, state, mainSearch::openFromCircle)
           SideEffect { main = mainSearch }
           val source = rememberSearchSource(controller)
           val search = remember(source, mainSearch) {
@@ -185,6 +189,29 @@ class RicercaCablaggioTest {
     compose.waitForIdle()
     field().performTextInput(text)
     waitForResults()
+  }
+
+  @Test
+  fun scorciatoiaDallaLibreriaInSelezione_mostraIlCampoEServeLaRichiestaUnaVolta() {
+    show()
+    compose.runOnIdle {
+      state.grid.startSelecting()
+      state.grid.selection.toggle(firstResult())
+    }
+    compose.runOnIdle {
+      assertThat(state.selectionActive).isTrue()
+      shortcuts.request()
+    }
+    compose.waitForIdle()
+    assertThat(shortcuts.pending.value).isFalse()
+    assertThat(state.selectionActive).isFalse()
+    assertThat(state.grid.selection.selected.value.isEmpty).isTrue()
+    field().performTextInput("mare")
+    waitForResults()
+    assertThat(engine.requests.last().text).isEqualTo("mare")
+    compose.runOnIdle { main.close() }
+    compose.waitForIdle()
+    assertThat(main.open).isFalse()
   }
 
   @Test

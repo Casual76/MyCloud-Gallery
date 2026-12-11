@@ -58,6 +58,7 @@ import dev.pampa.mycloudgallery.feature.settings.widget.WidgetEntrySummary
 import dev.pampa.mycloudgallery.feature.settings.widget.WidgetEntryViewModel
 import dev.pampa.mycloudgallery.feature.settings.widget.WidgetRefresh
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
 import dev.pampa.mycloudgallery.feature.settings.update.UpdateEntryRow
 import dev.pampa.mycloudgallery.feature.settings.update.UpdateEntrySummary
@@ -328,7 +329,7 @@ fun SettingsScreen(
           subtitle = NO_SUBTITLE,
           leading = { RowTile(FluidIcons.SdCard, status = if (noticeOpen) GalleryIconStatus.Attention else null, family = GalleryIconFamily.Backup) },
           leadingTile = false,
-          badge = if (noticeOpen) ({ RowValue(noticeValue) }) else null,
+          labels = if (noticeOpen) ({ RowStatus(noticeValue) }) else null,
           onClick = links.openBackupNotice,
           modifier = Modifier.semantics { contentDescription = if (noticeOpen) "$noticeTitle, $noticeValue. $noticeSpoken" else "$noticeTitle. $noticeSpoken" },
         )

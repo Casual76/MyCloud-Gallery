@@ -158,6 +158,33 @@ class FiveBButtonsTest {
   }
 
   @Test
+  fun entrandoInRicercaChiudeSoloLaConfermaDiEliminazioneDellaSelezione() = runBlocking<Unit> {
+    val rig = openRig()
+    val ui = ports(rig).ui
+    val view = rig.gallery.repository.view(LibraryFilter.ALL).first { it.size == 1 }
+    val id = view.snapshot.idAt(view.snapshotIndex(0))
+    val dismissFirst = ui.deleteFromPhoneSafely(setOf(id), taskId = 11)
+    val first = withTimeout(Attese.TETTO_MS) { ui.sheet.first { it is FiveBSheet.PhoneOnly && it.fromSelection } }
+    assertThat((first as FiveBSheet.PhoneOnly).forWindow(11)).isSameInstanceAs(first)
+    assertThat(first.forWindow(22)).isNull()
+    val dismissSecond = ui.deleteFromPhoneSafely(setOf(id), taskId = 22)
+    val second = withTimeout(Attese.TETTO_MS) { ui.sheet.first { it is FiveBSheet.PhoneOnly && it.fromSelection && it !== first } }
+    dismissFirst()
+    ui.dismissPhoneSheet(first)
+    assertThat(ui.sheet.value).isSameInstanceAs(second)
+    assertThat((second as FiveBSheet.PhoneOnly).forWindow(11)).isNull()
+    assertThat(second.forWindow(22)).isSameInstanceAs(second)
+    assertThat(second.forWindow(null)).isNull()
+    dismissSecond()
+    assertThat(ui.sheet.value).isNull()
+
+    ui.mediaActions.perform(BackupMenuAction.PHONE_ONLY_DELETE, id)
+    val viewerSheet = withTimeout(Attese.TETTO_MS) { ui.sheet.first { it is FiveBSheet.PhoneOnly && !it.fromSelection } }
+    dismissSecond()
+    assertThat(ui.sheet.value).isSameInstanceAs(viewerSheet)
+  }
+
+  @Test
   fun ogniVoceDelBackupNelViewerFaQualcosa() = runBlocking<Unit> {
     val rig = openRig()
     val ui = ports(rig).ui

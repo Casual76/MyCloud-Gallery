@@ -140,8 +140,8 @@ internal fun LibraryScreen(
   val scope = rememberCoroutineScope()
   val density = LocalDensity.current
 
-  var deleting by remember { mutableStateOf(false) }
-  var hidingGroups by remember { mutableStateOf(false) }
+  var deleting by remember(grid, grid.selectionDismissals) { mutableStateOf(false) }
+  var hidingGroups by remember(grid, grid.selectionDismissals) { mutableStateOf(false) }
   val cellLabels = rememberLibraryCellLabels()
   var noticesHeightPx by remember { mutableIntStateOf(0) }
 
@@ -424,7 +424,6 @@ private fun LibraryTopChrome(
     label = libraryLabel(state, section),
     topChrome = topChrome,
     modifier = modifier,
-    showCommands = !permission || cloud != null || activity != null,
     // H4: con la ricerca aperta il calendario non si apre (anche mentre questi pezzi escono in dissolvenza o tornano per una selezione).
     titleAction = rememberDateJump(state, topChrome).takeIf { !permission && !empty && !grid.selecting && !searching },
   ) {
@@ -579,17 +578,17 @@ private fun LibraryCommandsContent(
           modifier = Modifier.galleryChromeTag("seleziona"),
         )
       }
-      if (!permission) LibraryViewMenu(state, onOpenSettings, onOpenTransfers)
+      LibraryViewMenu(state, permission, onOpenSettings, onOpenTransfers)
     }
   }
 }
 
 /** Il tasto del menu della vista: i tre puntini, o il filtro se un filtro e' attivo. */
 @Composable
-private fun LibraryViewMenu(state: LibraryTabState, onOpenSettings: () -> Unit, onOpenTransfers: (() -> Unit)?) {
+private fun LibraryViewMenu(state: LibraryTabState, permission: Boolean, onOpenSettings: () -> Unit, onOpenTransfers: (() -> Unit)?) {
   val scope = rememberCoroutineScope()
   val description = stringResource(R.string.library_view_menu)
-  val filterActive = state.filter != LibraryFilter.ALL
+  val filterActive = !permission && state.filter != LibraryFilter.ALL
   val reducedMotion = LocalFluidMotionPolicy.current.reducedMotion
   // Le voci si fanno solo a menu aperto (dentro il pop-up): qui non si legge il livello, quindi un pinch che attraversa i
   // livelli non ricompone la capsula dei comandi. Le azioni girano nello scope della capsula, non in quello del pop-up,
@@ -597,7 +596,7 @@ private fun LibraryViewMenu(state: LibraryTabState, onOpenSettings: () -> Unit, 
   GalleryChromeMenuAnchor(
     paneTitle = description,
     modifier = Modifier.galleryChromeTag("vista"),
-    entries = { libraryMenu(state, onOpenSettings, onOpenTransfers, scope, reducedMotion) },
+    entries = { libraryMenu(state, permission, onOpenSettings, onOpenTransfers, scope, reducedMotion) },
   ) { open ->
     GalleryChromeIconButton(icon = if (filterActive) FluidIcons.FilterAlt else FluidIcons.MoreHoriz, contentDescription = description, onClick = open)
   }
@@ -611,11 +610,17 @@ private fun LibraryViewMenu(state: LibraryTabState, onOpenSettings: () -> Unit, 
 @Composable
 private fun libraryMenu(
   state: LibraryTabState,
+  permission: Boolean,
   onOpenSettings: () -> Unit,
   onOpenTransfers: (() -> Unit)?,
   scope: CoroutineScope,
   reducedMotion: Boolean,
 ): List<GalleryMenuEntry> {
+  val settings = GalleryMenuEntry.Item(label = stringResource(R.string.library_open_settings), onClick = onOpenSettings, icon = FluidIcons.Settings)
+  val transfers = onOpenTransfers?.let { open ->
+    GalleryMenuEntry.Item(label = stringResource(R.string.library_open_transfers), onClick = open, icon = FluidIcons.SwapVert)
+  }
+  if (permission) return listOfNotNull(transfers, settings)
   val grid = state.grid
   val labels = levelLabels()
   val levels = GridLevel.entries.map { level ->
@@ -653,16 +658,9 @@ private fun libraryMenu(
   } else {
     null
   }
-  val openTransfersEntry = onOpenTransfers?.let { open ->
-    GalleryMenuEntry.Item(label = stringResource(R.string.library_open_transfers), onClick = open, icon = FluidIcons.SwapVert)
-  }
   return galleryFilterMenuEntries(
     groups = listOf(levels, filters, styles, sizes),
-    trailing = listOfNotNull(
-      openNewWindow,
-      openTransfersEntry,
-      GalleryMenuEntry.Item(label = stringResource(R.string.library_open_settings), onClick = onOpenSettings, icon = FluidIcons.Settings),
-    ),
+    trailing = listOfNotNull(openNewWindow, transfers, settings),
   )
 }
 

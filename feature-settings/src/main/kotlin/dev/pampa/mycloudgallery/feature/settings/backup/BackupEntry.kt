@@ -16,7 +16,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.StopBy
 import dev.pampa.mycloudgallery.core.backup.contract.WaitReason
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
-import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import java.util.Optional
 import javax.inject.Inject
@@ -67,7 +67,7 @@ internal fun BackupEntryRow(status: BackupStatus?, onClick: () -> Unit) {
     subtitle = "",
     leading = { RowTile(FluidIcons.CloudUpload, status = backupEntryMark(status)) },
     leadingTile = false,
-    badge = { RowValue(backupEntrySubtitle(status)) },
+    labels = { RowStatus(backupEntrySubtitle(status)) },
     onClick = onClick,
   )
 }

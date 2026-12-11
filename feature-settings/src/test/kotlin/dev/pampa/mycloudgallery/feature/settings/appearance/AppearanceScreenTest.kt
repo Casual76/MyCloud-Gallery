@@ -150,7 +150,7 @@ class AppearanceScreenTest {
   }
 
   /**
-   * Collaudo Fase 7 sul Tab S9: l'Ametista compariva due volte fra i pallini (il marchio e di nuovo come preset), una spuntata e l'altra no. Ora c'e'
+   * Collaudo Fase 7 sull'emulatore: l'Ametista compariva due volte fra i pallini (il marchio e di nuovo come preset), una spuntata e l'altra no. Ora c'e'
    * un pallino solo, ed e' quello spuntato sia col marchio di serie sia con un "amethyst" salvato come preset (da una versione di prima o dallo Store).
    */
   @Test

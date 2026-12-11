@@ -21,6 +21,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.pampa.mycloudgallery.core.backup.contract.IncomingReject
 import dev.pampa.mycloudgallery.core.backup.testing.FakeBackupClock
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
 import dev.pampa.mycloudgallery.feature.integrations.contract.IntegrationPorts
@@ -381,14 +382,24 @@ class ShareReceiverActivityTest {
   }
 
   @Test
+  fun iMotiviDiRifiutoConcordanoConIlNumeroDiFile() {
+    assertThat(rejectedLine(context, IncomingReject.NOT_GRANTED, 1)).isEqualTo("1 non autorizzato dall’app che condivide")
+    assertThat(rejectedLine(context, IncomingReject.NOT_GRANTED, 2)).isEqualTo("2 non autorizzati dall’app che condivide")
+    assertThat(rejectedLine(context, IncomingReject.TOO_LARGE, 1)).startsWith("1 troppo grande (")
+    assertThat(rejectedLine(context, IncomingReject.TOO_LARGE, 2)).startsWith("2 troppo grandi (")
+    assertThat(rejectedLine(context, IncomingReject.UNREADABLE, 1)).isEqualTo("1 non si legge")
+    assertThat(rejectedLine(context, IncomingReject.NOT_AVAILABLE, 1)).isEqualTo("1 non disponibile adesso")
+  }
+
+  @Test
   fun fileSchemeEProviderNostriNonSiAprononoEPartitoSoloIlBuono_E_X2() {
     install()
     val good = shared("a.jpg", ReceiveSamples.jpeg())
     val intent = send(Uri.parse("file:///data/data/${context.packageName}/databases/x.db"), Uri.parse("content://${context.packageName}.integrations.files/share/x.jpg"), good)
 
     val scenario = launch(intent)
-    waitForText("1 indicati come percorso del telefono, non come file")
-    compose.onNodeWithText("1 sono file di MyCloud Gallery stessa").assertExists()
+    waitForText("1 indicato come percorso del dispositivo, non come file")
+    compose.onNodeWithText("1 è un file di MyCloud Gallery").assertExists()
 
     assertThat(SharingProvider.opens.get()).isEqualTo(1) // solo il file buono
     scenario.close()
@@ -402,7 +413,7 @@ class ShareReceiverActivityTest {
     val scenario = launch(send(html))
     waitForText("Niente da salvare")
 
-    compose.onNodeWithText("1 non sono foto né video").assertExists()
+    compose.onNodeWithText("1 non è una foto né un video").assertExists()
     assertThat(incoming.listFiles().orEmpty().toList()).isEmpty()
     scenario.close()
   }

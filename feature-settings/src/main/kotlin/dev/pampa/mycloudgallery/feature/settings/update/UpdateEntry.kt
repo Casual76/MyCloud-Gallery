@@ -16,7 +16,7 @@ import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconStatus
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
-import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,7 +60,7 @@ internal fun UpdateEntryRow(summary: UpdateEntrySummary?, onClick: () -> Unit) {
   FluidListRow(
     title = title,
     subtitle = "",
-    badge = if (available != null) ({ RowValue(available) }) else null,
+    labels = if (available != null) ({ RowStatus(available) }) else null,
     leading = { RowTile(FluidIcons.SystemUpdate, status = if (available != null) GalleryIconStatus.Attention else null, family = GalleryIconFamily.Photos) },
     leadingTile = false,
     onClick = onClick,

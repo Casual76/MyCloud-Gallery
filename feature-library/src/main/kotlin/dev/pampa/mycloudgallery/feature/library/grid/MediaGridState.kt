@@ -173,6 +173,9 @@ class MediaGridState(
   var selecting: Boolean by mutableStateOf(false)
     internal set
 
+  internal var selectionDismissals by mutableIntStateOf(0)
+    private set
+
   /** Lo scorrimento. Si salva come elemento ancorato ([savePosition]), mai come indice. */
   val listState: LazyListState = LazyListState()
 
@@ -693,6 +696,7 @@ class MediaGridState(
   fun stopSelecting() {
     selection.clear()
     selecting = false
+    selectionDismissals++
   }
 
   /** Seleziona o deseleziona una sezione intera (l'azione "Seleziona"/"Deseleziona" dell'intestazione). */

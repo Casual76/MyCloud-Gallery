@@ -52,8 +52,6 @@ import kotlin.math.roundToInt
 @Composable
 internal fun BackupLane(live: BackupLive, status: BackupStatus, still: Boolean = false) {
   val covers = LocalBackupCovers.current ?: return
-  val view by covers.view.collectAsStateWithLifecycle()
-  val revision by covers.revision.collectAsStateWithLifecycle()
   val working = status is BackupStatus.Running && !status.starting
   val active = if (working) live.active else emptyList()
   val upcoming = if (working) (active.drop(1) + live.next).distinct().take(3) else emptyList()
@@ -62,6 +60,9 @@ internal fun BackupLane(live: BackupLive, status: BackupStatus, still: Boolean =
     active.firstOrNull()?.let { add(0 to it) }
     upcoming.forEachIndexed { index, id -> add((index + 1) to id) }
   }
+  if (slots.isEmpty()) return
+  val view by covers.view.collectAsStateWithLifecycle()
+  val revision by covers.revision.collectAsStateWithLifecycle()
   // La vista autorizzata si consulta ad ogni emissione: mai riferimenti trattenuti per animare.
   val requests = slots.mapNotNull { (_, id) -> covers.request(view, id) }
   val lifecycle = LocalLifecycleOwner.current.lifecycle

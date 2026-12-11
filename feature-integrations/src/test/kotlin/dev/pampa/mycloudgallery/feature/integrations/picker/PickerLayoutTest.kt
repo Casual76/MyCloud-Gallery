@@ -1,11 +1,16 @@
 package dev.pampa.mycloudgallery.feature.integrations.picker
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -92,8 +97,25 @@ abstract class PickerLayoutTests : PickerComposeBase() {
   fun conUnaSolaScelta_CEIlTastoScegli_R8() {
     // R8: anche la scelta singola ha "Scegli" (un tocco sceglie, non consegna).
     val single = PickerSamples.request(multiple = false)
-    show { PickerScreen(ui = PickerSamples.grid(library, single), request = single, env = env, actions = PickerActions()) }
-    assertThat(composeRule.onAllNodes(hasText("Scegli")).fetchSemanticsNodes()).isNotEmpty()
+    var background = Color.Unspecified
+    show {
+      background = MaterialTheme.colorScheme.background
+      PickerScreen(ui = PickerSamples.grid(library, single), request = single, env = env, actions = PickerActions())
+    }
+    val button = composeRule.onNode(hasText("Scegli")).assertIsNotEnabled()
+    val bounds = button.fetchSemanticsNode().boundsInWindow
+    val corner = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+    composeRule.runOnIdle {
+      val canvas = Canvas(corner)
+      canvas.translate(-bounds.left, -bounds.top)
+      composeRule.activity.window.decorView.draw(canvas)
+    }
+    val actual = Color(corner.getPixel(0, 0))
+    val tolerance = 1.01f / 255
+    assertThat(actual.red).isWithin(tolerance).of(background.red)
+    assertThat(actual.green).isWithin(tolerance).of(background.green)
+    assertThat(actual.blue).isWithin(tolerance).of(background.blue)
+    assertThat(actual.alpha).isEqualTo(background.alpha)
     assertBounds("scelta singola")
   }
 

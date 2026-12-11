@@ -129,6 +129,8 @@ interface LibraryCommands {
    */
   fun deleteFromPhoneSafely(ids: Set<MediaId>) {}
 
+  fun dismissSelectionSheet() {}
+
   /** Fase 5B (P14, D21): "Libera spazio" sulla selezione c'e' (il backup e' legato). Senza, l'azione non compare. */
   val canFreeSpace: Boolean get() = false
 

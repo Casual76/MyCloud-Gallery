@@ -12,6 +12,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.pampa.mycloudgallery.R
+import dev.pampa.mycloudgallery.feature.library.library.LibraryTabState
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,9 +106,13 @@ fun SearchShortcutToMainEffect(requests: SearchShortcutRequests, closeViewer: ()
 
 /** Serve la richiesta di aprire Cerca **dopo il blocco app**: va messo dentro il contenuto di `AppLockGate`; [onOpen] parte una volta per richiesta. */
 @Composable
-fun ServeSearchShortcutRequests(requests: SearchShortcutRequests, onOpen: () -> Unit) {
+fun ServeSearchShortcutRequests(requests: SearchShortcutRequests, library: LibraryTabState, onOpen: () -> Unit) {
   val pending by requests.pending.collectAsState()
   LaunchedEffect(pending) {
-    if (pending && requests.take()) onOpen()
+    if (pending && requests.take()) {
+      library.commands.dismissSelectionSheet()
+      library.grid.stopSelecting()
+      onOpen()
+    }
   }
 }

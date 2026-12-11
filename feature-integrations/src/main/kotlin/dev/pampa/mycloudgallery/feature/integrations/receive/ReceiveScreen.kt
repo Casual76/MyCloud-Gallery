@@ -673,16 +673,17 @@ internal fun rejectedLines(rejected: Map<IncomingReject, Int>): List<String> {
 
 internal fun rejectedLine(context: android.content.Context, reason: IncomingReject, count: Int): String {
   fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+  val resources = context.resources
   return when (reason) {
-    IncomingReject.FILE_SCHEME -> context.getString(R.string.integrations_receive_rejected_file_scheme, count)
-    IncomingReject.OWN_PROVIDER -> context.getString(R.string.integrations_receive_rejected_own_provider, count)
-    IncomingReject.NOT_GRANTED -> context.getString(R.string.integrations_receive_rejected_not_granted, count)
-    IncomingReject.TOO_LARGE -> context.getString(R.string.integrations_receive_rejected_too_large, count, size(IncomingLimits.MAX_FILE_BYTES))
+    IncomingReject.FILE_SCHEME -> resources.getQuantityString(R.plurals.integrations_receive_rejected_file_scheme, count, count)
+    IncomingReject.OWN_PROVIDER -> resources.getQuantityString(R.plurals.integrations_receive_rejected_own_provider, count, count)
+    IncomingReject.NOT_GRANTED -> resources.getQuantityString(R.plurals.integrations_receive_rejected_not_granted, count, count)
+    IncomingReject.TOO_LARGE -> resources.getQuantityString(R.plurals.integrations_receive_rejected_too_large, count, count, size(IncomingLimits.MAX_FILE_BYTES))
     IncomingReject.TOO_MANY -> context.getString(R.string.integrations_receive_rejected_too_many, count, IncomingLimits.MAX_ITEMS)
     IncomingReject.STAGE_TOO_BIG -> context.getString(R.string.integrations_receive_rejected_stage_too_big, count, size(IncomingLimits.MAX_STAGE_BYTES))
     IncomingReject.NO_SPACE -> context.getString(R.string.integrations_receive_rejected_no_space, count, size(IncomingLimits.MIN_FREE_AFTER_BYTES))
-    IncomingReject.NOT_MEDIA -> context.getString(R.string.integrations_receive_rejected_not_media, count)
-    IncomingReject.UNREADABLE -> context.getString(R.string.integrations_receive_rejected_unreadable, count)
-    IncomingReject.NOT_AVAILABLE -> context.getString(R.string.integrations_receive_rejected_not_available, count)
+    IncomingReject.NOT_MEDIA -> resources.getQuantityString(R.plurals.integrations_receive_rejected_not_media, count, count)
+    IncomingReject.UNREADABLE -> resources.getQuantityString(R.plurals.integrations_receive_rejected_unreadable, count, count)
+    IncomingReject.NOT_AVAILABLE -> resources.getQuantityString(R.plurals.integrations_receive_rejected_not_available, count, count)
   }
 }

@@ -144,6 +144,45 @@ class LanConstraintsTest {
   private fun prerequisiteLines(): List<String> =
     ShadowLog.getLogsForTag("WM-EnqueueRunnable").filter { it.msg.contains("doesn't exist; not enqueuing") }.map { it.msg }
 
+  private fun withPendingWrites(actions: () -> Unit) {
+    val tasks = ArrayDeque<Runnable>()
+    var paused = false
+    val config = Configuration.Builder().setExecutor(SynchronousExecutor())
+      .setTaskExecutor { if (paused) tasks.addLast(it) else it.run() }
+      .build()
+    WorkManagerTestInitHelper.closeWorkDatabase()
+    WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
+    try {
+      paused = true
+      actions()
+    } finally {
+      paused = false
+      while (tasks.isNotEmpty()) tasks.removeFirst().run()
+    }
+  }
+
+  private fun pendingHeads() = workManager.getWorkInfosForUniqueWork(NasWorkScheduling.HEAD_NOW_WORK).get().filterNot { it.state.isFinished }
+
+  @Test
+  fun azzeramentoDopoUnaRichiestaNonAncoraScritta_nonRestaUnaCatenaAttiva() {
+    withPendingWrites {
+      NasWorkScheduling.scanNow(context)
+      workManager.cancelAllWork()
+    }
+    assertThat(pendingHeads()).isEmpty()
+  }
+
+  @Test
+  fun riavvioDopoAzzeramentoInCoda_conservaSoloLaNuovaCatena() {
+    withPendingWrites {
+      NasWorkScheduling.scanNow(context)
+      NasWorkScheduling.scanNow(context)
+      workManager.cancelAllWork()
+      NasWorkScheduling.scanNow(context)
+    }
+    assertThat(pendingHeads().map { it.state }).containsExactly(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED)
+  }
+
   /**
    * Audit 8 (Cantiere 2): la catena e' Head-First (sincronizzazione dell'indice, poi dati personali; la scansione dopo, col suo nome), quindi
    * due lavori e una riga sola di WorkManager per la seconda chiamata. Il resto della storia qui sotto vale com'era.

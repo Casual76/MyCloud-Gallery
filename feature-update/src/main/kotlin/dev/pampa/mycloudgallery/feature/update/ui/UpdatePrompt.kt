@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -142,7 +143,14 @@ fun UpdatePromptCard(state: UpdatesState, actions: UpdateActions, modifier: Modi
         )
         detail?.takeIf { it.isNotBlank() }?.let {
           // Quattro righe: a 1,3x la riga di Play Protect («scegli «Installa comunque»») entra intera (giro 2, UU2-10).
-          Text(text = it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
+          val style = MaterialTheme.typography.bodyMedium
+          Text(
+            text = it,
+            style = if (fresh || updated != null) style.copy(textDirection = TextDirection.Ltr) else style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
       }
       when {

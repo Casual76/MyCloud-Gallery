@@ -14,7 +14,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.settings.R
 import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
-import dev.pampa.mycloudgallery.feature.settings.ui.RowValue
+import dev.pampa.mycloudgallery.feature.settings.ui.RowStatus
 import dev.pampa.mycloudgallery.feature.settings.ui.toneMark
 import dev.pampa.mycloudgallery.feature.settings.ui.StatusPill
 import java.util.Optional
@@ -93,7 +93,7 @@ internal fun PeopleEntryRow(summary: PeopleEntrySummary?, onClick: () -> Unit) {
     title = stringResource(R.string.settings_people),
     // I3 (fase I): lo stato e' un valore corto a destra; il segno sulla piastrella dice se serve uno sguardo.
     subtitle = "",
-    badge = { RowValue(PeopleEntryTexts.subtitleOf(LocalContext.current, summary)) },
+    labels = { RowStatus(PeopleEntryTexts.subtitleOf(LocalContext.current, summary)) },
     tone = peopleEntryTone(summary),
     leading = { RowTile(FluidIcons.Face, status = toneMark(peopleEntryTone(summary))) },
     leadingTile = false,

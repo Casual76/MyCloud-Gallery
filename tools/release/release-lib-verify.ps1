@@ -78,12 +78,11 @@ function Test-ReleaseApk([string]$Apk, [string]$ExpectedFingerprint, $Tools) {
   $manifest = Get-ApkManifestFacts $Tools.Aapt2 $Apk
   if ($manifest.Debuggable) { $problems.Add("android:debuggable=true nel manifest dell'APK") }
   if ($manifest.AllowBackup -ne "false") { $problems.Add("android:allowBackup nell'APK e' '$($manifest.AllowBackup)', deve essere false") }
-  if ($manifest.SharedUserId) { $problems.Add("l'APK dichiara sharedUserId ($($manifest.SharedUserId)): con la chiave condivisa (D32, L559) un'altra app Pampa potrebbe condividere i dati") }
-  foreach ($defined in @($manifest.DefinedPermissions)) {
-    if ($defined.Name -notmatch '\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION$') { $problems.Add("l'APK definisce un permesso proprio ($($defined.Name)): nessun permesso definito dall'app o dalle librerie (D32, C443)") }
-  }
-  $allowed = Get-AllowedExported
   $policyText = Read-Utf8 (Resolve-RepoFile "gradle\verify-release-manifest.gradle")
+  $policy = Get-ApkManifestPolicy $policyText
+  $allowed = $policy.AllowedExported
+  foreach ($problem in (Test-ApkArchiveNasProvider $manifest)) { $problems.Add($problem) }
+  foreach ($problem in (Test-ApkPermissions $manifest $policy)) { $problems.Add($problem) }
   $launcherPolicy = Get-LauncherAliasPolicy $policyText
   $pampaPolicy = ConvertTo-PampaAccountPolicy (Get-ManifestPolicyMap $policyText "pampaAccountReceiverPolicy")
   $disabledByDefault = Get-ManifestPolicyNames $policyText "disabledByDefault"
@@ -96,7 +95,7 @@ function Test-ReleaseApk([string]$Apk, [string]$ExpectedFingerprint, $Tools) {
     if (Test-PampaAccountReceiverName $component $pampaPolicy) { continue }
     if (-not $allowed.ContainsKey($component.Name)) {
       $problems.Add(("componente esportato non ammesso: <{0}> {1}" -f $component.Kind, $component.Name))
-    } elseif ($allowed[$component.Name] -and $component.Permission -ne $allowed[$component.Name]) {
+    } elseif ($allowed[$component.Name] -and $component.Permission -cne $allowed[$component.Name]) {
       $problems.Add(("<{0}> {1} e' esportato senza il permesso {2}" -f $component.Kind, $component.Name, $allowed[$component.Name]))
     }
   }
@@ -117,11 +116,11 @@ function Test-ReleaseApk([string]$Apk, [string]$ExpectedFingerprint, $Tools) {
     $permissions = @()
     foreach ($line in $permissionDump.Lines) { if ($line -match "^uses-permission[\w\-]*: name='([^']+)'") { $permissions += $Matches[1] } }
     $facts.Permissions = @($permissions | Sort-Object)
-    $closed = @(Get-PolicyList "allowedPermissions" | ForEach-Object { $_.Replace("{applicationId}", $script:AppId) })
+    $closed = $policy.AllowedPermissions
     $documented = Get-DocumentedPermissions
     foreach ($permission in $permissions) {
-      if ($closed -notcontains $permission) { $problems.Add("permesso fuori dall'elenco chiuso di verify-release-manifest.gradle: $permission") }
-      if ($permission -notmatch '\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION$' -and -not $documented.ContainsKey($permission.Substring($permission.LastIndexOf('.') + 1))) {
+      if ($closed -cnotcontains $permission) { $problems.Add("permesso fuori dall'elenco chiuso di verify-release-manifest.gradle: $permission") }
+      if ($permission -cne $script:DynamicReceiverPermission -and -not $documented.ContainsKey($permission.Substring($permission.LastIndexOf('.') + 1))) {
         $problems.Add("permesso senza riga in docs/sicurezza.md 4-bis: $permission")
       }
     }

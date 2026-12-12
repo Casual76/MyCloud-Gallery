@@ -29,7 +29,7 @@ function Get-LauncherAliasPolicy([string]$GradleText) {
 }
 
 function ConvertFrom-AaptString([string]$Value) {
-  if ($Value -match '^"([^"]*)"') { return $Matches[1] }
+  if ($Value -cmatch '^"([^"]*)"(?: \(Raw: ".*"\))?$') { return $Matches[1] }
   return $null
 }
 
@@ -40,27 +40,37 @@ function Test-AaptTrue([string]$Value) {
 # I componenti dalle righe di `aapt2 dump xmltree --file AndroidManifest.xml`: tipo, nome, esportato ($null se l'attributo non c'e'), abilitato
 # (di serie si'), permesso, attivita' bersaglio e i filtri (azioni, categorie, altri figli). Ogni attributo va all'elemento piu' interno aperto
 # (per rientro), cosi' il nome di un'azione o di un meta-data non diventa mai il nome del componente.
-function Read-LauncherFacts([string[]]$Lines) {
+function Read-ApkManifestNodes([string[]]$Lines) {
   $stack = New-Object System.Collections.ArrayList
   $nodes = New-Object System.Collections.ArrayList
   foreach ($line in $Lines) {
-    if ($line -match '^(\s*)E: ([\w\-]+) ') {
+    if ($line -cmatch '^(\s*)E: (\S+)(?: |$)') {
       $indent = $Matches[1].Length
       $element = $Matches[2]
       while ($stack.Count -gt 0 -and $stack[$stack.Count - 1].Indent -ge $indent) { $stack.RemoveAt($stack.Count - 1) }
       $parent = if ($stack.Count -gt 0) { $stack[$stack.Count - 1] } else { $null }
-      $node = [pscustomobject]@{ Element = $element; Indent = $indent; Attrs = @{}; Children = (New-Object System.Collections.ArrayList) }
+      $path = if ($parent) { $parent.Path + "/" + $element } else { $element }
+      $node = [pscustomobject]@{ Element = $element; Path = $path; Indent = $indent; Attrs = [hashtable]::new([StringComparer]::Ordinal); Children = (New-Object System.Collections.ArrayList) }
       if ($parent) { [void]$parent.Children.Add($node) }
       [void]$stack.Add($node)
-      if (@("activity", "activity-alias", "service", "receiver", "provider") -contains $element) { [void]$nodes.Add($node) }
+      [void]$nodes.Add($node)
       continue
     }
-    if ($stack.Count -gt 0 -and $line -match '^\s*A: .*android:([A-Za-z]+)\(0x[0-9a-fA-F]+\)=(.*)$') {
-      $stack[$stack.Count - 1].Attrs[$Matches[1]] = $Matches[2].Trim()
+    if ($stack.Count -gt 0 -and $line -cmatch '^\s*A: (?:http://schemas\.android\.com/apk/res/)?android:([A-Za-z]+)\(0x[0-9a-fA-F]+\)=(.*)$') {
+      $stack[$stack.Count - 1].Attrs.Add($Matches[1], $Matches[2].Trim())
     }
   }
+  return , $nodes
+}
+
+function Read-LauncherFacts([string[]]$Lines) {
+  return , (Get-ApkComponents (Read-ApkManifestNodes $Lines))
+}
+
+function Get-ApkComponents($Nodes) {
   $components = @()
-  foreach ($node in $nodes) {
+  foreach ($node in $Nodes) {
+    if (@("activity", "activity-alias", "service", "receiver", "provider") -notcontains $node.Element) { continue }
     $filters = @()
     foreach ($filterNode in @($node.Children | Where-Object { $_.Element -eq "intent-filter" })) {
       $actions = @(); $categories = @(); $others = @()
@@ -74,6 +84,7 @@ function Read-LauncherFacts([string[]]$Lines) {
     }
     $a = $node.Attrs
     $components += , ([pscustomobject]@{
+      Node = $node
       Kind = $node.Element
       Name = $(if ($a.ContainsKey("name")) { ConvertFrom-AaptString $a["name"] } else { "" })
       Exported = $(if ($a.ContainsKey("exported")) { Test-AaptTrue $a["exported"] } else { $null })

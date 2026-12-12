@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import dev.pampa.mycloudgallery.gallery.GalleryGraph
 import dev.pampa.mycloudgallery.gallery.LibraryInstant
+import dev.pampa.mycloudgallery.integrations.ArchiveNasSource
 import dev.pampa.mycloudgallery.integrations.IntegrationsGraph
 import java.util.Optional
 import dev.pampa.mycloudgallery.graph.AppGraph
@@ -138,6 +139,8 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
   private lateinit var gallery: GalleryGraph
   private lateinit var notifications: AppNotifications
   private lateinit var integrations: IntegrationsGraph
+  @Volatile internal var archiveNas: ArchiveNasSource? = null
+    private set
   private lateinit var fiveB: Optional<FiveBUi>
   private lateinit var ai: AiStack
   private lateinit var albums: dev.pampa.mycloudgallery.albums.AlbumsGraph
@@ -206,6 +209,9 @@ class MyCloudGalleryApp : Application(), Configuration.Provider {
     integrations.mediaSourceSearch = { ai.search.engine }
     // Fase 5B (P14): prima di qualunque componente creato dal sistema (selettore, provider, ricezione) e di qualunque schermata.
     AvvioTrace.section("MCG:app:installaIntegrazioni") { integrations.install() }
+    val archiveSource = ArchiveNasSource(integrations.entryGate, graph.account, graph.onboardingStore.state)
+    gallery.onShutdown(archiveSource::close)
+    archiveNas = archiveSource
     // Correzioni 5B (R4, MC-2): "Condividi" con l'impostazione per il viewer (anche senza backup) e per la selezione della Libreria.
     gallery.shares = integrations.shares
     gallery.quick = integrations.quick

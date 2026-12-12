@@ -303,6 +303,7 @@ class Phase5BArchitectureTest {
       "$INTEGRATIONS_PACKAGE.provider.MediaDocumentsProvider",
       "$INTEGRATIONS_PACKAGE.provider.GalleryMediaSourceProvider",
       AI_TOOL_HOST,
+      ARCHIVE_PROVIDER,
     )
     // Il FileProvider non e' esportato: non puo' comparire fra gli esportati ammessi.
     assertThat(exportedNames.any { it.endsWith("IntegrationFileProvider") }).isFalse()
@@ -310,6 +311,7 @@ class Phase5BArchitectureTest {
     val pairs = Regex("""'([^']+)'\s*:\s*'([^']+)'""").findAll(protectedBy).associate { it.groupValues[1] to it.groupValues[2] }
     assertThat(pairs).containsEntry("$INTEGRATIONS_PACKAGE.provider.MediaDocumentsProvider", "android.permission.MANAGE_DOCUMENTS")
     assertThat(pairs).containsEntry("androidx.work.impl.background.systemjob.SystemJobService", "android.permission.BIND_JOB_SERVICE")
+    assertThat(pairs).containsEntry(ARCHIVE_PROVIDER, "dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION")
     // Migrazione R35 (Fase 5, D-R35-3): l'ospite del ponte NON ha un permesso Android (nessuna app lo dichiara piu' dalla 3.0.0 dell'engine:
     // con un permesso nessun cliente potrebbe chiamarlo). Il cancello e' la firma del chiamante, a ogni `call`.
     assertWithMessage("l'ospite del ponte con PampAI non deve avere un permesso in exportedRequiresPermission").that(pairs).doesNotContainKey(AI_TOOL_HOST)
@@ -337,9 +339,33 @@ class Phase5BArchitectureTest {
       "PickerActivity", "ShareReceiverActivity", "MediaDocumentsProvider", "GalleryMediaSourceProvider", "FileProvider", "MANAGE_DOCUMENTS", "BackupJobService",
       // Migrazione R35 (Fase 5, D-R35-3): l'ospite del ponte con PampAI e la cartella delle parti di `guarda_foto` servita dal FileProvider.
       "GalleryAiToolHostProvider", "isCallerTrusted", "cacheDir/ai-bridge/",
+      "ArchiveNasProvider", "READ_NAS_CONFIGURATION",
     )) {
       assertWithMessage("docs/sicurezza.md §4-bis non nomina $name").that(section).contains(name)
     }
+  }
+
+  @Test
+  fun ilContrattoArchiveHaUnSoloPermessoDiFirmaENonConcedeUri() {
+    val root = manifest("app")
+    val permission = children(root, "permission").single()
+    val name = "\${applicationId}.permission.READ_NAS_CONFIGURATION"
+    assertThat(permission.getAttributeNS(ANDROID, "name")).isEqualTo(name)
+    assertThat(permission.getAttributeNS(ANDROID, "protectionLevel")).isEqualTo("signature")
+    assertThat(children(root, "uses-permission").map { it.getAttributeNS(ANDROID, "name") }).doesNotContain(name)
+    val (kind, provider) = components("app").single { it.second.getAttributeNS(ANDROID, "name") == ARCHIVE_PROVIDER }
+    assertThat(kind).isEqualTo("provider")
+    val authority = "\${applicationId}.archive.nas"
+    assertThat(provider.getAttributeNS(ANDROID, "authorities")).isEqualTo(authority)
+    val owners = components("app").filter { authority in it.second.getAttributeNS(ANDROID, "authorities").split(';') }
+    assertThat(owners.map { it.second.getAttributeNS(ANDROID, "name") }).containsExactly(ARCHIVE_PROVIDER)
+    assertThat(provider.getAttributeNS(ANDROID, "exported")).isEqualTo("true")
+    assertThat(provider.getAttributeNS(ANDROID, "permission")).isEqualTo(name)
+    assertThat(provider.getAttributeNS(ANDROID, "grantUriPermissions")).isEqualTo("false")
+    for (attribute in listOf("readPermission", "writePermission", "process", "directBootAware")) {
+      assertThat(provider.hasAttributeNS(ANDROID, attribute)).isFalse()
+    }
+    assertThat(provider.getElementsByTagName("*").length).isEqualTo(0)
   }
 
   /**
@@ -437,6 +463,7 @@ class Phase5BArchitectureTest {
 
     /** Migrazione R35 (Fase 5, D-R35-3): l'ospite del ponte con PampAI, in `:app`. */
     const val AI_TOOL_HOST = "dev.pampa.mycloudgallery.ai.bridge.GalleryAiToolHostProvider"
+    const val ARCHIVE_PROVIDER = "dev.pampa.mycloudgallery.integrations.ArchiveNasProvider"
 
     val COMPONENT_TAGS = listOf("activity", "activity-alias", "service", "receiver", "provider")
     val ALL_SETS = listOf("main", "test", "androidTest")

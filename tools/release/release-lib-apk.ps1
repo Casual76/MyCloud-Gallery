@@ -70,36 +70,6 @@ public static class ReleaseApkInspect {
   $script:apkInspectLoaded = $true
 }
 
-# Un elenco di stringhe fra apici di `name : [ ... ]` in gradle\verify-release-manifest.gradle (la stessa fonte di verifyReleaseManifest).
-function Get-PolicyList([string]$Name) {
-  $gradle = Read-Utf8 (Resolve-RepoFile "gradle\verify-release-manifest.gradle")
-  $list = [regex]::Match($gradle, "(?s)$Name\s*:\s*\[(.*?)\n\s*\],")
-  if (-not $list.Success) { throw "non trovo $Name in gradle\verify-release-manifest.gradle" }
-  $values = @()
-  foreach ($line in ($list.Groups[1].Value -split '\r?\n')) {
-    $code = ($line -replace '//.*$', '').Trim()
-    foreach ($m in [regex]::Matches($code, "'([^']+)'")) { $values += $m.Groups[1].Value }
-  }
-  if ($values.Count -eq 0) { throw "$Name e' vuoto in gradle\verify-release-manifest.gradle" }
-  return $values
-}
-
-# I componenti esportati ammessi: nome -> permesso che il componente deve dichiarare ("" = nessun obbligo).
-function Get-AllowedExported {
-  $allowed = @{}
-  foreach ($name in (Get-PolicyList "allowedExported")) { $allowed[$name] = "" }
-  $gradle = Read-Utf8 (Resolve-RepoFile "gradle\verify-release-manifest.gradle")
-  $map = [regex]::Match($gradle, '(?s)exportedRequiresPermission\s*:\s*\[(.*?)\n\s*\],')
-  if ($map.Success) {
-    foreach ($line in ($map.Groups[1].Value -split '\r?\n')) {
-      $code = ($line -replace '//.*$', '').Trim()
-      $pair = [regex]::Match($code, "'([^']+)'\s*:\s*'([^']+)'")
-      if ($pair.Success) { $allowed[$pair.Groups[1].Value] = $pair.Groups[2].Value }
-    }
-  }
-  return $allowed
-}
-
 # I permessi documentati in docs/sicurezza.md 4-bis (i nomi corti in maiuscolo fra apici inversi, tranne la riga "Non richiesti").
 function Get-DocumentedPermissions {
   $text = Read-Utf8 (Resolve-RepoFile "docs\sicurezza.md")
@@ -115,45 +85,6 @@ function Get-DocumentedPermissions {
   }
   if ($names.Count -eq 0) { throw "la sezione 4-bis di docs\sicurezza.md non elenca nessun permesso" }
   return $names
-}
-
-# Il manifest DENTRO l'APK (quello che si installa): debuggable, backup, componenti, permessi definiti, sharedUserId.
-function Get-ApkManifestFacts([string]$Aapt2, [string]$Apk) {
-  $dump = Invoke-Native -File $Aapt2 -Arguments @("dump", "xmltree", "--file", "AndroidManifest.xml", $Apk)
-  if ($dump.Code -ne 0) { throw "aapt2 dump xmltree fallito: " + ($dump.Lines -join " | ") }
-  $facts = [ordered]@{ Debuggable = $false; AllowBackup = "(assente)"; Components = @(); DefinedPermissions = @(); SharedUserId = $null }
-  $element = ""
-  $current = $null
-  foreach ($line in $dump.Lines) {
-    if ($line -match '^\s*E: ([\w\-]+) ') {
-      $element = $Matches[1]
-      $current = $null
-      if (@("activity", "activity-alias", "service", "receiver", "provider") -contains $element) {
-        $current = @{ Kind = $element; Name = ""; Exported = $false; Permission = "" }
-        $facts.Components += , $current
-      } elseif ($element -eq "permission") {
-        $current = @{ Kind = $element; Name = "" }
-        $facts.DefinedPermissions += , $current
-      }
-      continue
-    }
-    if ($line -match '^\s*A: .*android:([A-Za-z]+)\(0x[0-9a-fA-F]+\)=(.*)$') {
-      $attr = $Matches[1]
-      $value = $Matches[2].Trim()
-      $isTrue = ($value -match '^true' -or $value -match '0xffffffff')
-      if ($element -eq "manifest" -and $attr -eq "sharedUserId") { $facts.SharedUserId = $value }
-      if ($element -eq "application") {
-        if ($attr -eq "debuggable") { $facts.Debuggable = $isTrue }
-        if ($attr -eq "allowBackup") { $facts.AllowBackup = if ($isTrue) { "true" } else { "false" } }
-      }
-      if ($current) {
-        if ($attr -eq "name" -and $value -match '^"([^"]*)"') { $current.Name = $Matches[1] }
-        if ($attr -eq "exported" -and $current.Kind -ne "permission") { $current.Exported = $isTrue }
-        if ($attr -eq "permission" -and $current.Kind -ne "permission" -and $value -match '^"([^"]*)"') { $current.Permission = $Matches[1] }
-      }
-    }
-  }
-  return $facts
 }
 
 # I nomi che nella release non devono esserci: l'elenco `$debugRemnants` di tools\check.ps1 (passo 7b), letto dal file, cosi' i due controlli

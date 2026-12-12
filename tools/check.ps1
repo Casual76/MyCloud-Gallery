@@ -295,65 +295,6 @@ function Get-Aapt2 {
   return (Join-Path $tools.FullName "aapt2.exe")
 }
 
-# Legge il manifest DENTRO l'apk (non quello dei sorgenti, non quello fuso: quello che si installa).
-function Get-ApkManifestFacts([string]$aapt2, [string]$apk) {
-  $dump = Invoke-Native -File $aapt2 -Arguments @("dump", "xmltree", "--file", "AndroidManifest.xml", $apk)
-  if ($dump.Code -ne 0) { throw "aapt2 dump xmltree fallito: " + ($dump.Lines -join " | ") }
-  $facts = [ordered]@{ Debuggable = $false; AllowBackup = "(assente)"; Components = @() }
-  $element = ""
-  $current = $null
-  foreach ($line in $dump.Lines) {
-    if ($line -match '^\s*E: ([\w\-]+) ') {
-      $element = $Matches[1]
-      if (@("activity", "activity-alias", "service", "receiver", "provider") -contains $element) {
-        $current = @{ Kind = $element; Name = ""; Exported = $false; Permission = "" }
-        $facts.Components += , $current
-      } else {
-        $current = $null
-      }
-      continue
-    }
-    if ($line -match '^\s*A: .*android:([A-Za-z]+)\(0x[0-9a-fA-F]+\)=(.*)$') {
-      $attr = $Matches[1]
-      $value = $Matches[2].Trim()
-      $isTrue = ($value -match '^true' -or $value -match '0xffffffff')
-      if ($element -eq "application") {
-        if ($attr -eq "debuggable") { $facts.Debuggable = $isTrue }
-        if ($attr -eq "allowBackup") { $facts.AllowBackup = if ($isTrue) { "true" } else { "false" } }
-      }
-      if ($current) {
-        if ($attr -eq "name" -and $value -match '^"([^"]*)"') { $current.Name = $Matches[1] }
-        if ($attr -eq "exported") { $current.Exported = $isTrue }
-        if ($attr -eq "permission" -and $value -match '^"([^"]*)"') { $current.Permission = $Matches[1] }
-      }
-    }
-  }
-  return $facts
-}
-
-# I componenti esportati ammessi da gradle\verify-release-manifest.gradle (stessa fonte di verifyReleaseManifest):
-# nome -> permesso che il componente deve dichiarare ("" = nessun obbligo).
-function Get-AllowedExported {
-  $gradle = Read-TextFile (Join-Path $root "gradle\verify-release-manifest.gradle")
-  $list = [regex]::Match($gradle, '(?s)allowedExported\s*:\s*\[(.*?)\n\s*\],')
-  if (-not $list.Success) { throw "non trovo allowedExported in gradle\verify-release-manifest.gradle" }
-  $allowed = @{}
-  foreach ($line in ($list.Groups[1].Value -split '\r?\n')) {
-    $code = ($line -replace '//.*$', '').Trim()
-    foreach ($m in [regex]::Matches($code, "'([^']+)'")) { $allowed[$m.Groups[1].Value] = "" }
-  }
-  $map = [regex]::Match($gradle, '(?s)exportedRequiresPermission\s*:\s*\[(.*?)\n\s*\],')
-  if ($map.Success) {
-    foreach ($line in ($map.Groups[1].Value -split '\r?\n')) {
-      $code = ($line -replace '//.*$', '').Trim()
-      $pair = [regex]::Match($code, "'([^']+)'\s*:\s*'([^']+)'")
-      if ($pair.Success) { $allowed[$pair.Groups[1].Value] = $pair.Groups[2].Value }
-    }
-  }
-  if ($allowed.Count -eq 0) { throw "allowedExported e' vuoto in gradle\verify-release-manifest.gradle" }
-  return $allowed
-}
-
 # I5 (12/11/2026): gli ingressi del launcher (alias della MainActivity, uno per icona), con la stessa regola di verifyReleaseManifest e di
 # tools\release\release.ps1: Get-LauncherAliasPolicy, Test-LauncherAliasName, Test-ApkLauncherAliases.
 . (Join-Path $root "tools\release\release-lib-launcher.ps1")
@@ -361,6 +302,7 @@ function Get-AllowedExported {
 # forma da `pampaAccountReceiverPolicy`, non da `allowedExported`) e i componenti spenti di serie (`disabledByDefault`), con la stessa regola di
 # verifyReleaseManifest e di tools\release\release.ps1: Get-ManifestPolicyMap, Test-PampaAccountReceiverName, Test-ApkPampaAccountReceiver.
 . (Join-Path $root "tools\release\release-lib-account.ps1")
+. (Join-Path $root "tools\release\release-lib-manifest.ps1")
 
 # Le classi definite nei classes*.dex di un APK che corrispondono a [pattern] (un'espressione regolare sui
 # descrittori, es. Ldev/pampa/mycloudgallery/core/nas/testing/FakeNasSessionManager;). Legge i byte del dex: i
@@ -581,7 +523,7 @@ function Get-DocumentedPermissions {
 function Get-UndocumentedPermissions($permissions, $documented) {
   $missing = @()
   foreach ($permission in $permissions) {
-    if ($permission -match '\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION$') { continue }
+    if ($permission -ceq $script:DynamicReceiverPermission) { continue }
     $short = $permission.Substring($permission.LastIndexOf('.') + 1)
     if (-not $documented.ContainsKey($short)) { $missing += $permission }
   }
@@ -694,13 +636,7 @@ Step "verifica checksum delle dipendenze attiva" {
 Step "permessi ammessi dal controllo del manifest elencati in docs/sicurezza.md 4-bis" {
   $documented = Get-DocumentedPermissions
   $gradle = Read-TextFile (Join-Path $root "gradle\verify-release-manifest.gradle")
-  $block = [regex]::Match($gradle, '(?s)allowedPermissions\s*:\s*\[(.*?)\n\s*\],')
-  if (-not $block.Success) { return "non trovo allowedPermissions in gradle\verify-release-manifest.gradle" }
-  $entries = @()
-  foreach ($line in ($block.Groups[1].Value -split '\r?\n')) {
-    $code = ($line -replace '//.*$', '').Trim()
-    foreach ($m in [regex]::Matches($code, "'([^']+)'")) { $entries += $m.Groups[1].Value }
-  }
+  $entries = (Get-ApkManifestPolicy $gradle).AllowedPermissions
   $missing = Get-UndocumentedPermissions $entries $documented
   if ($missing.Count -gt 0) {
     return "permessi ammessi in verify-release-manifest.gradle ma senza riga in docs\sicurezza.md 4-bis: " + ($missing -join ", ")
@@ -770,8 +706,11 @@ Step "APK di release: non debuggable, backup escluso, nessun componente esposto"
   if ($facts.Debuggable) { $problems += "android:debuggable=true nel manifest dell'APK" }
   if ($facts.AllowBackup -ne "false") { $problems += "android:allowBackup nell'APK e' '$($facts.AllowBackup)', deve essere false" }
   $exported = @($facts.Components | Where-Object { $_.Exported })
-  $allowedExported = Get-AllowedExported
   $policyText = Read-TextFile (Join-Path $root "gradle\verify-release-manifest.gradle")
+  $policy = Get-ApkManifestPolicy $policyText
+  $allowedExported = $policy.AllowedExported
+  $problems += @(Test-ApkArchiveNasProvider $facts)
+  $problems += @(Test-ApkPermissions $facts $policy)
   $launcherPolicy = Get-LauncherAliasPolicy $policyText
   $pampaPolicy = ConvertTo-PampaAccountPolicy (Get-ManifestPolicyMap $policyText "pampaAccountReceiverPolicy")
   $disabledByDefault = Get-ManifestPolicyNames $policyText "disabledByDefault"
@@ -783,7 +722,7 @@ Step "APK di release: non debuggable, backup escluso, nessun componente esposto"
     if (Test-PampaAccountReceiverName $component $pampaPolicy) { continue }
     if (-not $allowedExported.ContainsKey($component.Name)) {
       $problems += ("componente esportato non ammesso: <{0}> {1}" -f $component.Kind, $component.Name)
-    } elseif ($allowedExported[$component.Name] -and $component.Permission -ne $allowedExported[$component.Name]) {
+    } elseif ($allowedExported[$component.Name] -and $component.Permission -cne $allowedExported[$component.Name]) {
       $problems += ("<{0}> {1} e' esportato senza il permesso {2}" -f $component.Kind, $component.Name, $allowedExported[$component.Name])
     }
   }

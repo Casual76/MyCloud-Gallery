@@ -75,6 +75,9 @@ function New-PampaAccountXml([string]$Extra = "", [switch]$Missing, [switch]$Res
   return ($lines -join "`n")
 }
 
+$script:MiniNasDeclaration = '<permission android:name="dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION" android:protectionLevel="signature"/>'
+$script:MiniNasProvider = '<provider android:name="dev.pampa.mycloudgallery.integrations.ArchiveNasProvider" android:authorities="dev.pampa.mycloudgallery.archive.nas" android:exported="true" android:permission="dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION" android:grantUriPermissions="false"/>'
+
 # Un APK piccolo e FIRMATO. Opzioni (tutte facoltative, i valori di base fanno passare release.ps1):
 #   Keystore, Password, Package, VersionCode, VersionName, Debuggable, Lib ("aligned" | "align4096" | "unaligned" | "none"), Changelog (testo o $null),
 #   V3 ($false = firma senza v3), ExtraClasses (nome completo -> corpo della classe), Permissions, ExportedComponents, ManifestAttributes,
@@ -84,7 +87,7 @@ function New-MiniApk([string]$Dir, [string]$Name, [hashtable]$Options) {
   $tools = Get-BuildTools
   $o = @{ Package = "dev.pampa.mycloudgallery"; VersionCode = 1; VersionName = "1.0.0"; Debuggable = $false; Lib = "aligned"; Changelog = $null; V3 = $true
           ExtraClasses = @{}; Permissions = @(); ExportedComponents = @(); ManifestAttributes = ""; Password = "prova-12345"; Launcher = (New-LauncherXml)
-          PampaAccount = (New-PampaAccountXml) }
+          PampaAccount = (New-PampaAccountXml); NasDeclaration = $script:MiniNasDeclaration; NasProvider = $script:MiniNasProvider }
   foreach ($key in $Options.Keys) { $o[$key] = $Options[$key] }
   if (-not $o.Keystore) { throw "New-MiniApk vuole un keystore di prova" }
   $work = Join-Path $Dir $Name
@@ -117,10 +120,12 @@ function New-MiniApk([string]$Dir, [string]$Name, [hashtable]$Options) {
   $manifest = @"
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$($o.Package)" $($o.ManifestAttributes)>
+$($o.NasDeclaration)
 $permissions
   <application android:allowBackup="false" android:debuggable="$(([string]$o.Debuggable).ToLowerInvariant())">
 $($o.Launcher)
 $($o.PampaAccount)
+$($o.NasProvider)
 $extra
   </application>
 </manifest>

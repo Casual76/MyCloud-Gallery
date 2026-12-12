@@ -240,8 +240,8 @@ contratto). Le regole:
 - `core-describe` non ha una superficie per log, Diagnostica o esportazione;
 - Glance ed `engine-widget` solo in `feature-widget` (sorgenti, `build.gradle` e bytecode della release), il `PendingIntent` del widget solo in
   `feature-widget/.../tap/`;
-- nessun `sharedUserId` e nessun permesso definito dall'app in nessun manifest: la firma resta `pampa.jks`, condivisa con le altre app Pampa
-  (decisione dell'utente del 31/10, limite L559 di `docs/sicurezza.md`).
+- nessun `sharedUserId`. L’unico permesso definito da Gallery è quello di firma per [l’importazione del NAS in Pampa Archive](docs/archive-nas.md)
+  (G-1, deroga mirata a D32). La firma condivisa da sola non basta: il provider accetta solo Archive della stessa variante e a Gallery sbloccata.
 
 `Phase10ArchitectureTest` (`core-common`, P0) tiene queste regole; ogni violazione reintrodotta lo fa fallire. `tools/check.ps1` ha due passi
 nuovi: nessuna chiave privata nel contenuto dei file del repository (3b) e Glance al suo posto nel dex di release, senza la chiave di prova

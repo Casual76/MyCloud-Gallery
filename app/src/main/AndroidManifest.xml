@@ -31,6 +31,10 @@
       - FOREGROUND_SERVICE_DATA_SYNC (Cantiere 4, per il backup in primo piano di WorkManager, W1-C): su Android 14+ un servizio in primo piano
         dichiara il suo tipo; il SystemForegroundService di WorkManager (sotto) e' di tipo dataSync. Permesso normale, nessuna richiesta.
   -->
+  <permission
+      android:name="${applicationId}.permission.READ_NAS_CONFIGURATION"
+      android:protectionLevel="signature" />
+
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -186,6 +190,13 @@
         android:exported="false"
         android:foregroundServiceType="dataSync"
         tools:node="merge" />
+
+    <provider
+        android:name="dev.pampa.mycloudgallery.integrations.ArchiveNasProvider"
+        android:authorities="${applicationId}.archive.nas"
+        android:exported="true"
+        android:grantUriPermissions="false"
+        android:permission="${applicationId}.permission.READ_NAS_CONFIGURATION" />
 
     <!--
         Fase 5B (R35, ecosistema Aria/PampAI): il ponte dei tool dell'engine (AiToolHostProvider di engine-ai-bridge) per PampAI e «Cerca in Pampa». ESPORTATO e SENZA

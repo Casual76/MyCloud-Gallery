@@ -25,8 +25,7 @@ import org.junit.Test
  *    fuori da `feature-widget/.../tap/`;
  * 6. un pacchetto di rete nuovo: i moduli con un'eccezione a `NoNetworkSources` sono solo quelli di prima (core-common, core-models,
  *    feature-map);
- * 7. D32, L559: un `sharedUserId` o un `<permission>` (anche `signature`) in qualunque manifest della galleria: un'altra app Pampa firmata con
- *    la stessa chiave non deve ottenere niente;
+ * 7. D32, L559: `sharedUserId` e permessi propri fuori dall'eccezione G-1 per Archive;
  * 8. dipendenze dei moduli nuovi oltre il §1.1; chi dipende da loro oltre un elenco chiuso; moduli nuovi senza `contract`/`noop`/`testing` o
  *    senza i test di guardia; `core-*` nuovi con Hilt o con componenti o permessi; `feature-widget` con componenti diversi da ricevitori non
  *    esportati o con permessi;
@@ -206,13 +205,12 @@ class Phase10ArchitectureTest {
     assertWithMessage("moduli con un'eccezione di rete").that(withException).isEqualTo(setOf("core-common", "core-models", "feature-map", "feature-update"))
   }
 
-  /** 7. D32, L559: nessun sharedUserId e nessun permesso definito dall'app (un'altra app Pampa con la stessa firma non ottiene niente). */
   @Test
-  fun laFirmaCondivisaNonApreNiente() {
+  fun laFirmaCondivisaNonApreNienteOltreAlContrattoArchive() {
     val shared = manifests().filter { SHARED_USER.containsMatchIn(xml(it)) }.map { rel(it) }
     assertWithMessage("sharedUserId in un manifest").that(shared).isEmpty()
-    val defined = manifests().filter { DEFINED_PERMISSION.containsMatchIn(xml(it)) }.map { rel(it) }
-    assertWithMessage("<permission> definito in un manifest (anche signature)").that(defined).isEmpty()
+    val defined = manifests().flatMap { file -> DEFINED_PERMISSION.findAll(xml(file)).map { rel(file) } }
+    assertWithMessage("D32: solo il permesso G-1 nel manifest principale").that(defined).containsExactly("app/src/main/AndroidManifest.xml")
   }
 
   /** 8. §1.1, D40: dipendenze, chi dipende dai moduli nuovi, regole dei moduli, manifest. */

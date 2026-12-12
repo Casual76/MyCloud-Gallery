@@ -21,7 +21,7 @@ param([switch]$KeepWork)
 $ErrorActionPreference = "Stop"
 $script:Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $script:Overlay = $null
-foreach ($lib in @("release-lib-core.ps1", "release-lib-apk.ps1", "release-lib-launcher.ps1", "release-lib-account.ps1", "release-lib-check.ps1", "release-lib-verify.ps1", "release-lib-report.ps1", "test-release-lib.ps1")) {
+foreach ($lib in @("release-lib-core.ps1", "release-lib-apk.ps1", "release-lib-launcher.ps1", "release-lib-account.ps1", "release-lib-manifest.ps1", "release-lib-check.ps1", "release-lib-verify.ps1", "release-lib-report.ps1", "test-release-lib.ps1")) {
   . (Join-Path $PSScriptRoot $lib)
 }
 $realRoot = $script:Root
@@ -159,6 +159,56 @@ Expect-Fail "un altro componente che ascolta l'avviso fa fallire" (Invoke-Case (
 Expect-Fail "il ricevitore del ripristino acceso fa fallire" (Invoke-Case (New-MiniApk $apkDir "ripristino-acceso" (Good @{ PampaAccount = (New-PampaAccountXml -RestoreEnabled) })) $base) "deve essere spento"
 Expect-Fail "sharedUserId fa fallire" (Invoke-Case (New-MiniApk $apkDir "shared" (Good @{ ManifestAttributes = 'android:sharedUserId="dev.pampa.altro"' })) $base) "sharedUserId"
 Expect-Fail "un permesso fuori dall'elenco chiuso fa fallire" (Invoke-Case (New-MiniApk $apkDir "permesso" (Good @{ Permissions = @("android.permission.READ_SMS") })) $base) "permesso fuori dall'elenco chiuso"
+
+Write-Host "ArchiveNasProvider e permessi dichiarati (G-1, D32)" -ForegroundColor Cyan
+$nas = $script:MiniNasProvider
+$declaration = $script:MiniNasDeclaration
+$nasCases = @(
+  @{ Id = "assente"; Options = @{ NasProvider = "" }; Expected = "ArchiveNasProvider deve esserci una volta sola" },
+  @{ Id = "doppio"; Options = @{ NasProvider = $nas + $nas }; Expected = "ArchiveNasProvider deve esserci una volta sola" },
+  @{ Id = "classe"; Options = @{ NasProvider = $nas.Replace("ArchiveNasProvider", "ArchiveNASProvider") }; Expected = "nome esatto" },
+  @{ Id = "tipo"; Options = @{ NasProvider = $nas.Replace("<provider ", "<receiver ") }; Expected = "deve essere un <provider>" },
+  @{ Id = "autorita"; Options = @{ NasProvider = $nas.Replace(".archive.nas", ".archive.nas;dev.prova") }; Expected = "android:authorities=" },
+  @{ Id = "autorita-doppia"; Options = @{ NasProvider = $nas + '<provider android:name="dev.prova.Altro" android:authorities="dev.prova;dev.pampa.mycloudgallery.archive.nas" android:exported="false"/>' }; Expected = "un altro provider usa l'autorita'" },
+  @{ Id = "esportato"; Options = @{ NasProvider = $nas.Replace('exported="true"', 'exported="false"') }; Expected = "android:exported=true" },
+  @{ Id = "senza-permesso"; Options = @{ NasProvider = $nas.Replace(' android:permission="dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION"', '') }; Expected = "android:permission diverso" },
+  @{ Id = "permesso"; Options = @{ NasProvider = $nas.Replace("READ_NAS_CONFIGURATION", "read_nas_configuration") }; Expected = "android:permission diverso" },
+  @{ Id = "lettura"; Options = @{ NasProvider = $nas.Replace('/>', ' android:readPermission=""/>') }; Expected = "non ammette android:readPermission" },
+  @{ Id = "scrittura"; Options = @{ NasProvider = $nas.Replace('/>', ' android:writePermission="android.permission.VIBRATE"/>') }; Expected = "non ammette android:writePermission" },
+  @{ Id = "processo"; Options = @{ NasProvider = $nas.Replace('/>', ' android:process=":prova"/>') }; Expected = "non ammette android:process" },
+  @{ Id = "avvio"; Options = @{ NasProvider = $nas.Replace('/>', ' android:directBootAware="true"/>') }; Expected = "non ammette android:directBootAware" },
+  @{ Id = "grant"; Options = @{ NasProvider = $nas.Replace('grantUriPermissions="false"', 'grantUriPermissions="true"') }; Expected = "android:grantUriPermissions=false" },
+  @{ Id = "senza-grant"; Options = @{ NasProvider = $nas.Replace(' android:grantUriPermissions="false"', '') }; Expected = "android:grantUriPermissions=false" },
+  @{ Id = "filtro"; Options = @{ NasProvider = $nas.Replace('/>', '><intent-filter><action android:name="dev.prova.A"/></intent-filter></provider>') }; Expected = "non ammette <intent-filter>" },
+  @{ Id = "percorso"; Options = @{ NasProvider = $nas.Replace('/>', '><path-permission android:pathPrefix="/" android:readPermission="android.permission.VIBRATE"/></provider>') }; Expected = "non ammette <path-permission>" },
+  @{ Id = "uri"; Options = @{ NasProvider = $nas.Replace('/>', '><grant-uri-permission android:pathPrefix="/"/></provider>') }; Expected = "non ammette <grant-uri-permission>" },
+  @{ Id = "senza-dichiarazione"; Options = @{ NasDeclaration = "" }; Expected = "manca la dichiarazione di dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION" },
+  @{ Id = "due-dichiarazioni"; Options = @{ NasDeclaration = $declaration + $declaration }; Expected = "dichiarazione duplicata" },
+  @{ Id = "senza-protezione"; Options = @{ NasDeclaration = $declaration.Replace(' android:protectionLevel="signature"', '') }; Expected = "protectionLevel=signature puro" },
+  @{ Id = "normale"; Options = @{ NasDeclaration = $declaration.Replace("signature", "normal") }; Expected = "protectionLevel=signature puro" },
+  @{ Id = "flag"; Options = @{ NasDeclaration = $declaration.Replace("signature", "signature|privileged") }; Expected = "protectionLevel=signature puro" },
+  @{ Id = "altro"; Options = @{ NasDeclaration = $declaration + $declaration.Replace("READ_NAS_CONFIGURATION", "ALTRO") }; Expected = "permesso proprio non ammesso" },
+  @{ Id = "albero"; Options = @{ NasDeclaration = $declaration + '<permission-tree android:name="dev.prova.albero"/>' }; Expected = "permesso proprio non ammesso" },
+  @{ Id = "gruppo"; Options = @{ NasDeclaration = $declaration + '<permission-group android:name="dev.prova.gruppo"/>' }; Expected = "permesso proprio non ammesso" },
+  @{ Id = "suffisso"; Options = @{ NasDeclaration = $declaration + '<permission android:name="dev.prova.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature"/>' }; Expected = "permesso proprio non ammesso" },
+  @{ Id = "richiesto-sdk"; Options = @{ NasDeclaration = $declaration + '<uses-permission-sdk-23 android:name="dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION"/>' }; Expected = "permesso fuori dall'elenco chiuso" },
+  @{ Id = "richiesto"; Options = @{ Permissions = @("dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION") }; Expected = "permesso fuori dall'elenco chiuso" }
+)
+foreach ($case in $nasCases) {
+  $apk = New-MiniApk $apkDir ("nas-" + $case.Id) (Good $case.Options)
+  Expect-Fail ("ArchiveNasProvider, caso " + $case.Id) (Invoke-Case $apk $base) $case.Expected
+}
+$manifestPolicy = Read-Utf8 (Join-Path $realRoot "gradle\verify-release-manifest.gradle")
+$nasName = [regex]::Escape("dev.pampa.mycloudgallery.integrations.ArchiveNasProvider")
+$nasPolicyCases = @(
+  @{ Id = "elenco"; Text = $manifestPolicy -creplace "(?m)^[ \t]*'$nasName'[ \t]*,.*$", ""; Expected = "manca in allowedExported" },
+  @{ Id = "coppia"; Text = $manifestPolicy -creplace "(?m)^[ \t]*'$nasName'[ \t]*:.*$", ""; Expected = "non richiede READ_NAS_CONFIGURATION" },
+  @{ Id = "richiesta"; Text = $manifestPolicy.Replace("'android.permission.VIBRATE'", "'dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION'"); Expected = "senza READ_NAS_CONFIGURATION" }
+)
+foreach ($case in $nasPolicyCases) {
+  $policyOverlay = New-CaseOverlay ("nas-policy-" + $case.Id) @{ "gradle\verify-release-manifest.gradle" = $case.Text }
+  Expect-Fail ("policy di ArchiveNasProvider, caso " + $case.Id) (Invoke-Case $goodApk $policyOverlay) $case.Expected
+}
 
 Write-Host "`nVersioni e changelog" -ForegroundColor Cyan
 $shaGood = Get-FileSha256 $goodApk

@@ -1,6 +1,6 @@
 # Stato Migrazione — MyCloud Gallery → Fluid Engine 4.0 (R35)
 
-**Ultimo aggiornamento:** 2026-12-11
+**Ultimo aggiornamento:** 2026-12-12
 **Ramo:** `t3/fluid-engine-r35-migration`
 **Submodule `engine/`:** aggiornato al commit **R36** `9ef28de445ab9ddf9c867226cbbfad3e2a9e6981` (`origin/t3/liquid-glass-engine`, 9/12; prima R35 `5616b73c`).
 **`gradlew`:** verificato e normalizzato LF (`chmod +x`); `.gitattributes` contiene già `gradlew text eol=lf`.
@@ -210,4 +210,12 @@
 - **Lotto finale `mg-f7-verifica11` su `gradle-slots`:** verifica rigorosa, `:app:assembleDebug`, `:app:assembleRelease`, `:app:verifyReleaseManifest`, `galleryLint` e `galleryTest` riusciti. Rapporti dei 48 moduli: 22.736 test superati, 65 saltati, nessun errore o fallimento. Gradle ha riusato i risultati aggiornati di 47 moduli e rieseguito i 2.128 test di `:app`. Lint: 268 avvisi, 4 suggerimenti, nessun errore.
 - **APK di release non firmato:** 15 librerie native `arm64-v8a` allineate a 16 KB (ZIP ed ELF), modelli OCR italiano e inglese presenti. Nei tre DEX nessuna classe di test o recinzione debug cercata, nessun riferimento a WebView. Copie del changelog identiche e collegamenti del README verificati.
 - **Prima di un rilascio:** restano le prove legate al NAS e ai media reali, il riscontro su hardware delle ultime correzioni e della fluidità e i controlli PowerShell non eseguiti sulla VM. Per dispositivi reali serve un nuovo via. Nessuna pubblicazione sullo Store, PR o modifica a `main`.
+
+### 2026-12-12 — G-1: configurazione NAS per Pampa Archive
+
+- **D-78/Q-23:** concordato il [contratto v1](docs/archive-nas.md). Alessio ha autorizzato unicamente la deroga D32 per questa lettura e un commit locale, senza push. La beta privata `1.2.0-beta.01` precedente non comprende il provider.
+- **Confine:** `ArchiveNasProvider` accetta solo il client Archive della stessa variante, con UID esclusivo dello stesso utente Android, permesso di firma e certificato attuale identico. Nessuna scrittura, concessione URI, lettura all’avvio aggiuntiva o richiesta al NAS. Profilo in memoria e blocco ricontrollati prima della risposta. Il tocco esplicito, la password e la verifica indipendente della rete e del server competono ad Archive.
+- **Revisione indipendente (Astra):** account temporaneamente assente distinto dal cursore vuoto, unicità dell’autorità verificata anche in Gradle e deduplicazione delle share con confronto Unicode senza distinzione di maiuscole. Prove soltanto con dati sintetici, nessun dispositivo o credenziale reale.
+- **Verifica VM:** con `gradle-slots` e dipendenze in modalità rigorosa, 199 test di `:core-common` e 115 mirati di `:app` superati, tra cui 14 specifici per G-1. Build debug e release, `verifyReleaseManifest`, lint di `:app` e controllo diretto di entrambi gli APK (DEX, autorità, permesso, assenza di grant). Nessun cambiamento a versione, motore o APK già consegnati.
+- **Controlli di rilascio:** PowerShell 7 portatile su Linux, funzioni di verifica del manifest su APK reale di release e manifest sintetici compilati con `aapt2` 35, 36 e 37. Per ogni versione: un caso valido accettato, 29 APK non conformi e tre policy errate rifiutati. Non eseguita la catena completa di pubblicazione Windows né una prova tra app su dispositivo.
 

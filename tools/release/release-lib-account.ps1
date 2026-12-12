@@ -12,24 +12,28 @@
 
 # La mappa `'chiave' : 'valore'` della politica [Name] (es. pampaAccountReceiverPolicy) dal testo di gradle\verify-release-manifest.gradle.
 function Get-ManifestPolicyMap([string]$GradleText, [string]$Name) {
-  $block = [regex]::Match($GradleText, "(?s)$Name\s*:\s*\[(.*?)\n\s*\],")
+  $block = [regex]::Match($GradleText, "(?ms)^[ \t]*$Name\s*:\s*\[(.*?)\n\s*\],")
   if (-not $block.Success) { throw "non trovo $Name in gradle\verify-release-manifest.gradle" }
-  $map = @{}
+  $map = [hashtable]::new([StringComparer]::Ordinal)
   foreach ($line in ($block.Groups[1].Value -split '\r?\n')) {
     $code = ($line -replace '//.*$', '').Trim()
-    $pair = [regex]::Match($code, "'([^']+)'\s*:\s*'([^']*)'")
-    if ($pair.Success) { $map[$pair.Groups[1].Value] = $pair.Groups[2].Value }
+    if (-not $code) { continue }
+    $pair = [regex]::Match($code, "^'([^']+)'\s*:\s*'([^']*)'\s*,?$")
+    if (-not $pair.Success) { throw "riga non valida in $Name in gradle\verify-release-manifest.gradle" }
+    $map.Add($pair.Groups[1].Value, $pair.Groups[2].Value)
   }
   return $map
 }
 
 # L'elenco di nomi fra apici della politica [Name] (es. disabledByDefault) dal testo di gradle\verify-release-manifest.gradle.
 function Get-ManifestPolicyNames([string]$GradleText, [string]$Name) {
-  $block = [regex]::Match($GradleText, "(?s)$Name\s*:\s*\[(.*?)\n\s*\],")
+  $block = [regex]::Match($GradleText, "(?ms)^[ \t]*$Name\s*:\s*\[(.*?)\n\s*\],")
   if (-not $block.Success) { throw "non trovo $Name in gradle\verify-release-manifest.gradle" }
   $values = @()
   foreach ($line in ($block.Groups[1].Value -split '\r?\n')) {
     $code = ($line -replace '//.*$', '').Trim()
+    if (-not $code) { continue }
+    if ($code -notmatch "^'[^']+'(?:\s*,\s*'[^']+')*\s*,?$") { throw "riga non valida in $Name in gradle\verify-release-manifest.gradle" }
     foreach ($m in [regex]::Matches($code, "'([^']+)'")) { $values += $m.Groups[1].Value }
   }
   return , $values

@@ -82,6 +82,7 @@ ext.releaseManifestPolicy = [
     // SIGNATURE_MATCH), altrimenti `SecurityException`; poi `EntryGate` (blocco app) e `HiddenMask` fail-closed. Quattro tool `readOnly`
     // (`cerca_in_pampa`, `vettori_del_testo`, `dettagli_media`, `guarda_foto`). Riga in docs/sicurezza.md §4-bis.
     'dev.pampa.mycloudgallery.ai.bridge.GalleryAiToolHostProvider',
+    'dev.pampa.mycloudgallery.integrations.ArchiveNasProvider',
   ],
   // Per i componenti esportati qui sopra che devono essere protetti: il permesso che il componente DEVE
   // dichiarare (android:permission). Senza, o con un altro, il manifest non passa.
@@ -90,6 +91,7 @@ ext.releaseManifestPolicy = [
     // Fase 5B (P0-B): il provider dei documenti lo interroga solo il sistema (DocumentsUI), mai un'altra app: MANAGE_DOCUMENTS e' un permesso
     // `signature` del sistema. Senza, un'app qualunque potrebbe elencare e aprire i media dell'utente.
     'dev.pampa.mycloudgallery.feature.integrations.provider.MediaDocumentsProvider': 'android.permission.MANAGE_DOCUMENTS',
+    'dev.pampa.mycloudgallery.integrations.ArchiveNasProvider': 'dev.pampa.mycloudgallery.permission.READ_NAS_CONFIGURATION',
   ],
   // Permessi ammessi nel manifest fuso. {applicationId} e' sostituito con l'id dell'app.
   allowedPermissions: [
@@ -508,6 +510,42 @@ abstract class VerifyReleaseManifest extends DefaultTask {
     return node.attributes()['android:' + name]
   }
 
+  static List<String> verifyArchiveNas(Object root, Object application, String appId) {
+    def problems = []
+    String permission = appId + '.permission.READ_NAS_CONFIGURATION'
+    String internalPermission = appId + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+    String providerName = 'dev.pampa.mycloudgallery.integrations.ArchiveNasProvider'
+    if (attr(root, 'sharedUserId') != null || root.'permission-tree'.size() || root.'permission-group'.size()) {
+      problems << 'D32: sharedUserId, alberi e gruppi di permessi non ammessi'
+    }
+    if (root.permission.findAll { attr(it, 'name') == permission }.size() != 1) {
+      problems << 'G-1: serve una sola definizione del permesso Archive'
+    }
+    if (root.permission.findAll { attr(it, 'name') == internalPermission }.size() > 1) {
+      problems << 'D32: permesso AndroidX duplicato'
+    }
+    root.permission.each { entry ->
+      if (!(attr(entry, 'name') in [permission, internalPermission]) || attr(entry, 'protectionLevel') != 'signature') {
+        problems << 'D32: permesso definito non ammesso o non di sola firma'
+      }
+    }
+    String authority = appId + '.archive.nas'
+    def authorities = application.provider.findAll { authority in (attr(it, 'authorities') ?: '').split(';') }
+    if (authorities.size() != 1) problems << 'G-1: autorità Archive assente o duplicata'
+    def entries = application.children().findAll { attr(it, 'name') == providerName }
+    if (entries.size() != 1 || entries[0].name() != 'provider') {
+      problems << 'G-1: serve un solo provider Archive'
+    } else {
+      def provider = entries[0]
+      if (attr(provider, 'authorities') != authority || attr(provider, 'exported') != 'true' ||
+          attr(provider, 'permission') != permission || attr(provider, 'grantUriPermissions') != 'false' ||
+          provider.children().size() || ['readPermission', 'writePermission', 'process', 'directBootAware'].any { attr(provider, it) != null }) {
+        problems << 'G-1: forma del provider Archive non ammessa'
+      }
+    }
+    return problems
+  }
+
   // Fase 10 (P4): cio' che la `MainActivity` deve dichiarare per avere finestre che si ridimensionano, si ricreano e si contano (D14-D17). Statico e puro: lo prova il test
   // `MainActivityWindowsManifestTest` di `:app` sul manifest dell'app, e `assembleRelease` sul manifest fuso.
   static List<String> verifyMainActivity(Object application, Map<String, String> policy) {
@@ -751,6 +789,7 @@ abstract class VerifyReleaseManifest extends DefaultTask {
 
       // Fase 10 (P4, D14-D17): le impostazioni delle finestre della MainActivity.
       problems.addAll(verifyMainActivity(application, mainActivityPolicy.get()))
+      problems.addAll(verifyArchiveNas(root, application, applicationId.get()))
 
       // I5: gli ingressi del launcher (uno per icona), per nome e per forma.
       problems.addAll(verifyLauncherAliases(application, launcherAliasPolicy.get()))

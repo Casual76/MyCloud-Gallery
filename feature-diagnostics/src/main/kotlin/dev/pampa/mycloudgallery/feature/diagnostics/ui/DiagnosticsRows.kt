@@ -1,10 +1,11 @@
 package dev.pampa.mycloudgallery.feature.diagnostics.ui
 
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import dev.antigravity.fluidengine.ui.fluid.fluidGlassGroupsIndexed
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidStatusBadge
@@ -197,27 +198,28 @@ private const val MINUTES_PER_HOUR = 60L
 private const val MINUTES_PER_DAY = 1_440L
 
 /**
- * Le righe delle voci di una sezione dentro un gruppo (`FluidListGroup`): per ogni voce una riga con il tono sulla
+ * Le righe delle voci di una sezione in pannelli di vetro (`fluidGlassGroupsIndexed`): per ogni voce una riga con il tono sulla
  * piastrella dell'icona (mai sullo sfondo della riga: regole Fluid) e, per un avviso o un errore, il «cosa fare»
  * del catalogo; se la voce ha un'azione disponibile, subito sotto la sua riga-tasto.
  *
  * Il codice della voce sta sempre in piccolo sotto il testo: aiuta a riconoscere una voce in un'esportazione o a
  * dirla a chi ti aiuta. E' un identificativo scritto nel sorgente, non un dato.
  */
-@Composable
-internal fun ColumnScope.DiagItemRows(
+internal fun LazyListScope.diagItemGroups(
   items: List<DiagItem>,
+  key: String,
   actions: DiagActionPolicy,
   onAction: (DiagAction) -> Unit,
 ) {
-  items.forEachIndexed { index, item ->
-    if (index > 0) FluidListDivider()
+  // Wave A4: i 50 «Ultimi esiti» erano UN solo item con 50 righe composte e misurate nello stesso fotogramma. Ora sono pannelli di
+  // vetro da `FluidGlassGroupMaxRows` righe (il taglio non si vede): si compone solo il pannello che entra nello schermo.
+  fluidGlassGroupsIndexed(items = items, key = key) { _, item ->
     DiagItemRow(item, actions, onAction)
   }
 }
 
 @Composable
-private fun ColumnScope.DiagItemRow(item: DiagItem, actions: DiagActionPolicy, onAction: (DiagAction) -> Unit) {
+private fun DiagItemRow(item: DiagItem, actions: DiagActionPolicy, onAction: (DiagAction) -> Unit) {
   val titleRes = item.titleRes.takeIf { it != 0 } ?: DiagCatalog.titleOf(item.code)
   val title = if (titleRes != 0) stringResource(titleRes) else stringResource(R.string.diagnostics_item_unknown)
   val detail = item.detail?.resolve()?.takeIf { it.isNotBlank() }?.withBreakOpportunities()

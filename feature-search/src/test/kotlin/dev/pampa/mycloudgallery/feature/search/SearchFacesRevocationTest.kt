@@ -115,6 +115,8 @@ class SearchFacesRevocationTest {
     val suggestions = LibrarySuggestions(data, places, history, lookup)
     val examples = SearchExamples(engine, data, gate, backgroundScope, compute = StandardTestDispatcher(testScheduler), prepareDelayMillis = 10)
     val controller = SearchController(engine, suggestions, history, data, null, backgroundScope, 100, 200, examples)
+    // Wave A4: gli esempi si preparano dalla prima apertura vera di Cerca (mai all'avvio).
+    controller.onOpened()
     return World(controller, examples, lookup, gate)
   }
 

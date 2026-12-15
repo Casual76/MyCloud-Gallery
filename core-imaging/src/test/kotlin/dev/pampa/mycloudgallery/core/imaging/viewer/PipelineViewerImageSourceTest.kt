@@ -7,6 +7,7 @@ import android.graphics.drawable.AnimatedImageDrawable
 import android.os.CancellationSignal
 import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.common.coroutines.DefaultDispatcherProvider
@@ -26,7 +27,12 @@ import dev.pampa.mycloudgallery.core.model.MediaRef
 import java.io.InputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -37,6 +43,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -355,5 +362,164 @@ class PipelineViewerImageSourceTest {
     // Anteprima e immagine nitida: due preparazioni, nessuna sul thread principale.
     assertThat(prepared).hasSize(2)
     assertThat(prepared.none { it === mainThread }).isTrue()
+  }
+
+  // --- Wave A2 (P0-3): anteprima dalla cache, una sonda per media ------------------------------------------------------------------
+
+  /** Byte che contano le aperture e, se [gate] c'e', fermano la prima lettura finche' il test non la libera. */
+  private class GatedBytes(
+    private val data: ByteArray,
+    private val opens: java.util.concurrent.atomic.AtomicInteger,
+    private val entered: java.util.concurrent.CountDownLatch? = null,
+    private val gate: java.util.concurrent.CountDownLatch? = null,
+  ) : ImageBytes {
+    override val sizeBytes: Long = data.size.toLong()
+
+    override fun openStream(): InputStream {
+      opens.incrementAndGet()
+      entered?.countDown()
+      gate?.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      return data.inputStream()
+    }
+
+    override fun decoderSource(): ImageDecoder.Source = ImageDecoder.createSource(java.nio.ByteBuffer.wrap(data))
+  }
+
+  @Test
+  fun conLaMiniaturaGiaInMemoriaIlTelefonoNonChiedeLAnteprimaAlProvider() = runTest {
+    val origin = FakeImageOrigin().apply { put(ref(0), jpeg) }
+    val asked = java.util.concurrent.atomic.AtomicInteger()
+    val viewer = viewer(origin, thumbs = object : ThumbnailSource {
+      override suspend fun load(ref: MediaRef, px: Int, cancel: CancellationSignal): Bitmap? {
+        asked.incrementAndGet()
+        return TestImages.quadrants(16, 8)
+      }
+    })
+    val hint = TestImages.quadrants(16, 8).asImageBitmap()
+    val states = viewer.state(ref(0), screen, ViewerPageRole.CURRENT, preview = hint).toList()
+    assertThat(states.map { it::class.java.simpleName }).containsExactly("Preview", "Loading", "Sharp").inOrder()
+    assertThat((states.first() as ViewerImageState.Preview).bitmap).isSameInstanceAs(hint)
+    assertThat(asked.get()).isEqualTo(0)
+    // Senza miniatura si chiede come sempre.
+    viewer.state(ref(0), screen, ViewerPageRole.CURRENT, preview = null).toList()
+    assertThat(asked.get()).isEqualTo(1)
+  }
+
+  @Test
+  fun unVideoUsaLaMiniaturaInMemoriaSoloSeEAbbastanzaGrande() = runTest {
+    val video = ref(3, mime = "video/mp4")
+    val asked = java.util.concurrent.atomic.AtomicInteger()
+    val viewer = viewer(FakeImageOrigin(), thumbs = object : ThumbnailSource {
+      override suspend fun load(ref: MediaRef, px: Int, cancel: CancellationSignal): Bitmap? {
+        asked.incrementAndGet()
+        return TestImages.quadrants(400, 300)
+      }
+    })
+    val big = TestImages.quadrants(512, 384).asImageBitmap()
+    val sharp = viewer.state(video, screen, ViewerPageRole.CURRENT, preview = big).toList().last() as ViewerImageState.Sharp
+    assertThat(sharp.bitmap.width).isEqualTo(512)
+    assertThat(asked.get()).isEqualTo(0)
+    // Una miniatura piccola (la griglia fitta) non fa da immagine finale di un video: si chiede l'anteprima grande.
+    val small = TestImages.quadrants(160, 120).asImageBitmap()
+    val fromProvider = viewer.state(video, screen, ViewerPageRole.CURRENT, preview = small).toList().last() as ViewerImageState.Sharp
+    assertThat(fromProvider.bitmap.width).isEqualTo(400)
+    assertThat(asked.get()).isEqualTo(1)
+  }
+
+  @Test
+  fun laDecodificaFaDaSondaELoZoomNonRiapreIlMedia() = runTest {
+    val origin = FakeImageOrigin().apply { put(ref(0), TestImages.jpegWithOrientation(6, 64, 32)) }
+    val viewer = viewer(origin)
+    val sharp = viewer.state(ref(0), screen).toList().last() as ViewerImageState.Sharp
+    assertThat(sharp.bitmap.width).isEqualTo(32)
+    assertThat(sharp.bitmap.height).isEqualTo(64)
+    assertThat(viewer.probeCount).isEqualTo(1)
+    // Lo zoom e l'animazione rispondono dai fatti pubblicati dalla decodifica: nessuna sonda in piu'.
+    val spec = viewer.zoomSpec(ref(0))!!
+    assertThat(spec.width).isEqualTo(32)
+    assertThat(spec.height).isEqualTo(64)
+    assertThat(viewer.animated(ref(0))).isNull()
+    assertThat(viewer.probeCount).isEqualTo(1)
+  }
+
+  @Test
+  fun dueRichiesteInsiemeDeiFattiFannoUnaSolaSonda() {
+    val ref = ref(0)
+    val opens = java.util.concurrent.atomic.AtomicInteger()
+    val entered = java.util.concurrent.CountDownLatch(1)
+    val gate = java.util.concurrent.CountDownLatch(1)
+    val data = TestImages.jpeg(TestImages.quadrants(64, 32))
+    var first = true
+    val origin = object : dev.pampa.mycloudgallery.core.imaging.viewer.ImageOrigin {
+      override suspend fun open(ref: MediaRef) = dev.pampa.mycloudgallery.core.imaging.viewer.OriginResult.Missing
+
+      @Synchronized
+      override fun openLocal(ref: MediaRef): ImageBytes {
+        // Solo la prima apertura si ferma al cancello: e' quella della sonda che fa da proprietaria.
+        val gated = first
+        first = false
+        return if (gated) GatedBytes(data, opens, entered, gate) else GatedBytes(data, opens)
+      }
+    }
+    val viewer = PipelineViewerImageSource(origin, previews, budget, DefaultDispatcherProvider, BitmapPreparer { })
+    val results = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    val owner = Thread { viewer.zoomSpec(ref)?.let { results["zoom"] = it } }
+    val waiter = Thread { results["animated"] = viewer.animated(ref) ?: "nessuna" }
+    owner.start()
+    assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+    waiter.start()
+    // La seconda richiesta arriva mentre la prima e' ferma sulla testa: deve aspettarla, non riaprire il media.
+    Thread.sleep(150)
+    gate.countDown()
+    owner.join(5_000)
+    waiter.join(5_000)
+    val zoom = results["zoom"] as dev.pampa.mycloudgallery.core.imaging.contract.ZoomSpec
+    assertThat(zoom.width).isEqualTo(64)
+    assertThat(results["animated"]).isEqualTo("nessuna")
+    assertThat(viewer.probeCount).isEqualTo(1)
+    assertThat(opens.get()).isEqualTo(1)
+  }
+
+  /**
+   * WA-Fix-1 (P2): due pagine dello stesso media aspettano la sonda in volo dello zoom (la testa e' ferma). Una se ne va (scorre via): prima il suo
+   * `await` annullava il futuro **condiviso** e l'altra finiva con una cancellazione, senza nitida. Ora l'altra riceve i fatti e arriva alla nitida,
+   * senza una sonda in piu'. Thread veri.
+   */
+  @Test
+  fun unaPaginaCheSeNeVaNonSpegneLAltraCheAspettaLaStessaSonda() {
+    val ref = ref(0)
+    val opens = java.util.concurrent.atomic.AtomicInteger()
+    val entered = java.util.concurrent.CountDownLatch(1)
+    val gate = java.util.concurrent.CountDownLatch(1)
+    val data = TestImages.jpeg(TestImages.quadrants(64, 32))
+    val origin = object : dev.pampa.mycloudgallery.core.imaging.viewer.ImageOrigin {
+      override suspend fun open(ref: MediaRef) = dev.pampa.mycloudgallery.core.imaging.viewer.OriginResult.Opened(GatedBytes(data, opens))
+
+      // La sonda dello zoom (la proprietaria) si ferma al cancello sulla testa.
+      override fun openLocal(ref: MediaRef): ImageBytes = GatedBytes(data, opens, entered, gate)
+    }
+    val viewer = PipelineViewerImageSource(origin, previews, budget, DefaultDispatcherProvider, BitmapPreparer { })
+    val owner = Thread { viewer.zoomSpec(ref) }
+    owner.start()
+    assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+    val loading = java.util.concurrent.CountDownLatch(2)
+    val states = runBlocking {
+      fun page() = async(Dispatchers.Default) {
+        viewer.state(ref, screen).onEach { if (it is ViewerImageState.Loading) loading.countDown() }.toList()
+      }
+      val leaving = page()
+      val staying = page()
+      assertThat(loading.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+      // Tutte e due arrivano alla sonda in volo e la aspettano; poi una pagina se ne va.
+      delay(200)
+      leaving.cancelAndJoin()
+      delay(100)
+      gate.countDown()
+      withTimeout(5_000) { staying.await() }
+    }
+    owner.join(5_000)
+    val sharp = states.last() as ViewerImageState.Sharp
+    assertThat(sharp.bitmap.width).isEqualTo(64)
+    assertThat(viewer.probeCount).isEqualTo(1)
   }
 }

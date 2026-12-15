@@ -18,6 +18,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.withContext
@@ -150,43 +151,74 @@ class AppStorageSource(
     } catch (_: IllegalArgumentException) {
       null
     }
+    // Wave A4: `noBackupFilesDir` si percorre UNA volta sola; le tre aree della ricerca si contano nella stessa passata.
+    val noBackup = sizesOf(app.noBackupFilesDir, AI_AREAS)
     StorageSnapshot(
       databaseBytes = sizeOf(app.getDatabasePath("placeholder").parentFile),
       cacheBytes = sizeOf(app.cacheDir) + sizeOf(app.externalCacheDir),
-      noBackupBytes = sizeOf(app.noBackupFilesDir),
+      noBackupBytes = noBackup[0],
       filesBytes = sizeOf(app.filesDir),
       freeBytes = stat?.first,
       totalBytes = stat?.second,
-      modelsBytes = sizeOf(File(app.noBackupFilesDir, "models")),
-      searchBytes = sizeOf(File(app.noBackupFilesDir, "search")),
-      aiBufferBytes = sizeOf(File(app.noBackupFilesDir, "ai-buffer")),
+      modelsBytes = noBackup[1 + AI_AREAS.indexOf(MODELS)],
+      searchBytes = noBackup[1 + AI_AREAS.indexOf(SEARCH)],
+      aiBufferBytes = noBackup[1 + AI_AREAS.indexOf(AI_BUFFER)],
     )
   }
 
-  private fun sizeOf(dir: File?): Long {
-    if (dir == null || !dir.exists()) return 0L
-    var total = 0L
+  private fun sizeOf(dir: File?): Long = sizesOf(dir, emptyList())[0]
+
+  /**
+   * I byte di [dir] (in posizione 0) e, nella STESSA passata, quelli di ciascuna sua sottocartella di primo livello
+   * nominata in [areas] (in posizione `1 + indice`). Un solo `walkFileTree`, un solo tetto di [maxFiles] file.
+   */
+  private fun sizesOf(dir: File?, areas: List<String>): LongArray {
+    val sizes = LongArray(areas.size + 1)
+    if (dir == null || !dir.exists()) return sizes
+    val root = dir.toPath()
+    var area = -1
     var seen = 0
     try {
       Files.walkFileTree(
-        dir.toPath(),
-        object : SimpleFileVisitor<java.nio.file.Path>() {
-          override fun visitFile(file: java.nio.file.Path, attrs: BasicFileAttributes): FileVisitResult {
-            if (attrs.isRegularFile) total += attrs.size()
+        root,
+        object : SimpleFileVisitor<Path>() {
+          override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+            if (areas.isNotEmpty() && dir.parent == root) area = areas.indexOf(dir.fileName.toString())
+            return FileVisitResult.CONTINUE
+          }
+
+          override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+            if (attrs.isRegularFile) {
+              val size = attrs.size()
+              sizes[0] += size
+              if (area >= 0) sizes[1 + area] += size
+            }
             return if (++seen >= maxFiles) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
           }
 
-          override fun visitFileFailed(file: java.nio.file.Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+          override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+
+          override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+            if (dir.parent == root) area = -1
+            return super.postVisitDirectory(dir, exc)
+          }
         },
       )
     } catch (_: IOException) {
       // Una cartella illeggibile conta per quello che si e' potuto leggere.
     }
-    return total
+    return sizes
   }
 
   companion object {
     /** Oltre questo numero di file il conteggio si ferma: la cifra e' una stima per difetto, non un'esattezza. */
     const val MAX_FILES = 50_000
+
+    private const val MODELS = "models"
+    private const val SEARCH = "search"
+    private const val AI_BUFFER = "ai-buffer"
+
+    /** DG-5: le aree della ricerca dentro `noBackupFilesDir`, contate nella stessa passata del totale. */
+    private val AI_AREAS = listOf(MODELS, SEARCH, AI_BUFFER)
   }
 }

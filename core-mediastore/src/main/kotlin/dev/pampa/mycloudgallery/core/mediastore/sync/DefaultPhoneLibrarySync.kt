@@ -55,6 +55,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /**
  * La lettura della libreria del telefono verso il catalogo (docs/fase3-progetto.md §2.1, piano 3.1). Un oggetto per
@@ -169,6 +170,34 @@ class DefaultPhoneLibrarySync(
 
   /** FS3-7: il prossimo tentativo in primo piano dopo una conferma finita in "non so" (orologio monotono), con il suo limite di frequenza. */
   private val unknownRetryAtMono = HashMap<LocationKey, Long>()
+
+  /**
+   * Wave A3 (P0-3): per volume, la versione e la generazione del MediaStore (letta prima della fotografia) a cui **questo processo** ha finito
+   * l'ultimo confronto degli `_ID`. Al ritorno in primo piano con la generazione ancora li' e nessuna annotazione, il confronto si salta: niente e'
+   * cambiato da allora (ogni inserimento, modifica o cancellazione alza la generazione). Un processo nuovo confronta comunque la prima volta;
+   * la manutenzione ([SyncReason.MAINTENANCE]) confronta sempre. Solo dentro un giro (sotto [runLock]).
+   *
+   * P1 (revisione di Wave A): si registra solo un confronto **finito fino in fondo** (non fermato da un'ondata senza vivi di controllo, da un
+   * accesso ridotto o da un volume cambiato), e un confronto che ha chiesto il controllo puntuale per il recupero vale al piu'
+   * [PhoneSyncConfig.absenceUnknownRetry] ([Settled.untilMono]): un "niente da recuperare" puo' venire da una lettura incompleta del provider
+   * (in ricostruzione dopo un riavvio, a generazione ferma) e si riprova anche se nulla cambia.
+   */
+  private val reconciledAtGeneration = HashMap<String, Settled>()
+
+  /** Un confronto finito (vedi [reconciledAtGeneration]): versione e generazione, e fino a quando vale (orologio monotono; null = finche' non cambia). */
+  private class Settled(val version: String, val generation: Long, val untilMono: Long?)
+
+  /** L'esito del recupero di un confronto (vedi `Run.recover`). */
+  private enum class Recovery {
+    /** Niente da recuperare senza chiedere al MediaStore: nessuna assente, nessun `_ID` vivo sconosciuto. */
+    NOTHING,
+
+    /** Il controllo puntuale c'e' stato e non ha lasciato niente: vale finche' non scade ([PhoneSyncConfig.absenceUnknownRetry]). */
+    CHECKED,
+
+    /** Resta qualcosa per il giro dopo (pezzi degli sconosciuti, assenti con l'`_ID` vivo, una lettura incompleta): il confronto non e' fatto. */
+    UNFINISHED,
+  }
 
   /**
    * Un'annotazione. [firstAt] (orologio di riferimento, su disco) dice da quando manca anche fra un processo e l'altro; [firstMono] (orologio
@@ -363,6 +392,9 @@ class DefaultPhoneLibrarySync(
     private var mediaLocation = false
     private var deletedFilesAvailable: Boolean? = null
     private var absencesBlocked = 0
+
+    /** P1 (revisione di Wave A): le righe che un lotto ha lasciato ad aspettare (permesso della posizione, byte non leggibili), per [recover]. */
+    private var waitingRows = 0
     private var fullScansCompleted = 0
     private var reconcileVanished = 0
     private var purged = 0
@@ -713,7 +745,7 @@ class DefaultPhoneLibrarySync(
       // aver gia' portato avanti la generazione. Prima restava solo la manutenzione notturna in carica.
       val onReturn = reason in RETURN_REASONS
       if (now == since) {
-        if (onReturn && quickReconcileDue(cursor)) reconcile(volume)
+        if (onReturn && quickReconcileDue(cursor, volume) && !settledAt(volume, version, now)) reconcile(volume)
         return VolumeOutcome.CONTINUE
       }
       val seenIds = HashSet<Long>()
@@ -773,14 +805,35 @@ class DefaultPhoneLibrarySync(
       // La generazione e' salita piu' di quanto spieghino le righe viste e quelle tolte: probabilmente cancellazioni che
       // `deleted_files` non dice (sull'emulatore API 37 risponde vuoto alle app). Si confrontano gli _ID con la cache
       // subito, al massimo ogni [PhoneSyncConfig.quickReconcileEvery], invece di aspettare la manutenzione quotidiana.
-      if ((now - since > explained || onReturn) && quickReconcileDue(cursor)) reconcile(volume)
+      if ((now - since > explained || onReturn) && quickReconcileDue(cursor, volume)) reconcile(volume)
       return VolumeOutcome.CONTINUE
     }
 
-    private fun quickReconcileDue(cursor: MediaStoreCursor): Boolean {
-      val every = config.quickReconcileEvery ?: return false
+    /**
+     * Wave A3: con annotazioni da provare sul volume vale [PhoneSyncConfig.suspectReconcileEvery] (la prova non aspetta il confronto lento),
+     * altrimenti [PhoneSyncConfig.quickReconcileEvery]. P1 (revisione di Wave A): le annotazioni si chiedono a [notedFor], che dopo un riavvio
+     * le riprende dal disco: prima la memoria era vuota finche' un confronto non le leggeva, e il primo confronto aspettava l'intervallo lento
+     * (30 minuti) anche con annotazioni da provare dopo 2.
+     */
+    private suspend fun quickReconcileDue(cursor: MediaStoreCursor, volume: String): Boolean {
+      val every = (if (notedFor(volume).isEmpty()) config.quickReconcileEvery else config.confirmEvery) ?: return false
       val last = cursor.lastReconcileAt ?: return true
       return clock() - last >= every.inWholeMilliseconds || clock() < last
+    }
+
+    /**
+     * Wave A3 (P0-3): questo processo ha gia' confrontato il volume con la versione [version] alla generazione [generation] e non resta niente da
+     * provare (vedi [reconciledAtGeneration]). Le generazioni ripartono con una versione nuova: per questo conta anche la versione.
+     */
+    private suspend fun settledAt(volume: String, version: String, generation: Long): Boolean {
+      val settled = reconciledAtGeneration[volume] ?: return false
+      if (settled.version != version || settled.generation != generation) return false
+      // P1: un recupero puntuale senza esito scade: si rifa' il confronto anche a generazione ferma.
+      if (settled.untilMono != null && monotonicMs() >= settled.untilMono) {
+        reconciledAtGeneration.remove(volume)
+        return false
+      }
+      return notedFor(volume).isEmpty()
     }
 
     /**
@@ -843,10 +896,16 @@ class DefaultPhoneLibrarySync(
       // Una scansione completa da fare viene prima (salvo un volume senza righe, FS3-5, che la tiene aperta). Su API 29 la generazione non c'e'
       // mai: li' ogni giro e' una scansione completa, e il confronto viene dopo.
       if (cursor.scanEpoch != null && !scanOpen) return
-      if (cursor.generation == null && source.generation(volume) != null) return
+      // Wave A3: letta prima della fotografia, cosi' un cambiamento durante il confronto la fa salire (vedi [reconciledAtGeneration]).
+      val generationAtStart = source.generation(volume)
+      if (cursor.generation == null && generationAtStart != null) return
       val version = source.version(volume)
       if (cursor.msVersion != version) return
-      val positions = reads.phonePositions(volume)
+      // P1 (revisione di Wave A): un confronto cominciato non conta come fatto finche' non arriva in fondo (sotto): se si ferma prima (accesso
+      // ridotto, volume cambiato, ondata senza vivi di controllo), il ritorno dopo lo rifa' anche a generazione ferma.
+      reconciledAtGeneration.remove(volume)
+      // Wave A3 (P0-3): la fotografia senza le revisioni delle osservazioni (una sottoquery per riga): servono solo a chi va provato (sotto).
+      val positions = reads.phonePositionsUnrevised(volume)
       val live = source.allIds(volume)
       // Un permesso ridotto mentre si leggevano gli _ID ("foto selezionate") li riduce alla selezione; un volume tolto li svuota a meta'.
       if (!stillFullAccess() || !stillSameVolume(volume, version)) {
@@ -859,13 +918,13 @@ class DefaultPhoneLibrarySync(
       val liveSet = HashSet<Long>(live.size * 2)
       live.forEach { liveSet += it }
 
-      recover(volume, version, positions, liveSet)
+      val recovery = recover(volume, version, positions, liveSet)
 
       val missing = positions.filter { it.present && it.idFor(version).let { id -> id == null || id !in liveSet } }
-      val alive = positions.filter { it.present && it.idFor(version)?.let { id -> id in liveSet } == true }.sortedBy { it.key.value }
       catalog.saveMediaStoreCursor(cursor.copy(lastReconcileAt = clock()))
       val wave = missing.size >= maxOf(config.vanishAlarmMin, live.size)
-      if (wave && alive.size < config.waveProbeSample) {
+      // Wave A3 (P0-3): i vivi (decine di migliaia, ordinati per chiave) servono solo alla prova; qui basta quanti sono, e solo in un'ondata.
+      if (wave && positions.count { it.isAliveIn(version, liveSet) } < config.waveProbeSample) {
         // Un'ondata senza abbastanza vivi di controllo (un provider vuoto, un volume svuotato tutto): nessuna prova possibile.
         absencesBlocked++
         return
@@ -890,8 +949,24 @@ class DefaultPhoneLibrarySync(
         if (added.isNotEmpty()) suspectsOnDisk = true
       }
       val due = missing.filter { p -> noted[p.key]?.let { isDue(it, now, nowMono) } == true }
-      if (due.isNotEmpty()) confirmGone(volume, version, due, Evidence.OMITTED, alive, wave)
+      if (due.isNotEmpty()) {
+        val alive = positions.filter { it.isAliveIn(version, liveSet) }.sortedBy { it.key.value }
+        // FS4-1: la revisione dell'osservazione si legge adesso, prima del controllo puntuale e del disco: una nuova osservazione da qui in poi
+        // la cambia e la posizione non si segna.
+        confirmGone(volume, version, reads.withRevisions(due), Evidence.OMITTED, alive, wave)
+      }
+      // P1 (revisione di Wave A): il confronto e' arrivato in fondo. Conta come fatto a [generationAtStart] solo se nessuna lettura del giro si e'
+      // fermata ([completed]: accesso ridotto, volume cambiato, budget) e il recupero non ha lasciato niente per il giro dopo (FS3-4: pezzi degli
+      // sconosciuti, assenti con l'`_ID` vivo, righe volute in scrittura o non leggibili adesso). Un recupero che ha chiesto il controllo puntuale
+      // senza trovare niente vale al piu' [PhoneSyncConfig.absenceUnknownRetry].
+      if (generationAtStart != null && completed && recovery != Recovery.UNFINISHED) {
+        val until = if (recovery == Recovery.CHECKED) monotonicMs() + config.absenceUnknownRetry.inWholeMilliseconds else null
+        reconciledAtGeneration[volume] = Settled(version, generationAtStart, until)
+      }
     }
+
+    /** Presente con l'`_ID` della versione [version] fra quelli vivi del MediaStore (un vivo di controllo possibile). */
+    private fun PhonePosition.isAliveIn(version: String, liveSet: Set<Long>): Boolean = present && idFor(version)?.let { it in liveSet } == true
 
     /**
      * FS3-2: un'annotazione e' matura se e' stata vista mancare in un giro precedente di questo processo e da abbastanza tempo: con l'orologio
@@ -910,7 +985,7 @@ class DefaultPhoneLibrarySync(
      * un'annotazione matura e non provata non fa girare a vuoto. Senza controllo puntuale o prova del disco, nessuno (non si proverebbe niente).
      */
     private fun scheduleConfirm() {
-      val every = config.quickReconcileEvery?.inWholeMilliseconds
+      val every = config.confirmEvery?.inWholeMilliseconds
       if (fileProbe == null || pointCheck == null || every == null) {
         nextConfirmAtMono = null
         return
@@ -1082,11 +1157,16 @@ class DefaultPhoneLibrarySync(
      * riga con un `_ID` che il catalogo non conosce. Le righe si rileggono e la registrazione le rimette presenti (stesso media, dalle impronte).
      * Gli `_ID` sconosciuti si guardano a scorrimento, al piu' [PhoneSyncConfig.recoverCap] per giro, dal piu' alto: il giro dopo riprende sotto
      * l'ultimo (punto di ripresa su disco) e, finiti, ricomincia. Cosi' un ripristinato "sotto" migliaia di sconosciuti torna in pochi giri.
+     * Wave A3: [Recovery.UNFINISHED] se resta qualcosa da guardare al giro dopo: un pezzo degli sconosciuti, un'assente con l'`_ID` vivo (quelle
+     * appena rilette si ricontrollano una volta, a generazione ferma, prima di dare il confronto per fatto) e, P1 (revisione di Wave A), una
+     * lettura incompleta: una riga voluta in scrittura (`IS_PENDING`) o che la registrazione non ha potuto leggere adesso. [Recovery.CHECKED]
+     * se il controllo puntuale c'e' stato e non ha lasciato niente (un esito che scade: vedi [reconciledAtGeneration]); [Recovery.NOTHING] se
+     * non serviva.
      */
-    private suspend fun recover(volume: String, version: String, positions: List<PhonePosition>, liveSet: Set<Long>) {
-      val check = pointCheck ?: return
+    private suspend fun recover(volume: String, version: String, positions: List<PhonePosition>, liveSet: Set<Long>): Recovery {
+      val check = pointCheck ?: return Recovery.NOTHING
       val absent = positions.filter { !it.present }
-      if (absent.isEmpty()) return
+      if (absent.isEmpty()) return Recovery.NOTHING
       val sameId = absent.mapNotNullTo(HashSet()) { p -> p.idFor(version)?.takeIf { it in liveSet } }
       val known = positions.mapNotNullTo(HashSet()) { it.idFor(version) }
       val after = catalog.phoneRecoverCursor(volume)
@@ -1094,14 +1174,16 @@ class DefaultPhoneLibrarySync(
       val unknown = below.take(config.recoverCap)
       val next = if (below.size > unknown.size) unknown.lastOrNull() else null
       if (next != after) catalog.savePhoneRecoverCursor(volume, next)
-      if (sameId.isEmpty() && unknown.isEmpty()) return
+      if (sameId.isEmpty() && unknown.isEmpty()) return if (next == null) Recovery.NOTHING else Recovery.UNFINISHED
       val absentKeys = absent.mapTo(HashSet()) { it.key }
-      val rows = check.stillThere(volume, sameId + unknown, emptyList())
-        .filter { !it.pending }
-        .map { it.row }
-        .distinctBy { it.id }
-        .filter { it.id in sameId || it.locationOrNull(version)?.key in absentKeys }
+      val wanted = check.stillThere(volume, sameId + unknown, emptyList())
+        .filter { it.row.id in sameId || it.row.locationOrNull(version)?.key in absentKeys }
+      val rows = wanted.filter { !it.pending }.map { it.row }.distinctBy { it.id }
+      val waitingBefore = waitingRows
       if (rows.isNotEmpty()) processBatch(version, rows, seenAt = clock(), ignoreGeneration = true) { null }
+      // P1: una riga voluta in scrittura, o rimasta ad aspettare (permesso della posizione, byte non leggibili), non e' recuperata: si riguarda.
+      val incomplete = wanted.any { it.pending } || waitingRows > waitingBefore
+      return if (next == null && sameId.isEmpty() && !incomplete) Recovery.CHECKED else Recovery.UNFINISHED
     }
 
     // --- Annotazioni ------------------------------------------------------------------------------------
@@ -1127,6 +1209,8 @@ class DefaultPhoneLibrarySync(
 
     private suspend fun forgetAllSuspects() {
       suspects.clear()
+      // Wave A3: anche i confronti fatti valgono solo con l'accesso completo; tornato completo si riconfronta.
+      reconciledAtGeneration.clear()
       nextConfirmAtMono = null
       unknownRetryAtMono.clear()
       if (!suspectsOnDisk) return
@@ -1169,7 +1253,7 @@ class DefaultPhoneLibrarySync(
       val confirmed = if (items.isEmpty()) {
         emptyList()
       } else {
-        catalog.confirmAllPresent(items.map { PhoneStamp(it.location, it.row.stamp()) }, seenAt, ignoreGeneration)
+        confirmInChunks(items.map { PhoneStamp(it.location, it.row.stamp()) }, seenAt, ignoreGeneration)
       }
 
       // 2. Impronte rapide per il resto. Le foto senza il permesso della posizione (audit 7): dai byte come li vede l'app, solo se
@@ -1203,6 +1287,7 @@ class DefaultPhoneLibrarySync(
       // 3. I posti conosciuti che non si possono leggere adesso restano vivi con il timbro di prima: mai un'assenza per
       //    un file che c'e' (una foto modificata mentre il permesso della posizione e' negato, un file in scrittura).
       if (waiting.isNotEmpty()) keepAlive(waiting, seenAt)
+      waitingRows += waiting.size
       val floor = waiting.mapNotNull { it.row.generationModified }.minOrNull()?.minus(1)
 
       // 4. Registrazione, con il cursore nell'ultima scrittura del lotto.
@@ -1219,7 +1304,41 @@ class DefaultPhoneLibrarySync(
 
     private suspend fun keepAlive(waiting: List<Item>, seenAt: Long) {
       val stamps = waiting.mapNotNull { item -> reads.storedStamp(item.location.key)?.let { PhoneStamp(item.location, it) } }
-      if (stamps.isNotEmpty()) catalog.confirmAllPresent(stamps, seenAt, ignoreGeneration = true)
+      if (stamps.isNotEmpty()) confirmInChunks(stamps, seenAt, ignoreGeneration = true)
+    }
+
+    /**
+     * Wave A3 (P1-3): [MediaCatalog.confirmAllPresent] a pezzi di [PhoneSyncConfig.writeBatch] righe, cedendo il passo fra un pezzo e l'altro:
+     * una transazione di 500 righe teneva il catalogo (e la griglia che legge) fermo troppo a lungo. Un riavvio a meta' ripete il lotto.
+     */
+    private suspend fun confirmInChunks(stamps: List<PhoneStamp>, seenAt: Long, ignoreGeneration: Boolean): List<Boolean> {
+      if (stamps.size <= config.writeBatch) return catalog.confirmAllPresent(stamps, seenAt, ignoreGeneration)
+      val out = ArrayList<Boolean>(stamps.size)
+      stamps.chunked(config.writeBatch).forEachIndexed { i, chunk ->
+        if (i > 0) yield()
+        out += catalog.confirmAllPresent(chunk, seenAt, ignoreGeneration)
+      }
+      return out
+    }
+
+    /**
+     * Wave A3 (P1-3): [MediaCatalog.recordAll] a pezzi di [PhoneSyncConfig.writeBatch] osservazioni, cedendo il passo fra un pezzo e l'altro;
+     * [cursor] va con l'**ultimo** pezzo (un riavvio a meta' ripete il lotto, senza perderlo). Gli esiti nell'ordine delle osservazioni.
+     */
+    private suspend fun recordInChunks(
+      observations: List<Observation>,
+      whenUndecided: MediaCatalog.WhenUndecided,
+      seenAt: Long,
+      cursor: MediaStoreCursor? = null,
+    ): List<MediaCatalog.RecordOutcome> {
+      if (observations.size <= config.writeBatch) return catalog.recordAll(observations, whenUndecided, cursor = cursor, seenAt = seenAt)
+      val chunks = observations.chunked(config.writeBatch)
+      val out = ArrayList<MediaCatalog.RecordOutcome>(observations.size)
+      chunks.forEachIndexed { i, chunk ->
+        if (i > 0) yield()
+        out += catalog.recordAll(chunk, whenUndecided, cursor = if (i == chunks.lastIndex) cursor else null, seenAt = seenAt)
+      }
+      return out
     }
 
     /**
@@ -1233,7 +1352,7 @@ class DefaultPhoneLibrarySync(
         cursor?.let { catalog.saveMediaStoreCursor(it) }
         return
       }
-      val first = catalog.recordAll(observed.map { it.second }, MediaCatalog.WhenUndecided.WAIT, seenAt = seenAt)
+      val first = recordInChunks(observed.map { it.second }, MediaCatalog.WhenUndecided.WAIT, seenAt = seenAt)
       val undecided = ArrayList<Undecided>()
       first.forEachIndexed { i, outcome ->
         if (outcome.decision.isUndecided()) {
@@ -1258,7 +1377,7 @@ class DefaultPhoneLibrarySync(
       }
       var round = 0
       while (retry.isNotEmpty() && round < 2) {
-        val outcomes = catalog.recordAll(retry.map { it.observation }, MediaCatalog.WhenUndecided.WAIT, seenAt = seenAt)
+        val outcomes = recordInChunks(retry.map { it.observation }, MediaCatalog.WhenUndecided.WAIT, seenAt = seenAt)
         val still = ArrayList<Undecided>()
         outcomes.forEachIndexed { i, outcome ->
           if (outcome.decision.isUndecided()) still += Undecided(retry[i].item, retry[i].observation, outcome.decision) else tally(outcome.decision)
@@ -1273,7 +1392,7 @@ class DefaultPhoneLibrarySync(
         cursor?.let { catalog.saveMediaStoreCursor(it) }
         return
       }
-      catalog.recordAll(separate, MediaCatalog.WhenUndecided.KEEP_SEPARATE, cursor = cursor, seenAt = seenAt)
+      recordInChunks(separate, MediaCatalog.WhenUndecided.KEEP_SEPARATE, seenAt = seenAt, cursor = cursor)
         .forEach { tally(it.decision) }
     }
 

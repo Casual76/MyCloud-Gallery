@@ -22,14 +22,18 @@ import dev.pampa.mycloudgallery.core.model.MediaRef
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -182,6 +186,45 @@ class GridLayoutStoreTest {
       val byLevel = engine.threads.toMap()
       assertThat(byLevel.getValue(GridLevel.MONTHS)).isEqualTo(here)
       for (level in GridLevel.entries - GridLevel.MONTHS) assertThat(byLevel.getValue(level)).isEqualTo("layout-di-fondo")
+    }
+  }
+
+  /** Wave A1: durante uno scorrimento si impagina solo il livello che si vede; gli altri tre (quelli di un pinch) a griglia ferma. */
+  @Test
+  fun gliAltriLivelliAspettanoLaGrigliaFerma() {
+    val rows = Rows(300)
+    withRepository(rows) { repo ->
+      val engine = CountingEngine()
+      val store = GridLayoutStore(engine, background)
+      val current = inputs(repo.view(LibraryFilter.ALL).value)
+      val atRest = CompletableDeferred<Unit>()
+      coroutineScope {
+        val computing = launch { store.compute(current, GridLevel.DAYS) { atRest.await() } }
+        withTimeout(10_000) { while (store.get(current, GridLevel.DAYS) == null) delay(5) }
+        delay(50)
+        // In movimento: c'e' solo il livello visibile.
+        assertThat(engine.threads.map { it.first }).containsExactly(GridLevel.DAYS)
+        for (level in GridLevel.entries - GridLevel.DAYS) assertThat(store.get(current, level)).isNull()
+        // Ferma: arrivano gli altri tre.
+        atRest.complete(Unit)
+        computing.join()
+        assertThat(engine.threads).hasSize(4)
+        for (level in GridLevel.entries) assertThat(store.get(current, level)).isNotNull()
+      }
+    }
+  }
+
+  /** Wave A1: con tutti i livelli gia' pronti non si aspetta niente. */
+  @Test
+  fun conTuttiILivelliProntiNonSiAspetta() {
+    val rows = Rows(200)
+    withRepository(rows) { repo ->
+      val store = GridLayoutStore(CountingEngine(), background)
+      val current = inputs(repo.view(LibraryFilter.ALL).value)
+      store.compute(current, GridLevel.DAYS)
+      var waited = false
+      store.compute(current, GridLevel.MONTHS) { waited = true }
+      assertThat(waited).isFalse()
     }
   }
 

@@ -37,6 +37,18 @@ interface TextRowStore {
 
   /** Svuota il testo e il vocabolario (`AiIndexCatalog.clearTexts`): l'indice si ricostruisce da capo (revisione A, R1). */
   suspend fun clear() = Unit
+
+  /**
+   * Wave A4 (Audit P4 1.6): le parole del vocabolario che cominciano con [prefix] (`AiIndexCatalog.completeWords`, dalla piu' frequente), al piu' [limit].
+   * Servono ai refusi: una parola ancora a meta' («spiagg») si trova cosi', senza costruire in memoria l'indice dei refusi su 50.000 parole. Di serie niente.
+   */
+  suspend fun completeWords(prefix: String, limit: Int): List<String> = emptyList()
+
+  /**
+   * Wave A4 (Audit P4 1.5): quante righe di testo letto ha il catalogo adesso (tutte le ricette), o null se non si sa. L'indice lo confronta con il suo
+   * registro all'apertura: se coincidono (e il registro non e' cambiato dall'ultimo allineamento completo) non riscrive le decine di migliaia di righe.
+   */
+  suspend fun count(): Int? = null
 }
 
 /**

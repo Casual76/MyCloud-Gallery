@@ -5,6 +5,7 @@ import dev.pampa.mycloudgallery.core.ai.contract.AiEngineException
 import dev.pampa.mycloudgallery.core.ai.contract.TextEmbedder
 import dev.pampa.mycloudgallery.core.ai.contract.WarmUpResult
 import dev.pampa.mycloudgallery.core.model.SpaceCode
+import dev.pampa.mycloudgallery.core.search.contract.SearchProbe
 import dev.pampa.mycloudgallery.core.search.contract.SearchReadiness
 import dev.pampa.mycloudgallery.core.search.engine.QueryEmbedding
 import kotlin.time.Duration
@@ -35,6 +36,18 @@ import kotlinx.coroutines.withContext
  * tolta e rimessa, la ricerca rifatta da sola perche' e' arrivato contenuto nuovo, gli esempi provati di nuovo) non rifa' il calcolo del motore. La chiave
  * e' il testo della domanda cosi' com'e' arrivato al motore; i vettori restano solo in memoria (mai su disco, mai nei log) e si buttano quando il motore si
  * chiude (rilascio, memoria bassa, guasto, azzeramento): un motore nuovo puo' essere un modello nuovo.
+ *
+ * Wave A4 (Audit P4 1.1-1.3), **il 270M non parte da solo**:
+ *  - a freddo `readiness` **non** e' `Ready` (e' `PreparingContent` finche' il motore non si e' scaldato una volta): nessuno (gli esempi di Cerca, gli album
+ *    smart, le integrazioni) lo usa credendolo gia' caldo, e quindi nessuno lo fa caricare all'avvio;
+ *  - una **ricerca di prova** ([SearchProbe]: gli esempi della barra, le anteprime delle recenti) usa il motore solo se e' gia' in memoria e caldo: a motore
+ *    freddo risponde null **senza** caricarlo e senza toccare `readiness`. Il caricamento lo chiedono solo l'apertura vera di Cerca ([preload]) e una
+ *    ricerca dell'utente ([vectorIfLoaded] fuori da una prova, [vector]).
+ *
+ * WA-Fix-1 (P1), **le transizioni di `readiness` sono in fila**: "pronto" ([markReady]), "sto preparando" ([markPreparingIfCold]) e la chiusura del motore
+ * ([closeLocked]) cambiano `warm` e `readiness` sotto lo stesso lucchetto ([state]). Una [vectorIfLoaded] che ha visto il motore freddo **prima** che il
+ * caricamento finisse non rimette piu' `PreparingContent` sopra un `Ready` appena pubblicato (prima Cerca restava su "sto preparando" con il motore caldo, e
+ * nessuno rifaceva la ricerca): se nel frattempo il motore e' diventato caldo, la ricerca lo usa subito.
  */
 class LazyQueryEmbedding(
   private val scope: CoroutineScope,
@@ -44,9 +57,13 @@ class LazyQueryEmbedding(
   private val space: SpaceCode = SpaceCode.CURRENT,
 ) : QueryEmbedding {
 
-  override val readiness = MutableStateFlow<SearchReadiness>(SearchReadiness.Ready)
+  /** Wave A4: a freddo non e' `Ready` (il motore non e' mai stato caricato): diventa `Ready` solo quando il motore ha risposto o si e' scaldato. */
+  override val readiness = MutableStateFlow<SearchReadiness>(SearchReadiness.PreparingContent)
 
   private val mutex = Mutex()
+
+  /** WA-Fix-1 (P1): il lucchetto delle transizioni di [warm] e [readiness] fuori da [mutex] (breve, mai attraverso una sospensione). */
+  private val state = Any()
 
   @Volatile private var engine: TextEmbedder? = null
 
@@ -71,11 +88,15 @@ class LazyQueryEmbedding(
 
   override suspend fun vector(text: String): FloatArray? {
     if (stopped) return null
+    val probe = SearchProbe.active()
+    // Wave A4: una prova non carica il motore, nemmeno qui (il motore rilasciato fra il controllo di [vectorIfLoaded] e il lucchetto).
+    if (probe && engine == null) return null
     if (!modelReady()) {
       readiness.value = SearchReadiness.FiltersAndTextOnly(modelMissing = true)
       return null
     }
     return mutex.withLock {
+      if (probe && engine == null) return@withLock null
       releaseJob?.cancel()
       try {
         // Wave 2C: la stessa domanda di poco fa (con lo stesso motore): il vettore c'e' gia'.
@@ -89,8 +110,7 @@ class LazyQueryEmbedding(
         if (v.space != space.space || values.size != space.space.dimension || values.any { !it.isFinite() }) {
           null
         } else {
-          warm = true
-          readiness.value = SearchReadiness.Ready
+          markReady()
           synchronized(recent) { recent[text] = values.copyOf() }
           values
         }
@@ -107,15 +127,19 @@ class LazyQueryEmbedding(
   /**
    * CE-9, E-Q11: se il motore e' pronto risponde come [vector]; altrimenti **non aspetta**. Comincia a caricarlo ([preload]) e risponde null subito, con
    * `readiness` su `PreparingContent` (o su "modello assente" se il modello non c'e'): filtri e testo escono senza i secondi di un avvio a freddo.
+   *
+   * Wave A4: dentro una **prova** ([SearchProbe]) il motore freddo resta freddo: null subito, nessun [preload], `readiness` com'e'.
    */
   override suspend fun vectorIfLoaded(text: String): FloatArray? {
     if (stopped) return null
     if (warm && engine != null) return vector(text)
+    if (SearchProbe.active()) return null
     if (!modelReady()) {
       readiness.value = SearchReadiness.FiltersAndTextOnly(modelMissing = true)
       return null
     }
-    readiness.value = SearchReadiness.PreparingContent
+    // WA-Fix-1 (P1): il motore si e' scaldato mentre si controllava il modello: niente "sto preparando" sopra il `Ready`, la ricerca lo usa subito.
+    if (!markPreparingIfCold()) return vector(text)
     preload()
     return null
   }
@@ -140,10 +164,7 @@ class LazyQueryEmbedding(
         readiness.value = SearchReadiness.PreparingContent
         val current = engine ?: factory().also { engine = it }
         when (val result = current.warmUp()) {
-          is WarmUpResult.Ready -> {
-            warm = true
-            readiness.value = SearchReadiness.Ready
-          }
+          is WarmUpResult.Ready -> markReady()
           is WarmUpResult.Failed -> {
             readiness.value = SearchReadiness.FiltersAndTextOnly(modelMissing = result.error == AiEngineError.MODEL_UNAVAILABLE)
             closeLocked()
@@ -178,6 +199,27 @@ class LazyQueryEmbedding(
     }
   }
 
+  /** WA-Fix-1 (P1): il motore e' caldo e `readiness` e' `Ready`, insieme (sotto [state]). */
+  private fun markReady() {
+    synchronized(state) {
+      warm = true
+      readiness.value = SearchReadiness.Ready
+    }
+  }
+
+  /**
+   * WA-Fix-1 (P1): `readiness` torna `PreparingContent` **solo** se il motore e' ancora freddo, controllato e scritto sotto [state] (mai sopra un `Ready`
+   * pubblicato da un caricamento appena finito). Falso se il motore e' caldo: chi chiede lo usa.
+   */
+  private fun markPreparingIfCold(): Boolean = synchronized(state) {
+    if (warm && engine != null) {
+      false
+    } else {
+      readiness.value = SearchReadiness.PreparingContent
+      true
+    }
+  }
+
   /** Il vettore di [text] dalla memoria delle ultime domande (una copia: chi lo usa non tocca quello tenuto), solo con il motore che l'ha calcolato. */
   private fun cachedLocked(text: String): FloatArray? {
     if (engine == null) return null
@@ -187,9 +229,14 @@ class LazyQueryEmbedding(
   private suspend fun closeLocked() {
     // I vettori tenuti valgono per il motore che li ha calcolati: chiuso lui, via anche loro (il prossimo puo' essere un modello nuovo).
     synchronized(recent) { recent.clear() }
-    val current = engine ?: return
-    engine = null
-    warm = false
+    val current = synchronized(state) {
+      val was = engine ?: return
+      engine = null
+      warm = false
+      // Search P1: col motore rilasciato la ricerca per contenuto non e' piu' calda (`Ready` non puo' restare vero su un motore freddo).
+      if (readiness.value == SearchReadiness.Ready) readiness.value = SearchReadiness.PreparingContent
+      was
+    }
     withContext(NonCancellable) { runCatching { current.release() } }
   }
 

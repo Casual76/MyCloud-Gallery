@@ -12,6 +12,9 @@ import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationCounter
 import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationCounters
 import dev.pampa.mycloudgallery.feature.integrations.provider.IntegrationLibrary
 import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.withContext
 
 // Cantiere 7 (Wave 2D): il NUCLEO UNICO delle integrazioni. Il selettore (`PickerActivity`), il provider dei documenti (`MediaDocumentsProvider`, SAF) e la
 // sorgente media dell'ecosistema Pampa (`AppFluidMediaSource`) rispondevano ognuno con la sua copia delle stesse domande (che cosa c'e' in "Preferiti", in un
@@ -143,6 +146,11 @@ class IntegrationQuery(
   private val albums: IntegrationAlbums = NoIntegrationAlbums,
   private val search: IntegrationSearch = NoIntegrationSearch,
   /**
+   * Wave A4: dove girano [select] e [visible] (un giro su tutta la vista e il filtro finale a lotti): `Dispatchers.Default` nel selettore vero, mai il thread
+   * principale. Vuoto (di serie: provider, sorgente media, test): il dispatcher di chi chiama.
+   */
+  private val compute: CoroutineContext = EmptyCoroutineContext,
+  /**
    * Il cancello d'ingresso di adesso. Di serie aperto: il provider e il selettore hanno gia' il loro e lo passano quando vogliono il secondo controllo
    * (`:app` lega sempre quello vero, `AppEntryGate`).
    */
@@ -169,7 +177,9 @@ class IntegrationQuery(
     view: TimelineView = this.view,
     slice: DateSlice = DateSlice.All,
     filter: QueryFilter = QueryFilter.Everything,
-  ): QuerySelection {
+  ): QuerySelection = withContext(compute) { selectNow(scope, view, slice, filter) }
+
+  private suspend fun selectNow(scope: QueryScope, view: TimelineView, slice: DateSlice, filter: QueryFilter): QuerySelection {
     if (!isOpen()) return QuerySelection.empty(view)
     val snapshot = view.snapshot
     if (scope is QueryScope.Album) {
@@ -274,7 +284,9 @@ class IntegrationQuery(
   }
 
   /** Tutta [selection] senza i nascosti di adesso, a lotti di [MASK_BATCH] (stesso ordine). Vuota con il cancello chiuso. */
-  suspend fun visible(selection: QuerySelection): QuerySelection {
+  suspend fun visible(selection: QuerySelection): QuerySelection = withContext(compute) { visibleNow(selection) }
+
+  private suspend fun visibleNow(selection: QuerySelection): QuerySelection {
     if (!isOpen()) return QuerySelection.empty(selection.view)
     val snapshot = selection.snapshot
     val out = IntArray(selection.size)

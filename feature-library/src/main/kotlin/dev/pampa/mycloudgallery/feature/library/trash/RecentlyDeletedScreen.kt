@@ -48,6 +48,7 @@ import dev.pampa.mycloudgallery.feature.library.collections.collectionActionSlot
 import dev.pampa.mycloudgallery.feature.library.collections.collectionGridBottom
 import dev.pampa.mycloudgallery.feature.library.countText
 import dev.pampa.mycloudgallery.feature.library.grid.ChromeLabelText
+import dev.pampa.mycloudgallery.feature.library.grid.ProvideGridGlass
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopEdgeScrim
 import dev.pampa.mycloudgallery.feature.library.grid.gridTopChromeHeight
@@ -244,106 +245,110 @@ internal fun RecentlyDeletedScreen(
   val selecting = selection.isNotEmpty()
   TakeGalleryTabBarSlot(active = selecting)
 
-  Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    Box(modifier = Modifier.fillMaxSize().glassBackdropSource(backdrop)) {
-      when (state) {
-        is TrashUiState.Loaded -> if (state.showsEmptyPage()) {
-          Column(modifier = Modifier.fillMaxSize().padding(top = barHeight, bottom = bottomPadding)) {
-            Explainer(hiddenNote = false)
+  // Wave A1 (120 Hz): il vetro della pagina segue la sua velocita' e il corpo non si ri-registra mentre un pannello e' davanti
+  // ([ProvideGridGlass]; la pagina non ha una griglia della Libreria, quindi niente scrubber ne' pinch da aspettare).
+  ProvideGridGlass(null) { glass ->
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+      Box(modifier = Modifier.fillMaxSize().then(glass.scrollModifier).glassBackdropSource(backdrop, frozen = glass.frozen)) {
+        when (state) {
+          is TrashUiState.Loaded -> if (state.showsEmptyPage()) {
+            Column(modifier = Modifier.fillMaxSize().padding(top = barHeight, bottom = bottomPadding)) {
+              Explainer(hiddenNote = false)
+              CollectionEmptyState(
+                icon = FluidIcons.Delete,
+                title = stringResource(R.string.trash_empty_title),
+                detail = stringResource(phoneTrashText(R.string.trash_empty_detail, R.string.trash_empty_detail_gallery)),
+              )
+            }
+          } else {
+            TrashGrid(
+              entries = state.entries,
+              nas = state.nas,
+              selection = selection,
+              loader = loader,
+              onToggle = onToggle,
+              onRetry = onRetry,
+              purgeBlocked = purgeBlocked,
+              topPadding = barHeight,
+              bottomPadding = gridBottom,
+              startAtNas = startAtNas,
+            )
+          }
+          TrashUiState.Locked, TrashUiState.Authenticating, is TrashUiState.Denied -> Unit
+          TrashUiState.Unsupported -> Centered(barHeight, bottomPadding) {
             CollectionEmptyState(
               icon = FluidIcons.Delete,
-              title = stringResource(R.string.trash_empty_title),
-              detail = stringResource(phoneTrashText(R.string.trash_empty_detail, R.string.trash_empty_detail_gallery)),
+              title = stringResource(R.string.trash_unsupported_title),
+              detail = stringResource(R.string.trash_unsupported_detail),
+              tone = GalleryIllustrationTone.Caution,
             )
           }
+          TrashUiState.Failed -> Centered(barHeight, bottomPadding) {
+            CollectionEmptyState(
+              icon = FluidIcons.Delete,
+              title = stringResource(R.string.trash_error_title),
+              tone = GalleryIllustrationTone.Caution,
+              actionLabel = stringResource(R.string.trash_retry),
+              onAction = onRetry,
+            )
+          }
+          TrashUiState.Loading -> Centered(barHeight, bottomPadding) {
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(CollectionsDimens.StateGap),
+            ) {
+              FluidLoading()
+              Text(
+                text = stringResource(R.string.trash_loading),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+        GridTopEdgeScrim(barHeight, Modifier.align(Alignment.TopCenter))
+        // L'esito dell'ultimo gesto sul NAS sta fermo sotto la barra, non nella lista: si vede anche scorrendo, e si chiude con la X.
+        if (notice != null) {
+          TrashNoticeRow(notice = notice, onDismiss = onDismissNotice, modifier = Modifier.align(Alignment.TopCenter).padding(top = barHeight))
+        }
+      }
+
+      // La chrome delle griglie (G2): l'etichetta (il nome e quanti sono nei due cestini, o in selezione quanti sono scelti) e la capsula con
+      // "Seleziona tutto", "Elimina subito" (solo se la selezione lo permette) e, selezionando, "Fine". Le miniature del cestino non hanno
+      // ThumbHash: il vetro adattivo vale per un contenuto qualunque.
+      val canSelectAll = loaded != null && !loaded.isEmpty && selection.size < loaded.total
+      GridTopChrome(
+        grid = null,
+        backdrop = backdrop,
+        label = if (selecting) {
+          ChromeLabelText(countText(R.plurals.selection_count, selection.size), null)
         } else {
-          TrashGrid(
-            entries = state.entries,
-            nas = state.nas,
-            selection = selection,
-            loader = loader,
-            onToggle = onToggle,
-            onRetry = onRetry,
-            purgeBlocked = purgeBlocked,
-            topPadding = barHeight,
-            bottomPadding = gridBottom,
-            startAtNas = startAtNas,
-          )
+          ChromeLabelText(stringResource(R.string.trash_title), loaded?.takeIf { !it.isEmpty }?.let { countText(R.plurals.collection_count, it.total) })
+        },
+        topChrome = barHeight,
+        modifier = Modifier.align(Alignment.TopStart),
+        onBack = if (selecting) null else onBack,
+        showCommands = canSelectAll || selecting,
+      ) {
+        if (canSelectAll) {
+          GalleryChromeIconButton(icon = FluidIcons.SelectAll, contentDescription = stringResource(R.string.trash_select_all), onClick = onSelectAll)
         }
-        TrashUiState.Locked, TrashUiState.Authenticating, is TrashUiState.Denied -> Unit
-        TrashUiState.Unsupported -> Centered(barHeight, bottomPadding) {
-          CollectionEmptyState(
-            icon = FluidIcons.Delete,
-            title = stringResource(R.string.trash_unsupported_title),
-            detail = stringResource(R.string.trash_unsupported_detail),
-            tone = GalleryIllustrationTone.Caution,
-          )
+        if (canPurge) {
+          GalleryChromeIconButton(icon = FluidIcons.DeleteForever, contentDescription = stringResource(R.string.trash_purge), onClick = onPurge)
         }
-        TrashUiState.Failed -> Centered(barHeight, bottomPadding) {
-          CollectionEmptyState(
-            icon = FluidIcons.Delete,
-            title = stringResource(R.string.trash_error_title),
-            tone = GalleryIllustrationTone.Caution,
-            actionLabel = stringResource(R.string.trash_retry),
-            onAction = onRetry,
-          )
-        }
-        TrashUiState.Loading -> Centered(barHeight, bottomPadding) {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CollectionsDimens.StateGap),
-          ) {
-            FluidLoading()
-            Text(
-              text = stringResource(R.string.trash_loading),
-              style = MaterialTheme.typography.bodyLarge,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
+        if (selecting) GalleryChromeTextButton(label = stringResource(R.string.library_done), onClick = onClearSelection)
       }
-      GridTopEdgeScrim(barHeight, Modifier.align(Alignment.TopCenter))
-      // L'esito dell'ultimo gesto sul NAS sta fermo sotto la barra, non nella lista: si vede anche scorrendo, e si chiude con la X.
-      if (notice != null) {
-        TrashNoticeRow(notice = notice, onDismiss = onDismissNotice, modifier = Modifier.align(Alignment.TopCenter).padding(top = barHeight))
-      }
-    }
 
-    // La chrome delle griglie (G2): l'etichetta (il nome e quanti sono nei due cestini, o in selezione quanti sono scelti) e la capsula con
-    // "Seleziona tutto", "Elimina subito" (solo se la selezione lo permette) e, selezionando, "Fine". Le miniature del cestino non hanno
-    // ThumbHash: il vetro adattivo vale per un contenuto qualunque.
-    val canSelectAll = loaded != null && !loaded.isEmpty && selection.size < loaded.total
-    GridTopChrome(
-      grid = null,
-      backdrop = backdrop,
-      label = if (selecting) {
-        ChromeLabelText(countText(R.plurals.selection_count, selection.size), null)
-      } else {
-        ChromeLabelText(stringResource(R.string.trash_title), loaded?.takeIf { !it.isEmpty }?.let { countText(R.plurals.collection_count, it.total) })
-      },
-      topChrome = barHeight,
-      modifier = Modifier.align(Alignment.TopStart),
-      onBack = if (selecting) null else onBack,
-      showCommands = canSelectAll || selecting,
-    ) {
-      if (canSelectAll) {
-        GalleryChromeIconButton(icon = FluidIcons.SelectAll, contentDescription = stringResource(R.string.trash_select_all), onClick = onSelectAll)
+      if (selecting) {
+        FluidButton(
+          text = countText(R.plurals.trash_restore, selection.size),
+          onClick = onRestore,
+          size = FluidButtonSize.Large,
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = slotBottom),
+        )
       }
-      if (canPurge) {
-        GalleryChromeIconButton(icon = FluidIcons.DeleteForever, contentDescription = stringResource(R.string.trash_purge), onClick = onPurge)
-      }
-      if (selecting) GalleryChromeTextButton(label = stringResource(R.string.library_done), onClick = onClearSelection)
-    }
-
-    if (selecting) {
-      FluidButton(
-        text = countText(R.plurals.trash_restore, selection.size),
-        onClick = onRestore,
-        size = FluidButtonSize.Large,
-        modifier = Modifier
-          .align(Alignment.BottomCenter)
-          .padding(bottom = slotBottom),
-      )
     }
   }
 }

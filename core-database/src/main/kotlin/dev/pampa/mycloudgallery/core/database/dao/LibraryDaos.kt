@@ -82,6 +82,17 @@ interface WorkStateDao {
   suspend fun status(mediaId: String, stage: String): String?
 
   /**
+   * Wave A3 (P0-3): c'e' almeno un [stage] in attesa? Dall'indice (`stage`, `status`, ...): meno di 0,1 ms a coda vuota, prima del `CROSS JOIN`
+   * di [nextPending] che a coda vuota scorre tutta la libreria (13.500 righe) per non trovare niente.
+   */
+  @Query("SELECT EXISTS(SELECT 1 FROM work_state WHERE stage = :stage AND status = 'pending')")
+  suspend fun hasPending(stage: String): Boolean
+
+  /** Wave A3 (P0-3): le fasi di [mediaIds] (al piu' 500) in una query, per media e fase. */
+  @Query("SELECT * FROM work_state WHERE media_id IN (:mediaIds) ORDER BY media_id, stage")
+  suspend fun workStatesFor(mediaIds: List<String>): List<WorkStateEntity>
+
+  /**
    * La coda di una fase **per il lavoro sul telefono**: dal piu' recente al piu' vecchio (proposta 11), solo media con una
    * copia presente sul telefono (`presence`). Dalla v3 (Fase 4) nella coda META ci sono anche i media solo-NAS, che il
    * telefono non sa leggere: senza il filtro 20 mila media del NAS piu' recenti fermavano la META del telefono dopo

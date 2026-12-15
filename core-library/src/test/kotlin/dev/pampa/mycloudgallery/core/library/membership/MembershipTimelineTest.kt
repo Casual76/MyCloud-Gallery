@@ -16,6 +16,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -84,12 +87,15 @@ class MembershipTimelineTest {
     assertThat(timeline.view(LibraryFilter.WHATSAPP)).isSameInstanceAs(repo.view(LibraryFilter.WHATSAPP))
 
     val messaging = timeline.view(LibraryFilter.MESSAGING)
+    // Wave A3: la vista corretta lavora solo finche' qualcuno la guarda.
+    scope.launch { messaging.collect {} }
     assertThat(messaging.value.size).isEqualTo(indicesWhere(MediaSource.WHATSAPP).size)
     extras.value = FilterExtras(plus = setOf(telegram))
     assertThat(messaging.value.size).isEqualTo(indicesWhere(MediaSource.WHATSAPP).size + 1)
     assertThat(messaging.value.viewIndexOf(telegram)).isAtLeast(0)
 
     val camera = timeline.view(LibraryFilter.CAMERA)
+    scope.launch { camera.collect {} }
     assertThat(camera.value.size).isEqualTo(indicesWhere(MediaSource.CAMERA).size - 1)
     assertThat(camera.value.viewIndexOf(notMine)).isEqualTo(-1)
 
@@ -97,6 +103,36 @@ class MembershipTimelineTest {
     val smaller = SyntheticLibrary(seed = 7L, count = 300).snapshot
     repo.publish(smaller)
     assertThat(messaging.value.snapshot).isSameInstanceAs(smaller)
+    scope.cancel()
+  }
+
+  /** Wave A3 (P1-5): senza chi guarda (oltre 5 s) la vista corretta smette di chiedere le correzioni; tornando, si rifa' su quelle di adesso. */
+  @Test
+  fun laVistaCorrettaSiFermaSenzaChiLaGuardaERipartePulita() = runTest(UnconfinedTestDispatcher()) {
+    val repo = FakeTimelineRepository(snapshot)
+    val telegram = snapshot.idAt(indicesWhere(MediaSource.QUICK_SHARE).first())
+    val extras = MutableStateFlow(FilterExtras.NONE)
+    var active = 0
+    val membership = object : FilterMembership {
+      override fun extras(filter: LibraryFilter): Flow<FilterExtras> =
+        extras.onStart { active++ }.onCompletion { active-- }
+    }
+    val scope = TestScope(UnconfinedTestDispatcher(testScheduler))
+    val timeline = MembershipTimeline(repo, membership, scope)
+    val messaging = timeline.view(LibraryFilter.MESSAGING)
+    assertThat(active).isEqualTo(0)
+    val watcher = scope.launch { messaging.collect {} }
+    assertThat(active).isEqualTo(1)
+    watcher.cancel()
+    scope.testScheduler.advanceTimeBy(4_999)
+    assertThat(active).isEqualTo(1)
+    scope.testScheduler.advanceTimeBy(2)
+    assertThat(active).isEqualTo(0)
+    // Cambiano le correzioni mentre nessuno guarda: chi torna le vede.
+    extras.value = FilterExtras(plus = setOf(telegram))
+    scope.launch { messaging.collect {} }
+    assertThat(active).isEqualTo(1)
+    assertThat(messaging.value.viewIndexOf(telegram)).isAtLeast(0)
     scope.cancel()
   }
 }

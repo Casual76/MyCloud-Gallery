@@ -53,6 +53,43 @@ class IncrementalSyncTest : PhoneSyncTestBase() {
     assertThat(report.completed).isTrue()
   }
 
+  /**
+   * Wave A3 (P0-3): al ritorno in primo piano con la generazione ferma, se questo processo ha gia' confrontato gli `_ID` a quella generazione e
+   * non c'e' niente da provare, il confronto (tutti gli `_ID` del volume contro tutte le posizioni) si salta. Un processo nuovo, una generazione
+   * salita o un'annotazione da provare lo rifanno.
+   */
+  @Test
+  fun alRitornoConLaGenerazioneFermaIlConfrontoGiaFattoSiSalta() = runBlocking<Unit> {
+    (1L..3L).forEach { store.put(photo(it, taken = T0 + it * MINUTE)) }
+    val sync = newSync()
+    sync.syncNow(SyncReason.APP_START)
+    val scanned = catalog.mediaStoreCursor(PRIMARY)!!.lastReconcileAt
+    assertThat(scanned).isEqualTo(now)
+
+    // Oltre i due minuti della riconciliazione rapida, niente e' cambiato: la scansione ha gia' confrontato a questa generazione.
+    advance(3 * MINUTE)
+    assertThat(sync.syncNow(SyncReason.FOREGROUND).completed).isTrue()
+    assertThat(catalog.mediaStoreCursor(PRIMARY)!!.lastReconcileAt).isEqualTo(scanned)
+
+    // Un processo nuovo non sa niente dei confronti di prima: confronta.
+    val restarted = newSync()
+    restarted.syncNow(SyncReason.FOREGROUND)
+    assertThat(catalog.mediaStoreCursor(PRIMARY)!!.lastReconcileAt).isEqualTo(now)
+
+    // Una cancellazione (senza `deleted_files`) alza la generazione: si confronta e la riga mancante si annota.
+    advance(3 * MINUTE)
+    store.supportsDeletedFiles = false
+    store.remove(PRIMARY, 1)
+    restarted.syncNow(SyncReason.FOREGROUND)
+    assertThat(catalog.mediaStoreCursor(PRIMARY)!!.lastReconcileAt).isEqualTo(now)
+    assertThat(restarted.stats.snapshot.value.suspectedAbsences).isEqualTo(1)
+
+    // Con un'annotazione da provare il ritorno dopo confronta anche a generazione ferma.
+    advance(3 * MINUTE)
+    restarted.syncNow(SyncReason.FOREGROUND)
+    assertThat(catalog.mediaStoreCursor(PRIMARY)!!.lastReconcileAt).isEqualTo(now)
+  }
+
   @Test
   fun deletedFilesAccelereLeAssenzeELaRiconciliazioneEDaVerita() = runBlocking<Unit> {
     val rows = (1L..5L).map { store.put(photo(it, taken = T0 + it * MINUTE)) }

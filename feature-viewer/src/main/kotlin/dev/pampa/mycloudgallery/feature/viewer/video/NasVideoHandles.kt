@@ -89,11 +89,17 @@ internal class NasVideoHandles(private val maxIdle: Int = MAX_IDLE) {
 
   /** Chiude tutte le aperture parcheggiate (e libera le loro cache); quelle ancora in uso si chiuderanno al loro `close` (vedi [park]). */
   fun releaseAll() {
-    val all = synchronized(idle) {
-      generation++
-      idle.toList().also { idle.clear() }
-    }
-    all.forEach { it.close() }
+    detachAll().forEach { it.close() }
+  }
+
+  /**
+   * Wave A2 (P1-4): la parte immediata di [releaseAll], senza chiudere niente. La generazione avanza **subito** (un `DataSource` che si chiude dopo
+   * non parcheggia piu', come con [releaseAll]) e le aperture parcheggiate escono dal parcheggio (nessuno le riprende); chiuderle (una `CLOSE` SMB
+   * ciascuna, sulla rete) tocca a chi chiama, fuori dal thread principale.
+   */
+  fun detachAll(): List<NasVideoHandle> = synchronized(idle) {
+    generation++
+    idle.toList().also { idle.clear() }
   }
 
   companion object {

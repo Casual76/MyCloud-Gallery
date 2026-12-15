@@ -11,6 +11,9 @@ import dev.pampa.mycloudgallery.feature.albums.contract.SpecialAlbum
 import dev.pampa.mycloudgallery.feature.albums.contract.SpecialAlbums
 import dev.pampa.mycloudgallery.feature.albums.list.CreateAlbumResult
 import dev.pampa.mycloudgallery.feature.albums.list.ManualAlbumCreator
+import dev.pampa.mycloudgallery.core.library.contract.TimelineView
+import java.lang.ref.WeakReference
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,15 +45,16 @@ class AlbumsTabController(
   private val dismissed = MutableStateFlow<Set<SharedAlbumNotice>>(emptySet())
 
   private val summaries: Flow<Map<SpecialAlbum, SpecialSummary>> =
-    combine(SpecialAlbum.entries.map { kind -> specials.view(kind).map { view -> kind to SpecialSummary.of(view) } }) { pairs -> pairs.toMap() }
+    combine(SpecialAlbum.entries.map { kind -> specials.view(kind).map { view -> kind to summaryOf(kind, view) } }) { pairs -> pairs.toMap() }
       .distinctUntilChanged()
 
   private val notices: Flow<List<SharedAlbumNotice>> = combine(shared.notices, dismissed) { all, gone -> all.filter { it !in gone } }
 
   /**
    * Lo stato di adesso. Il primo valore si calcola subito dai valori correnti (la scheda si disegna al primo fotogramma con le voci vere, niente
-   * salta dopo): costa la lettura delle cinque viste speciali, cioe' le loro mappe se nessuno le aveva ancora costruite (circa un millisecondo per
-   * 100 mila elementi l'una, come `countsNow` delle Raccolte). I successivi fuori dal thread principale ([worker]).
+   * salta dopo). Wave A4 (Audit P4 4.6): le cinque viste speciali **non** si leggono piu' qui sul thread principale (le loro mappe, se nessuno le aveva
+   * ancora costruite): il primo valore usa i riassunti gia' calcolati per le stesse viste ([remembered], di solito c'e' tutto: la scheda torna con le
+   * viste di prima), altrimenti e' lo scheletro (le copertine ferme, come mentre gli album si leggono) e le voci vere arrivano dal [worker].
    */
   val state: StateFlow<AlbumsTabState> =
     combine(albums.all, albums.status, summaries, openings.order, notices) { list, status, specials, order, shown ->
@@ -59,13 +63,14 @@ class AlbumsTabController(
       .flowOn(worker)
       .stateIn(scope, SharingStarted.Eagerly, initial())
 
-  private fun initial(): AlbumsTabState = compute(
-    albums.all.value,
-    albums.status.value,
-    SpecialAlbum.entries.associateWith { SpecialSummary.of(specials.view(it).value) },
-    openings.order.value,
-    shared.notices.value,
-  )
+  private fun initial(): AlbumsTabState {
+    val known = HashMap<SpecialAlbum, SpecialSummary>()
+    for (kind in SpecialAlbum.entries) {
+      known[kind] = rememberedSummary(kind, specials.view(kind).value)
+        ?: return AlbumsTabState.Ready(entries = emptyList(), pinned = 0, notices = shared.notices.value, albumsPending = true)
+    }
+    return compute(albums.all.value, albums.status.value, known, openings.order.value, shared.notices.value)
+  }
 
   /**
    * Finche' gli album non sono letti, o l'ultima apertura non e' letta ([order] null), la scheda mostra solo i fissi (che non dipendono da nessuna
@@ -120,5 +125,23 @@ class AlbumsTabController(
   companion object {
     /** Il tempo dopo cui un'apertura conta: la transizione della pagina e' finita (e un tocco sbagliato, chiuso subito, non conta). */
     const val OPEN_SETTLE_MS: Long = 700L
+
+    /**
+     * Wave A4: l'ultimo riassunto calcolato di ogni voce speciale e la vista da cui viene (per identita', debole: una vista vecchia non resta in memoria
+     * per questo). Fra un controllore e l'altro della scheda (la scheda si riapre, il processo resta).
+     */
+    private val remembered = ConcurrentHashMap<SpecialAlbum, Pair<WeakReference<TimelineView>, SpecialSummary>>()
+
+    /** Il riassunto di [view] (la voce [kind]), ricordato per la prossima volta. Fuori dal thread principale. */
+    internal fun summaryOf(kind: SpecialAlbum, view: TimelineView): SpecialSummary {
+      rememberedSummary(kind, view)?.let { return it }
+      return SpecialSummary.of(view).also { remembered[kind] = WeakReference(view) to it }
+    }
+
+    /** Il riassunto gia' calcolato per questa stessa [view], o null (senza leggere la vista). */
+    internal fun rememberedSummary(kind: SpecialAlbum, view: TimelineView): SpecialSummary? {
+      val (ref, summary) = remembered[kind] ?: return null
+      return if (ref.get() === view) summary else null
+    }
   }
 }

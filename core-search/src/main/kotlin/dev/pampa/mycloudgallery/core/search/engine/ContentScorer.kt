@@ -37,7 +37,7 @@ internal class ContentScores(
  *   [EXACT_STATS] celle a passo costante (la prima passata ha una scala sua: le soglie sono calibrate sul coseno vero); poi seconda
  *   passata sulle migliori [RERANK] della prima, e ancora su blocchi doppi dei successivi finche' un blocco e' fitto di sicuri
  *   (almeno l'1% con `z >= zSure - 0,5`): le ricerche con migliaia di risultati veri li trovano tutti, le code del rumore no.
- *   Esatto quanto basta (D24): fino a [EXACT_STATS] celle con vettore tutte hanno il coseno esatto e le classi sono quelle del
+ *   Esatto quanto basta (D24): fino a [EXACT_ALL] celle con vettore tutte hanno il coseno esatto e le classi sono quelle del
  *   riferimento; oltre, un "meno probabile" isolato nel rumore che la prima passata mette in basso puo' mancare.
  * - Le celle non rilette hanno `z` sconosciuto: sono fuori (sotto la soglia bassa).
  * - Wave 2C: con [score] il `job` della ricerca: annullato (una lettera nuova) il calcolo si ferma fra una fase e l'altra e fra un blocco e l'altro
@@ -45,7 +45,12 @@ internal class ContentScores(
  */
 internal object ContentScorer {
   const val EXACT_ALL: Int = 4_096
-  const val EXACT_STATS: Int = 8_192
+  /**
+   * Wave A4 (Audit P4 1.4): il campione delle statistiche esatte (mediana e MAD). 2.048 celle a passo costante bastano per una mediana robusta (l'errore
+   * standard della mediana scala come 1/sqrt(k): con k = 2.048 e' intorno al 2% di sigma) e costano un quarto delle 8.192 di prima: meno letture del file dei
+   * vettori e meno memoria per ogni query semantica.
+   */
+  const val EXACT_STATS: Int = 2_048
   const val RERANK: Int = 1_000
   private const val EXTEND_MARGIN = 0.5f
   private const val DENSE = 100

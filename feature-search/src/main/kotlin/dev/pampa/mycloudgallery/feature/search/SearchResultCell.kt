@@ -4,6 +4,7 @@ import java.time.ZoneId
 import dev.pampa.mycloudgallery.core.describe.rules.MediaDescribers
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,7 +112,7 @@ internal fun SearchResultCell(
   val index = view.snapshotIndex(viewIndex)
   val request = remember(snapshot, index) { thumbRequestOf(thumbnails, snapshot, index) }
   val image = if (request != null) thumbnails.loader.image(request.key, request.ref) else NoImage
-  val placeholder = remember(snapshot, index) { snapshot.thumbHashAt(index)?.let { thumbnails.placeholders.image(it) } }
+  val placeholder = rememberPlaceholder(snapshot, index, thumbnails)
   GalleryGridCell(
     key = snapshot.idAt(index),
     image = image,
@@ -122,6 +123,22 @@ internal fun SearchResultCell(
     modifier = modifier,
     placeholder = placeholder,
   )
+}
+
+/**
+ * Wave A4 (Audit P4 1.7): il segnaposto sfocato della cella **senza decodificarlo sul thread principale**: dalla sola cache in memoria (`PlaceholderCache.peek`);
+ * se non c'e' si chiede la decodifica fuori dal thread principale (`PlaceholderCache.request`) e la cella si ridisegna quando arriva (lo stato della cache,
+ * se lo da'). Prima `image()` decodificava in composizione, una cella alla volta, mentre la griglia scorreva.
+ */
+@Composable
+internal fun rememberPlaceholder(snapshot: TimelineSnapshot, index: Int, thumbnails: SearchThumbnails): ImageBitmap? {
+  val cache = thumbnails.placeholders
+  val hash = remember(snapshot, index) { snapshot.thumbHashAt(index) } ?: return null
+  val peeked = remember(hash, cache) { cache.peek(hash) }
+  if (peeked != null) return peeked
+  val observed = remember(hash, cache) { cache.state(hash) }
+  LaunchedEffect(hash, cache) { cache.request(hash) }
+  return observed?.value
 }
 
 /**

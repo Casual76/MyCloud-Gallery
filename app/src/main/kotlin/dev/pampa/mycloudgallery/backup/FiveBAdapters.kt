@@ -27,6 +27,7 @@ import dev.pampa.mycloudgallery.core.backup.versions.VersionFacts
 import dev.pampa.mycloudgallery.core.backup.versions.VersionedMedia
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.database.AttachedCopy
+import dev.pampa.mycloudgallery.core.database.CatalogMediaBrief
 import dev.pampa.mycloudgallery.core.database.CatalogPhoneCursor
 import dev.pampa.mycloudgallery.core.database.FullHashRecord
 import dev.pampa.mycloudgallery.core.database.InAppCorrection
@@ -210,12 +211,31 @@ class CatalogVersionCatalog(
  */
 class CatalogFreeSpaceCatalog(private val catalog: MediaCatalog, private val backup: BackupCatalog? = null) : FreeSpaceCatalog {
 
+  /**
+   * Wave A3 (5.2): la pagina si legge **a lotti** (`MediaCatalog.mediaBriefs`: grafi, MIME e problemi con un `IN` per tabella), non cinque query per
+   * media: su 13.500 media erano circa 67.500 query per piano di "Libera spazio".
+   */
   override suspend fun phoneMedia(after: FreeSpaceCursor?, limit: Int): List<FreeSpaceMedia> {
     val page = catalog.phoneMedia(after?.let { CatalogPhoneCursor(it.sortTime, it.mediaId) }, limit)
-    return page.mapNotNull { row -> freeMedia(row.mediaId, Known(row.localDay?.takeIf { it != 0 }, row.sortTime)) }
+    if (page.isEmpty()) return emptyList()
+    val briefs = catalog.mediaBriefs(page.map { it.mediaId })
+    return page.mapNotNull { row ->
+      briefs[row.mediaId]?.let { brief -> freeMedia(brief, Known(row.localDay?.takeIf { it != 0 }, row.sortTime)) }
+    }
   }
 
-  override suspend fun media(ids: Collection<MediaId>): List<FreeSpaceMedia> = ids.distinct().mapNotNull { freeMedia(it, null) }
+  override suspend fun media(ids: Collection<MediaId>): List<FreeSpaceMedia> {
+    val distinct = ids.distinct()
+    if (distinct.isEmpty()) return emptyList()
+    val briefs = catalog.mediaBriefs(distinct)
+    // LS-15: qui giorno e ordine non li ha detti nessuno: le righe dell'indice dei media trovati, in una lettura.
+    val rows = catalog.indexRows(briefs.values.map { it.media.id }.distinct()).associateBy { it.mediaId }
+    return distinct.mapNotNull { id ->
+      val brief = briefs[id] ?: return@mapNotNull null
+      val row = rows[brief.media.id.value]
+      freeMedia(brief, Known(row?.localDay?.takeIf { it != 0 }, row?.sortTime ?: 0L))
+    }
+  }
 
   override suspend fun phoneRowOf(mediaId: MediaId, versionId: VersionId, stale: PhoneRef): PhoneRowNow? = backup?.phoneRowOf(mediaId, versionId, stale)
 
@@ -233,19 +253,13 @@ class CatalogFreeSpaceCatalog(private val catalog: MediaCatalog, private val bac
   /** Giorno e ordine gia' letti dalla pagina del catalogo. */
   private class Known(val localDay: Int?, val sortTime: Long)
 
-  private suspend fun freeMedia(id: MediaId, known: Known?): FreeSpaceMedia? {
-    val media = catalog.media(id) ?: return null
-    // LS-15: la riga dell'indice serve solo se la pagina non ha gia' detto giorno e ordine.
-    val row = if (known == null) catalog.indexRows(listOf(media.id)).firstOrNull() else null
-    val problem = catalog.mediaSafety(media.id)?.problem?.let(CatalogBackupCatalog::problemOf)
-    return FreeSpaceMedia(
-      media = media,
-      localDay = if (known != null) known.localDay else row?.localDay?.takeIf { it != 0 },
-      sortTime = known?.sortTime ?: row?.sortTime ?: 0L,
-      problem = problem,
-      mime = catalog.versionMetadata(media.currentVersionId)?.mimeType,
-    )
-  }
+  private fun freeMedia(brief: CatalogMediaBrief, known: Known): FreeSpaceMedia = FreeSpaceMedia(
+    media = brief.media,
+    localDay = known.localDay,
+    sortTime = known.sortTime,
+    problem = brief.problem?.let(CatalogBackupCatalog::problemOf),
+    mime = brief.currentMime,
+  )
 }
 
 /**

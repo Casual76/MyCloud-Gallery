@@ -92,7 +92,10 @@ class PhoneSyncWorker @AssistedInject constructor(
   private val release: dev.pampa.mycloudgallery.release.ReleaseGraph,
 ) : CoroutineWorker(appContext, params) {
 
-  override suspend fun doWork(): Result {
+  // Wave A3 (P1-5): come `BackupWorker` (A5), tutto su `Dispatchers.IO` (catalogo, MediaStore, NAS), mai sui thread di calcolo di `CoroutineWorker`.
+  override suspend fun doWork(): Result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { work() }
+
+  private suspend fun work(): Result {
     if (!gallery.backgroundWorkAllowed) return Result.success()
     // CA-4: dopo lo stato del manifest letto (al piu' 2 s). Non si riaccoda: all'aggiornamento dell'app l'avvio rimette il lavoro (`GalleryWorkScheduling.ensure`).
     if (release.stoppedAfterLoad()) return Result.success()
@@ -167,7 +170,10 @@ class LibraryMaintenanceWorker @AssistedInject constructor(
   private val memories: dev.pampa.mycloudgallery.memories.MemoriesGraph,
 ) : CoroutineWorker(appContext, params) {
 
-  override suspend fun doWork(): Result {
+  // Wave A3 (P1-5): come `BackupWorker` (A5), tutto su `Dispatchers.IO` (catalogo, MediaStore, NAS), mai sui thread di calcolo di `CoroutineWorker`.
+  override suspend fun doWork(): Result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { work() }
+
+  private suspend fun work(): Result {
     if (!gallery.backgroundWorkAllowed) return Result.success()
     // CA-4 (revisione funzionale della Fase 10, E-REL6): con la versione fermata dal manifest nessun lavoro, nemmeno locale (dopo lo stato letto, al piu' 2 s).
     if (graph.release?.stoppedAfterLoad() == true) return Result.success()

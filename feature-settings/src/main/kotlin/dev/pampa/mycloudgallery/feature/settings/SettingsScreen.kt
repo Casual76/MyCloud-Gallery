@@ -14,6 +14,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -93,7 +97,10 @@ import dev.pampa.mycloudgallery.core.designsystem.icons.VpnKey
 /**
  * Le destinazioni delle Impostazioni. Con [None] (il default) le righe non portano da nessuna parte: e' la
  * forma dello scaffold P0, che gli screenshot di `:app` usano ancora.
+ *
+ * Wave A4: `@Immutable` (solo `val` di funzioni): la pagina la salta quando i collegamenti non cambiano, anche da `:app`.
  */
+@Immutable
 class SettingsLinks(
   val openDevices: () -> Unit = {},
   val openFamily: () -> Unit = {},
@@ -173,52 +180,118 @@ internal fun SettingsRoute(
 ) {
   val viewModel: SettingsViewModel = hiltViewModel()
   val state by viewModel.state.collectAsStateWithLifecycle()
+  // Wave A4: i flussi delle righe si raccolgono qui ma si LEGGONO solo nelle righe (`SettingsLive`): lo stato del backup ticchetta a
+  // 1 Hz e, letto alla radice, ricomponeva ogni secondo l'intera pagina con le sue tredici voci. Ora si ricompone solo la riga.
   val backupViewModel: BackupEntryViewModel = hiltViewModel()
-  val backup by backupViewModel.status.collectAsStateWithLifecycle()
+  val backup = backupViewModel.status.collectAsStateWithLifecycle()
   val sharingViewModel: SharingEntryViewModel = hiltViewModel()
-  val removeLocation by sharingViewModel.removeLocation.collectAsStateWithLifecycle()
+  val removeLocation = sharingViewModel.removeLocation.collectAsStateWithLifecycle()
   val motionViewModel: MotionAnimationViewModel = hiltViewModel()
-  val motionAnimation by motionViewModel.enabled.collectAsStateWithLifecycle()
+  val motionAnimation = motionViewModel.enabled.collectAsStateWithLifecycle()
   val searchViewModel: dev.pampa.mycloudgallery.feature.settings.search.SearchEntryViewModel = hiltViewModel()
-  val searchSummary by searchViewModel.summary.collectAsStateWithLifecycle()
+  val searchSummary = searchViewModel.summary.collectAsStateWithLifecycle()
   val peopleViewModel: PeopleEntryViewModel = hiltViewModel()
-  val peopleSummary by peopleViewModel.summary.collectAsStateWithLifecycle()
+  val peopleSummary = peopleViewModel.summary.collectAsStateWithLifecycle()
   val memoriesViewModel: MemoriesEntryViewModel = hiltViewModel()
-  val memoriesSummary by memoriesViewModel.summary.collectAsStateWithLifecycle()
+  val memoriesSummary = memoriesViewModel.summary.collectAsStateWithLifecycle()
   val widgetViewModel: WidgetEntryViewModel = hiltViewModel()
-  val widgetContent by widgetViewModel.content.collectAsStateWithLifecycle()
-  val widgetPeriod by widgetViewModel.period.collectAsStateWithLifecycle()
+  val widgetContent = widgetViewModel.content.collectAsStateWithLifecycle()
+  val widgetPeriod = widgetViewModel.period.collectAsStateWithLifecycle()
   val mapViewModel: MapEntryViewModel = hiltViewModel()
-  val mapSummary by mapViewModel.summary.collectAsStateWithLifecycle()
+  val mapSummary = mapViewModel.summary.collectAsStateWithLifecycle()
   val appIconViewModel: AppIconViewModel = hiltViewModel()
-  val appIconChoice by appIconViewModel.choice.collectAsStateWithLifecycle()
+  val appIconChoice = appIconViewModel.choice.collectAsStateWithLifecycle()
   val appIconArt = appIconViewModel.art
   val updateViewModel: UpdateEntryViewModel = hiltViewModel()
-  val updateSummary by updateViewModel.summary.collectAsStateWithLifecycle()
+  val updateSummary = updateViewModel.summary.collectAsStateWithLifecycle()
   val pampaViewModel: PampaAccountViewModel = hiltViewModel()
-  val pampaAccount by pampaViewModel.state.collectAsStateWithLifecycle()
+  val pampaAccount = pampaViewModel.state.collectAsStateWithLifecycle()
+  val live = remember(
+    backup, removeLocation, motionAnimation, searchSummary, peopleSummary, memoriesSummary, mapSummary, widgetContent, widgetPeriod,
+    appIconChoice, appIconArt, updateSummary, pampaAccount,
+  ) {
+    StateSettingsLive(
+      backup, removeLocation, motionAnimation, searchSummary, peopleSummary, memoriesSummary, mapSummary, widgetContent, widgetPeriod,
+      appIconChoice, appIconArt, updateSummary, pampaAccount,
+    )
+  }
   val context = LocalContext.current
-  SettingsScreen(
+  SettingsContent(
     state = state,
     onBack = onBack,
     openDiagnostics = openDiagnostics,
     resumeStep = resumeStep,
     developerSection = developerSection,
     links = links,
-    backupStatus = backup,
-    removeLocation = removeLocation,
-    motionAnimation = motionAnimation,
+    live = live,
     onMotionAnimation = motionViewModel::set,
-    searchSummary = searchSummary,
-    peopleSummary = peopleSummary,
-    memoriesSummary = memoriesSummary,
-    mapSummary = mapSummary,
-    widgetSummary = WidgetEntrySummary(widgetContent, widgetPeriod),
-    appIcon = appIconChoice?.let { choice -> appIconArt?.let { AppIconEntry(choice, it) } },
-    updateSummary = updateSummary,
-    pampaAccount = pampaAccount,
     onPampaAccount = { action -> openPampaAccount(context, action) },
   )
+}
+
+/**
+ * Wave A4: i valori delle righe che cambiano da soli (lo stato del backup, i riepiloghi, l'Account Pampa). Si leggono **dentro** la riga che li
+ * mostra, mai alla radice della pagina: un valore nuovo ricompone quella riga e basta. Nella pagina vera dietro ci sono i `State` dei flussi
+ * ([StateSettingsLive]); nelle prove e negli screenshot valori fissi ([FixedSettingsLive]).
+ */
+@Stable
+internal interface SettingsLive {
+  val backupStatus: BackupStatus?
+  val removeLocation: Boolean
+  val motionAnimation: Boolean?
+  val searchSummary: dev.pampa.mycloudgallery.feature.settings.search.SearchEntrySummary?
+  val peopleSummary: PeopleEntrySummary?
+  val memoriesSummary: MemoriesEntrySummary?
+  val mapSummary: MapEntrySummary?
+  val widgetSummary: WidgetEntrySummary
+  val appIcon: AppIconEntry?
+  val updateSummary: UpdateEntrySummary?
+  val pampaAccount: AccountState?
+}
+
+/** I valori fissi della firma pubblica di [SettingsScreen] (prove, screenshot, scaffold). */
+@Immutable
+internal data class FixedSettingsLive(
+  override val backupStatus: BackupStatus?,
+  override val removeLocation: Boolean,
+  override val motionAnimation: Boolean?,
+  override val searchSummary: dev.pampa.mycloudgallery.feature.settings.search.SearchEntrySummary?,
+  override val peopleSummary: PeopleEntrySummary?,
+  override val memoriesSummary: MemoriesEntrySummary?,
+  override val mapSummary: MapEntrySummary?,
+  override val widgetSummary: WidgetEntrySummary,
+  override val appIcon: AppIconEntry?,
+  override val updateSummary: UpdateEntrySummary?,
+  override val pampaAccount: AccountState?,
+) : SettingsLive
+
+/** La pagina vera: ogni lettura passa dal suo `State`, cosi' Compose sa quale riga ricomporre. */
+private class StateSettingsLive(
+  private val backup: State<BackupStatus?>,
+  private val sharing: State<Boolean>,
+  private val motion: State<Boolean?>,
+  private val search: State<dev.pampa.mycloudgallery.feature.settings.search.SearchEntrySummary?>,
+  private val people: State<PeopleEntrySummary?>,
+  private val memories: State<MemoriesEntrySummary?>,
+  private val map: State<MapEntrySummary?>,
+  private val widgetContent: State<WidgetContent>,
+  private val widgetPeriod: State<WidgetRefresh>,
+  private val appIconChoice: State<AppIconChoice?>,
+  private val appIconArt: AppIconArt?,
+  private val update: State<UpdateEntrySummary?>,
+  private val pampa: State<AccountState?>,
+) : SettingsLive {
+  override val backupStatus: BackupStatus? get() = backup.value
+  override val removeLocation: Boolean get() = sharing.value
+  override val motionAnimation: Boolean? get() = motion.value
+  override val searchSummary: dev.pampa.mycloudgallery.feature.settings.search.SearchEntrySummary? get() = search.value
+  override val peopleSummary: PeopleEntrySummary? get() = people.value
+  override val memoriesSummary: MemoriesEntrySummary? get() = memories.value
+  override val mapSummary: MapEntrySummary? get() = map.value
+  override val widgetSummary: WidgetEntrySummary get() = WidgetEntrySummary(widgetContent.value, widgetPeriod.value)
+  override val appIcon: AppIconEntry? get() = appIconChoice.value?.let { choice -> appIconArt?.let { AppIconEntry(choice, it) } }
+  override val updateSummary: UpdateEntrySummary? get() = update.value
+  override val pampaAccount: AccountState? get() = pampa.value
 }
 
 /** La voce "Icona dell'app" (I5): la scelta di adesso e le risorse per disegnarla. */
@@ -255,6 +328,44 @@ fun SettingsScreen(
   pampaAccount: AccountState? = null,
   onPampaAccount: (PampaAccountAction) -> Unit = {},
 ) {
+  SettingsContent(
+    state = state,
+    onBack = onBack,
+    openDiagnostics = openDiagnostics,
+    resumeStep = resumeStep,
+    developerSection = developerSection,
+    links = links,
+    live = FixedSettingsLive(
+      backupStatus = backupStatus,
+      removeLocation = removeLocation,
+      motionAnimation = motionAnimation,
+      searchSummary = searchSummary,
+      peopleSummary = peopleSummary,
+      memoriesSummary = memoriesSummary,
+      mapSummary = mapSummary,
+      widgetSummary = widgetSummary,
+      appIcon = appIcon,
+      updateSummary = updateSummary,
+      pampaAccount = pampaAccount,
+    ),
+    onMotionAnimation = onMotionAnimation,
+    onPampaAccount = onPampaAccount,
+  )
+}
+
+/** Il corpo di [SettingsScreen]: i valori che cambiano da soli arrivano in [live] e si leggono nelle righe (Wave A4). */
+@Composable
+internal fun SettingsContent(
+  state: SettingsUiState,
+  onBack: () -> Unit,
+  openDiagnostics: () -> Unit,
+  resumeStep: (OnboardingStep) -> Unit,
+  developerSection: (@Composable () -> Unit)?,
+  links: SettingsLinks,
+  live: SettingsLive,
+  onMotionAnimation: (Boolean) -> Unit,
+  onPampaAccount: (PampaAccountAction) -> Unit,
+) {
   val family = familyHero(state)
   FluidScreen(
     title = stringResource(R.string.settings_title),
@@ -290,9 +401,10 @@ fun SettingsScreen(
 
     // Pacchetto U (giro 1, UU-4): con una versione nuova la voce «Aggiornamenti» sale qui, in cima, con il segno (come «Aggiornamento disponibile» di
     // iOS); senza, sta in fondo, in «Avanzate».
-    val updateAvailable = updateSummary?.available != null
+    // (Wave A4: letto nella costruzione della lista perche' decide dove sta la voce; cambia di rado.)
+    val updateAvailable = live.updateSummary?.available != null
     links.openUpdates?.takeIf { updateAvailable }?.let { openUpdates ->
-      item(key = "update-available") { FluidListGroup { UpdateEntryRow(summary = updateSummary, onClick = openUpdates) } }
+      item(key = "update-available") { FluidListGroup { UpdateEntryRow(summary = live.updateSummary, onClick = openUpdates) } }
     }
 
     // Wave 3 (Cantiere 8, punto 4; Fase 6A, D-R35-4): l'ordine delle sezioni e' Backup -> Foto -> Aspetto -> Privacy -> Famiglia -> NAS -> Avanzate (la
@@ -304,7 +416,7 @@ fun SettingsScreen(
       FluidListGroup {
         // Fase 5A (D16): la voce "Backup" (lo stato a destra), solo se `:app` ha scritto dove porta.
         links.openBackup?.let { openBackup ->
-          BackupEntryRow(status = backupStatus, onClick = openBackup)
+          LiveBackupEntryRow(live = live, onClick = openBackup)
           FluidListDivider()
         }
         // Fase 2 (Blocco 2C): ingresso stabile al Centro Trasferimenti unificato, consultabile anche a trasferimenti fermi.
@@ -349,24 +461,25 @@ fun SettingsScreen(
         // Fase 6 (P8, P11): "Ricerca e modelli", solo se `:app` ha scritto dove porta.
         links.openSearch?.let { openSearch ->
           FluidListDivider()
-          SearchEntryRow(summary = searchSummary, onClick = openSearch)
+          LiveSearchEntryRow(live = live, onClick = openSearch)
         }
         // Fase 8 (P7, D3): "Persone" (stato su questo dispositivo), solo se `:app` ha scritto dove porta.
         links.openPeople?.let { openPeople ->
           FluidListDivider()
-          PeopleEntryRow(summary = peopleSummary, onClick = openPeople)
+          LivePeopleEntryRow(live = live, onClick = openPeople)
         }
         // Fase 9 (P9, D15, D18): "Ricordi e notifiche", solo se `:app` ha scritto dove porta.
         links.openMemories?.let { openMemories ->
           FluidListDivider()
-          MemoriesEntryRow(summary = memoriesSummary, onClick = openMemories)
+          LiveMemoriesEntryRow(live = live, onClick = openMemories)
         }
         // Fase 10 (P3, D3, D6): "Widget", solo se la pagina c'e' (`settingsGraph` la scrive sempre).
         links.openWidget?.let { openWidget ->
           FluidListDivider()
-          WidgetEntryRow(summary = widgetSummary, onClick = openWidget)
+          LiveWidgetEntryRow(live = live, onClick = openWidget)
         }
         // Fase 6 (P14, D50, Q16 (b)): "Animazione delle foto in movimento", impostazione personale sincronizzata. Null = `:app` non l'ha collegata.
+        val motionAnimation = live.motionAnimation
         if (motionAnimation != null) {
           FluidListDivider()
           MotionAnimationRow(on = motionAnimation, onToggle = onMotionAnimation)
@@ -376,7 +489,9 @@ fun SettingsScreen(
 
     // Fase 6A (D-R35-4): «Aspetto» (tema, nero assoluto, accento, aptica, vetro), l'icona dell'app (I5: era fra le foto, accanto al widget) e, con Pampa
     // Store, la riga «Account Pampa» (F10.8: l'account serve alla galleria solo per il tema comune). Senza nessuna delle tre la sezione non c'e'.
-    val pampa = pampaAccount?.takeIf { SettingsSections.showsPampaAccount(it) }
+    // (Wave A4: letti nella costruzione della lista perche' decidono se la sezione c'e'; cambiano di rado.)
+    val pampa = live.pampaAccount?.takeIf { SettingsSections.showsPampaAccount(it) }
+    val appIcon = live.appIcon
     val appIconRow = links.openAppIcon?.takeIf { appIcon != null }
     if (links.openAppearance != null || appIconRow != null || pampa != null) {
       item(key = "section-appearance") { GallerySectionHeader(title = stringResource(R.string.settings_section_appearance)) }
@@ -432,12 +547,12 @@ fun SettingsScreen(
         // Fase 9 (P4, D24, Q1 (c)): "Mappa" (la mappa dettagliata di questo dispositivo), solo se `:app` ha scritto dove porta.
         links.openMap?.let { openMap ->
           FluidListDivider()
-          MapEntryRow(summary = mapSummary, onClick = openMap)
+          LiveMapEntryRow(live = live, onClick = openMap)
         }
         // Fase 5B (P12): "Condivisioni", con il segno se la posizione si toglie.
         links.openSharing?.let { openSharing ->
           FluidListDivider()
-          SharingEntryRow(removeLocation = removeLocation, onClick = openSharing)
+          LiveSharingEntryRow(live = live, onClick = openSharing)
         }
       }
     }
@@ -517,7 +632,7 @@ fun SettingsScreen(
       FluidListGroup {
         // Pacchetto U: "Aggiornamenti", solo se `:app` ha scritto dove porta; con una versione nuova la voce e' in cima (sopra).
         links.openUpdates?.takeIf { !updateAvailable }?.let { openUpdates ->
-          UpdateEntryRow(summary = updateSummary, onClick = openUpdates)
+          UpdateEntryRow(summary = live.updateSummary, onClick = openUpdates)
           FluidListDivider()
         }
         FluidListRow(
@@ -550,6 +665,44 @@ fun SettingsScreen(
  * ("Password e indirizzo del NAS"): era testo da leggere che non diceva niente di nuovo. Una riga col sottotitolo vuoto e' alta una riga.
  */
 private const val NO_SUBTITLE = ""
+
+// Wave A4: ogni riga che mostra un valore che cambia da solo lo legge nel SUO ambito di ricomposizione: un tick del backup (1 Hz) o un
+// riepilogo nuovo ricompone quella riga, non il gruppo intorno ne' la pagina.
+
+@Composable
+private fun LiveBackupEntryRow(live: SettingsLive, onClick: () -> Unit) {
+  BackupEntryRow(status = live.backupStatus, onClick = onClick)
+}
+
+@Composable
+private fun LiveSearchEntryRow(live: SettingsLive, onClick: () -> Unit) {
+  SearchEntryRow(summary = live.searchSummary, onClick = onClick)
+}
+
+@Composable
+private fun LivePeopleEntryRow(live: SettingsLive, onClick: () -> Unit) {
+  PeopleEntryRow(summary = live.peopleSummary, onClick = onClick)
+}
+
+@Composable
+private fun LiveMemoriesEntryRow(live: SettingsLive, onClick: () -> Unit) {
+  MemoriesEntryRow(summary = live.memoriesSummary, onClick = onClick)
+}
+
+@Composable
+private fun LiveWidgetEntryRow(live: SettingsLive, onClick: () -> Unit) {
+  WidgetEntryRow(summary = live.widgetSummary, onClick = onClick)
+}
+
+@Composable
+private fun LiveMapEntryRow(live: SettingsLive, onClick: () -> Unit) {
+  MapEntryRow(summary = live.mapSummary, onClick = onClick)
+}
+
+@Composable
+private fun LiveSharingEntryRow(live: SettingsLive, onClick: () -> Unit) {
+  SharingEntryRow(removeLocation = live.removeLocation, onClick = onClick)
+}
 
 /**
  * Wave 3 (Cantiere 8, punto 4; Fase 6A): l'ordine delle sezioni della pagina principale, i titoli come risorse. «Da completare» (solo con passi saltati)

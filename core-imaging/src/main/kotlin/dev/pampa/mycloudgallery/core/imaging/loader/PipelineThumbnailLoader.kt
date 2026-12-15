@@ -20,9 +20,11 @@ import dev.pampa.mycloudgallery.core.imaging.decode.ThumbBitmaps
 import dev.pampa.mycloudgallery.core.imaging.scheduler.LoadResult
 import dev.pampa.mycloudgallery.core.imaging.scheduler.RetryPolicy
 import dev.pampa.mycloudgallery.core.imaging.scheduler.ThumbnailScheduler
+import dev.pampa.mycloudgallery.core.imaging.source.KeyedThumbnailSource
 import dev.pampa.mycloudgallery.core.imaging.source.withCancellationSignal
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -53,9 +55,9 @@ fun interface BitmapPreparer {
  *
  * Il percorso di una miniatura:
  * 1. [window] mette la richiesta nel pianificatore (visibile prima, poi in arrivo; tetto di concorrenza);
- * 2. un lavoro chiama `ThumbnailSource.load` su un thread di I/O, con un `CancellationSignal` che scatta nel
+ * 2. un lavoro chiama la sorgente su un thread di I/O, con un `CancellationSignal` che scatta nel
  *    momento in cui la richiesta esce dalla finestra;
- * 3. sui telefoni di fascia bassa (`ImagingBudget.compactOpaqueThumbnails`, Cantiere 5B) una miniatura opaca diventa `RGB_565`
+ * 3. una miniatura opaca di un bucket che si compatta (`ImagingBudget.compactsBucket`, Cantiere 5B e Wave A2) diventa `RGB_565`
  *    ([ThumbBitmaps.forCache]: meta' dei byte); poi la bitmap passa da [BitmapPreparer] (`prepareToDraw`) **sullo stesso thread di lavoro**;
  * 4. entra in cache e lo `State` della cella si aggiorna: si ricompone solo quella cella.
  *
@@ -66,16 +68,24 @@ fun interface BitmapPreparer {
  *
  * Statistiche ([stats]): si ripubblicano a ogni cambio di finestra, a ogni lavoro finito e a ogni `trim`, non a ogni
  * `image` (sarebbe una scrittura per cella per ricomposizione). `memoryHits` e `misses` contano le letture della
- * cache fatte da [image] e [peek].
+ * cache fatte da [image] e [peek]. Wave A2 (P2-3): si calcolano davvero solo se qualcuno raccoglie [stats]; altrimenti si
+ * segnano da rifare e si calcolano alla prossima lettura di [stats] (`stats.value` e' sempre fresco): niente due lock per
+ * miniatura finita mentre nessuno guarda.
  *
- * @param scope dove girano i lavori. Di default un ambito proprio con `SupervisorJob` sui dispatcher di
+ * **Wave A2.** I lavori girano sul dispatcher di I/O (niente rimbalzo Default↔IO per miniatura); con una sorgente che usa la
+ * chiave ([KeyedThumbnailSource], il telefono con la cache su disco) la chiave arriva alla sorgente; le miniature opache si
+ * compattano secondo il bucket ([ImagingBudget.compactsBucket]); i video del telefono hanno i loro slot
+ * ([ImagingBudget.videoThumbnailConcurrency]); [setPaused] ferma i lavori nuovi (il viewer a riposo); [peekFallback] cerca gli
+ * altri bucket in un solo lock.
+ *
+ * @param scope dove girano i lavori. Di default un ambito proprio con `SupervisorJob` sul dispatcher di I/O di
  *   [dispatchers]; [close] lo annulla.
  */
 class PipelineThumbnailLoader(
   private val source: ThumbnailSource,
-  budget: ImagingBudget,
+  private val budget: ImagingBudget,
   private val dispatchers: DispatcherProvider = DefaultDispatcherProvider,
-  private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatchers.default),
+  private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatchers.io),
   private val preparer: BitmapPreparer = BitmapPreparer.Platform,
   clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
   retry: RetryPolicy = RetryPolicy(),
@@ -83,9 +93,12 @@ class PipelineThumbnailLoader(
 
   private val cache = ThumbnailCache(budget.thumbnailCacheBytes)
 
-  /** Cantiere 5B: le miniature opache in `RGB_565` (fascia bassa). */
-  private val compactOpaque = budget.compactOpaqueThumbnails
+  /** La sorgente che usa la chiave (Wave A2), se lo e'. */
+  private val keyedSource: KeyedThumbnailSource? = source as? KeyedThumbnailSource
   private val statsFlow = MutableStateFlow(ThumbStats(budgetBytes = budget.thumbnailCacheBytes))
+
+  /** Wave A2 (P2-3): le statistiche sono cambiate ma nessuno le raccoglieva: si calcolano alla prossima lettura di [stats]. */
+  private val statsDirty = AtomicBoolean(false)
   private val windowLock = Any()
   private var lastVisible: List<ThumbRequest> = emptyList()
   private var lastAhead: List<ThumbRequest> = emptyList()
@@ -113,14 +126,33 @@ class PipelineThumbnailLoader(
     execute = { request -> load(request) },
     retry = retry,
     onChanged = { publishStats() },
+    maxVideoConcurrent = budget.videoThumbnailConcurrency,
   )
 
-  override val stats: StateFlow<ThumbStats> = statsFlow
+  override val stats: StateFlow<ThumbStats>
+    get() {
+      if (statsDirty.getAndSet(false)) statsFlow.value = computeStats()
+      return statsFlow
+    }
 
   override fun image(key: ThumbKey, ref: MediaRef): State<ImageBitmap?> =
     cache.stateFor(key)
 
   override fun peek(key: ThumbKey): ImageBitmap? = cache.peek(key)
+
+  /** Wave A2 (P0-1): gli altri bucket di [key] in un solo lock della cache (non conta come lettura). */
+  override fun peekFallback(key: ThumbKey): ImageBitmap? = cache.peekFallback(key)
+
+  /**
+   * Wave A2 (P0-3): [owner] ferma ([paused] vero) o riprende i lavori **nuovi** di miniature. Il viewer a schermo intero la tiene finche' e'
+   * aperto e a riposo: la griglia nascosta (e l'analisi in sottofondo) non contende il MediaProvider e la CPU alla foto aperta. Alla ripresa la
+   * finestra ricordata riparte da sola.
+   */
+  override fun setPaused(owner: String, paused: Boolean) {
+    if (closed) return
+    scheduler.setPaused(owner, paused)
+    publishStats()
+  }
 
   override fun window(visible: List<ThumbRequest>, ahead: List<ThumbRequest>) {
     if (closed) return
@@ -230,12 +262,18 @@ class PipelineThumbnailLoader(
       withCancellationSignal { signal ->
         withContext(dispatchers.io) {
           val context = ThumbContext { key in visibleKeys }
-          val loaded = source.loadResult(request.ref, key.bucket.px, signal, context)
+          val compact = budget.compactsBucket(key.bucket)
+          val keyed = keyedSource
+          val loaded = if (keyed != null) {
+            keyed.loadKeyed(key, request.ref, signal, context, compact)
+          } else {
+            source.loadResult(request.ref, key.bucket.px, signal, context)
+          }
           // Tutto sul thread di lavoro: se la richiesta e' uscita dalla finestra non si prepara ne' si salva.
           if (loaded is ThumbResult.Loaded) {
             ensureActive()
-            // Cantiere 5B: la forma per la cache (RGB_565 se opaca su un telefono di fascia bassa) prima di prepararla per la GPU.
-            val kept = ThumbBitmaps.forCache(loaded.bitmap, compactOpaque)
+            // La forma per la cache (RGB_565 se opaca e il bucket si compatta) prima di prepararla per la GPU.
+            val kept = ThumbBitmaps.forCache(loaded.bitmap, compact)
             preparer.prepare(kept)
             if (kept === loaded.bitmap) loaded else ThumbResult.Loaded(kept, loaded.provisional)
           } else {
@@ -268,10 +306,20 @@ class PipelineThumbnailLoader(
     }
   }
 
+  /** Wave A2 (P2-3): si calcola subito solo se qualcuno raccoglie; altrimenti alla prossima lettura di [stats]. */
   private fun publishStats() {
+    if (statsFlow.subscriptionCount.value > 0) {
+      statsDirty.set(false)
+      statsFlow.value = computeStats()
+    } else {
+      statsDirty.set(true)
+    }
+  }
+
+  private fun computeStats(): ThumbStats {
     val counters = scheduler.counters()
     val cacheCounters = cache.counters()
-    statsFlow.value = ThumbStats(
+    return ThumbStats(
       memoryHits = cacheCounters.hits,
       misses = cacheCounters.misses,
       started = counters.started,

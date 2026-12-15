@@ -254,4 +254,35 @@ class ThumbnailCacheTest {
     assertThat(cache.counters().usedBytes).isEqualTo(unit)
     assertThat(cache.counters().entries).isEqualTo(1)
   }
+
+  // --- Wave A2 -------------------------------------------------------------------------------------------------------------------
+
+  @Test
+  fun conUnBudgetGrandeAUiHiddenSiTieneLaMeta() {
+    val large = ThumbnailCache.LARGE_BUDGET_BYTES
+    assertThat(ThumbnailCache.keepFraction(TrimLevels.UI_HIDDEN, budgetBytes = large)).isEqualTo(0.5)
+    assertThat(ThumbnailCache.keepFraction(TrimLevels.UI_HIDDEN, budgetBytes = large - 1)).isEqualTo(0.25)
+    // Gli altri livelli non cambiano col budget.
+    assertThat(ThumbnailCache.keepFraction(TrimLevels.RUNNING_CRITICAL, budgetBytes = large)).isEqualTo(0.25)
+    assertThat(ThumbnailCache.keepFraction(TrimLevels.BACKGROUND, budgetBytes = large)).isEqualTo(0.0)
+  }
+
+  @Test
+  fun peekFallbackPreferisceIlBucketPiuGrandePoiIlPiuPiccoloENonContaComeLettura() {
+    val cache = ThumbnailCache(unit * 8)
+    assertThat(cache.peekFallback(key(1, ThumbBucket.M))).isNull()
+    val small = cache.put(key(1, ThumbBucket.S), bitmap())
+    assertThat(cache.peekFallback(key(1, ThumbBucket.M))).isSameInstanceAs(small)
+    val large = cache.put(key(1, ThumbBucket.L), bitmap())
+    assertThat(cache.peekFallback(key(1, ThumbBucket.M))).isSameInstanceAs(large)
+    // Il bucket chiesto non e' un ripiego: solo gli altri.
+    cache.put(key(1, ThumbBucket.M), bitmap())
+    assertThat(cache.peekFallback(key(1, ThumbBucket.L))).isNotNull()
+    assertThat(cache.peekFallback(key(2, ThumbBucket.M))).isNull()
+    // Un'altra versione dello stesso media non e' un ripiego.
+    assertThat(cache.peekFallback(key(1, ThumbBucket.M).copy(versionKey = 2))).isNull()
+    val counters = cache.counters()
+    assertThat(counters.hits).isEqualTo(0)
+    assertThat(counters.misses).isEqualTo(0)
+  }
 }

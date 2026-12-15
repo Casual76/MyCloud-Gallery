@@ -14,12 +14,18 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Fase 10, P8 (D26, E-AC5): "piu' contrasto" e "meno trasparenza" chiesti dal sistema. Qui si LEGGONO le due impostazioni;
 // `GalleryGlass.kt` fa le superfici piene e `GalleryHighContrast.kt` lo schema a contrasto alto.
@@ -88,7 +94,25 @@ object GalleryAccessibilityReader {
       reduceTransparency = reduceTransparency,
     )
 
-  /** Le preferenze di adesso. Mai un'eccezione: un'impostazione illeggibile e' "non chiesta". */
+  /** L'ultima lettura completa ([read]) di questo processo: la prossima schermata (un'attivita' ricreata, una rotazione) parte da qui. */
+  @Volatile
+  private var lastRead: GalleryAccessibilityPrefs? = null
+
+  /**
+   * Wave A1 (avvio): le preferenze **per il primo fotogramma**, senza le quattordici letture del sistema di [read] (ognuna una chiamata
+   * Binder sul thread principale, la prima volta per tabella): l'ultima lettura completa del processo se c'e', se no la sola chiave
+   * confermata ([REDUCE_TRANSPARENCY_KEYS], la prima, in `Settings.Global`, quella di One UI). Il resto arriva da [read] fuori dal thread
+   * principale ([rememberGalleryAccessibilityPrefs]). Mai un'eccezione.
+   */
+  fun readQuick(context: Context): GalleryAccessibilityPrefs = lastRead ?: fromValues(
+    contrast = 0f,
+    highTextContrast = false,
+    reduceTransparency = runCatching {
+      Settings.Global.getInt(context.contentResolver, REDUCE_TRANSPARENCY_KEYS.first(), 0) != 0
+    }.getOrDefault(false),
+  )
+
+  /** Le preferenze di adesso. Mai un'eccezione: un'impostazione illeggibile e' "non chiesta". Fa letture del sistema: fuori dal thread principale. */
   fun read(context: Context): GalleryAccessibilityPrefs {
     val contrast = runCatching {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -104,7 +128,7 @@ object GalleryAccessibilityReader {
         runCatching { Settings.Global.getInt(resolver, key, 0) != 0 }.getOrDefault(false) ||
         runCatching { Settings.System.getInt(resolver, key, 0) != 0 }.getOrDefault(false)
     }
-    return fromValues(contrast, highText, reduce)
+    return fromValues(contrast, highText, reduce).also { lastRead = it }
   }
 
   /**
@@ -140,14 +164,35 @@ object GalleryAccessibilityReader {
   }
 }
 
-/** Le preferenze del sistema, che si aggiornano da sole quando l'utente cambia l'impostazione. */
+/**
+ * Le preferenze del sistema, che si aggiornano da sole quando l'utente cambia l'impostazione.
+ *
+ * Wave A1 (avvio): il primo fotogramma usa [GalleryAccessibilityReader.readQuick] (una lettura sola, o nessuna se il processo ne ha gia'
+ * fatta una completa); la lettura completa e quelle dopo ogni cambio vanno su `Dispatchers.IO`. Se il risultato e' lo stesso (il caso di
+ * tutti i giorni, e dei test, dove le impostazioni valgono 0) lo stato non cambia e niente si ricompone.
+ */
 @Composable
 fun rememberGalleryAccessibilityPrefs(): GalleryAccessibilityPrefs {
   val context = LocalContext.current
-  var prefs by remember(context) { mutableStateOf(GalleryAccessibilityReader.read(context)) }
+  var prefs by remember(context) { mutableStateOf(GalleryAccessibilityReader.readQuick(context)) }
+  val scope = rememberCoroutineScope()
   DisposableEffect(context) {
-    val stop = GalleryAccessibilityReader.observe(context) { prefs = GalleryAccessibilityReader.read(context) }
-    onDispose { stop() }
+    fun refresh() = scope.launch {
+      val next = withContext(Dispatchers.IO) { GalleryAccessibilityReader.read(context) }
+      prefs = next
+    }
+    refresh()
+    // Anche gli osservatori (quindici URI, una chiamata Binder ciascuno) si registrano fuori dal thread principale. Una registrazione
+    // cominciata finisce comunque (NonCancellable), cosi' la si toglie sempre, anche se la schermata se ne va prima.
+    val watching = scope.launch {
+      val stop = withContext(NonCancellable + Dispatchers.IO) { GalleryAccessibilityReader.observe(context) { refresh() } }
+      try {
+        awaitCancellation()
+      } finally {
+        stop()
+      }
+    }
+    onDispose { watching.cancel() }
   }
   return prefs
 }

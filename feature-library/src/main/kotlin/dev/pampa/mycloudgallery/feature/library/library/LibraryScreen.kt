@@ -18,6 +18,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -90,6 +91,7 @@ import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopEdgeScrim
 import dev.pampa.mycloudgallery.feature.library.grid.gridTopChromeHeight
 import dev.pampa.mycloudgallery.feature.library.grid.MediaGrid
+import dev.pampa.mycloudgallery.feature.library.grid.ProvideGridGlass
 import dev.pampa.mycloudgallery.feature.library.grid.shownDateUnder
 import dev.pampa.mycloudgallery.feature.library.grid.jumpToDay
 import dev.pampa.mycloudgallery.feature.library.grid.handOverLine
@@ -132,7 +134,12 @@ internal fun LibraryScreen(
   onOpenTransfers: (() -> Unit)? = null,
 ) {
   val grid = state.grid
-  val phone by state.phone.collectAsState()
+  // Wave A1: lo stato del telefono cambia a ogni passo della lettura (`SyncStatus`); la radice ne legge solo i fatti che la cambiano, e i pezzi che
+  // mostrano l'avanzamento (il piede, la prima lettura, gli avvisi) lo leggono da soli.
+  val phone = state.phone.collectAsState()
+  val showPermission by remember(phone) { derivedStateOf { phone.value.access == MediaAccess.NONE } }
+  val phoneNotices by remember(phone) { derivedStateOf { phoneHasNotices(phone.value) } }
+  val phoneReading by remember(phone) { derivedStateOf { phone.value.firstRead != null || phone.value.selectionPending } }
   // Correzioni 5B (R4, MC-2): la condivisione senza posizione della selezione (avanzamento, rifiuto).
   val share by state.commands.shareProgress.collectAsState()
   val backdrop = rememberGlassBackdrop()
@@ -158,8 +165,7 @@ internal fun LibraryScreen(
 
   // La riga di chrome in alto (cresce con il testo grande): e' la linea sotto cui comincia la griglia.
   val topChrome = gridTopChromeHeight()
-  val showPermission = phone.access == MediaAccess.NONE
-  val noticesShown = !showPermission && hasNotices(phone, state.notice, share)
+  val noticesShown = !showPermission && (phoneNotices || state.notice != null || share is LibraryShare.Preparing)
   if (!noticesShown && noticesHeightPx != 0) SideEffect { noticesHeightPx = 0 }
   val noticesHeight = with(density) { noticesHeightPx.toDp() }
   val topPadding = if (noticesHeightPx > 0) topChrome + GalleryChromeDefaults.Gap + noticesHeight + GalleryChromeDefaults.Gap else topChrome
@@ -203,175 +209,203 @@ internal fun LibraryScreen(
 
   // I tag della chrome come id di risorsa: gli strumenti di misura sull'emulatore (uiautomator) la trovano per nome.
   // Fase 10 (P6, D21): la Libreria e' una destinazione per le foto trascinate da un'altra app ("Salva sul NAS": si apre il foglio della ricezione, niente parte senza un tocco).
-  Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).semantics { testTagsAsResourceId = true; isTraversalGroup = true }.mediaDropTarget(DropTarget.Library)) {
-    // Il fondale della pagina: la griglia e le sfumature di bordo. Tutto il vetro (chrome, pillola, scrubber) lo rifrange.
-    Box(modifier = Modifier.fillMaxSize().glassBackdropSource(backdrop)) {
-      // CU-4 (giro 1): con la ricerca aperta anche la Libreria sale con la barra e con la tastiera, nello stesso fotogramma (la salita e' letta nel
-      // disegno: niente ricomposizione ne' misura per fotogramma), e torna giu' con loro. «La libreria la facciamo scorrere insieme anche alla barra di
-      // ricerca, in modo che ci siano sempre visibili i primi risultati»: a campo vuoto le foto piu' recenti restano sopra la tastiera.
-      if (!libraryCovered) {
-        Box(
-          if (searchLayers) {
-            Modifier.fillMaxSize().graphicsLayer {
-              alpha = 1f - cover.value
-              translationY = -lift.px().toFloat()
-            }
-          } else {
-            Modifier.fillMaxSize()
-          },
-        ) {
-          when {
-            showPermission -> LibraryPermissionState(
-              onAllow = { state.commands.requestMediaAccess() },
-              modifier = Modifier.padding(top = topChrome, bottom = bottomPadding),
-            )
-            empty && (phone.firstRead != null || phone.selectionPending) -> LibraryFirstReadState(
-              progress = phone.firstRead,
-              modifier = Modifier.padding(top = topChrome, bottom = bottomPadding),
-            )
-            // Audit 7 (cantiere 1): anche la Libreria vuota (o un filtro senza foto) si aggiorna tirando, dai due bordi, e con il comando per TalkBack.
-            empty && state.filter != LibraryFilter.ALL -> GridPullRefreshBox(
-              onRefresh = if (searching) null else pullRefresh,
-              topPadding = topChrome,
-              bottomPadding = bottomPadding,
-              staticContent = true,
-            ) {
-              LibraryFilterEmptyState(
-                filter = state.filter,
-                onShowAll = { scope.launch { state.chooseFilter(LibraryFilter.ALL) } },
+  // Wave A1 (120 Hz): il vetro della pagina segue la sua velocita' e il corpo non si ri-registra durante lo scorrimento rapido, il pinch o
+  // un pannello davanti ([ProvideGridGlass]).
+  ProvideGridGlass(grid) { glass ->
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).semantics { testTagsAsResourceId = true; isTraversalGroup = true }.mediaDropTarget(DropTarget.Library)) {
+      // Il fondale della pagina: la griglia e le sfumature di bordo. Tutto il vetro (chrome, pillola, scrubber) lo rifrange.
+      Box(modifier = Modifier.fillMaxSize().then(glass.scrollModifier).glassBackdropSource(backdrop, frozen = glass.frozen)) {
+        // CU-4 (giro 1): con la ricerca aperta anche la Libreria sale con la barra e con la tastiera, nello stesso fotogramma (la salita e' letta nel
+        // disegno: niente ricomposizione ne' misura per fotogramma), e torna giu' con loro. «La libreria la facciamo scorrere insieme anche alla barra di
+        // ricerca, in modo che ci siano sempre visibili i primi risultati»: a campo vuoto le foto piu' recenti restano sopra la tastiera.
+        if (!libraryCovered) {
+          Box(
+            if (searchLayers) {
+              Modifier.fillMaxSize().graphicsLayer {
+                alpha = 1f - cover.value
+                translationY = -lift.px().toFloat()
+              }
+            } else {
+              Modifier.fillMaxSize()
+            },
+          ) {
+            when {
+              showPermission -> LibraryPermissionState(
+                onAllow = { state.commands.requestMediaAccess() },
                 modifier = Modifier.padding(top = topChrome, bottom = bottomPadding),
               )
-            }
-            empty -> GridPullRefreshBox(
-              onRefresh = if (searching) null else pullRefresh,
-              topPadding = topChrome,
-              bottomPadding = bottomPadding,
-              staticContent = true,
-            ) {
-              LibraryEmptyState(modifier = Modifier.padding(top = topChrome, bottom = bottomPadding))
-            }
-            // Fase H (D10) e audit 7: tirando dal bordo alto (il gesto naturale, in cima) o oltre il fondo (i piu' recenti) la Libreria si
-            // aggiorna; l'indicatore resta aperto finche' l'aggiornamento finisce davvero. Non con la ricerca aperta (H4): il fondo e' della barra
-            // di ricerca e della tastiera, e l'aggiornamento li' darebbe fastidio. Il tiro e' di questo contenitore, non della griglia.
-            else -> GridPullRefreshBox(
-              onRefresh = if (searching) null else pullRefresh,
-              topPadding = topPadding,
-              bottomPadding = bottomPadding,
-              enabled = { !grid.selecting && !grid.pinching },
-            ) {
-              MediaGrid(
-                state = grid,
-                modifier = if (tabBarScroll != null) Modifier.nestedScroll(tabBarScroll) else Modifier,
-                contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
-                onOpen = { id -> onOpenViewer(ViewerRequest(items = state.viewerItems, start = id, anchor = grid.viewerAnchor, secure = false)) },
-                // CS-23 (giro 2): con la ricerca aperta il riepilogo in fondo («1.817 foto, 183 video») sfuma con i pezzi in alto; non resta a meta'
-                // dietro la riga sopra la barra. Solo l'alfa nel disegno: il piede tiene il suo posto e la griglia non salta.
-                footer = { Box(Modifier.graphicsLayer { alpha = 1f - searchTop.value }) { LibraryFooter(state, phone) } },
-                stickyTop = topChrome,
-                onLevelChanged = { level -> scope.launch { state.preferences.setLevel(level) } },
-                // D15: Canc apre il foglio di conferma (lo stesso della barra delle azioni), mai un'eliminazione diretta.
-                onDeleteKey = { requestPhoneDelete(state) { deleting = true } },
-                // Fase 10 (P6, D20): le foto della Libreria (o la selezione) si trascinano verso un'altra app.
-                dragOrigin = DragOrigin.LIBRARY,
-                // Fase 10 P8 (D23): Preferito, Condividi, Nascondi, Elimina come azioni della cella, per TalkBack e Switch Access.
-                cellActions = { id -> libraryCellActions(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
-                // Il tiro (dai due bordi) e' del contenitore qui sopra ([GridPullRefreshBox]): la griglia non ne ha uno suo.
-                onPullRefresh = null,
+              empty && phoneReading -> PhoneFirstRead(
+                phone = phone,
+                modifier = Modifier.padding(top = topChrome, bottom = bottomPadding),
               )
+              // Audit 7 (cantiere 1): anche la Libreria vuota (o un filtro senza foto) si aggiorna tirando, dai due bordi, e con il comando per TalkBack.
+              empty && state.filter != LibraryFilter.ALL -> GridPullRefreshBox(
+                onRefresh = if (searching) null else pullRefresh,
+                topPadding = topChrome,
+                bottomPadding = bottomPadding,
+                staticContent = true,
+              ) {
+                LibraryFilterEmptyState(
+                  filter = state.filter,
+                  onShowAll = { scope.launch { state.chooseFilter(LibraryFilter.ALL) } },
+                  modifier = Modifier.padding(top = topChrome, bottom = bottomPadding),
+                )
+              }
+              empty -> GridPullRefreshBox(
+                onRefresh = if (searching) null else pullRefresh,
+                topPadding = topChrome,
+                bottomPadding = bottomPadding,
+                staticContent = true,
+              ) {
+                LibraryEmptyState(modifier = Modifier.padding(top = topChrome, bottom = bottomPadding))
+              }
+              // Fase H (D10) e audit 7: tirando dal bordo alto (il gesto naturale, in cima) o oltre il fondo (i piu' recenti) la Libreria si
+              // aggiorna; l'indicatore resta aperto finche' l'aggiornamento finisce davvero. Non con la ricerca aperta (H4): il fondo e' della barra
+              // di ricerca e della tastiera, e l'aggiornamento li' darebbe fastidio. Il tiro e' di questo contenitore, non della griglia.
+              else -> GridPullRefreshBox(
+                onRefresh = if (searching) null else pullRefresh,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+                enabled = { !grid.selecting && !grid.pinching },
+              ) {
+                MediaGrid(
+                  state = grid,
+                  modifier = if (tabBarScroll != null) Modifier.nestedScroll(tabBarScroll) else Modifier,
+                  contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
+                  onOpen = { id -> onOpenViewer(ViewerRequest(items = state.viewerItems, start = id, anchor = grid.viewerAnchor, secure = false)) },
+                  // CS-23 (giro 2): con la ricerca aperta il riepilogo in fondo («1.817 foto, 183 video») sfuma con i pezzi in alto; non resta a meta'
+                  // dietro la riga sopra la barra. Solo l'alfa nel disegno: il piede tiene il suo posto e la griglia non salta.
+                  footer = { Box(Modifier.graphicsLayer { alpha = 1f - searchTop.value }) { LibraryFooter(state, phone.value) } },
+                  stickyTop = topChrome,
+                  onLevelChanged = { level -> scope.launch { state.preferences.setLevel(level) } },
+                  // D15: Canc apre il foglio di conferma (lo stesso della barra delle azioni), mai un'eliminazione diretta.
+                  onDeleteKey = { requestPhoneDelete(state) { deleting = true } },
+                  // Fase 10 (P6, D20): le foto della Libreria (o la selezione) si trascinano verso un'altra app.
+                  dragOrigin = DragOrigin.LIBRARY,
+                  // Fase 10 P8 (D23): Preferito, Condividi, Nascondi, Elimina come azioni della cella, per TalkBack e Switch Access.
+                  cellActions = { id -> libraryCellActions(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
+                  // Il tiro (dai due bordi) e' del contenitore qui sopra ([GridPullRefreshBox]): la griglia non ne ha uno suo.
+                  onPullRefresh = null,
+                )
+              }
             }
           }
         }
+        // H4: i risultati al posto della griglia, nello stesso fondale (la barra di ricerca e i suggerimenti li rifrangono).
+        if (search != null && resultsShown) {
+          search.Results(
+            contentPadding = PaddingValues(top = topChrome, bottom = bottomPadding),
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = results.value },
+          )
+        }
+        GridTopEdgeScrim(topChrome, Modifier.align(Alignment.TopCenter))
+        // Con la ricerca aperta il velo sotto la barra sale con lei e con la tastiera: il campo e' leggibile anche sopra i risultati.
+        BottomEdgeScrim(bottomPadding, slotBottom, pillVeil, lift = if (searching) ({ lift.px().toFloat() }) else null)
       }
-      // H4: i risultati al posto della griglia, nello stesso fondale (la barra di ricerca e i suggerimenti li rifrangono).
-      if (search != null && resultsShown) {
-        search.Results(
-          contentPadding = PaddingValues(top = topChrome, bottom = bottomPadding),
-          modifier = Modifier.fillMaxSize().graphicsLayer { alpha = results.value },
+
+      if (!showPermission && (!searching || grid.selecting || state.notice != null || share is LibraryShare.Preparing)) {
+        PhoneNotices(
+          phone = phone,
+          state = state,
+          share = share,
+          backdrop = backdrop,
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = topChrome + GalleryChromeDefaults.Gap, start = GalleryDimens.Gutter, end = GalleryDimens.Gutter)
+            .onSizeChanged { noticesHeightPx = it.height }
+            // Fase 10 P8 (D23 (3)): gli avvisi si leggono dopo la barra di vetro e prima della griglia.
+            .semantics { traversalIndex = -1f }
+            .galleryChromeTag("avvisi"),
         )
       }
-      GridTopEdgeScrim(topChrome, Modifier.align(Alignment.TopCenter))
-      // Con la ricerca aperta il velo sotto la barra sale con lei e con la tastiera: il campo e' leggibile anche sopra i risultati.
-      BottomEdgeScrim(bottomPadding, slotBottom, pillVeil, lift = if (searching) ({ lift.px().toFloat() }) else null)
-    }
 
-    if (!showPermission && (!searching || grid.selecting || state.notice != null || share is LibraryShare.Preparing)) {
-      LibraryNotices(
-        phone = phone,
-        commands = state.commands,
-        notice = state.notice,
-        onDismissNotice = { state.notice = null },
-        share = share,
-        backdrop = backdrop,
-        modifier = Modifier
-          .align(Alignment.TopCenter)
-          .padding(top = topChrome + GalleryChromeDefaults.Gap, start = GalleryDimens.Gutter, end = GalleryDimens.Gutter)
-          .onSizeChanged { noticesHeightPx = it.height }
-          // Fase 10 P8 (D23 (3)): gli avvisi si leggono dopo la barra di vetro e prima della griglia.
-          .semantics { traversalIndex = -1f }
-          .galleryChromeTag("avvisi"),
-      )
-    }
+      if (libraryTopShown) {
+        LibraryTopChrome(
+          state = state,
+          backdrop = backdrop,
+          topChrome = topChrome,
+          permission = showPermission,
+          empty = empty,
+          onOpenSettings = onOpenSettings,
+          onOpenTransfers = onOpenTransfers,
+          network = network,
+          cloudActions = cloudActions,
+          searching = searching,
+          // Fase 10 P8 (D23 (3)): la barra di vetro in alto si legge **prima** del contenuto, come si vede.
+          modifier = Modifier.align(Alignment.TopStart)
+            .then(if (searchLayers) Modifier.graphicsLayer { alpha = 1f - searchTop.value } else Modifier)
+            .semantics { traversalIndex = -2f },
+        )
+      }
+      // H4: con la ricerca aperta, al posto dei pezzi in alto la barra dei suggerimenti (un cambio di contenuto in dissolvenza, nessuna misura animata).
+      if (search != null && searchTopShown) {
+        search.Top(backdrop = backdrop, modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = searchTop.value }.semantics { traversalIndex = -2f })
+      }
 
-    if (libraryTopShown) {
-      LibraryTopChrome(
-        state = state,
-        backdrop = backdrop,
-        topChrome = topChrome,
-        permission = showPermission,
-        empty = empty,
-        onOpenSettings = onOpenSettings,
-        onOpenTransfers = onOpenTransfers,
-        network = network,
-        cloudActions = cloudActions,
-        searching = searching,
-        // Fase 10 P8 (D23 (3)): la barra di vetro in alto si legge **prima** del contenuto, come si vede.
-        modifier = Modifier.align(Alignment.TopStart)
-          .then(if (searchLayers) Modifier.graphicsLayer { alpha = 1f - searchTop.value } else Modifier)
-          .semantics { traversalIndex = -2f },
-      )
-    }
-    // H4: con la ricerca aperta, al posto dei pezzi in alto la barra dei suggerimenti (un cambio di contenuto in dissolvenza, nessuna misura animata).
-    if (search != null && searchTopShown) {
-      search.Top(backdrop = backdrop, modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = searchTop.value }.semantics { traversalIndex = -2f })
-    }
+      // Lo stato del NAS e del backup che cambia da solo si annuncia una volta (era nel piede; B2: ora accanto alla nuvola).
+      LibraryCloudAnnouncer(state)
 
-    // Lo stato del NAS e del backup che cambia da solo si annuncia una volta (era nel piede; B2: ora accanto alla nuvola).
-    LibraryCloudAnnouncer(state)
+      // Lo scrubber fra la chrome in alto e il posto della pillola: la maniglia non arriva mai sotto un altro controllo.
+      if (!showPermission && !empty && !resultsShown) {
+        GridScrubber(
+          grid = grid,
+          backdrop = backdrop,
+          modifier = Modifier.align(Alignment.TopEnd).padding(top = topPadding + GalleryChromeDefaults.Gap, bottom = bottomPadding),
+        )
+      }
 
-    // Lo scrubber fra la chrome in alto e il posto della pillola: la maniglia non arriva mai sotto un altro controllo.
-    if (!showPermission && !empty && !resultsShown) {
-      GridScrubber(
+      // In selezione la barra delle azioni sta al posto della pillola (che `:app` nasconde), mai sopra di lei. G2: i margini del posto (barra di
+      // sistema compresa) li mette la barra, che entra ed esce come la capsula `ReplacingTabBar` dell'engine. Resta su `GridSelectionBar`
+      // (non `FluidScreen` / `FluidBottomBar`) per preservare la pellicola di vetro adattiva misurata sulle foto chiare (`GalleryChromeActionBar`).
+      GridSelectionBar(
+        visible = grid.selecting && !showPermission && !empty,
         grid = grid,
         backdrop = backdrop,
-        modifier = Modifier.align(Alignment.TopEnd).padding(top = topPadding + GalleryChromeDefaults.Gap, bottom = bottomPadding),
+        // La barra delle azioni, in fondo, si legge dopo la griglia (D23 (3)).
+        modifier = Modifier.align(Alignment.BottomCenter).semantics { traversalIndex = 1f },
+        veilAlpha = pillVeil,
+      ) {
+        selectionActions(state, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true })
+      }
+
+      // Fase 10 P8 (D23 (6)): "12 selezionati" detto una volta a ogni cambio, mai ripetuto da altro.
+      SelectionAnnouncer(grid)
+
+      LibraryDeleteSheet(visible = deleting, state = state, onDismiss = { deleting = false })
+      LibraryHideGroupSheet(visible = hidingGroups, state = state, onDismiss = { hidingGroups = false })
+      LibraryShareRefusedSheet(
+        state = share as? LibraryShare.Refused,
+        onShareWithLocation = state.commands::shareWithLocation,
+        onDismiss = state.commands::cancelShare,
       )
     }
-
-    // In selezione la barra delle azioni sta al posto della pillola (che `:app` nasconde), mai sopra di lei. G2: i margini del posto (barra di
-    // sistema compresa) li mette la barra, che entra ed esce come la capsula `ReplacingTabBar` dell'engine. Resta su `GridSelectionBar`
-    // (non `FluidScreen` / `FluidBottomBar`) per preservare la pellicola di vetro adattiva misurata sulle foto chiare (`GalleryChromeActionBar`).
-    GridSelectionBar(
-      visible = grid.selecting && !showPermission && !empty,
-      grid = grid,
-      backdrop = backdrop,
-      // La barra delle azioni, in fondo, si legge dopo la griglia (D23 (3)).
-      modifier = Modifier.align(Alignment.BottomCenter).semantics { traversalIndex = 1f },
-      veilAlpha = pillVeil,
-    ) {
-      selectionActions(state, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true })
-    }
-
-    // Fase 10 P8 (D23 (6)): "12 selezionati" detto una volta a ogni cambio, mai ripetuto da altro.
-    SelectionAnnouncer(grid)
-
-    LibraryDeleteSheet(visible = deleting, state = state, onDismiss = { deleting = false })
-    LibraryHideGroupSheet(visible = hidingGroups, state = state, onDismiss = { hidingGroups = false })
-    LibraryShareRefusedSheet(
-      state = share as? LibraryShare.Refused,
-      onShareWithLocation = state.commands::shareWithLocation,
-      onDismiss = state.commands::cancelShare,
-    )
   }
+}
+
+/** La prima lettura della Libreria vuota: legge lei l'avanzamento del telefono, che cambia a ogni passo, non la radice. */
+@Composable
+private fun PhoneFirstRead(phone: State<LibraryPhoneStatus>, modifier: Modifier = Modifier) {
+  LibraryFirstReadState(progress = phone.value.firstRead, modifier = modifier)
+}
+
+/** Gli avvisi sotto la barra ([LibraryNotices]): leggono loro lo stato del telefono, cosi' un suo cambio ricompone solo loro. */
+@Composable
+private fun PhoneNotices(
+  phone: State<LibraryPhoneStatus>,
+  state: LibraryTabState,
+  share: LibraryShare,
+  backdrop: GlassBackdropState,
+  modifier: Modifier = Modifier,
+) {
+  LibraryNotices(
+    phone = phone.value,
+    commands = state.commands,
+    notice = state.notice,
+    onDismissNotice = { state.notice = null },
+    share = share,
+    backdrop = backdrop,
+    modifier = modifier,
+  )
 }
 
 /**
@@ -410,8 +444,6 @@ private fun LibraryTopChrome(
   SideEffect { todayShown.value = farFromToday }
   val nas = state.nas.collectAsState()
   val backup = state.backup.collectAsState()
-  val analysis = state.analysis.collectAsState()
-  val indexSync = state.indexSync.collectAsState()
   // Pacchetto XN (decisione dell'utente): dalla Libreria l'analisi non si vede; il tasto della nuvola e' solo di rete, NAS e backup.
   val cloudState by remember(network) { derivedStateOf { libraryCloud(network, nas.value, backup.value)?.state } }
   val lastSync = rememberLastSync(nas, backup)
@@ -444,8 +476,9 @@ private fun LibraryTopChrome(
           network = network,
           nas = nas,
           backup = backup,
-          analysis = analysis,
-          indexSync = indexSync,
+          // Wave A1: l'analisi e l'indice si raccolgono solo a pop-up aperto (la nuvola non li dice).
+          analysis = state.analysis,
+          indexSync = state.indexSync,
           lastSync = lastSync,
           commands = state.commands,
           actions = cloudActions,
@@ -503,11 +536,12 @@ private fun <T : Any> rememberLastNonNull(value: T?): T? {
 @Composable
 private fun libraryLabel(state: LibraryTabState, section: MediaGridSection?): ChromeLabelText {
   val grid = state.grid
-  val selected by grid.selection.selected.collectAsState()
+  // Wave A1: la selezione si legge solo in selezione; fuori, un tocco che la svuota non ricompone la riga in alto.
+  val selected = if (grid.selecting) grid.selection.selected.collectAsState().value else null
   val filter = if (state.filter == LibraryFilter.ALL) null else filterLabel(state.filter)
   return when {
-    grid.selecting && selected.isEmpty -> ChromeLabelText(stringResource(R.string.library_select_items), null)
-    grid.selecting -> ChromeLabelText(countText(R.plurals.selection_count, selected.size), null)
+    selected != null && selected.isEmpty -> ChromeLabelText(stringResource(R.string.library_select_items), null)
+    selected != null -> ChromeLabelText(countText(R.plurals.selection_count, selected.size), null)
     section != null -> ChromeLabelText(section.title, listOfNotNull(filter, section.place).joinToString(" · ").ifEmpty { null }, section.shorterTitles)
     else -> {
       val total = state.photoCount + state.videoCount

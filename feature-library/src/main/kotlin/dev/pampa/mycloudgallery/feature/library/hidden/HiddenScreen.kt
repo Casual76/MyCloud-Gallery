@@ -36,6 +36,7 @@ import dev.pampa.mycloudgallery.feature.library.R
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionEmptyState
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionGridPage
 import dev.pampa.mycloudgallery.feature.library.grid.gridTopChromeHeight
+import dev.pampa.mycloudgallery.feature.library.grid.ProvideGridGlass
 import dev.pampa.mycloudgallery.feature.library.grid.ChromeLabelText
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
 import dev.pampa.mycloudgallery.feature.library.collections.CollectionsDimens
@@ -201,47 +202,51 @@ internal fun HiddenClosedPage(
   if (backdropOut != null) SideEffect { backdropOut(backdrop) }
   val topChrome = gridTopChromeHeight()
 
-  Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    Box(modifier = Modifier.fillMaxSize().glassBackdropSource(backdrop)) {
-      Column(
-        modifier = Modifier
-          .fillMaxSize()
-          .padding(top = topChrome, bottom = contentPadding.calculateBottomPadding()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-      ) {
-        when (state) {
-          HiddenUiState.Locked -> CollectionEmptyState(
-            icon = FluidIcons.Lock,
-            title = stringResource(texts.lockedTitle),
-            detail = stringResource(texts.lockedDetail),
-            actionLabel = stringResource(R.string.hidden_unlock),
-            onAction = onUnlock,
-          )
-          HiddenUiState.Authenticating -> Waiting(stringResource(R.string.hidden_unlocking))
-          HiddenUiState.Loading -> Waiting(stringResource(R.string.hidden_loading))
-          HiddenUiState.Failed -> CollectionEmptyState(
-            icon = FluidIcons.Lock,
-            title = stringResource(R.string.hidden_failed_title),
-            tone = GalleryIllustrationTone.Caution,
-            actionLabel = stringResource(R.string.hidden_retry),
-            onAction = onRetry,
-          )
-          is HiddenUiState.Denied -> DeniedState(texts, state.reason, onUnlock, onOpenSecuritySettings)
-          is HiddenUiState.Content -> Unit
+  // Wave A1 (120 Hz): il vetro della pagina segue la sua velocita' e il corpo non si ri-registra mentre un pannello e' davanti
+  // ([ProvideGridGlass]; la pagina non ha una griglia della Libreria, quindi niente scrubber ne' pinch da aspettare).
+  ProvideGridGlass(null) { glass ->
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+      Box(modifier = Modifier.fillMaxSize().then(glass.scrollModifier).glassBackdropSource(backdrop, frozen = glass.frozen)) {
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(top = topChrome, bottom = contentPadding.calculateBottomPadding()),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center,
+        ) {
+          when (state) {
+            HiddenUiState.Locked -> CollectionEmptyState(
+              icon = FluidIcons.Lock,
+              title = stringResource(texts.lockedTitle),
+              detail = stringResource(texts.lockedDetail),
+              actionLabel = stringResource(R.string.hidden_unlock),
+              onAction = onUnlock,
+            )
+            HiddenUiState.Authenticating -> Waiting(stringResource(R.string.hidden_unlocking))
+            HiddenUiState.Loading -> Waiting(stringResource(R.string.hidden_loading))
+            HiddenUiState.Failed -> CollectionEmptyState(
+              icon = FluidIcons.Lock,
+              title = stringResource(R.string.hidden_failed_title),
+              tone = GalleryIllustrationTone.Caution,
+              actionLabel = stringResource(R.string.hidden_retry),
+              onAction = onRetry,
+            )
+            is HiddenUiState.Denied -> DeniedState(texts, state.reason, onUnlock, onOpenSecuritySettings)
+            is HiddenUiState.Content -> Unit
+          }
         }
       }
+      // La stessa chrome delle griglie (G2): l'etichetta con il nome e, se c'e', l'indietro. Niente comandi: e' chiusa.
+      GridTopChrome(
+        grid = null,
+        backdrop = backdrop,
+        label = ChromeLabelText(title, null),
+        topChrome = topChrome,
+        modifier = Modifier.align(Alignment.TopStart),
+        onBack = onBack,
+        showCommands = false,
+      ) {}
     }
-    // La stessa chrome delle griglie (G2): l'etichetta con il nome e, se c'e', l'indietro. Niente comandi: e' chiusa.
-    GridTopChrome(
-      grid = null,
-      backdrop = backdrop,
-      label = ChromeLabelText(title, null),
-      topChrome = topChrome,
-      modifier = Modifier.align(Alignment.TopStart),
-      onBack = onBack,
-      showCommands = false,
-    ) {}
   }
 }
 

@@ -15,7 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +58,7 @@ import dev.pampa.mycloudgallery.feature.albums.ui.AlbumCoverThumb
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumFigureState
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
+import kotlinx.coroutines.flow.distinctUntilChanged
 import dev.pampa.mycloudgallery.feature.albums.ui.SectionNote
 import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
 import dev.antigravity.fluidengine.ui.fluid.icons.Check
@@ -123,9 +124,9 @@ fun AlbumListScreen(
   val metrics = rememberFluidScreenMetrics()
   val columns = metrics.columns(minColumn = AlbumDimens.CardMin, spacing = AlbumDimens.BlockGap, maxColumns = MaxColumns)
   val ready = ui.state as? AlbumListState.Ready
-  // Le copertine di tutti gli album in vista in una finestra sola: ogni richiesta fuori dalla finestra si annulla.
-  val covers = remember(ready) { ready?.let { coverRequests(it, thumbnails) }.orEmpty() }
-  LaunchedEffect(covers, thumbnails) { thumbnails.loader.window(covers, emptyList()) }
+  // Le copertine degli album in vista in una finestra sola: ogni richiesta fuori dalla finestra si annulla. Wave A4 (Audit P4 4.8): solo le righe in vista
+  // (piu' un margine come "in arrivo"), non tutte le copertine dell'elenco a ogni cambio.
+  FollowAlbumCovers(listState, ready, columns, thumbnails)
   val newLabel = stringResource(R.string.albums_new)
   val sortLabel = stringResource(R.string.albums_sort)
   val sortActions = sortEntries(ui.state, handlers).toContextActions()
@@ -163,9 +164,72 @@ fun AlbumListScreen(
 
 private const val MaxColumns = 6
 
-/** Le richieste di miniatura delle copertine (solo quelle con una sorgente locale). */
-private fun coverRequests(state: AlbumListState.Ready, thumbnails: AlbumThumbnails): List<ThumbRequest> =
-  (state.mineAndShared + state.smart).mapNotNull { album -> album.cover.media?.let { thumbnails.refs.request(it) } }
+/**
+ * Wave A4 (Audit P4 4.8): la finestra delle copertine segue le **righe in vista** di [albumCards] (chiavi `mine-row-N` e `smart-row-N`), con
+ * [COVER_MARGIN_ROWS] righe prima e dopo come "in arrivo". Si aggiorna solo quando cambia l'insieme delle righe in vista (mai una richiesta per
+ * fotogramma); prima di aver misurato niente non si chiede niente.
+ */
+@Composable
+private fun FollowAlbumCovers(listState: LazyListState, ready: AlbumListState.Ready?, columns: Int, thumbnails: AlbumThumbnails) {
+  LaunchedEffect(listState, ready, columns, thumbnails) {
+    if (ready == null) return@LaunchedEffect
+    snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
+      .distinctUntilChanged()
+      .collect { keys ->
+        val window = albumCoverWindow(keys, ready.mineAndShared, ready.smart, columns) { media -> thumbnails.refs.request(media) }
+        if (window != null) thumbnails.loader.window(window.visible, window.ahead)
+      }
+  }
+}
+
+/** Le copertine da tenere: quelle delle righe in vista e quelle delle righe vicine, in arrivo. */
+internal class AlbumCoverWindow(val visible: List<ThumbRequest>, val ahead: List<ThumbRequest>)
+
+/**
+ * Funzione pura: dalle chiavi in vista alle richieste. Le righe di "mine" e poi quelle di "smart" sono una fila sola (il margine passa da una sezione
+ * all'altra). Null se nessuna riga di album e' in vista (niente da chiedere).
+ */
+internal fun albumCoverWindow(
+  visibleKeys: List<String>,
+  mine: List<Album>,
+  smart: List<Album>,
+  columns: Int,
+  request: (dev.pampa.mycloudgallery.core.model.MediaId) -> ThumbRequest?,
+): AlbumCoverWindow? {
+  if (columns <= 0) return null
+  val mineRows = (mine.size + columns - 1) / columns
+  val smartRows = (smart.size + columns - 1) / columns
+  val rows = visibleKeys.mapNotNull { key ->
+    when {
+      key.startsWith(MINE_ROW) -> key.removePrefix(MINE_ROW).toIntOrNull()?.takeIf { it in 0 until mineRows }
+      key.startsWith(SMART_ROW) -> key.removePrefix(SMART_ROW).toIntOrNull()?.takeIf { it in 0 until smartRows }?.let { mineRows + it }
+      else -> null
+    }
+  }
+  if (rows.isEmpty()) return null
+  val first = rows.min()
+  val last = rows.max()
+  val shown = rows.toHashSet()
+  fun coversOf(row: Int): List<ThumbRequest> {
+    val (albums, local) = if (row < mineRows) mine to row else smart to (row - mineRows)
+    val from = local * columns
+    if (from >= albums.size) return emptyList()
+    return albums.subList(from, minOf(from + columns, albums.size)).mapNotNull { album -> album.cover.media?.let(request) }
+  }
+  val visible = ArrayList<ThumbRequest>()
+  for (row in first..last) if (row in shown) visible += coversOf(row)
+  val ahead = ArrayList<ThumbRequest>()
+  val total = mineRows + smartRows
+  for (row in (last + 1)..minOf(total - 1, last + COVER_MARGIN_ROWS)) ahead += coversOf(row)
+  for (row in (first - 1) downTo maxOf(0, first - COVER_MARGIN_ROWS)) ahead += coversOf(row)
+  return AlbumCoverWindow(visible, ahead)
+}
+
+private const val MINE_ROW = "mine-row-"
+private const val SMART_ROW = "smart-row-"
+
+/** Wave A4: le righe prima e dopo quelle in vista le cui copertine si preparano. */
+internal const val COVER_MARGIN_ROWS = 2
 
 private fun LazyListScope.emptyState(handlers: AlbumListHandlers) {
   item(key = "empty") {

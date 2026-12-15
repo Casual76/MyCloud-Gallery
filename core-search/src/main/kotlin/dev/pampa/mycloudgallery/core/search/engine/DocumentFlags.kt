@@ -8,6 +8,7 @@ import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.search.contract.SearchData
 import dev.pampa.mycloudgallery.core.search.index.CellKeys
 import dev.pampa.mycloudgallery.core.search.index.LocalAiIndex
+import kotlin.concurrent.read
 import kotlin.math.sqrt
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -72,13 +73,22 @@ class DocumentFlags(
     val protos = if (vectorThreshold.isFinite()) prototypes()?.map { unit(it) } else null
     val on = ArrayList<MediaId>()
     val off = ArrayList<MediaId>()
-    for (i in 0 until snapshot.size) {
-      val id = snapshot.idAt(i)
-      // Una cella non ancora nelle chiavi resta com'e': mai spegnere per un dato che manca.
-      val cell = keys[id] ?: continue
-      val document = DocumentRule.eligible(snapshot.kindAt(i), snapshot.sourceAt(i)) && isDocument(cell.own, protos)
-      val has = snapshot.hasFlag(i, CellFlags.DOCUMENT)
-      if (document && !has) on += id else if (!document && has) off += id
+    // Wave A4 (Audit P4 1.7): il lucchetto in lettura dell'indice si prende **una volta per blocco** di celle (prima due volte per cella: 13.500 celle,
+    // 27.000 acquisizioni); fra un blocco e l'altro passano le scritture del calcolo e della replica. Le letture interne sono rientranti.
+    var start = 0
+    while (start < snapshot.size) {
+      val end = minOf(snapshot.size, start + LOCK_BLOCK)
+      index.lock.read {
+        for (i in start until end) {
+          val id = snapshot.idAt(i)
+          // Una cella non ancora nelle chiavi resta com'e': mai spegnere per un dato che manca.
+          val cell = keys[id] ?: continue
+          val document = DocumentRule.eligible(snapshot.kindAt(i), snapshot.sourceAt(i)) && isDocument(cell.own, protos)
+          val has = snapshot.hasFlag(i, CellFlags.DOCUMENT)
+          if (document && !has) on += id else if (!document && has) off += id
+        }
+      }
+      start = end
     }
     var changed = 0
     if (on.isNotEmpty()) changed += sink.set(on, true)
@@ -120,3 +130,6 @@ class DocumentFlags(
     return if (norm == 0.0) -1f else (dot / sqrt(norm)).toFloat()
   }
 }
+
+/** Wave A4: quante celle per ogni presa del lucchetto in lettura dell'indice in [DocumentFlags.refresh]. */
+private const val LOCK_BLOCK: Int = 2_048

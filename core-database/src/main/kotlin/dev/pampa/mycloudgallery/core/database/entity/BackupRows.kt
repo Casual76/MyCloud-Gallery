@@ -94,3 +94,41 @@ data class PhoneMediaRow(
 ) {
   override fun toString(): String = "PhoneMediaRow"
 }
+
+/** Wave A3 (P0-2): un media proprio per le righe della pagina Backup, in una passata della libreria (`BackupQueryDao.ownSafetyRows`). */
+data class SafetySourceRow(
+  @ColumnInfo(name = "media_id") val mediaId: String,
+  @ColumnInfo(name = "safety") val safety: String,
+  @ColumnInfo(name = "source") val source: String?,
+) {
+  override fun toString(): String = "SafetySourceRow"
+}
+
+/**
+ * Wave A3 (P0-2): una posizione del telefono di un media proprio (ogni versione, ogni stato), con `live` = presente, con un `_ID` valido per la
+ * versione attuale del MediaStore e di una versione da proteggere (originale o corrente): la stessa condizione di `BackupQueries.actionableSource`.
+ */
+data class SafetyPhonePlaceRow(
+  @ColumnInfo(name = "media_id") val mediaId: String,
+  @ColumnInfo(name = "volume") val volume: String?,
+  @ColumnInfo(name = "relative_path") val relativePath: String?,
+  @ColumnInfo(name = "live") val live: Boolean,
+) {
+  override fun toString(): String = "SafetyPhonePlaceRow"
+}
+
+/** Wave A3: un problema del backup di un media (`backup_problem`, uno per media). */
+data class MediaCodeRow(
+  @ColumnInfo(name = "media_id") val mediaId: String,
+  @ColumnInfo(name = "code") val code: String,
+) {
+  override fun toString(): String = "MediaCodeRow"
+}
+
+/** Wave A3 (5.1): dimensione e impronta rapida di una versione con una copia privata (il censimento del primo backup a lotti). */
+data class SizeHashRow(
+  @ColumnInfo(name = "size") val size: Long,
+  @ColumnInfo(name = "quick_hash") val quickHash: String?,
+) {
+  override fun toString(): String = "SizeHashRow"
+}

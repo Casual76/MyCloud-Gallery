@@ -46,6 +46,20 @@ interface HiddenPeople {
  */
 fun interface FaceCropGate {
   suspend fun mayShow(face: FaceLocator): Boolean
+
+  /**
+   * Wave A4 (Audit P4 2.4): come [mayShow], ma dice anche **da quali celle** il volto e' mostrabile adesso. Vuoto = il cancello rifiuta;
+   * null = mostrabile, ma il cancello non dice da quali celle (il default, che risponde con [mayShow]: chi chiede lo richiedera' intero ogni volta).
+   */
+  suspend fun shownCells(face: FaceLocator): Set<MediaId>? = if (mayShow(face)) null else emptySet()
+
+  /**
+   * Wave A4 (Audit P4 2.4): il cancello per un ritaglio **gia' in memoria**, entrato quando il volto era mostrabile da [cells]. Chi lo
+   * implementa puo' risparmiare le letture che non cambiano la risposta (le celle del volto, la Libreria visibile tenuta in memoria) ma
+   * **mai il filtro finale dei Nascosti**. Le celle ancora mostrabili; vuoto = qui non si sa dire (chi chiede rifa' il cancello intero);
+   * null = il cancello non ha un percorso rapido (il default) e chi chiede rifa' [shownCells].
+   */
+  suspend fun stillShown(face: FaceLocator, cells: Set<MediaId>): Set<MediaId>? = null
 }
 
 /**
@@ -101,4 +115,24 @@ interface PeopleCells {
   suspend fun cellsWith(keys: Collection<ContentKey>): Map<ContentKey, Set<MediaId>>
 
   suspend fun keysOf(media: MediaId): Set<ContentKey>
+
+  /**
+   * B4: quali fra [cells] contengono **adesso** [key] direttamente dal catalogo vivo (mai una mappa in cache scaduta dopo uno split,
+   * fail-closed su errore). Di serie ricade su [cellsWith] (finti e test in memoria).
+   */
+  suspend fun cellsOwning(key: ContentKey, cells: Set<MediaId>): Set<MediaId> =
+    if (cells.isEmpty()) emptySet() else cellsWith(listOf(key))[key]?.filterTo(HashSet()) { it in cells }.orEmpty()
+
+  /**
+   * B4: per ogni cella in [cells], le chiavi di contenuto che contiene **adesso** dal catalogo vivo (senza cache di 30 s, fail-closed
+   * vuoto su errore/assenza). Di serie usa [keysOf] (finti e test in memoria).
+   */
+  suspend fun liveKeysOf(cells: Collection<MediaId>): Map<MediaId, Set<ContentKey>> =
+    if (cells.isEmpty()) emptyMap() else cells.distinct().associateWith { keysOf(it) }
+
+  /**
+   * B4: versione corrente del catalogo (`MediaCatalog.changeSeq()` in produzione; `null` se assente o in errore). Se cambia (es. split +
+   * «Nascondi» in Room prima del nuovo snapshot) o e' `null`, le cache in memoria (`dictionaryMemo`, `proposalMemo`) non si riusano.
+   */
+  suspend fun catalogVersion(): Long? = null
 }

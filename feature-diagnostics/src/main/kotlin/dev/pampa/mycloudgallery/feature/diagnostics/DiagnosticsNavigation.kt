@@ -65,7 +65,8 @@ fun NavGraphBuilder.diagnosticsGraph(
       val viewModel = graphViewModel(nav, entry)
       val state by viewModel.state.collectAsStateWithLifecycle()
       // Fase 6C (D-R35-5): «Segnala un problema», con l'esportazione gia' ripulita come sezione del file (mai dati personali, mai rete).
-      ProblemReportHost(document = state.export) {
+      // Wave A4: l'esportazione si scrive solo quando parte la segnalazione (prima a ogni lettura, sul thread principale).
+      ProblemReportHost(document = null, source = viewModel.reportSource) {
         DiagnosticsScreen(
           state = state,
           onBack = { nav.popBackStack() },

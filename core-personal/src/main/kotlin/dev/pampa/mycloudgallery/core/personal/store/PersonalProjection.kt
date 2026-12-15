@@ -86,6 +86,12 @@ object NoProjection : PersonalProjection {
 class CatalogPersonalProjection(
   private val catalog: MediaCatalog,
   private val database: GalleryDatabase,
+  /**
+   * B1 (E-H1): gancio intorno a un «Nascondi» arrivato da un altro dispositivo: `:app` chiude il cancello della cache miniature su disco,
+   * toglie subito i media (e i compagni di gruppo) dall'istantanea del repository prima e dopo il commit (zero finestra di 250 ms) e
+   * cancella le miniature su disco prima di riaprire. Di serie scrive e basta (test di `core-personal`).
+   */
+  private val onHiding: suspend (Collection<MediaId>, suspend () -> Unit) -> Unit = { _, write -> write() },
 ) : PersonalProjection {
 
   override suspend fun apply(entry: PersonalEntry): ProjectionResult = apply(entry, emptyMap())
@@ -107,7 +113,9 @@ class CatalogPersonalProjection(
     if (!favorite && on) {
       val targets = hiddenTargets(key.subject, entry.fingerprint)
       if (targets.isEmpty()) return if (mediaIdOrNull(key.subject) == null) ProjectionResult.NOT_PROJECTED else ProjectionResult.UNRESOLVED
-      catalog.setPersonalFlags(targets) { flags -> flags.copy(hidden = true) }
+      onHiding(targets) {
+        catalog.setPersonalFlags(targets) { flags -> flags.copy(hidden = true) }
+      }
       return ProjectionResult.APPLIED
     }
     // Un soggetto che non e' un'identita' di media (testo ostile) non ha niente da proiettare; uno valido ma sconosciuto si riprova.

@@ -44,14 +44,21 @@ class PhoneLibraryGraph(
   dispatchers: DispatcherProvider = DefaultDispatcherProvider,
   storageReady: () -> Boolean = { true },
   priority: MetaPriority = NoMetaPriority,
-  config: PhoneSyncConfig = PhoneSyncConfig(),
+  config: PhoneSyncConfig = PhoneSyncConfig.PRODUCTION,
   visibilityChanged: () -> Unit = {},
   contentChanged: () -> Unit = {},
   rereads: RereadLedger? = null,
+  /** Wave A3 (P1-2): l'utente sta interagendo adesso; META aspetta un poco prima di ogni file (vedi `DefaultMetadataPass`). */
+  uiBusy: () -> Boolean = { false },
+  /**
+   * Wave A3 (P0-5): il lettore dei permessi della galleria, se c'e': uno solo per processo, cosi' ogni `onResume` rilegge i permessi una volta
+   * (prima due lettori, due giri di controlli a ogni ritorno). Null = uno suo.
+   */
+  sharedAccess: AndroidPhoneAccessReader? = null,
 ) {
   val source: AndroidMediaStoreSource = AndroidMediaStoreSource(context, visibilityChanged = contentChanged)
 
-  val access: PhoneAccessReader = AndroidPhoneAccessReader(context).also { it.onChange(visibilityChanged) }
+  val access: PhoneAccessReader = (sharedAccess ?: AndroidPhoneAccessReader(context)).also { it.onChange(visibilityChanged) }
 
   val stats: PhoneLibraryStats = PhoneLibraryStats()
 
@@ -69,6 +76,7 @@ class PhoneLibraryGraph(
     dispatchers = dispatchers,
     config = config,
     stats = stats,
+    isUiBusy = uiBusy,
   )
 
   val sync: DefaultPhoneLibrarySync = DefaultPhoneLibrarySync(

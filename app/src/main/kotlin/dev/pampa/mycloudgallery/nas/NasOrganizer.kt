@@ -189,6 +189,8 @@ class NasOrganizer(
    * fatta (accorpata: vale l'ultima). Lo lega [NasGraph] (`NasWorkScheduling`); di serie niente (i test).
    */
   private val schedulePersonalSync: (delay: Duration, retry: Boolean) -> Unit = { _, _ -> },
+  /** B1 (E-H1): protegge un «Nascondi» remoto prima e dopo la scrittura sul catalogo (cache miniature su disco, istantanea, visibilita'). */
+  private val onRemoteHiding: suspend (Collection<MediaId>, suspend () -> Unit) -> Unit = { _, write -> write() },
 ) {
 
   /**
@@ -447,7 +449,7 @@ class NasOrganizer(
       author = runtime.deviceId,
       nasNow = { if (clockBlocked()) null else inputs.nasClock.nowMillisOrNull() },
       ledger = FilePersonalLedger(File(File(noBackup, PERSONAL_DIR), PERSONAL_LEDGER_FILE)),
-      projection = CatalogPersonalProjection(catalog, database),
+      projection = CatalogPersonalProjection(catalog, database, onHiding = onRemoteHiding),
     )
     store.open()
     val privateArea = runtime.areas.firstOrNull { it.area == NasArea.PRIVATE }

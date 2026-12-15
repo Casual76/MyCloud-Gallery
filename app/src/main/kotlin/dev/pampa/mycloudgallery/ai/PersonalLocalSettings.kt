@@ -11,6 +11,7 @@ import dev.pampa.mycloudgallery.core.personal.store.LedgerPersonalStore
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,9 +33,15 @@ import kotlinx.coroutines.sync.withLock
  * [PersonalSettingsHub] non le consegna al registro; poi si tolgono.
  *
  * Due righe: `order=` (`recent` o `relevant`, vuoto = niente in sospeso) e `motion=` (`1`, `0` o vuoto). [file] null = solo in memoria.
+ *
+ * Wave A3 (avvio freddo): con [loadOn] il file si legge su IO in quello scope, non nel costruttore (che nasce sul thread principale); fino ad
+ * allora "niente in sospeso". Una scelta o un azzeramento che arriva prima lo legge da se', sotto il lock: niente si perde e niente rinasce.
  */
-class PersonalLocalSettings(private val file: File?) {
+class PersonalLocalSettings(private val file: File?, loadOn: CoroutineScope? = null) {
   private val lock = Any()
+
+  /** Il file e' gia' stato letto (o non serve piu': azzeramento). Sotto [lock]. */
+  private var loaded = false
 
   /** Il file non dice cio' che la memoria sa (l'ultima scrittura o cancellazione non e' riuscita): si riprova alla prossima chiamata. */
   private var pending = false
@@ -49,6 +56,16 @@ class PersonalLocalSettings(private val file: File?) {
   val motionAnimation: StateFlow<Boolean?> get() = motionFlow
 
   init {
+    if (loadOn == null) {
+      synchronized(lock) { ensureLoadedLocked() }
+    } else {
+      loadOn.launch(Dispatchers.IO) { synchronized(lock) { ensureLoadedLocked() } }
+    }
+  }
+
+  private fun ensureLoadedLocked() {
+    if (loaded) return
+    loaded = true
     read()
   }
 
@@ -64,6 +81,7 @@ class PersonalLocalSettings(private val file: File?) {
   /** Azzeramento dei dati dell'account (AZ-2): nessuna scelta in sospeso, nessun file. */
   fun reset() {
     synchronized(lock) {
+      loaded = true
       orderFlow.value = null
       motionFlow.value = null
       pending = false
@@ -72,6 +90,7 @@ class PersonalLocalSettings(private val file: File?) {
   }
 
   private fun update(block: () -> Unit) = synchronized(lock) {
+    ensureLoadedLocked()
     val before = orderFlow.value to motionFlow.value
     block()
     if (orderFlow.value to motionFlow.value != before || pending) write()
@@ -167,6 +186,13 @@ class PersonalSettingsHub(
     }
     scope.launch {
       motion.filterNotNull().collect { deliverMotion() }
+    }
+    // Wave A3: anche quando una scelta in sospeso arriva dopo il registro (il file letto su IO dopo l'avvio).
+    scope.launch {
+      local.searchOrder.filterNotNull().collect { deliverOrder() }
+    }
+    scope.launch {
+      local.motionAnimation.filterNotNull().collect { deliverMotion() }
     }
   }
 

@@ -41,9 +41,16 @@ class MembershipTimeline(
     return views.computeIfAbsent(f) { filter ->
       val full = base.view(filter)
       val extras = membership.extras(filter).onStart { emit(FilterExtras.NONE) }.distinctUntilChanged()
-      // Si parte da quello che la cella sa (subito, senza aspettare il catalogo); le correzioni arrivano dopo.
+      // Si parte da quello che la cella sa (subito, senza aspettare il catalogo); le correzioni arrivano dopo. Wave A3 (P1-5): solo finche'
+      // qualcuno guarda (piu' 5 s, una rotazione o un cambio di scheda): un filtro visitato una volta non ricalcola piu' la vista corretta e
+      // non tiene aperta la sua query sul catalogo a ogni indice nuovo. Ripartendo, la vista si rifa' subito sull'indice e le correzioni di adesso.
       combine(full, extras) { view, more -> AdjustedTimelineView.of(view, more) }
-        .stateIn(scope, SharingStarted.Eagerly, full.value)
+        .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), full.value)
     }
+  }
+
+  private companion object {
+    /** Quanto resta viva la vista corretta senza chi la guarda. */
+    const val STOP_TIMEOUT_MS: Long = 5_000L
   }
 }

@@ -49,16 +49,19 @@ import kotlin.math.roundToInt
 
 /** Vetrina del widget «MyCloud Gallery» da incorporare in Impostazioni → Widget. */
 @Composable
-fun GalleryWidgetShowcase(modifier: Modifier = Modifier) {
+fun GalleryWidgetShowcase(
+  modifier: Modifier = Modifier,
+  settings: EngineSettings = EngineSettings(),
+) {
   val context = LocalContext.current
   val title = stringResource(R.string.widget_label)
   val description = stringResource(R.string.widget_picker_description)
-  val entry = remember(context, title, description) {
+  val entry = remember(context, title, description, settings) {
     FluidWidgetEntry(
       provider = ComponentName(context, GalleryWidgetReceiver::class.java),
       title = title,
       description = description,
-      preview = FluidWidgetPreview.Glance { GalleryWidgetShowcasePreview() },
+      preview = FluidWidgetPreview.Glance { GalleryWidgetShowcasePreview(settings) },
       sizes = FluidWidgetSize.all(FluidLanguage.Italian),
     )
   }
@@ -73,11 +76,11 @@ fun GalleryWidgetShowcase(modifier: Modifier = Modifier) {
 
 /** Anteprima Glance per la taglia corrente (`GlanceLocalSize`), composta con il vero layout `GalleryWidgetContent`. */
 @Composable
-private fun GalleryWidgetShowcasePreview() {
+private fun GalleryWidgetShowcasePreview(settings: EngineSettings) {
   val context = GlanceLocalContext.current
   val dpSize = GlanceLocalSize.current
   val widgetSize = WidgetSizing.classify(dpSize.width.value.roundToInt(), dpSize.height.value.roundToInt())
-  val palette = engineWidgetPalette(context, EngineSettings(), GalleryAccent.Amethyst)
+  val palette = engineWidgetPalette(context, settings, GalleryAccent.Amethyst)
   val layout = resolveEngineWidgetLayout(dpSize)
   val frame = remember(context, widgetSize, palette) { showcaseFrameFor(context, widgetSize, palette) }
   val actions = remember(context) { ShowcaseWidgetActions(context) }

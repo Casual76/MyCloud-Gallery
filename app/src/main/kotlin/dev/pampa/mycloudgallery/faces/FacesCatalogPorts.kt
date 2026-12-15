@@ -21,6 +21,7 @@ import dev.pampa.mycloudgallery.core.model.ContentKey
 import dev.pampa.mycloudgallery.core.model.MediaId
 import java.io.IOException
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -72,6 +73,43 @@ class FacesCellIndex(
   suspend fun cellOf(key: ContentKey): MediaId? {
     refresh()
     return reverse[key]
+  }
+
+  /**
+   * B4: per ogni cella in [ids], le chiavi di contenuto che contiene **adesso** secondo il catalogo vivo (`cellContentKeysOf`, lettura
+   * diretta a lotti, mai dalla mappa in cache di 30 s e senza mai ripiegare su una mappa vecchia). Fail-closed: senza catalogo o su errore
+   * di lettura risponde vuoto.
+   */
+  suspend fun liveKeysOf(ids: Collection<MediaId>): Map<MediaId, Set<ContentKey>> {
+    if (ids.isEmpty()) return emptyMap()
+    val rows = try {
+      val current = catalog() ?: return emptyMap()
+      current.cellContentKeysOf(ids)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: IOException) {
+      return emptyMap()
+    } catch (_: IllegalStateException) {
+      return emptyMap()
+    }
+    val out = LinkedHashMap<MediaId, Set<ContentKey>>(rows.size)
+    for (cell in rows) out[cell.mediaId] = cell.keys.toSet()
+    return out
+  }
+
+  /** B4: quali fra [ids] contengono **adesso** [key] secondo il catalogo vivo ([liveKeysOf]). */
+  suspend fun liveCellsOwning(key: ContentKey, ids: Collection<MediaId>): Set<MediaId> =
+    liveKeysOf(ids).entries.mapNotNullTo(HashSet()) { (id, keys) -> id.takeIf { key in keys } }
+
+  /** B4: sequenza corrente del catalogo (`changeSeq`); `null` su catalogo assente o errore di I/O (invalida subito le cache). */
+  suspend fun catalogVersion(): Long? = try {
+    catalog()?.changeSeq()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (_: IOException) {
+    null
+  } catch (_: IllegalStateException) {
+    null
   }
 
   private suspend fun refresh() {
@@ -181,6 +219,12 @@ class CatalogFacesCatalog(
   override suspend fun cellKeys(media: Collection<MediaId>): Map<MediaId, Set<ContentKey>> = cells.keysOf(media)
 
   override suspend fun mediaWith(keys: Collection<ContentKey>): Map<ContentKey, Set<MediaId>> = cells.cellsWith(keys)
+
+  override suspend fun cellsOwning(key: ContentKey, cells: Collection<MediaId>): Set<MediaId> = this.cells.liveCellsOwning(key, cells)
+
+  override suspend fun liveCellKeys(cells: Collection<MediaId>): Map<MediaId, Set<ContentKey>> = this.cells.liveKeysOf(cells)
+
+  override suspend fun catalogVersion(): Long? = this.cells.catalogVersion()
 
   /** Gli elementi di un insieme di chiavi (per il buffer: quali anteprime servono ancora); solo i media del NAS di questo account. */
   override suspend fun itemsOf(keys: Collection<ContentKey>): Collection<FacesItem> {

@@ -608,7 +608,10 @@ abstract class NasWorker(
   /** Fase I (punto 7): il nome della ripresa dopo un'attesa delle regole ([NasWorkScheduling.afterWait]); ogni lavoro del NAS ha la sua. */
   protected abstract val waitWork: String
 
-  final override suspend fun doWork(): Result {
+  // Wave A3 (P1-5): come `BackupWorker` (A5), tutto su `Dispatchers.IO` (catalogo, MediaStore, NAS), mai sui thread di calcolo di `CoroutineWorker`.
+  final override suspend fun doWork(): Result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { work() }
+
+  private suspend fun work(): Result {
     val nas = gallery.nas ?: return Result.success()
     if (!gallery.backgroundWorkAllowed) return Result.success()
     // D-7 (prove sul campo): in un processo appena nato (il giro periodico parte di solito a processo morto) lo stato del dispositivo puo' passare

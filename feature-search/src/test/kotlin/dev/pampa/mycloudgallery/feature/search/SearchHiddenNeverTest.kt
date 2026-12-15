@@ -142,6 +142,8 @@ class SearchHiddenNeverTest {
     val suggestions = LibrarySuggestions(data, places, history)
     val examples = SearchExamples(engine, data, null, backgroundScope, compute = StandardTestDispatcher(testScheduler), prepareDelayMillis = 10)
     val c = SearchController(engine, suggestions, history, data, null, backgroundScope, 100, 200, examples)
+    // Wave A4: gli esempi si preparano dalla prima apertura vera di Cerca (mai all'avvio).
+    c.onOpened()
     advanceTimeBy(1_000)
     runCurrent()
     val seen = HashSet<MediaId>()

@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -97,11 +96,13 @@ fun SearchResultsGrid(
   onUserScroll: () -> Unit = {},
   gridState: LazyGridState = rememberLazyGridState(),
 ) {
-  val entries = remember(results) { SearchGridEntries.build(results) }
-  val opening = remember(results) { SearchGridEntries.openingView(results) }
+  // Wave A4 (Audit P4 1.6): niente 11.800 voci ne' una mappa di tutte le chiavi sul thread principale: le voci si ricavano dal loro indice, e la vista per il
+  // viewer (tutti gli id in ordine) si costruisce solo al primo tocco o trascinamento.
+  val layout = remember(results) { SearchGridLayout(results) }
+  val openingView = remember(results) { lazy(LazyThreadSafetyMode.NONE) { SearchGridEntries.openingView(results) } }
   val style = rememberGalleryGridCellStyle(cornerScale = GalleryWall.CornerScale)
   val interaction = remember { GalleryGridInteractionState() }
-  val anchor = remember(results, gridState, interaction) { ResultsAnchor(results, entries, gridState, interaction) }
+  val anchor = remember(results, gridState, interaction) { ResultsAnchor(results, layout, gridState, interaction) }
   val scope = rememberCoroutineScope()
   val reduced = LocalFluidMotionPolicy.current.reducedMotion
   val haptics = LocalFluidHaptics.current
@@ -116,11 +117,11 @@ fun SearchResultsGrid(
     LaunchedEffect(chosen) { interaction.selectedKeys = chosen.ids }
     LaunchedEffect(selecting) { interaction.animateSelectionMode(selecting, reduced) }
   }
-  LaunchedEffect(entries, thumbnails, gridState) { followWindow(gridState, entries, results, thumbnails) }
+  LaunchedEffect(layout, thumbnails, gridState) { followWindow(gridState, layout, thumbnails) }
 
   // Il tocco e la pressione lunga leggono sempre i risultati e la selezione di adesso: i gesti delle celle non ripartono quando cambiano.
   val tap = rememberUpdatedState<(MediaId) -> Unit> { id ->
-    if (selection?.active == true) selection.toggle(id) else onOpen(opening, id, anchor)
+    if (selection?.active == true) selection.toggle(id) else onOpen(openingView.value, id, anchor)
   }
   val longPress = rememberUpdatedState<(MediaId) -> Unit> { id ->
     if (selection != null) {
@@ -162,18 +163,12 @@ fun SearchResultsGrid(
       horizontalArrangement = Arrangement.spacedBy(GalleryWall.Gap),
     ) {
       items(
-        items = entries,
-        key = { it.key },
-        span = { entry -> if (entry is GridEntry.Cell) GridItemSpan(1) else GridItemSpan(maxLineSpan) },
-        contentType = { entry ->
-          when (entry) {
-            is GridEntry.Cell -> "cell"
-            is GridEntry.LikelyHeader -> "header"
-            GridEntry.LikelyBoundary -> "boundary"
-          }
-        },
-      ) { entry ->
-        when (entry) {
+        count = layout.size,
+        key = { layout.keyAt(it) },
+        span = { index -> if (layout.isCell(index)) GridItemSpan(1) else GridItemSpan(maxLineSpan) },
+        contentType = { layout.contentTypeAt(it) },
+      ) { index ->
+        when (val entry = layout.entryAt(index)) {
           is GridEntry.LikelyHeader -> LikelyHeader(entry.count)
           GridEntry.LikelyBoundary -> LikelyBoundary()
           is GridEntry.Cell -> {
@@ -195,7 +190,7 @@ fun SearchResultsGrid(
                 .mediaDragSource(enabled = true, origin = DragOrigin.SEARCH.code) { touch ->
                   val chosen = selection?.model?.selected?.value?.ids.orEmpty()
                   val ids = when {
-                    id in chosen -> opening.idsInOrder().filter { it in chosen }.map { it.value }
+                    id in chosen -> openingView.value.idsInOrder().filter { it in chosen }.map { it.value }
                     touch.pointer == DragPointer.MOUSE && !selecting -> listOf(id.value)
                     else -> null
                   }
@@ -323,12 +318,12 @@ private fun describerOf(resources: android.content.res.Resources, results: Searc
  * Le miniature da caricare sono quelle delle celle in vista (la finestra del caricatore). Solo cio' che e' sul dispositivo: i media solo-NAS passano per
  * [windowOf] (CE-5).
  */
-private suspend fun followWindow(state: LazyGridState, entries: List<GridEntry>, results: SearchScreenState.Results, thumbnails: SearchThumbnails) {
-  val cells = entries.filterIsInstance<GridEntry.Cell>().associateBy { it.key }
-  snapshotFlow { state.layoutInfo.visibleItemsInfo.map { it.key } }.distinctUntilChanged().collect { keys ->
-    val visible = keys.mapNotNull { cells[it] }.mapNotNull { cell ->
-      val view = if (cell.section == ResultSection.CONFIDENT) results.confident else results.likely
-      thumbRequestOf(thumbnails, view.snapshot, view.snapshotIndex(cell.viewIndex))
+private suspend fun followWindow(state: LazyGridState, layout: SearchGridLayout, thumbnails: SearchThumbnails) {
+  // Wave A4: dalle posizioni in vista alle celle in O(1) (prima una mappa di tutte le chiavi, costruita sul thread principale).
+  snapshotFlow { state.layoutInfo.visibleItemsInfo.map { it.index } }.distinctUntilChanged().collect { indices ->
+    val visible = indices.mapNotNull { index ->
+      val (view, snapshotIndex) = layout.cellAt(index) ?: return@mapNotNull null
+      thumbRequestOf(thumbnails, view.snapshot, snapshotIndex)
     }
     val (local, replicaOnly) = windowOf(visible)
     thumbnails.loader.window(local, replicaOnly)
@@ -346,7 +341,7 @@ private suspend fun followWindow(state: LazyGridState, entries: List<GridEntry>,
  */
 internal class ResultsAnchor(
   private val results: SearchScreenState.Results,
-  private val entries: List<GridEntry>,
+  private val layout: SearchGridLayout,
   private val gridState: LazyGridState,
   internal val interaction: GalleryGridInteractionState,
 ) : ViewerAnchor {
@@ -370,7 +365,7 @@ internal class ResultsAnchor(
   }
 
   override suspend fun reveal(id: MediaId) {
-    val index = entries.indexOfFirst { it is GridEntry.Cell && it.media == id }
+    val index = layout.indexOf(id)
     if (index < 0) return
     if (gridState.layoutInfo.visibleItemsInfo.none { it.key == id.value }) gridState.scrollToItem(index)
   }

@@ -188,6 +188,8 @@ class NasGraph(
   private val aiHooks: () -> NasAiHooks? = { null },
   /** Fase 4 (Migrazione R35): ripiego su `:engine-viewer-graphics` per TIFF/PSD/SVG sugli originali del NAS. */
   private val graphicDecoder: GraphicFormatDecoder = NoGraphicFormatDecoder,
+  /** B1 (E-H1): gancio di `GalleryGraph` per proteggere un «Nascondi» remoto prima e dopo la scrittura nel catalogo. */
+  private val onRemoteHiding: suspend (Collection<dev.pampa.mycloudgallery.core.model.MediaId>, suspend () -> Unit) -> Unit = { _, write -> write() },
 ) {
   private val ai: NasAiHooks? get() = aiHooks()
 
@@ -459,6 +461,7 @@ class NasGraph(
     citedTemps = citedTemps,
     clockJump = clockGuard.jump,
     acceptClock = { acceptClockJump() },
+    onRemoteHiding = onRemoteHiding,
   )
 
   private val composer = LibraryNasStatusComposer { monotonicMs() }

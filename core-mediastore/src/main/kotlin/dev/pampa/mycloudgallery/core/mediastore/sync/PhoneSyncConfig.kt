@@ -41,6 +41,11 @@ import kotlin.time.Duration.Companion.seconds
  * @property quickReconcileEvery ogni quanto, al massimo, un incrementale con cancellazioni non spiegate (la generazione sale
  *   piu' delle righe viste e di quelle in `deleted_files`) confronta subito gli `_ID` con la cache; null = solo la
  *   manutenzione quotidiana. Serve perche' `deleted_files` puo' rispondere vuoto alle app (emulatore API 37).
+ * @property suspectReconcileEvery Wave A3: ogni quanto, al massimo, si confronta un volume che ha annotazioni da provare (e il giro da solo
+ *   che le prova); null = come [quickReconcileEvery]. In produzione piu' breve di [quickReconcileEvery]: un file cancellato fuori dall'app
+ *   non aspetta il confronto lento per sparire.
+ * @property writeBatch Wave A3: righe per transazione del catalogo dentro un lotto di [batchSize] (conferme del timbro e registrazioni), con
+ *   una pausa cooperativa fra l'una e l'altra.
  * @property purgeCap le assenze scadute dimenticate al massimo in un giro di manutenzione (E-P9).
  * @property maxCandidateHashesPerBatch quante copie gia' note si rileggono per intero, per lotto, per decidere se un file
  *   nuovo e' identico (doppioni di WhatsApp): oltre, nel dubbio, si tiene separato.
@@ -64,6 +69,8 @@ data class PhoneSyncConfig(
   val recoverCap: Int = 2_000,
   val absenceRecheckMargin: Duration = 10.seconds,
   val quickReconcileEvery: Duration? = 2.minutes,
+  val suspectReconcileEvery: Duration? = null,
+  val writeBatch: Int = 100,
   val purgeCap: Int = 500,
   val maxCandidateHashesPerBatch: Int = 20,
   val foregroundMetaBudget: Duration = 30.seconds,
@@ -84,5 +91,18 @@ data class PhoneSyncConfig(
     require(!absenceRecheckMargin.isNegative()) { "Margine negativo." }
     require(maxCandidateHashesPerBatch >= 0 && metaBatch > 0 && metaMaxSkips > 0) { "Limiti non validi." }
     require(!foregroundMetaPause.isNegative()) { "Pausa negativa." }
+    require(writeBatch > 0) { "Transazione del lotto non positiva." }
+  }
+
+  /** L'intervallo dei confronti con annotazioni da provare ([suspectReconcileEvery], o [quickReconcileEvery]). */
+  val confirmEvery: Duration? get() = suspectReconcileEvery ?: quickReconcileEvery
+
+  companion object {
+    /**
+     * Wave A3 (P0-3): i numeri del telefono vero ([dev.pampa.mycloudgallery.core.mediastore.PhoneLibraryGraph]). Il confronto degli `_ID` al
+     * ritorno in primo piano al massimo ogni 30 minuti (era ogni 2: decine di migliaia di righe lette a ogni ritorno); le annotazioni da
+     * provare restano a 2 minuti. I test partono dai default e abbassano cio' che provano.
+     */
+    val PRODUCTION: PhoneSyncConfig = PhoneSyncConfig(quickReconcileEvery = 30.minutes, suspectReconcileEvery = 2.minutes)
   }
 }

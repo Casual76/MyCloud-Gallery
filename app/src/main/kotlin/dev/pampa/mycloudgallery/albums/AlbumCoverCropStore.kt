@@ -16,6 +16,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,9 +30,12 @@ import kotlinx.coroutines.withContext
  *   nell'azzeramento di `LocalData.MEDIA_DIRS` (M4).
  * - Pulizia automatica su eliminazione/chiusura album, ripristino copertina automatica, cambio copertina
  *   e nascondimento del media (M4).
- * - Cache in memoria vincolata per byte (`MAX_CACHE_BYTES = 12 MiB`) e numero di voci (`MAX_CACHED = 16`)
+ * - Cache in memoria vincolata per byte (`MAX_CACHE_BYTES = 12 MiB`) e numero di copertine caricate (`MAX_CACHED = 64`)
  *   con azzeramento immediato delle voci espulse (M5).
  * - Nessun riuso della bitmap del chiamante: in `save` si decodifica sempre dal file scritto (M3).
+ * - Wave A4 (Audit P4 4.1): **cache negativa** (ogni voce e' da leggere, mancante o caricata: un album senza ritaglio non rilegge il disco a ogni
+ *   ricomposizione) e **chiave leggera** in memoria (album e media in chiaro): lo SHA-256 dell'album serve solo per il nome del file, si calcola
+ *   una volta per album e solo quando si tocca il disco.
  */
 class AlbumCoverCropStore(
   context: Context,
@@ -39,49 +43,69 @@ class AlbumCoverCropStore(
   private val maxEntries: Int = MAX_CACHED,
 ) : AlbumCoverCrops {
 
+  /** Wave A4: a che punto e' una voce. */
+  private enum class Load {
+    /** Il disco si sta leggendo (o si leggera'). */
+    UNLOADED,
+
+    /** Sul disco non c'e' un ritaglio: non si rilegge finche' la voce resta (un `save` la riempie). */
+    MISSING,
+
+    /** La bitmap e' in [CacheEntry.state]. */
+    LOADED,
+  }
+
   private class CacheEntry(
+    val album: AlbumId,
+    val media: MediaId,
     val state: MutableState<ImageBitmap?>,
     var bytes: Long = 0L,
+    var load: Load = Load.UNLOADED,
   )
 
   private val dir: File = File(context.applicationContext.noBackupFilesDir, DIR_NAME)
   private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val lock = Any()
-  private val entries = LinkedHashMap<String, CacheEntry>(24, 0.75f, true)
+  private val entries = LinkedHashMap<String, CacheEntry>(96, 0.75f, true)
   private var totalBytes: Long = 0L
-  private val loading = HashSet<String>()
+  private var loadedCount: Int = 0
+
+  /** Wave A4: lo SHA-256 (troncato) di ogni album, calcolato una volta; sotto [lock]. */
+  private val albumHashes = HashMap<AlbumId, String>()
+
+  private val hashCount = AtomicInteger()
+  private val diskReadCount = AtomicInteger()
 
   /** Quanti byte di bitmap risultano attualmente trattenuti in cache (per verifiche di budget M5). */
   internal val cachedBytes: Long
     get() = synchronized(lock) { totalBytes }
 
+  /** Quante copertine caricate tiene la cache (le voci "mancante" non pesano). */
   internal val cachedCount: Int
-    get() = synchronized(lock) { entries.size }
+    get() = synchronized(lock) { loadedCount }
+
+  /** Wave A4: quante volte si e' calcolato uno SHA-256 di album (per le prove: una volta per album). */
+  internal val hashes: Int get() = hashCount.get()
+
+  /** Wave A4: quante letture del disco (per le prove: una per voce, mai una per ricomposizione). */
+  internal val diskReads: Int get() = diskReadCount.get()
 
   override fun imageOf(album: AlbumId, media: MediaId): State<ImageBitmap?> {
-    val key = keyOf(album, media)
+    val key = memoryKeyOf(album, media)
     var shouldLoad = false
     val entry = synchronized(lock) {
-      val existing = entries[key]
-      if (existing != null) {
-        if (existing.state.value == null && loading.add(key)) shouldLoad = true
-        existing
-      } else {
-        val created = CacheEntry(mutableStateOf(null))
+      entries[key] ?: CacheEntry(album, media, mutableStateOf(null)).also { created ->
         entries[key] = created
         trimLocked(keepKey = key)
-        if (loading.add(key)) shouldLoad = true
-        created
+        shouldLoad = true
       }
     }
     if (shouldLoad) {
       ioScope.launch {
-        val decoded = decodeDisk(key)
+        val decoded = decodeDisk(album, media)
         synchronized(lock) {
-          loading.remove(key)
-          if (decoded != null && entries[key] === entry) {
-            updateEntryLocked(key, entry, decoded)
-          }
+          if (entries[key] !== entry || entry.load != Load.UNLOADED) return@synchronized
+          if (decoded != null) updateEntryLocked(key, entry, decoded) else entry.load = Load.MISSING
         }
       }
     }
@@ -90,9 +114,10 @@ class AlbumCoverCropStore(
 
   /** Salva il ritaglio [bitmap] per ([album], [media]) su disco (senza EXIF/GPS) e aggiorna subito le schermate. */
   suspend fun save(album: AlbumId, media: MediaId, bitmap: Bitmap): Boolean = withContext(Dispatchers.IO) {
-    val key = keyOf(album, media)
-    val file = fileOf(key)
-    val tmp = File(dir, ".$key.tmp")
+    val key = memoryKeyOf(album, media)
+    val diskKey = diskKeyOf(album, media)
+    val file = fileOf(diskKey)
+    val tmp = File(dir, ".$diskKey.tmp")
     try {
       if (!dir.isDirectory && !dir.mkdirs()) return@withContext false
       val written = FileOutputStream(tmp).use { out ->
@@ -111,7 +136,7 @@ class AlbumCoverCropStore(
       // M3: decodifichiamo sempre una bitmap indipendente dal file scritto (mai `bitmap.asImageBitmap()` del chiamante).
       val image = BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() ?: return@withContext false
       synchronized(lock) {
-        val entry = entries.getOrPut(key) { CacheEntry(mutableStateOf(null)) }
+        val entry = entries.getOrPut(key) { CacheEntry(album, media, mutableStateOf(null)) }
         updateEntryLocked(key, entry, image)
       }
       true
@@ -134,65 +159,35 @@ class AlbumCoverCropStore(
   /** M4: rimuove su disco e in memoria i ritagli di [album] diversi da [keep] (se [keep] e' null li rimuove tutti). */
   fun clearAlbumExcept(album: AlbumId, keep: MediaId?) {
     val prefix = albumHash(album) + "_"
-    val keepKey = keep?.let { keyOf(album, it) }
-    val keepFileName = keepKey?.let { "$it.jpg" }
+    val keepFileName = keep?.let { "${diskKeyOf(album, it)}.jpg" }
     dir.listFiles()?.forEach { candidate ->
       if (candidate.name.startsWith(prefix) && candidate.name != keepFileName) {
         runCatching { candidate.delete() }
       }
     }
     synchronized(lock) {
-      val iter = entries.entries.iterator()
-      while (iter.hasNext()) {
-        val (k, entry) = iter.next()
-        if (k.startsWith(prefix) && k != keepKey) {
-          totalBytes -= entry.bytes
-          entry.bytes = 0L
-          entry.state.value = null
-          loading.remove(k)
-          iter.remove()
-        }
-      }
+      removeLocked { it.album == album && it.media != keep }
     }
   }
 
   /** M4: rimuove su disco e in memoria il ritaglio di una singola coppia ([album], [media]) (es. rimozione dall'album). */
   fun clearAlbumMedia(album: AlbumId, media: MediaId) {
-    val key = keyOf(album, media)
-    runCatching { fileOf(key).delete() }
+    runCatching { fileOf(diskKeyOf(album, media)).delete() }
     synchronized(lock) {
-      val removed = entries.remove(key)
-      if (removed != null) {
-        totalBytes -= removed.bytes
-        removed.bytes = 0L
-        removed.state.value = null
-      }
-      loading.remove(key)
-      if (totalBytes < 0L) totalBytes = 0L
+      removeLocked { it.album == album && it.media == media }
     }
   }
 
   /** M4 / E-H1: rimuove su disco e in memoria ogni ritaglio basato su [media] (es. quando il media viene nascosto). */
   fun clearMedia(media: MediaId) {
-    val suffixKey = "_${media.value}"
-    val suffixFile = "${suffixKey}.jpg"
+    val suffixFile = "_${media.value}.jpg"
     dir.listFiles()?.forEach { candidate ->
       if (candidate.name.endsWith(suffixFile)) {
         runCatching { candidate.delete() }
       }
     }
     synchronized(lock) {
-      val iter = entries.entries.iterator()
-      while (iter.hasNext()) {
-        val (k, entry) = iter.next()
-        if (k.endsWith(suffixKey)) {
-          totalBytes -= entry.bytes
-          entry.bytes = 0L
-          entry.state.value = null
-          loading.remove(k)
-          iter.remove()
-        }
-      }
+      removeLocked { it.media == media }
     }
   }
 
@@ -205,40 +200,70 @@ class AlbumCoverCropStore(
         entry.state.value = null
       }
       entries.clear()
-      loading.clear()
       totalBytes = 0L
+      loadedCount = 0
     }
+  }
+
+  /** Toglie le voci per cui [which] e' vero, azzerando lo stato (le schermate non mostrano piu' il ritaglio). */
+  private inline fun removeLocked(which: (CacheEntry) -> Boolean) {
+    val iter = entries.values.iterator()
+    while (iter.hasNext()) {
+      val entry = iter.next()
+      if (!which(entry)) continue
+      forgetLocked(entry)
+      entry.state.value = null
+      iter.remove()
+    }
+  }
+
+  /** I conti di una voce che esce (senza toccare lo stato: chi la mostra la tiene finche' non ricompone). */
+  private fun forgetLocked(entry: CacheEntry) {
+    totalBytes -= entry.bytes
+    if (entry.load == Load.LOADED) loadedCount--
+    entry.bytes = 0L
+    if (totalBytes < 0L) totalBytes = 0L
+    if (loadedCount < 0) loadedCount = 0
   }
 
   private fun updateEntryLocked(key: String, entry: CacheEntry, image: ImageBitmap) {
     totalBytes -= entry.bytes
+    if (entry.load != Load.LOADED) loadedCount++
     val byteSize = estimateBytes(image)
     entry.bytes = byteSize
+    entry.load = Load.LOADED
     entry.state.value = image
     totalBytes += byteSize
     trimLocked(keepKey = key)
   }
 
+  /**
+   * M5: le copertine caricate restano entro [maxEntries] e [maxCacheBytes]; le voci "mancante" (Wave A4, nessun peso) restano entro
+   * [MISSING_FACTOR] volte [maxEntries] in tutto. Si toglie dalla piu' vecchia, mai [keepKey].
+   */
   private fun trimLocked(keepKey: String) {
     val iter = entries.entries.iterator()
-    while (iter.hasNext() && (entries.size > maxEntries || totalBytes > maxCacheBytes)) {
+    while (iter.hasNext()) {
+      val overLoaded = loadedCount > maxEntries || totalBytes > maxCacheBytes
+      val overAll = entries.size > maxEntries * MISSING_FACTOR
+      if (!overLoaded && !overAll) break
       val (k, entry) = iter.next()
       if (k == keepKey) continue
+      // Sopra solo il tetto delle caricate: una voce senza bitmap non libera niente, resta.
+      if (!overAll && entry.load != Load.LOADED) continue
       // Togliamo dalla cache senza azzerare `entry.state.value` cosi' le copertine attualmente visibili
-      // (es. su tablet con >= 13 album a schermo) non entrano in un ciclo di ricomposizione/rilettura disco.
-      totalBytes -= entry.bytes
-      entry.bytes = 0L
-      loading.remove(k)
+      // (es. su tablet con molti album a schermo) non entrano in un ciclo di ricomposizione/rilettura disco.
+      forgetLocked(entry)
       iter.remove()
     }
-    if (totalBytes < 0L) totalBytes = 0L
   }
 
   private fun estimateBytes(image: ImageBitmap): Long =
     image.width.toLong().coerceAtLeast(1L) * image.height.toLong().coerceAtLeast(1L) * 4L
 
-  private fun decodeDisk(key: String): ImageBitmap? {
-    val file = fileOf(key)
+  private fun decodeDisk(album: AlbumId, media: MediaId): ImageBitmap? {
+    val file = fileOf(diskKeyOf(album, media))
+    diskReadCount.incrementAndGet()
     if (!file.isFile) return null
     return try {
       BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
@@ -247,21 +272,40 @@ class AlbumCoverCropStore(
     }
   }
 
-  private fun fileOf(key: String): File = File(dir, "$key.jpg")
+  private fun fileOf(diskKey: String): File = File(dir, "$diskKey.jpg")
 
-  private fun keyOf(album: AlbumId, media: MediaId): String = "${albumHash(album)}_${media.value}"
+  /** Wave A4: la chiave in memoria, senza hash. */
+  private fun memoryKeyOf(album: AlbumId, media: MediaId): String = "${album.value}:${media.value}"
 
-  private fun albumHash(album: AlbumId): String =
-    MessageDigest.getInstance("SHA-256")
+  /** Il nome del file (senza estensione): lo SHA-256 troncato dell'album, poi il media (cosi' si puliscono per album e per media). */
+  private fun diskKeyOf(album: AlbumId, media: MediaId): String = "${albumHash(album)}_${media.value}"
+
+  private fun albumHash(album: AlbumId): String {
+    synchronized(lock) { albumHashes[album] }?.let { return it }
+    hashCount.incrementAndGet()
+    val hash = MessageDigest.getInstance("SHA-256")
       .digest(album.value.toByteArray(Charsets.UTF_8))
       .take(8)
       .joinToString("") { "%02x".format(it) }
+    synchronized(lock) {
+      if (albumHashes.size >= MAX_HASHES) albumHashes.clear()
+      albumHashes[album] = hash
+    }
+    return hash
+  }
 
   companion object {
     private const val TAG = "AlbumCoverCrops"
     internal const val DIR_NAME = "album-covers"
     private const val JPEG_QUALITY = 90
-    internal const val MAX_CACHED = 16
+    /** Wave A4: 64 copertine caricate (erano 16: con piu' album a schermo si espellevano e si rileggevano dal disco a ogni scorrimento). */
+    internal const val MAX_CACHED = 64
     internal const val MAX_CACHE_BYTES = 12L * 1024 * 1024
+
+    /** Wave A4: le voci in tutto (anche "mancante", senza peso) restano entro questo multiplo di [MAX_CACHED]. */
+    private const val MISSING_FACTOR = 8
+
+    /** Wave A4: quanti hash di album si ricordano (gli album di una libreria; oltre si ricomincia). */
+    private const val MAX_HASHES = 1_024
   }
 }

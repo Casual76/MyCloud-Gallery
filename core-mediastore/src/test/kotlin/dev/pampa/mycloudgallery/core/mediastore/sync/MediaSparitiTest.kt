@@ -423,9 +423,11 @@ class MediaSparitiTest : PhoneSyncTestBase() {
   fun unProviderIncompletoAncheAlControlloPuntualeConIFileSulDiscoNonTogliNiente() = runBlocking<Unit> {
     // FS2-2: il provider mostra solo due righe su cinque, anche al controllo puntuale, per ore. I file sono sul disco: restano presenti.
     val rows = photos(1L..5L)
-    val sync = newSync()
-    sync.syncNow(SyncReason.APP_START)
+    newSync().syncNow(SyncReason.APP_START)
     store.setSelection(PRIMARY, setOf(1L, 2L))
+    // Wave A3 (P0-3): a generazione ferma un processo non riconfronta gli _ID gia' confrontati a quella generazione; il provider incompleto
+    // (in ricostruzione dopo un riavvio, generazione ferma) lo trova il processo nuovo.
+    val sync = newSync()
     advance(3 * MINUTE)
     sync.syncNow(SyncReason.FOREGROUND)
     assertThat(suspected(sync)).isEqualTo(3)

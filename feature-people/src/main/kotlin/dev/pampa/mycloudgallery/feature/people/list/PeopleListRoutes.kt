@@ -17,13 +17,15 @@ import dev.pampa.mycloudgallery.feature.people.contract.PeopleCrops
 import dev.pampa.mycloudgallery.feature.people.nav.PeopleDependencies
 import dev.pampa.mycloudgallery.feature.people.ui.PeopleHost
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 
 // LE ROTTE DI "TUTTE LE PERSONE" E DI "ALTRI VOLTI" (Fase 8, P9): legano il controllore alla schermata e le uscite alla navigazione di `:app`
 // (la pagina di una persona, "Altri volti", le persone nascoste). Nessuna logica propria.
 
 @HiltViewModel
 class PeopleListViewModel @Inject constructor(ports: PeopleDependencies) : ViewModel() {
-  val controller: PeopleListController = PeopleListController(ports.people, viewModelScope)
+  // Wave A4 (Audit P4 3.1): le proposte fuori dal thread principale.
+  val controller: PeopleListController = PeopleListController(ports.people, viewModelScope, compute = Dispatchers.Default)
 }
 
 @Composable

@@ -29,8 +29,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Cantiere 5B (fascia bassa): con `ImagingBudget.compactOpaqueThumbnails` il caricatore mette in cache le miniature opache in `RGB_565`, le
- * prepara per la GPU in quella forma e conta nel budget i loro byte veri (`allocationByteCount`); le miniature con trasparenza e i telefoni con
- * piu' memoria restano in `ARGB_8888`.
+ * prepara per la GPU in quella forma e conta nel budget i loro byte veri (`allocationByteCount`); le miniature con trasparenza restano in
+ * `ARGB_8888`. Wave A2: si compatta su ogni telefono, ma il bucket L solo in fascia bassa.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -100,16 +100,30 @@ class PipelineThumbnailLoaderCompactTest {
   }
 
   @Test
-  fun suUnTelefonoConPiuMemoriaLeMiniatureRestanoArgb8888() = runTest {
+  fun suUnTelefonoConPiuMemoriaLeOpacheMediSiCompattanoEIlBucketGrandeRestaArgb8888() = runTest {
+    // Wave A2: le miniature opache S/SM/M si compattano anche con 12 GB; la L (anteprima grande) resta ARGB_8888.
     val prepared = CopyOnWriteArrayList<Bitmap>()
     val budget = ImagingBudget.forDevice(memoryClassMb = 256, totalRamBytes = 12 * gib, lowRamDevice = false)
     val loader = loader(budget, prepared)
-    val opaque = request(4, bucket = ThumbBucket.M)
-    loader.window(visible = listOf(opaque), ahead = emptyList())
+    val medium = request(4, bucket = ThumbBucket.M)
+    val large = request(6, bucket = ThumbBucket.L)
+    loader.window(visible = listOf(medium, large), ahead = emptyList())
     advanceUntilIdle()
-    val kept = loader.peek(opaque.key)!!.asAndroidBitmap()
-    assertThat(kept.config).isEqualTo(Bitmap.Config.ARGB_8888)
-    assertThat(loader.stats.value.cachedBytes).isEqualTo(320L * 240 * 4)
+    assertThat(loader.peek(medium.key)!!.asAndroidBitmap().config).isEqualTo(Bitmap.Config.RGB_565)
+    assertThat(loader.peek(large.key)!!.asAndroidBitmap().config).isEqualTo(Bitmap.Config.ARGB_8888)
+    assertThat(loader.stats.value.cachedBytes).isEqualTo(320L * 240 * 2 + 400L * 300 * 4)
+    loader.close()
+  }
+
+  @Test
+  fun inFasciaBassaSiCompattaAncheIlBucketGrande() = runTest {
+    val prepared = CopyOnWriteArrayList<Bitmap>()
+    val budget = ImagingBudget.forDevice(memoryClassMb = 256, totalRamBytes = 4 * gib, lowRamDevice = false)
+    val loader = loader(budget, prepared)
+    val large = request(8, bucket = ThumbBucket.L)
+    loader.window(visible = listOf(large), ahead = emptyList())
+    advanceUntilIdle()
+    assertThat(loader.peek(large.key)!!.asAndroidBitmap().config).isEqualTo(Bitmap.Config.RGB_565)
     loader.close()
   }
 }

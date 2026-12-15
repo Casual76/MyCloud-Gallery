@@ -21,6 +21,7 @@ import dev.pampa.mycloudgallery.core.search.contract.SearchReadiness
 import dev.pampa.mycloudgallery.core.search.contract.SearchRequest
 import dev.pampa.mycloudgallery.core.search.contract.SearchResults
 import dev.pampa.mycloudgallery.core.search.contract.SearchText
+import dev.pampa.mycloudgallery.core.search.contract.asSearchProbe
 import dev.pampa.mycloudgallery.core.search.contract.Suggestion
 import dev.pampa.mycloudgallery.core.search.engine.LibrarySuggestions
 import dev.pampa.mycloudgallery.feature.search.contract.SearchFaces
@@ -61,6 +62,9 @@ import kotlinx.coroutines.withContext
 //    ogni revoca si buttano tutti i volti e anche le persone degli esempi, che si rifanno con il cancello di adesso ([onRevocation]).
 //  - **Mai contro l'utente** (Wave 2C): le prove (le 16 cose, le persone, le foto delle recenti) si fermano appena l'utente scrive o cerca
 //    ([onUserSearching]): quella in volo si annulla (il motore si ferma da solo, cancellazione cooperativa) e si rifa' quando l'utente ha finito.
+//  - **Solo a Cerca aperta, mai il 270M** (Wave A4, Audit P4 1.2): niente parte all'avvio dell'app; la preparazione comincia alla **prima apertura vera**
+//    di Cerca ([start], dal controller in `onOpened`), si ferma mentre l'utente scorre o tocca ([onBusy]) e le prove sono **ricerche di prova**
+//    ([asSearchProbe]): usano il motore delle query solo se e' gia' caldo, non lo caricano mai.
 
 /** L'anteprima di un suggerimento (I2): una foto della Libreria visibile o un volto. Senza, la riga disegna il segno del suo tipo. */
 @Immutable
@@ -306,7 +310,9 @@ class SearchExamples(
   private var digest: LibraryDigest? = null
   private var pool: List<Example> = emptyList()
   private val rotation = ExampleRotation()
-  private var started = false
+
+  /** Vero dalla prima apertura vera di Cerca ([start]). WA-Fix-1 (P2): prima, [strip] e [withArt] non fanno lavoro (niente prove, niente volti). */
+  @Volatile private var startedOnce = false
 
   /** Le persone di riposo con quanti risultati hanno (dalle prove sul motore), per riassunto. */
   private var peopleCounts: Map<PersonId, Pair<Int, MediaId?>> = emptyMap()
@@ -342,6 +348,12 @@ class SearchExamples(
   /** Wave 2C: vero mentre le prove sono ferme perche' l'utente cerca (per le prove e la Diagnostica). */
   val paused: StateFlow<Boolean> = userSearching
 
+  /** Wave A4: l'utente scorre o tocca (la Libreria dietro la barra, i risultati): le prove e i riassunti aspettano. */
+  private val busy = MutableStateFlow(false)
+
+  /** Wave A4: le prove sono ferme (l'utente cerca, scorre o tocca). Una sola sorgente per le attese e per l'annullamento delle prove in volo. */
+  private val held = MutableStateFlow(false)
+
   /** Wave 2C: quante prove sono state annullate a meta' perche' l'utente ha cominciato a scrivere (solo un numero, per le prove). */
   var interruptedProbes: Int = 0
     private set
@@ -352,10 +364,16 @@ class SearchExamples(
   /** Vero quando gli esempi sono pronti. */
   val ready: Boolean get() = pool.isNotEmpty()
 
-  /** Comincia a preparare: qualche secondo dopo la prima istantanea, poi solo quando la Libreria cambia davvero. [idle] da' i suggerimenti a riposo. */
+  /** Vero dopo la prima apertura di Cerca ([start]). */
+  val started: Boolean get() = startedOnce
+
+  /**
+   * Comincia a preparare (Wave A4: **alla prima apertura vera di Cerca**, mai all'avvio dell'app): poco dopo l'apertura ([prepareDelayMillis], l'animazione
+   * della barra prima), poi solo quando la Libreria cambia davvero. [idle] da' i suggerimenti a riposo. Idempotente.
+   */
   fun start(idle: suspend () -> IdleSuggestions) {
-    if (started) return
-    started = true
+    if (startedOnce) return
+    startedOnce = true
     idleSource = idle
     // CG-1: le revoche dei volti si seguono anche senza Libreria (le recenti con una persona hanno il volto).
     faces?.let { port -> scope.launch { port.revocations.collect { token -> onRevocation(token) } } }
@@ -365,6 +383,8 @@ class SearchExamples(
       delay(prepareDelayMillis)
       source.snapshot.filterNotNull().conflate().collect { snapshot ->
         if (!changedEnough(snapshot)) return@collect
+        // Wave A4: mentre l'utente cerca, scorre o tocca il riassunto aspetta (resta l'ultima istantanea: conflate).
+        held.first { !it }
         val now = safeIdle(idle)
         prepare(snapshot, now)
         // Il motore del contenuto era gia' pronto (una ricerca prima del riassunto): le cose si provano adesso.
@@ -421,6 +441,16 @@ class SearchExamples(
    */
   fun onUserSearching(active: Boolean) {
     userSearching.value = active
+    held.value = active || busy.value
+  }
+
+  /**
+   * Wave A4: l'utente scorre o tocca ([busy] vero) o ha smesso. Come [onUserSearching]: la prova in volo si annulla e si rifa' dopo, le altre aspettano, e
+   * anche il riassunto della Libreria aspetta. Niente lavoro degli esempi mentre un fotogramma conta.
+   */
+  fun onBusy(busy: Boolean) {
+    this.busy.value = busy
+    held.value = busy || userSearching.value
   }
 
   private suspend fun safeIdle(idle: suspend () -> IdleSuggestions): IdleSuggestions = try {
@@ -486,7 +516,7 @@ class SearchExamples(
    */
   private suspend fun probe(request: SearchRequest): SearchResults? {
     while (true) {
-      userSearching.first { !it }
+      held.first { !it }
       when (val outcome = pausable(request)) {
         is ProbeOutcome.Done -> return outcome.results
         ProbeOutcome.Failed -> return null
@@ -508,7 +538,8 @@ class SearchExamples(
     var interrupted = false
     val work = async {
       try {
-        ProbeOutcome.Done(engine.search(request))
+        // Wave A4: una prova non carica mai il motore delle query (il 270M): lo usa solo se e' gia' caldo.
+        ProbeOutcome.Done(asSearchProbe { engine.search(request) })
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -516,7 +547,7 @@ class SearchExamples(
       }
     }
     val watcher = launch {
-      userSearching.first { it }
+      held.first { it }
       interrupted = true
       work.cancel()
     }
@@ -568,6 +599,9 @@ class SearchExamples(
    * secondi dopo l'avvio): i suggerimenti di prima, con le anteprime che ci sono.
    */
   suspend fun strip(idle: IdleSuggestions, advance: Boolean, size: Int = SearchController.STRIP_SIZE): List<SuggestionItem> {
+    // WA-Fix-1 (P2): prima della prima apertura vera di Cerca solo testo: un'anteprima chiederebbe una prova sul motore (una recente senza foto) o un
+    // volto al cancello (una persona), e con la cronologia piena succedeva all'avvio dell'app, a Cerca chiusa.
+    if (!startedOnce) return SearchStates.idleTop(idle).map { SuggestionItem(it) }
     val recent = idle.recents.firstOrNull()?.let { Suggestion.Recent(it) }
     val tail = listOfNotNull(recent)
     if (pool.isEmpty()) return withArt(SearchStates.idleTop(idle))
@@ -582,8 +616,12 @@ class SearchExamples(
   /** Gli esempi per quando la ricerca non trova niente e non c'e' nessuna ricerca recente: gli stessi della barra, senza farli girare. */
   fun examplesNow(size: Int = SearchController.STRIP_SIZE): List<SuggestionItem> = rotation.current(pool, size, emptySet()).map { it.item }
 
-  /** Le anteprime di [suggestions] (i completamenti mentre si scrive, le recenti): solo cio' che e' gia' pronto, piu' i volti. */
-  suspend fun withArt(suggestions: List<Suggestion>): List<SuggestionItem> = suggestions.map { SuggestionItem(it, artOf(it)) }
+  /**
+   * Le anteprime di [suggestions] (i completamenti mentre si scrive, le recenti): solo cio' che e' gia' pronto, piu' i volti. WA-Fix-1 (P2): prima della
+   * prima apertura vera ([start]) nessuna anteprima, cosi' nessuna prova e nessun volto chiesto.
+   */
+  suspend fun withArt(suggestions: List<Suggestion>): List<SuggestionItem> =
+    if (!startedOnce) suggestions.map { SuggestionItem(it) } else suggestions.map { SuggestionItem(it, artOf(it)) }
 
   private fun artOf(suggestion: Suggestion): SuggestionArt? {
     val current = digest
@@ -669,8 +707,11 @@ class SearchExamples(
   }
 
   companion object {
-    /** Dopo la prima istantanea si aspetta un po': l'avvio e il primo disegno della Libreria vengono prima. */
-    const val PREPARE_DELAY_MILLIS: Long = 4_000
+    /**
+     * Wave A4: dall'apertura di Cerca (non piu' dall'avvio dell'app) si aspetta un attimo: prima l'animazione della barra e il suo primo disegno, poi il
+     * riassunto (fuori dal thread principale).
+     */
+    const val PREPARE_DELAY_MILLIS: Long = 700
 
     /** Al piu' un riassunto ogni tanto mentre il catalogo cresce. */
     const val REFRESH_DOSE_MILLIS: Long = 30_000

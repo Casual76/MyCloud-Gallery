@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.core.designsystem.theme
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.FluidLanguage
@@ -74,6 +75,9 @@ object GalleryAccent {
  *
  * La schermata delle impostazioni che li fa scegliere all'utente, e il salvataggio, arrivano dopo.
  */
+/** Le impostazioni correnti dell'aspetto Fluid (tema, OLED, accento, vetro), leggibili dalla vetrina widget e dalle schermate. */
+val LocalGalleryEngineSettings = compositionLocalOf { EngineSettings() }
+
 @Composable
 fun MyCloudGalleryTheme(
   settings: EngineSettings = EngineSettings(),
@@ -97,6 +101,7 @@ fun MyCloudGalleryTheme(
     CompositionLocalProvider(
       LocalFluidLanguage provides FluidLanguage.Italian,
       LocalFluidLabels provides FluidLabels.of(FluidLanguage.Italian),
+      LocalGalleryEngineSettings provides settings,
     ) {
       // SOL-2 (review generale): "Rimuovi animazioni" del sistema (scala delle animazioni a zero) deve arrivare a chi guarda `LocalFluidMotionPolicy`: il viewer (le foto in
       // movimento non partono, il pannello delle info scatta) e i componenti dell'engine. `FluidTheme` non lo installa da solo: prima il valore restava quello di serie

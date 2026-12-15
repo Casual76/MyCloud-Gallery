@@ -39,6 +39,7 @@ class ThumbnailSchedulerTest {
     val workMs: (ThumbRequest) -> Long = { 100 },
     val outcome: (ThumbRequest, Int) -> LoadResult = { _, _ -> LoadResult.LOADED },
     retry: RetryPolicy = RetryPolicy(),
+    maxVideo: Int = cap,
   ) {
     // Non `backgroundScope`: `advanceUntilIdle` non aspetta il lavoro di sfondo, e qui serve proprio che aspetti.
     private val job = SupervisorJob()
@@ -54,6 +55,11 @@ class ThumbnailSchedulerTest {
     var active = 0
     var peakActive = 0
 
+    /** Wave A2: i lavori attivi secondo il pianificatore (senza quelli annullati che si chiudono), e il loro massimo. */
+    var peakLive = 0
+    var peakLiveVideo = 0
+    val videoStarted = mutableListOf<ThumbKey>()
+
     /** Le chiavi della finestra corrente, per verificare che nessun lavoro parta per qualcosa che non si vede piu'. */
     var windowNow: Set<ThumbKey> = emptySet()
     val startedOutsideWindow = mutableListOf<ThumbKey>()
@@ -68,6 +74,10 @@ class ThumbnailSchedulerTest {
         if (req.key !in windowNow) startedOutsideWindow += req.key
         active++
         peakActive = maxOf(peakActive, active)
+        if ((req.ref as? MediaRef.Phone)?.mime?.startsWith("video/") == true) videoStarted += req.key
+        val (live, liveVideo) = liveCounts()
+        peakLive = maxOf(peakLive, live)
+        peakLiveVideo = maxOf(peakLiveVideo, liveVideo)
         try {
           delay(workMs(req))
           val attempt = (attempts[req.key] ?: 0) + 1
@@ -84,7 +94,10 @@ class ThumbnailSchedulerTest {
         }
       },
       retry = retry,
+      maxVideoConcurrent = maxVideo,
     )
+
+    private fun liveCounts(): Pair<Int, Int> = scheduler.activeCounts()
 
     fun window(visible: List<ThumbRequest>, ahead: List<ThumbRequest> = emptyList()) {
       windowNow = (visible + ahead).map { it.key }.toSet()
@@ -300,8 +313,10 @@ class ThumbnailSchedulerTest {
       advanceTimeBy(16)
     }
     advanceUntilIdle()
-    assertThat(bench.peakActive).isAtMost(4)
-    assertThat(bench.scheduler.counters().peakInFlight).isAtMost(4)
+    // Wave A2: i lavori annullati che si stanno chiudendo non occupano slot attivi; il totale resta sotto il tetto morbido.
+    assertThat(bench.peakActive).isAtMost(4 + ThumbnailScheduler.DRAIN_ALLOWANCE)
+    assertThat(bench.scheduler.counters().peakInFlight).isAtMost(4 + ThumbnailScheduler.DRAIN_ALLOWANCE)
+    assertThat(bench.peakLive).isAtMost(4)
     // Nessun lavoro e' partito per una chiave fuori dalla finestra di quel momento.
     assertThat(bench.startedOutsideWindow).isEmpty()
     // Ne sono partiti molti meno delle 1.200 celle sfiorate dal fling: il resto non e' mai stato richiesto.
@@ -324,6 +339,122 @@ class ThumbnailSchedulerTest {
     // Dopo la chiusura non parte piu' niente.
     advanceTimeBy(10_000)
     assertThat(bench.started).hasSize(3)
+  }
+
+  // --- Wave A2: video, chiusure senza blocchi, pausa ---------------------------------------------------------------------------------
+
+  private fun phone(index: Int, video: Boolean): ThumbRequest = ThumbRequest(
+    ThumbKey(MediaId("00000000-0000-4000-8000-%012d".format(index)), versionKey = 1, bucket = ThumbBucket.M),
+    MediaRef.Phone("external_primary", mediaStoreId = index.toLong() + 1, mime = if (video) "video/mp4" else "image/jpeg"),
+  )
+
+  @Test
+  fun iVideoNonOccupanoPiuDeiLoroSlotELeFotoPartonoLoStesso() = runTest {
+    val bench = Bench(this, cap = 6, workMs = { 1_000 }, maxVideo = 2)
+    // Una schermata di soli video in testa, poi foto: partono due video e le foto riempiono gli altri slot.
+    val videos = (0..7).map { phone(it, video = true) }
+    val photos = (100..107).map { phone(it, video = false) }
+    bench.window(visible = videos + photos)
+    runCurrent()
+    assertThat(bench.videoStarted).hasSize(2)
+    assertThat(bench.scheduler.counters().inFlight).isEqualTo(6)
+    assertThat(bench.started.count { key -> photos.any { it.key == key } }).isEqualTo(4)
+    advanceUntilIdle()
+    assertThat(bench.peakLiveVideo).isAtMost(2)
+    assertThat(bench.finished).hasSize(16)
+    bench.close()
+  }
+
+  @Test
+  fun anchePerIVideoUnoSlotRestaSempreAlleFoto() = runTest {
+    // Un tetto video piu' alto degli slot si riduce: con 3 slot al massimo 2 video, e la foto parte subito.
+    val bench = Bench(this, cap = 3, workMs = { 1_000 }, maxVideo = 5)
+    bench.window(visible = (0..5).map { phone(it, video = true) } + phone(100, video = false))
+    runCurrent()
+    assertThat(bench.videoStarted).hasSize(2)
+    assertThat(bench.started).contains(phone(100, video = false).key)
+    bench.close()
+  }
+
+  @Test
+  fun iLavoriAnnullatiCheSiChiudonoNonBloccanoLeCelleNuove() = runTest {
+    // Lavori che non sentono subito l'annullamento: si chiudono 500 ms dopo (come un provider che deve vedere il segnale).
+    val slowJob = SupervisorJob()
+    val slowClose = CoroutineScope(StandardTestDispatcher(testScheduler) + slowJob)
+    val closing = mutableListOf<ThumbKey>()
+    val done = mutableSetOf<ThumbKey>()
+    val scheduler = ThumbnailScheduler(
+      scope = slowClose,
+      maxConcurrent = 2,
+      clockMs = { currentTime },
+      isCached = { it in done },
+      execute = { req ->
+        try {
+          delay(1_000)
+          done += req.key
+          LoadResult.LOADED
+        } catch (e: CancellationException) {
+          closing += req.key
+          kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { delay(500) }
+          throw e
+        }
+      },
+    )
+    scheduler.update(requests(0..1), emptyList())
+    runCurrent()
+    assertThat(scheduler.counters().inFlight).isEqualTo(2)
+    // Lo scorrimento porta via la 0 e la 1: la 2 e la 3 partono subito, senza aspettare i 500 ms di chiusura.
+    scheduler.update(requests(2..3), emptyList())
+    runCurrent()
+    assertThat(closing).containsExactly(request(0).key, request(1).key)
+    assertThat(scheduler.activeCounts().first).isEqualTo(2)
+    assertThat(scheduler.counters().inFlight).isEqualTo(4)
+    // Il tetto morbido: altre finestre durante le chiusure non superano maxConcurrent + DRAIN_ALLOWANCE in volo.
+    scheduler.update(requests(4..5), emptyList())
+    runCurrent()
+    scheduler.update(requests(6..7), emptyList())
+    runCurrent()
+    assertThat(scheduler.counters().inFlight).isAtMost(2 + ThumbnailScheduler.DRAIN_ALLOWANCE)
+    assertThat(scheduler.activeCounts().first).isAtMost(2)
+    advanceUntilIdle()
+    assertThat(scheduler.counters().inFlight).isEqualTo(0)
+    slowJob.cancel()
+  }
+
+  @Test
+  fun inPausaNonParteNienteEAllaRipresaLaFinestraRiparte() = runTest {
+    val bench = Bench(this, cap = 2, workMs = { 100 })
+    bench.scheduler.setPaused("viewer", true)
+    bench.window(visible = requests(0..1), ahead = requests(2..3))
+    advanceTimeBy(1_000)
+    assertThat(bench.started).isEmpty()
+    // Due proprietari: la pausa resta finche' l'ultimo non la toglie.
+    bench.scheduler.setPaused("altro", true)
+    bench.scheduler.setPaused("viewer", false)
+    advanceTimeBy(1_000)
+    assertThat(bench.started).isEmpty()
+    assertThat(bench.scheduler.isPaused()).isTrue()
+    bench.scheduler.setPaused("altro", false)
+    advanceUntilIdle()
+    assertThat(bench.started).containsExactlyElementsIn(requests(0..3).map { it.key })
+    bench.close()
+  }
+
+  @Test
+  fun laPausaLasciaFinireILavoriGiaInVolo() = runTest {
+    val bench = Bench(this, cap = 2, workMs = { 100 })
+    bench.window(visible = requests(0..3))
+    runCurrent()
+    assertThat(bench.started).hasSize(2)
+    bench.scheduler.setPaused("viewer", true)
+    advanceUntilIdle()
+    // Le due in volo finiscono; le altre due aspettano la ripresa.
+    assertThat(bench.finished).hasSize(2)
+    assertThat(bench.started).hasSize(2)
+    bench.scheduler.setPaused("viewer", false)
+    advanceUntilIdle()
+    assertThat(bench.finished).hasSize(4)
+    bench.close()
   }
 
   @Test

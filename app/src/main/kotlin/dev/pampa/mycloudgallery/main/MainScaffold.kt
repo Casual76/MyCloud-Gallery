@@ -59,8 +59,10 @@ import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarInlineBehavior
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidFloatingTabBarScrollConnection
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassQuality
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassQuality
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.Settings
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -284,6 +286,9 @@ fun MainScaffold(
     }
   }
 
+  // Wave A1 (P0.1): qualita' dinamica del vetro condivisa fra le schede (LibraryTab/Albums/Collections) e la GalleryTabBar flottante.
+  val glassQuality = LocalFluidGlassQuality.current ?: rememberFluidGlassQuality()
+  CompositionLocalProvider(LocalFluidGlassQuality provides glassQuality) {
   Box(modifier = Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalGalleryTabBarSlot provides tabBarSlot) {
       pageStates.SaveableStateProvider(pageKey) {
@@ -406,6 +411,7 @@ fun MainScaffold(
     }
 
     if (ownViewer != null) ViewerLayer(ownViewer)
+  }
   }
 }
 

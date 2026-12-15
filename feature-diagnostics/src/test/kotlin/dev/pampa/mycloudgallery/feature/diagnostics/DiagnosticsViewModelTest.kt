@@ -76,7 +76,15 @@ class DiagnosticsViewModelTest {
       Optional.empty()
     },
     vpn = vpn,
+    dispatchers = testDispatchers,
   )
+
+  /** Wave A4: la lettura e l'esportazione girano su `default`; qui sul dispatcher del test (niente thread veri). */
+  private val testDispatchers = object : dev.pampa.mycloudgallery.core.common.coroutines.DispatcherProvider {
+    override val main = dispatcher
+    override val io = dispatcher
+    override val default = dispatcher
+  }
 
   private class Recording : ExportSink {
     var written: Pair<Uri, String>? = null
@@ -103,8 +111,12 @@ class DiagnosticsViewModelTest {
     assertThat(state.attentionCount).isEqualTo(1)
     assertThat(state.attentionIn(DiagSection.NETWORK_AND_NAS)).isEqualTo(1)
     assertThat(state.worst(DiagSection.NETWORK_AND_NAS)).isEqualTo(DiagSeverity.WARNING)
-    assertThat(state.export!!.text).contains("NET_POOR")
-    assertThat(state.exportRefused).isFalse()
+    // Wave A4: l'esportazione si scrive solo aprendo la sua pagina (prima a ogni lettura, sul thread principale).
+    assertThat(state.export).isNull()
+    vm.freezeExport()
+    advanceUntilIdle()
+    assertThat(vm.state.value.export!!.text).contains("NET_POOR")
+    assertThat(vm.state.value.exportRefused).isFalse()
   }
 
   @Test
@@ -167,6 +179,8 @@ class DiagnosticsViewModelTest {
     assertThat(items.map { it.code }).contains(DiagCodes.NAS_TIMEOUT)
     assertThat(vm.state.value.attentionIn(DiagSection.CONNECTION_TEST)).isAtLeast(1)
     // E nell'esportazione ci sono le fasi, con i tempi.
+    vm.freezeExport()
+    advanceUntilIdle()
     assertThat(vm.state.value.export!!.text).contains("\"stage\": \"Stage.TCP\"")
     assertThat(vm.state.value.export!!.text).contains("6000ms")
   }
@@ -244,6 +258,8 @@ class DiagnosticsViewModelTest {
   fun ilSalvataggioScriveEsattamenteLAnteprima() = runTest(dispatcher) {
     val vm = viewModel(setOf(FakeContributor(DiagSection.NETWORK_AND_NAS) { listOf(item(DiagCodes.NET_PLACE, severity = DiagSeverity.OK)) }))
     advanceUntilIdle()
+    vm.freezeExport()
+    advanceUntilIdle()
     val sink = Recording()
     val uri = Uri.parse("content://documenti/diagnostica.json")
 
@@ -265,6 +281,7 @@ class DiagnosticsViewModelTest {
     val vm = viewModel(setOf(FakeContributor(DiagSection.NETWORK_AND_NAS) { listOf(item(DiagCodes.NET_PLACE, severity = DiagSeverity.OK)) }))
     advanceUntilIdle()
     vm.freezeExport()
+    advanceUntilIdle()
     val seen = vm.state.value.export!!.text
 
     vm.runConnectionTest()
@@ -278,8 +295,11 @@ class DiagnosticsViewModelTest {
     assertThat(sink.written!!.second).isEqualTo(seen)
     assertThat(sink.written!!.second).doesNotContain("Stage.TCP")
 
-    // Chiusa la pagina, l'anteprima torna a seguire lo stato (con il test).
+    // Chiusa la pagina l'anteprima non c'e' piu' (Wave A4: si scrive solo a pagina aperta); riaperta, segue lo stato (con il test).
     vm.clearSaveResult()
+    assertThat(vm.state.value.export).isNull()
+    vm.freezeExport()
+    advanceUntilIdle()
     assertThat(vm.state.value.export!!.text).contains("\"stage\": \"Stage.TCP\"")
   }
 
@@ -305,6 +325,21 @@ class DiagnosticsViewModelTest {
     advanceUntilIdle()
 
     assertThat(sink.written).isNull()
+  }
+
+  /** Wave A4: aperta prima della prima lettura, l'anteprima arriva appena la lettura finisce; la segnalazione scrive l'esportazione solo quando parte. */
+  @Test
+  fun lAnteprimaApertaInLetturaArrivaAFineLettura_eLaSegnalazioneLaScriveSoloQuandoParte() = runTest(dispatcher) {
+    val vm = viewModel(setOf(FakeContributor(DiagSection.NETWORK_AND_NAS) { listOf(item(DiagCodes.NET_POOR, severity = DiagSeverity.WARNING)) }))
+    // Prima della lettura: niente da segnalare, niente anteprima.
+    assertThat(vm.reportSource()).isNull()
+    vm.freezeExport()
+    assertThat(vm.state.value.export).isNull()
+    advanceUntilIdle()
+    assertThat(vm.state.value.export!!.text).contains("NET_POOR")
+    vm.clearSaveResult()
+    // Pagina chiusa: la sezione della segnalazione si scrive adesso, dallo stato di adesso.
+    assertThat(vm.reportSource()!!.text).contains("NET_POOR")
   }
 
   // --- WireGuard ----------------------------------------------------------------------------------------------------

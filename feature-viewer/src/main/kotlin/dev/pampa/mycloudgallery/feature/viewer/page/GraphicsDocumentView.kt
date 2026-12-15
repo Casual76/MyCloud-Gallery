@@ -2,10 +2,10 @@ package dev.pampa.mycloudgallery.feature.viewer.page
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -23,13 +23,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -53,7 +58,6 @@ import dev.pampa.mycloudgallery.feature.viewer.R
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -104,6 +108,9 @@ internal object SpecialGraphicFormats {
  * Apre un documento grafico esteso via [FluidViewerRegistry.open] solo quando la pagina e' attiva e ha un [uri] locale.
  * Chiude sempre la risorsa sottostante (`FluidViewerDocument.close()`) al cambio di URI, alla disattivazione, all'uscita
  * e in caso di cancellazione durante `withContext(Dispatchers.IO)` (M2: nessun leak di fd o copia temporanea).
+ *
+ * Wave A2 (P2-3): [onFailed] dice che il documento non si apre (errore o contenuto `Unknown`): la pagina, che per questi formati non
+ * chiede la nitida alla pipeline (sarebbe una seconda decodifica dello stesso file), torna allora alla pipeline.
  */
 @Composable
 internal fun rememberGraphicsDocument(
@@ -111,8 +118,10 @@ internal fun rememberGraphicsDocument(
   mime: String?,
   active: Boolean,
   maxPixels: Long = DEFAULT_GRAPHIC_MAX_PIXELS,
+  onFailed: () -> Unit = {},
 ): FluidViewerDocument? {
   val context = LocalContext.current
+  val failed by rememberUpdatedState(onFailed)
   val special = active && uri != null && SpecialGraphicFormats.isSpecialGraphic(mime)
   var document by remember(uri, mime, special) { mutableStateOf<FluidViewerDocument?>(null) }
 
@@ -155,6 +164,7 @@ internal fun rememberGraphicsDocument(
       }
       if (opened.content is FluidViewerContent.Unknown) {
         document = null
+        failed()
       } else {
         document = opened
         handedOff = true
@@ -163,6 +173,7 @@ internal fun rememberGraphicsDocument(
       throw e
     } catch (_: Exception) {
       document = null
+      failed()
     } finally {
       if (!handedOff) {
         openedRef.getAndSet(null)?.closeQuietly()
@@ -311,27 +322,35 @@ internal fun MultipageTiffPill(
   }
 }
 
+/**
+ * La scacchiera dietro le immagini trasparenti. Wave A2 (P2-3): un solo `drawRect` con uno shader che ripete un riquadro 2x2 (prima un
+ * `drawRect` per ogni casella: su un SVG a tutto schermo oltre 3.000 chiamate a fotogramma, rifatte a ogni passo dello zoom). Il riquadro si
+ * costruisce una volta per misura e colori ([drawWithCache]).
+ */
 @Composable
 private fun TransparencyCheckerboard(modifier: Modifier = Modifier) {
   val light = MaterialTheme.colorScheme.surfaceContainerLowest
   val dark = MaterialTheme.colorScheme.surfaceContainerHigh
-  Canvas(modifier = modifier) {
-    val tile = 12.dp.toPx().coerceAtLeast(4f)
-    val cols = ceil(size.width / tile).toInt()
-    val rows = ceil(size.height / tile).toInt()
-    drawRect(color = light)
-    for (r in 0 until rows) {
-      for (c in 0 until cols) {
-        if ((r + c) % 2 == 1) {
-          drawRect(
-            color = dark,
-            topLeft = Offset(c * tile, r * tile),
-            size = Size(min(tile, size.width - c * tile), min(tile, size.height - r * tile)),
-          )
-        }
-      }
-    }
-  }
+  Spacer(
+    modifier = modifier.drawWithCache {
+      val brush = checkerboardBrush(tilePx = 12.dp.roundToPx().coerceAtLeast(4), light = light, dark = dark)
+      onDrawBehind { drawRect(brush = brush) }
+    },
+  )
+}
+
+/** Il riquadro 2x2 della scacchiera (chiara in alto a sinistra, come le caselle (riga + colonna) pari) ripetuto in entrambe le direzioni. */
+internal fun checkerboardBrush(tilePx: Int, light: Color, dark: Color): ShaderBrush {
+  val tile = tilePx.coerceAtLeast(1)
+  val side = tile * 2
+  val image = ImageBitmap(side, side)
+  val canvas = androidx.compose.ui.graphics.Canvas(image)
+  val paint = Paint().apply { color = light }
+  canvas.drawRect(0f, 0f, side.toFloat(), side.toFloat(), paint)
+  paint.color = dark
+  canvas.drawRect(tile.toFloat(), 0f, side.toFloat(), tile.toFloat(), paint)
+  canvas.drawRect(0f, tile.toFloat(), tile.toFloat(), side.toFloat(), paint)
+  return ShaderBrush(ImageShader(image, TileMode.Repeated, TileMode.Repeated))
 }
 
 internal fun fitPageTarget(raw: IntSize, screen: IntSize, maxPixels: Long): IntSize {

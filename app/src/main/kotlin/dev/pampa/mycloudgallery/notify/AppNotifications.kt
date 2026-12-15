@@ -41,42 +41,36 @@ class AppNotifications(context: Context) {
   fun createChannels() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = app.getSystemService(NotificationManager::class.java) ?: return
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL_APPROVALS, app.getString(R.string.channel_approvals_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
-        description = app.getString(R.string.channel_approvals_description)
-        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-      },
-    )
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL_NAS, app.getString(R.string.channel_nas_name), NotificationManager.IMPORTANCE_LOW).apply {
-        description = app.getString(R.string.channel_nas_description)
-        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-      },
-    )
-    // Fase 4B (D29): l'avanzamento delle operazioni lunghe sul NAS (UIDT), silenzioso.
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL_NAS_OPS, app.getString(R.string.channel_nas_ops_name), NotificationManager.IMPORTANCE_LOW).apply {
-        description = app.getString(R.string.channel_nas_ops_description)
-        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        setShowBadge(false)
-      },
-    )
-    // Fase 5A (D11): l'avanzamento del backup avviato dall'utente (UIDT), silenzioso.
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL_BACKUP, app.getString(R.string.channel_backup_name), NotificationManager.IMPORTANCE_LOW).apply {
-        description = app.getString(R.string.channel_backup_description)
-        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        setShowBadge(false)
-      },
-    )
-    // Fase 9 (P10, D15): i ricordi, **senza suono ne' vibrazione**; a telefono bloccato la notifica e' privata (la versione pubblica e' generica, D16).
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL_MEMORIES, app.getString(R.string.channel_memories_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
-        description = app.getString(R.string.channel_memories_description)
-        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        setSound(null, null)
-        enableVibration(false)
-      },
+    manager.createNotificationChannels(
+      listOf(
+        NotificationChannel(CHANNEL_APPROVALS, app.getString(R.string.channel_approvals_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+          description = app.getString(R.string.channel_approvals_description)
+          lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        },
+        NotificationChannel(CHANNEL_NAS, app.getString(R.string.channel_nas_name), NotificationManager.IMPORTANCE_LOW).apply {
+          description = app.getString(R.string.channel_nas_description)
+          lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        },
+        // Fase 4B (D29): l'avanzamento delle operazioni lunghe sul NAS (UIDT), silenzioso.
+        NotificationChannel(CHANNEL_NAS_OPS, app.getString(R.string.channel_nas_ops_name), NotificationManager.IMPORTANCE_LOW).apply {
+          description = app.getString(R.string.channel_nas_ops_description)
+          lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+          setShowBadge(false)
+        },
+        // Fase 5A (D11): l'avanzamento del backup avviato dall'utente (UIDT), silenzioso.
+        NotificationChannel(CHANNEL_BACKUP, app.getString(R.string.channel_backup_name), NotificationManager.IMPORTANCE_LOW).apply {
+          description = app.getString(R.string.channel_backup_description)
+          lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+          setShowBadge(false)
+        },
+        // Fase 9 (P10, D15): i ricordi, **senza suono ne' vibrazione**; a telefono bloccato la notifica e' privata (la versione pubblica e' generica, D16).
+        NotificationChannel(CHANNEL_MEMORIES, app.getString(R.string.channel_memories_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+          description = app.getString(R.string.channel_memories_description)
+          lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+          setSound(null, null)
+          enableVibration(false)
+        },
+      ),
     )
   }
 

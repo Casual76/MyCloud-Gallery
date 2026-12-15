@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.core.mediastore.sync
 
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.database.ObservedPhonePosition
+import dev.pampa.mycloudgallery.core.database.PHONE_OBSERVATION_REVISION_PREFIX
 import dev.pampa.mycloudgallery.core.database.dao.PhonePositionRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreRow
 import dev.pampa.mycloudgallery.core.model.FileStamp
@@ -40,6 +41,10 @@ class PhonePosition(
   /** Come l'ha letta la fotografia: il confronto atomico prima di segnarla assente. */
   fun observed(): ObservedPhonePosition = ObservedPhonePosition(key, mediaStoreId, msVersion, lastSeenAt, observationRevision)
 
+  /** Wave A3: la stessa posizione con la revisione dell'osservazione letta dopo ([PhoneCatalogReads.withRevisions]). */
+  fun withRevision(revision: Long): PhonePosition =
+    if (revision == observationRevision) this else PhonePosition(key, present, mediaStoreId, msVersion, place, lastSeenAt, revision)
+
   override fun toString(): String = "PhonePosition(present=$present)"
 }
 
@@ -69,7 +74,19 @@ interface PhoneCatalogReads {
    * Pacchetto F (FS-1): le posizioni del volume presenti e assenti (non le non raggiungibili), con l'`_ID` e la versione in cache e il posto,
    * per il confronto degli `_ID` con il MediaStore (riconciliazione).
    */
-  suspend fun phonePositions(volume: String): List<PhonePosition>
+  suspend fun phonePositions(volume: String): List<PhonePosition> = withRevisions(phonePositionsUnrevised(volume))
+
+  /**
+   * Wave A3 (P0-3): come [phonePositions] ma con [PhonePosition.observationRevision] a 0 (non letta): la fotografia del confronto. Chi va
+   * segnato assente passa prima da [withRevisions].
+   */
+  suspend fun phonePositionsUnrevised(volume: String): List<PhonePosition>
+
+  /**
+   * Wave A3 (P0-3): [positions] con la revisione persistita dell'osservazione letta adesso, a lotti. Va chiamata **prima** delle prove (controllo
+   * puntuale e disco): un'osservazione arrivata dopo cambia la revisione e la posizione non si segna (FS4-1).
+   */
+  suspend fun withRevisions(positions: List<PhonePosition>): List<PhonePosition>
 
   /** Il timbro conosciuto del posto [key], se e' conosciuto e non assente. */
   suspend fun storedStamp(key: LocationKey): FileStamp?
@@ -79,6 +96,12 @@ interface PhoneCatalogReads {
 
   /** I media con META da fare, dal piu' recente. */
   suspend fun pendingMeta(limit: Int): List<MediaId>
+
+  /**
+   * Wave A3 (P0-3): c'e' almeno un META in attesa? Una lettura dell'indice delle fasi, prima di [pendingMeta] (che a coda vuota scorre tutta la
+   * libreria). Di serie "forse si'": chi non lo sa chiede la coda come prima.
+   */
+  suspend fun hasPendingMeta(): Boolean = true
 
   /** I media con META fallita prima di [beforeMs], da riprovare. */
   suspend fun retryableMeta(beforeMs: Long, limit: Int): List<MediaId>
@@ -99,8 +122,17 @@ class RoomPhoneCatalogReads(private val database: GalleryDatabase) : PhoneCatalo
   override suspend fun presentOnVolume(volume: String, limit: Int): List<PhonePosition> =
     locations.phonePresentOnVolume(volume, limit).map(::position)
 
-  override suspend fun phonePositions(volume: String): List<PhonePosition> =
+  override suspend fun phonePositionsUnrevised(volume: String): List<PhonePosition> =
     locations.phonePositionsOnVolume(volume).map(::position)
+
+  override suspend fun withRevisions(positions: List<PhonePosition>): List<PhonePosition> {
+    if (positions.isEmpty()) return positions
+    val revisions = HashMap<String, Long>()
+    for (chunk in positions.map { PHONE_OBSERVATION_REVISION_PREFIX + it.key.value }.distinct().chunked(REVISION_CHUNK)) {
+      for (row in database.catalogMetaDao().getAll(chunk)) revisions[row.key] = row.value
+    }
+    return positions.map { it.withRevision(revisions[PHONE_OBSERVATION_REVISION_PREFIX + it.key.value] ?: 0L) }
+  }
 
   private fun position(row: PhonePositionRow) = PhonePosition(
     key = LocationKey(row.locationKey),
@@ -126,8 +158,15 @@ class RoomPhoneCatalogReads(private val database: GalleryDatabase) : PhoneCatalo
   override suspend fun pendingMeta(limit: Int): List<MediaId> =
     work.nextPending(WorkStage.META.code, limit).map { MediaId(it.mediaId) }
 
+  override suspend fun hasPendingMeta(): Boolean = work.hasPending(WorkStage.META.code)
+
   override suspend fun retryableMeta(beforeMs: Long, limit: Int): List<MediaId> =
     work.retryable(WorkStage.META.code, beforeMs, limit).filter { it.status == WorkStatus.FAILED.code }.map { MediaId(it.mediaId) }
+
+  private companion object {
+    /** Chiavi per query di [withRevisions]: sotto il limite di 999 variabili di SQLite su API 29. */
+    const val REVISION_CHUNK = 500
+  }
 }
 
 /**

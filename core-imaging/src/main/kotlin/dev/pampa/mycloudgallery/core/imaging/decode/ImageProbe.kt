@@ -55,6 +55,26 @@ object OrientationPolicy {
     if (needsExif(format, hasContainerTransform)) exif else ExifOrientation.NORMAL
 }
 
+/**
+ * Wave A2 (P0-3): la testa di un'immagine senza le misure del decodificatore ([ImageProbe.probeHead]); [withDecoderSize] la completa con
+ * le misure che da' l'ascoltatore della testa di `ImageDecoder`.
+ */
+class HeadFacts(
+  val format: ImageFormat,
+  val manual: ExifOrientation,
+  val animated: AnimatedSpec?,
+  val sizeBytes: Long?,
+) {
+  fun withDecoderSize(width: Int, height: Int): ImageFacts = ImageFacts(
+    format = format,
+    decoderWidth = width,
+    decoderHeight = height,
+    manual = manual,
+    animated = animated,
+    sizeBytes = sizeBytes,
+  )
+}
+
 /** La lettura della testa di un'immagine (funzioni bloccanti: girano su un thread di lavoro). */
 object ImageProbe {
 
@@ -80,6 +100,24 @@ object ImageProbe {
    *   file vuoto, troncato nella testa o corrotto (E-M10, E-M12), `NOT_FOUND` se il media non c'e' piu'.
    */
   fun probe(bytes: ImageBytes): ImageFacts {
+    val head = readProbeHead(bytes)
+    val format = formatOf(head)
+    val (width, height) = readDecoderSize(bytes)
+    return headFacts(bytes, head, format, readSize = true).withDecoderSize(width, height)
+  }
+
+  /**
+   * Wave A2 (P0-3): la testa **senza** le misure di `ImageDecoder`: formato, orientamento da applicare, animazione. Le misure le da'
+   * poi la decodifica stessa (`ScreenImageDecoder.decodeProbing`, dall'ascoltatore della testa): un'apertura del media in meno per
+   * foto. Con [readSize] falso non si chiede la dimensione del file (per il telefono e' un'altra apertura del provider; nessuno la usa
+   * nella decodifica). Stessi errori di [probe]: `NOT_FOUND` (anche per un permesso ritirato), `DECODE_FAILED`, `UNSUPPORTED_FORMAT`.
+   */
+  fun probeHead(bytes: ImageBytes, readSize: Boolean = true): HeadFacts {
+    val head = readProbeHead(bytes)
+    return headFacts(bytes, head, formatOf(head), readSize)
+  }
+
+  private fun readProbeHead(bytes: ImageBytes): ByteArray {
     val head = try {
       bytes.openStream().use { stream ->
         // Pochi byte bastano a riconoscere il formato; solo HEIC, GIF e WebP hanno bisogno di una testa piu' lunga
@@ -89,23 +127,30 @@ object ImageProbe {
       }
     } catch (e: FileNotFoundException) {
       throw ImageFailureException(ImageFailure.NOT_FOUND, e)
+    } catch (e: SecurityException) {
+      // Wave A2: `ContentImageOrigin.open` non verifica piu' il file con una lettura di prova: un permesso ritirato si scopre qui.
+      throw ImageFailureException(ImageFailure.NOT_FOUND, e)
     } catch (e: IOException) {
       throw ImageFailureException(ImageFailure.DECODE_FAILED, e)
     }
     if (head.isEmpty()) throw ImageFailureException(ImageFailure.DECODE_FAILED)
+    return head
+  }
+
+  private fun formatOf(head: ByteArray): ImageFormat {
     val format = ImageSniffer.sniff(head)
     if (format == ImageFormat.UNKNOWN) throw ImageFailureException(ImageFailure.UNSUPPORTED_FORMAT)
+    return format
+  }
 
-    val (width, height) = readDecoderSize(bytes)
+  private fun headFacts(bytes: ImageBytes, head: ByteArray, format: ImageFormat, readSize: Boolean): HeadFacts {
     val container = format == ImageFormat.HEIF && ImageSniffer.hasContainerTransform(head)
     val exif = if (OrientationPolicy.needsExif(format, container)) readExifOrientation(bytes) else ExifOrientation.NORMAL
-    return ImageFacts(
+    return HeadFacts(
       format = format,
-      decoderWidth = width,
-      decoderHeight = height,
       manual = OrientationPolicy.manual(format, exif, container),
       animated = ImageSniffer.animatedSpec(head),
-      sizeBytes = bytes.sizeBytes,
+      sizeBytes = if (readSize) bytes.sizeBytes else null,
     )
   }
 

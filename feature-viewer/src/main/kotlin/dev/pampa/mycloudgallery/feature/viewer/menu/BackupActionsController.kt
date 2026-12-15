@@ -4,6 +4,7 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -44,8 +45,13 @@ class BackupActionsController(
   private var current: MediaId? = null
   private var job: Job? = null
 
-  /** Il viewer e' passato a [id] ([isVideo] dice se e' un video: un video non si ruota). null = nessun media. */
-  fun bind(id: MediaId?, isVideo: Boolean) {
+  /**
+   * Il viewer e' passato a [id] ([isVideo] dice se e' un video: un video non si ruota). null = nessun media.
+   *
+   * Wave A2 (P1-3): con [delayMillis] le letture del custode (versioni, rotazione) partono dopo quella pausa e un nuovo [bind] le annulla; il
+   * media corrente e le voci che non ne dipendono ("Condividi", ...) valgono da subito.
+   */
+  fun bind(id: MediaId?, isVideo: Boolean, delayMillis: Long = 0L) {
     job?.cancel()
     current = id
     if (id == null) {
@@ -56,6 +62,7 @@ class BackupActionsController(
     // finche' `canRotate`/`prefersEditorForRotate` non rispondono (M1: impedisce a HEIC/RAW di finire su EXIF).
     targetFlow.value = BackupMenuTarget(plan = null, isVideo = isVideo, rotatable = false)
     job = scope.launch {
+      if (delayMillis > 0L) delay(delayMillis)
       targetFlow.value = BackupMenuTarget(
         plan = actions.versionPlan(id),
         isVideo = isVideo,

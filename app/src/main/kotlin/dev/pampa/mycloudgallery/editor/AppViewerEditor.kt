@@ -40,8 +40,6 @@ import dev.pampa.mycloudgallery.core.model.MediaMetadata
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.model.MediaTrait
 import dev.pampa.mycloudgallery.core.model.MediaVersion
-import dev.pampa.mycloudgallery.core.model.QuickHash
-import dev.pampa.mycloudgallery.core.model.QuickHashAlgorithm
 import dev.pampa.mycloudgallery.core.model.Sha256
 import dev.pampa.mycloudgallery.core.model.VersionId
 import dev.pampa.mycloudgallery.feature.viewer.editor.PrepareEditResult
@@ -54,7 +52,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.security.MessageDigest
 import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -198,7 +195,7 @@ class AppViewerEditor(
     val isUltraHdr = hintUltraHdr ||
       (MediaTrait.ULTRA_HDR in currentMeta?.traits.orEmpty()) ||
       (MediaTrait.ULTRA_HDR in chosenMeta?.traits.orEmpty()) ||
-      (!needsBitmapFallback && detectGainmap(resolvedUri))
+      (!needsBitmapFallback && mayCarryGainmap(mime) && detectGainmap(resolvedUri))
 
     PrepareEditResult.Ready(
       PreparedEditTarget(
@@ -251,8 +248,10 @@ class AppViewerEditor(
         GalleryLog.w(TAG) { "EXIF di scatto non riscritto sul file esportato; applico i metadati del catalogo" }
       }
 
-      // 2. Impronte SHA-256 + QuickHash sui byte definitivi (con EXIF gia' scritto).
-      val digest = computeDigest(exportedFile)
+      // 2. I byte definitivi (EXIF gia' scritto) si leggono UNA sola volta, mentre vanno al MediaStore: lo SHA-256 lo calcola
+      // il writer sugli stessi byte che scrive (e ne verifica la lunghezza), il QuickHash nasce da testa e coda trasmesse.
+      val exportedSize = exportedFile.length()
+      val quickTap = QuickHashTap(exportedSize)
       val displayName = buildDisplayName(media, mimeType)
 
       // 3. Estrazione metadati freschi, preservando comunque data/luogo del genitore se la riscrittura EXIF non fosse riuscita.
@@ -262,24 +261,31 @@ class AppViewerEditor(
       // 4. Salvataggio atomico in `Pictures/MyCloud Gallery` (`IS_PENDING = 1` -> 1 sola transazione Room -> `IS_PENDING = 0`, A2).
       var createdVersionId: VersionId? = null
       val saveResult = phoneWriter.saveToPictures(
-        request = SaveRequest(displayName = displayName, mime = mimeType, size = digest.size),
+        request = SaveRequest(displayName = displayName, mime = mimeType, size = exportedSize),
         source = PhoneSaveSource { sink ->
+          quickTap.reset()
           FileInputStream(exportedFile).use { input ->
             val buf = ByteArray(COPY_BUF_BYTES)
             while (true) {
               val n = input.read(buf)
               if (n < 0) break
-              if (n > 0) sink(buf, n)
+              if (n > 0) {
+                quickTap.update(buf, n)
+                sink(buf, n)
+              }
             }
           }
         },
-        expectedSha256 = digest.sha256,
+        // Nessun secondo giro di SHA prima della copia: il file e' privato (`cacheDir/editor-tmp`) e non cambia sotto di noi.
+        expectedSha256 = null,
         beforePublish = { pending ->
+          if (pending.size != exportedSize) throw IOException("Copia di lunghezza inattesa.")
+          val quickHash = quickTap.result() ?: quickHashOfFile(exportedFile, exportedSize)
           val versionId = cat.addEditedVersionWithCopy(
             into = target.mediaId,
             parent = target.parentVersionId,
             sha256 = pending.sha256,
-            quickHash = digest.quickHash,
+            quickHash = quickHash,
             size = pending.size,
             location = pending.location,
             stamp = FileStamp(pending.size, System.currentTimeMillis()),
@@ -292,13 +298,11 @@ class AppViewerEditor(
         },
       )
 
-      val savedVersion = when (saveResult) {
-        is SaveResult.Saved -> createdVersionId ?: return@withContext SaveEditResult.Failed
-        SaveResult.Cancelled, is SaveResult.Failed -> return@withContext SaveEditResult.Failed
-      }
+      val savedCopy = (saveResult as? SaveResult.Saved)?.copy ?: return@withContext SaveEditResult.Failed
+      val savedVersion = createdVersionId ?: return@withContext SaveEditResult.Failed
 
       // 5. Se il backup 5B e' attivo e il media ha un percorso proprio sul NAS, prepara e pianifica subito il lavoro `VERSION`.
-      scheduleNasVersionUpload(target.mediaId, savedVersion, exportedFile, digest)
+      scheduleNasVersionUpload(target.mediaId, savedVersion, exportedFile, savedCopy.sha256, savedCopy.size)
 
       SaveEditResult.Saved(savedVersion)
     } catch (e: CancellationException) {
@@ -341,15 +345,20 @@ class AppViewerEditor(
     mediaId: MediaId,
     versionId: VersionId,
     exportedFile: File,
-    digest: FileDigest,
+    sha256: Sha256,
+    size: Long,
   ) {
     val fb = fiveB() ?: return
     if (!fb.editVersionReady(mediaId)) return
     val work = fb.staged.newWorkFile()
     try {
-      exportedFile.inputStream().use { input -> work.outputStream().use { out -> input.copyTo(out) } }
-      fb.staged.keep(work, digest.sha256, mediaId)
-      fb.planStaged(mediaId, versionId, digest.sha256, digest.size)
+      // Il file esportato e' privato e verrebbe cancellato subito dopo: si sposta (stesso volume interno, una rinomina) invece
+      // di ricopiarlo; su volumi diversi si ripiega sulla copia. I byte restano quelli appena pubblicati (stesso SHA-256).
+      if (!exportedFile.renameTo(work)) {
+        exportedFile.inputStream().use { input -> work.outputStream().use { out -> input.copyTo(out) } }
+      }
+      fb.staged.keep(work, sha256, mediaId)
+      fb.planStaged(mediaId, versionId, sha256, size)
     } catch (e: CancellationException) {
       work.delete()
       throw e
@@ -444,6 +453,9 @@ class AppViewerEditor(
   }
 
   private fun detectGainmap(uri: Uri): Boolean {
+    // Prima la scansione XMP (128 KiB, nessuna decodifica): basta per quasi tutti i JPEG Ultra HDR, anche sotto API 34 e per
+    // quelli scaricati dal NAS. La decodifica di prova della piattaforma resta per le gainmap senza XMP (HEIF/AVIF ISO 21496-1).
+    if (detectGainmapXmp(uri)) return true
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       val platformHas = try {
         val source = if (uri.scheme == "file") {
@@ -467,10 +479,9 @@ class AppViewerEditor(
       } catch (_: Exception) {
         false
       }
-      if (platformHas) return true
+      return platformHas
     }
-    // Funziona anche sotto API 34 e per JPEG/HEIF Ultra HDR scaricati dal NAS: cerca i marcatori XMP della gainmap.
-    return detectGainmapXmp(uri)
+    return false
   }
 
   private fun detectGainmapXmp(uri: Uri): Boolean {
@@ -609,55 +620,9 @@ class AppViewerEditor(
     return "${safeBase}_v${nextNum}.$ext"
   }
 
-  private class FileDigest(val sha256: Sha256, val quickHash: QuickHash, val size: Long)
-
-  private fun computeDigest(file: File): FileDigest {
-    val size = file.length()
-    val md = MessageDigest.getInstance("SHA-256")
-    val buf = ByteArray(COPY_BUF_BYTES)
-    val regions = QuickHashAlgorithm.regions(size)
-    val headLen = regions.firstOrNull()?.let { (it.last - it.first + 1L).toInt() } ?: 0
-    val head = ByteArray(headLen)
-    var headFilled = 0
-    FileInputStream(file).use { input ->
-      while (true) {
-        val n = input.read(buf)
-        if (n < 0) break
-        if (n > 0) {
-          md.update(buf, 0, n)
-          if (headFilled < head.size) {
-            val copy = minOf(n, head.size - headFilled)
-            System.arraycopy(buf, 0, head, headFilled, copy)
-            headFilled += copy
-          }
-        }
-      }
-    }
-    val tail = if (regions.size > 1) {
-      val tailRange = regions[1]
-      val tailLen = (tailRange.last - tailRange.first + 1L).toInt()
-      ByteArray(tailLen).also { out ->
-        java.io.RandomAccessFile(file, "r").use { raf ->
-          raf.seek(tailRange.first)
-          raf.readFully(out)
-        }
-      }
-    } else {
-      ByteArray(0)
-    }
-    val shaHex = md.digest().joinToString("") { "%02x".format(it) }
-    val quick = QuickHashAlgorithm.compute(size, head.copyOf(headFilled), tail)
-    return FileDigest(
-      sha256 = Sha256(shaHex),
-      quickHash = quick,
-      size = size,
-    )
-  }
-
   companion object {
     private const val TAG = "AppViewerEditor"
     private const val COPY_BUF_BYTES = 64 * 1024
-    private const val QUICK_WINDOW = 64 * 1024
     private const val MAX_EDITOR_FALLBACK_SIDE = 4096
     private const val GAINMAP_SCAN_BYTES = 128 * 1024
     private const val MAX_CR3_EXIF_SCAN_BYTES = 8L * 1024 * 1024

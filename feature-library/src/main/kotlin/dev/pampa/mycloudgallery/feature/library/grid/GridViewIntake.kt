@@ -12,7 +12,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * ognuna costa alla griglia i quattro layout (100 mila righe ciascuno, fuori dal thread principale) e, prima di H3, un `requestScrollToItem` che
  * fermava lo slancio (vedi [MediaGridState.holdsDataChange]).
  *
- * Qui le viste si **dosano**: a griglia ferma entrano subito, come prima; mentre l'utente scorre (dito o slancio) ne entra al piu' una ogni
+ * Qui le viste si **dosano**: a griglia ferma entrano subito, come prima; mentre la griglia si muove (dito, slancio, scorrimento rapido, pinch) ne entra al piu' una ogni
  * [doseMillis], sempre l'ultima arrivata (le intermedie non servono a nessuno). Appena la griglia si ferma entra l'ultima. Chi produce i dati non
  * cambia (e' di HR): cambia solo quanto spesso la griglia li prende.
  *
@@ -27,10 +27,12 @@ suspend fun MediaGridState.followViews(
   var lastApplied = now()
   views.collectLatest { next ->
     if (next === view) return@collectLatest
-    if (listState.isScrollInProgress) {
+    // Wave A1: "si muove" e' [MediaGridState.inMotion] (dito, slancio, scorrimento rapido, pinch), non solo lo scorrimento della lista: anche
+    // la maniglia dello scorrimento rapido e il pinch dosano le viste.
+    if (inMotion) {
       // La scadenza e' fissa (dall'ultima vista entrata), non ricomincia a ogni vista nuova: durante una raffica ne entra comunque una ogni tanto.
       val wait = doseMillis - (now() - lastApplied)
-      if (wait > 0) withTimeoutOrNull(wait) { snapshotFlow { listState.isScrollInProgress }.first { !it } }
+      if (wait > 0) withTimeoutOrNull(wait) { snapshotFlow { inMotion }.first { !it } }
     }
     view = next
     lastApplied = now()

@@ -83,21 +83,26 @@ class GalleryAdaptivePolarityTest {
   private fun pairsAfterChange(dark: Boolean, from: Color, to: Color): List<Shown> {
     val content = FlatContent(from)
     val shown = mutableListOf<Shown>()
+    var latest: GalleryChromeStyle? = null
     composeRule.setContent {
       MyCloudGalleryTheme(settings = EngineSettings(themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT)) {
         val style = rememberAdaptiveChromeStyle(content, Bounds, veil = null)
-        SideEffect { shown += Shown(style.ink, style.tint.overlay) }
+        SideEffect { latest = style }
       }
     }
     composeRule.waitForIdle()
     composeRule.mainClock.autoAdvance = false
     composeRule.runOnIdle {
       shown.clear()
+      latest = null
       content.color = to
     }
+    // Wave A1: l'opacita' della molla non passa piu' dalla composizione (la legge il vetro del pezzo, `shownTint`): si campiona la coppia
+    // mostrata a ogni fotogramma, quella che il vetro disegna.
     repeat(Frames) {
       composeRule.mainClock.advanceTimeByFrame()
       composeRule.waitForIdle()
+      composeRule.runOnIdle { latest?.let { shown += Shown(it.ink, it.shownTint().overlay) } }
     }
     return shown.toList()
   }

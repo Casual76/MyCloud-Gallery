@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,8 +19,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
@@ -53,37 +50,29 @@ const val SHOT_PHONE_QUALIFIERS = "w360dp-h780dp-xhdpi"
 const val LARGE_TEXT = 1.3f
 
 /**
- * Wave 3 (Cantiere 8, punto 5): le pagine del backup sono `FluidScreen`, e la barra in alto e' dell'engine. I suoi controlli stanno nella riga dei
- * tasti, alta 46 dp: «Indietro» (`FluidBackButton`) e le azioni della barra (`FluidTopBarActions`, per esempio «Impostazioni del backup») hanno il
- * riquadro del tocco da 48 dp, ma la riga lo stringe a 46 **in altezza**; «Torna all'inizio» (il tocco sulla barra) arriva a 48 uscendo di 1 dp sopra e
- * sotto la riga, e sullo schermo ne misura 47 (la riga lo taglia), largo quanto la barra. E' un limite dell'engine, dichiarato come la capsula della rete
- * da 44 dp (`CollectionsConnectionCapsuleTest`) e la stessa barra in `SharingScreenTest`: TODO(R38, MG-12), all'engine si chiede la riga da 48 dp.
+ * Wave 3 (Cantiere 8, punto 5): le pagine del backup sono `FluidScreen`, e la barra in alto e' dell'engine. Il nome del suo bersaglio «Torna
+ * all'inizio» (il tocco sulla riga dei tasti, largo quanto la barra): le prove lo riconoscono per la larghezza, non per un'eccezione.
  *
- * Revisione della Wave 3 (M10): l'eccezione e' la piu' stretta possibile. Vale **solo** per un controllo che sta tutto dentro la riga della barra
- * ([isEngineBarControl]: i bordi dei nodi «Torna all'inizio» della scena), **solo per l'altezza** (la larghezza resta 48 dp) e con la soglia **fissa**
- * di [ENGINE_BAR_ROW_MIN_HEIGHT], non letta dall'engine: se l'engine stringe ancora la riga, le prove se ne accorgono. Un «Indietro» fuori dalla riga,
- * e ogni controllo delle pagine (che sono nostri), restano a 48 dp.
+ * Wave A4: con Fluid Engine 4.0 R38 (MG-10: «Indietro» e le azioni della barra non dichiarata hanno l'area di tocco da 48 dp, che esce di 1 dp sopra
+ * e sotto la riga da 46; MG-12: la capsula della rete a 48 dp) l'eccezione delle prove per la riga della barra (46 dp in altezza) non c'e' piu': ogni
+ * controllo, dentro o fuori dalla barra, e' alto e largo almeno 48 dp.
  */
 internal const val ENGINE_BAR_ROW: String = "Torna all'inizio"
 
-/** L'altezza minima che le prove accettano per un controllo dentro la riga della barra dell'engine: fissa (TODO(R38, MG-12)). */
-internal val ENGINE_BAR_ROW_MIN_HEIGHT: Dp = 46.dp
-
-/**
- * Se il controllo con i bordi [bounds] sta tutto dentro la riga della barra dell'engine ([barRows], i bordi dei nodi «Torna all'inizio» della scena;
- * 1 px di tolleranza). La riga stessa ci sta (sono i suoi bordi). Nessuna eccezione per nome.
- */
-internal fun isEngineBarControl(bounds: Rect, barRows: List<Rect>): Boolean =
-  barRows.any { row ->
-    bounds.left >= row.left - 1f && bounds.top >= row.top - 1f && bounds.right <= row.right + 1f && bounds.bottom <= row.bottom + 1f
-  }
-
-/** L'altezza minima, in px: 48 dp, o [ENGINE_BAR_ROW_MIN_HEIGHT] per un controllo dentro la riga della barra (vedi [ENGINE_BAR_ROW]). */
-internal fun Density.minHeightPx(engineBar: Boolean): Float =
-  (if (engineBar) ENGINE_BAR_ROW_MIN_HEIGHT else GalleryDimens.MinTouchTarget).toPx()
+/** L'altezza minima, in px: 48 dp per ogni controllo, anche nella riga della barra dell'engine (R38, MG-10). */
+internal fun Density.minHeightPx(): Float = GalleryDimens.MinTouchTarget.toPx()
 
 /** La larghezza minima, in px: sempre 48 dp, anche nella barra dell'engine. */
 internal fun Density.minWidthPx(): Float = GalleryDimens.MinTouchTarget.toPx()
+
+/**
+ * Wave A4 (R38, MG-10): l'altezza reale del bersaglio, in px. In Robolectric senza status bar (`statusBars = 0`), la riga da 48 dp della barra di
+ * `FluidScreen` esce di 1 dp sopra il bordo `y = 0` (`positionInRoot.y < 0`) e `boundsInRoot` la taglia a 47 dp (94 px), mentre la misura vera
+ * (`size.height`) e' 48 dp (96 px). Quando il nodo e' davvero sul bordo alto con `positionInRoot.y < 0`, si misura `size.height`; altrove resta
+ * `boundsInRoot.height`.
+ */
+internal fun SemanticsNode.targetHeightPx(): Float =
+  if (boundsInRoot.top == 0f && positionInRoot.y < 0f) size.height.toFloat() else boundsInRoot.height
 
 /** Registra a mano l'activity vuota di Compose (non e' nel manifest di un modulo libreria). */
 class RegisterComponentActivity : TestWatcher() {
@@ -141,9 +130,6 @@ abstract class BackupComposeBase {
     composeRule.runOnIdle { fontScale.value = value }
     composeRule.waitForIdle()
   }
-
-  /** I bordi della riga dei tasti della barra dell'engine (il nodo «Torna all'inizio»), se la scena ne ha una. */
-  protected fun engineBarRows(): List<Rect> = clickable().filter { it.name() == ENGINE_BAR_ROW }.map { it.boundsInRoot }
 
   /** Ogni nodo toccabile sullo schermo (con un'azione di tocco e dimensioni). */
   protected fun clickable(): List<SemanticsNode> =

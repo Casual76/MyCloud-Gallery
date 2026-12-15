@@ -54,10 +54,18 @@ class CatalogTextRowStore(private val catalog: suspend () -> MediaCatalog?) : Te
   override suspend fun vocabularyPage(after: String, limit: Int): List<VocabularyWord> =
     catalog()?.aiIndex?.vocabularyPage(after, limit).orEmpty()
 
-  /** Revisione A (R1): l'indice locale si ricostruisce da capo (testo e vocabolario via). */
+  /** Revisione A (R1) + B6: l'indice locale si ricostruisce da capo (testo e vocabolario via). Senza catalogo fallisce chiuso (mai togliere `reset-pending`). */
   override suspend fun clear() {
-    catalog()?.aiIndex?.clearTexts()
+    val index = catalog()?.aiIndex ?: throw IOException("Catalogo del testo non disponibile.")
+    index.clearTexts()
   }
+
+  /** Wave A4: le parole del vocabolario che cominciano con [prefix] (l'FTS4 non si interroga: il vocabolario ha l'indice per prefisso). */
+  override suspend fun completeWords(prefix: String, limit: Int): List<String> =
+    catalog()?.aiIndex?.completeWords(prefix, limit)?.map { it.word }.orEmpty()
+
+  /** Wave A4: quante righe di testo letto (tutte le ricette); null senza catalogo (l'indice allora riallinea tutto, per prudenza). */
+  override suspend fun count(): Int? = catalog()?.aiIndex?.countTexts(minRecipe = 0)
 }
 
 /** Le chiavi di contenuto delle celle, a pagine (P1: `cellContentKeys`, `cellContentKeysOf`). */

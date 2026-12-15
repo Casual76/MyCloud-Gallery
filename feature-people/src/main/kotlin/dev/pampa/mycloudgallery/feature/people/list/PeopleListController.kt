@@ -8,12 +8,15 @@ import dev.pampa.mycloudgallery.feature.people.contract.PeopleListState
 import dev.pampa.mycloudgallery.feature.people.contract.PeopleListUi
 import dev.pampa.mycloudgallery.feature.people.contract.PeopleMessage
 import dev.pampa.mycloudgallery.feature.people.sheets.MergeFlow
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -30,6 +33,11 @@ import kotlinx.coroutines.flow.update
 class PeopleListController(
   private val people: People,
   private val scope: CoroutineScope,
+  /**
+   * Wave A4 (Audit P4 3.1): dove si calcolano le proposte (archivio cifrato, raggruppamento O(P^2)): in produzione `Dispatchers.Default`, mai il thread
+   * principale. Di serie il contesto di [scope] (le prove, deterministiche).
+   */
+  private val compute: CoroutineContext = EmptyCoroutineContext,
 ) {
   private val selecting = MutableStateFlow(false)
   private val selected = MutableStateFlow<Set<PersonId>>(emptySet())
@@ -51,6 +59,7 @@ class PeopleListController(
   /** Le proposte di adesso: si rifanno a ogni cambio della lista e a ogni voce scritta da qui. */
   private val proposals: StateFlow<List<MergeProposal>> = combine(people.list, written) { _, _ -> }
     .mapLatest { people.proposals() }
+    .flowOn(compute)
     .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
   /** Cio' che si legge dalle persone, la selezione e i fogli: due passi perche' `combine` tipato arriva a cinque flussi. */

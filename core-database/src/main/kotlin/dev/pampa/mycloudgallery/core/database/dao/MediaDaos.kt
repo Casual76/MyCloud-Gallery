@@ -61,6 +61,11 @@ interface MediaDao {
   @Query("SELECT * FROM media WHERE media_id = :mediaId")
   suspend fun graph(mediaId: String): MediaGraph?
 
+  /** Wave A3 (5.2): i grafi di [mediaIds] (al piu' 500) in una lettura: Room carica versioni, posizioni e metadati con un `IN` per relazione. */
+  @Transaction
+  @Query("SELECT * FROM media WHERE media_id IN (:mediaIds)")
+  suspend fun graphs(mediaIds: List<String>): List<MediaGraph>
+
   /** Il grafo di un media che si aggiorna da solo (pannello info, viewer). */
   @Transaction
   @Query("SELECT * FROM media WHERE media_id = :mediaId")
@@ -248,10 +253,14 @@ interface LocationDao {
   /**
    * Pacchetto F (FS-1): le posizioni del telefono di un volume, presenti e assenti (non le non raggiungibili), con le sole colonne del
    * confronto degli `_ID` con il MediaStore: chi manca, chi ha un `_ID` di un'altra versione, chi e' assente e ricompare. Solo lettura.
+   *
+   * Wave A3 (P0-3): **senza** la revisione dell'osservazione (`observation_revision` vale 0). Prima una sottoquery correlata su `catalog_meta`
+   * per ognuna delle decine di migliaia di righe, a ogni confronto; la revisione serve solo a chi si segna assente, e si legge a lotti per
+   * quelle (`CatalogMetaDao.getAll`) prima della prova.
    */
   @Query(
     "SELECT location_key, state, media_store_id, media_store_version, relative_path, display_name, last_seen_at, " +
-      "COALESCE((SELECT value FROM catalog_meta WHERE `key` = 'phone_observation_revision:' || location_key), 0) AS observation_revision FROM media_location " +
+      "0 AS observation_revision FROM media_location " +
       "WHERE location_type = 'phone' AND volume = :volume AND state IN ('present', 'absent')",
   )
   suspend fun phonePositionsOnVolume(volume: String): List<PhonePositionRow>

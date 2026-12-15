@@ -27,6 +27,7 @@ import dev.pampa.mycloudgallery.feature.diagnostics.connection.toItems
 import dev.pampa.mycloudgallery.feature.diagnostics.export.DiagnosticsExporter
 import dev.pampa.mycloudgallery.feature.diagnostics.export.ExportDocument
 import dev.pampa.mycloudgallery.feature.diagnostics.export.ExportEnvironment
+import dev.pampa.mycloudgallery.feature.diagnostics.feedback.ProblemReport
 import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -121,13 +122,21 @@ class DiagnosticsViewModel @Inject constructor(
   credentials: NasCredentialSource,
   inputSource: Optional<@JvmSuppressWildcards ConnectionTestInputSource>,
   private val vpn: VpnController,
+  /** Wave A4: la lettura dei contributori e l'esportazione girano su `default`, mai sul thread principale (Hilt la lega da `:app`; i test passano la loro). */
+  private val dispatchers: DispatcherProvider = DefaultDispatcherProvider,
 ) : ViewModel() {
 
   private val aggregator = DiagnosticsAggregator(contributors, log)
   private val testRunner = ConnectionTestRunner(connectionTester, breaker, credentials, inputSource.orElse(null))
 
+  // Scritti sul thread principale; [reportDocument] li legge da un altro thread (quando parte «Segnala un problema»).
+  @Volatile
   private var snapshot: DiagnosticsSnapshot = DiagnosticsSnapshot.EMPTY
+
+  @Volatile
   private var testState: ConnectionTestUiState = ConnectionTestUiState.Idle
+
+  @Volatile
   private var loading = true
   private var saveResult: SaveResult? = null
 
@@ -135,10 +144,20 @@ class DiagnosticsViewModel @Inject constructor(
    * Revisione 2, F15: il documento dell'anteprima, **fermo** da quando si apre la pagina dell'esportazione a quando si
    * chiude. Un test di connessione che finisce o una rilettura nel frattempo non cambiano ne' l'anteprima ne' il file:
    * si salva esattamente quello che l'utente ha visto.
+   *
+   * Wave A4: si scrive **solo allora** (prima l'esportazione intera si riscriveva e si ricontrollava sul thread principale a ogni lettura, a ogni passo del
+   * test di connessione), su `default`, dallo stato fotografato all'apertura. Null finche' la pagina e' chiusa o non c'e' ancora niente da esportare.
    */
-  private var frozen: ExportDocument? = null
+  private var frozen: Rendered? = null
+
+  /** La pagina dell'esportazione e' aperta ([freezeExport] .. [clearSaveResult]). */
+  private var exportOpen = false
   private var refreshJob: Job? = null
   private var testJob: Job? = null
+  private var renderJob: Job? = null
+
+  /** Wave A4: la sezione di «Segnala un problema», scritta solo quando parte una segnalazione ([ProblemReport.source]). */
+  internal val reportSource: () -> ExportDocument? = { reportDocument() }
 
   private val mutableState = MutableStateFlow(DiagnosticsUiState(loading = true, sections = emptyMap(), recentEvents = 0))
   val state: StateFlow<DiagnosticsUiState> = mutableState.asStateFlow()
@@ -153,9 +172,12 @@ class DiagnosticsViewModel @Inject constructor(
     loading = true
     publish()
     refreshJob = viewModelScope.launch {
-      snapshot = aggregator.collect()
+      // Wave A4: i contributori (file, database, conti) fuori dal thread principale.
+      snapshot = withContext(dispatchers.default) { aggregator.collect() }
       loading = false
       publish()
+      // Aperta prima che ci fosse una lettura, l'anteprima arriva adesso (come prima: seguiva lo stato finche' era vuota).
+      ensureExport()
     }
   }
 
@@ -174,6 +196,7 @@ class DiagnosticsViewModel @Inject constructor(
       }
       testState = ConnectionTestUiState.Finished(outcome)
       publish()
+      ensureExport()
     }
   }
 
@@ -185,50 +208,82 @@ class DiagnosticsViewModel @Inject constructor(
    * se per qualunque motivo non rispettasse la grammatica, non si scrive niente.
    */
   fun saveExport(uri: Uri, sink: ExportSink) {
-    val document = frozen ?: mutableState.value.export ?: return
+    val shown = frozen?.document
+    // Senza la pagina aperta (non succede dall'interfaccia) si scrive adesso, dallo stato di adesso.
+    val captured = if (shown == null) capture() else null
     viewModelScope.launch {
-      val ok = DiagnosticsExporter.conforms(document.text) && sink.write(uri, document.text)
+      val document = shown ?: captured?.let { withContext(dispatchers.default) { render(it) }.document } ?: return@launch
+      val ok = withContext(dispatchers.default) { DiagnosticsExporter.conforms(document.text) } && sink.write(uri, document.text)
       saveResult = if (ok) SaveResult.SAVED else SaveResult.FAILED
       publish()
     }
   }
 
-  /** All'apertura della pagina dell'esportazione: da qui l'anteprima (e il file) non cambiano piu'. */
+  /** All'apertura della pagina dell'esportazione: da qui l'anteprima (e il file) non cambiano piu'. Wave A4: si scrive adesso, su `default`. */
   fun freezeExport() {
-    frozen = mutableState.value.export
-    publish()
+    exportOpen = true
+    ensureExport()
   }
 
   /** Dimentica l'esito dell'ultimo salvataggio e sblocca l'anteprima (alla chiusura della pagina dell'esportazione). */
   fun clearSaveResult() {
     saveResult = null
+    exportOpen = false
     frozen = null
+    renderJob?.cancel()
+    renderJob = null
     publish()
+  }
+
+  /** Wave A4: scrive l'anteprima se la pagina e' aperta, non ce n'e' ancora una e c'e' qualcosa da esportare; lo stato si fotografa qui, sul thread principale. */
+  private fun ensureExport() {
+    if (!exportOpen || frozen != null || renderJob?.isActive == true) return
+    val captured = capture() ?: return
+    renderJob = viewModelScope.launch {
+      val rendered = withContext(dispatchers.default) { render(captured) }
+      if (!exportOpen) return@launch
+      frozen = rendered
+      publish()
+    }
+  }
+
+  /**
+   * Wave A4: la sezione di «Segnala un problema» per lo stato di adesso, scritta solo quando parte una segnalazione (in sottofondo, dal foglio dell'engine);
+   * null prima della prima lettura o se il controllo di grammatica la rifiuta.
+   */
+  internal fun reportDocument(): ExportDocument? = frozen?.document ?: capture()?.let { render(it).document }
+
+  /** Lo stato da esportare, fotografato adesso; null prima della prima lettura (un file vuoto in anteprima sarebbe fuorviante). */
+  private fun capture(): DiagnosticsSnapshot? {
+    val current = snapshot
+    if (loading && current === DiagnosticsSnapshot.EMPTY) return null
+    return DiagnosticsSnapshot(mergeTest(current.sections), current.recentEvents, current.unavailable)
+  }
+
+  private fun render(captured: DiagnosticsSnapshot): Rendered = try {
+    Rendered(DiagnosticsExporter.render(captured, ExportEnvironment(sdkInt = Build.VERSION.SDK_INT)), refused = false)
+  } catch (_: IllegalStateException) {
+    Rendered(null, refused = true)
+  }
+
+  /** Un'esportazione scritta, o rifiutata dal controllo di grammatica. */
+  private class Rendered(val document: ExportDocument?, val refused: Boolean)
+
+  override fun onCleared() {
+    ProblemReport.release(reportSource)
+    super.onCleared()
   }
 
   private fun publish() {
     val merged = mergeTest(snapshot.sections)
-    var document: ExportDocument? = null
-    var refused = false
-    // Prima della prima lettura non c'e' niente da esportare (e un file vuoto in anteprima sarebbe fuorviante).
-    if (!(loading && snapshot === DiagnosticsSnapshot.EMPTY)) {
-      try {
-        document = DiagnosticsExporter.render(
-          DiagnosticsSnapshot(merged, snapshot.recentEvents, snapshot.unavailable),
-          ExportEnvironment(sdkInt = Build.VERSION.SDK_INT),
-        )
-      } catch (_: IllegalStateException) {
-        refused = true
-      }
-    }
     mutableState.update {
       DiagnosticsUiState(
         loading = loading,
         sections = merged,
         recentEvents = snapshot.recentEvents,
         connectionTest = testState,
-        export = frozen ?: document,
-        exportRefused = frozen == null && refused,
+        export = frozen?.document,
+        exportRefused = frozen?.refused == true,
         saveResult = saveResult,
         wireGuardAvailable = vpn.openWireGuardIntent() != null,
       )

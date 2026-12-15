@@ -26,6 +26,7 @@ import dev.pampa.mycloudgallery.feature.memories.ui.FinalFilter
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoryNames
 import java.util.Optional
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 
 // LE PORTE DELLE SCHERMATE DEI RICORDI PER DAGGER (Fase 9, P9; D7 della Fase 2: @HiltViewModel; docs/fase9-progetto.md §1.4). Tutte **opzionali**, tranne la maschera
 // dei Nascosti (R3, 31/10: il filtro finale non puo' tornare muto in silenzio, quindi la chiede senza `Optional` e Hilt la deve avere):
@@ -53,7 +54,7 @@ class MemoriesDependencies @Inject constructor(
   val names: MemoryNames = MemoryNames(this.people, places.orElse(NoMemoryPlaceNames))
 
   /** Il filtro finale dei Nascosti: la maschera c'e' sempre (un legame che manca e' un errore di compilazione, non un filtro muto). */
-  val filter: FinalFilter = FinalFilter(mask)
+  val filter: FinalFilter = FinalFilter(mask, compute = Dispatchers.Default)
   val notify: NotifySettings = notify.orElseGet { SessionNotifySettings() }
   val access: NotificationAccess = access.orElse(UnboundNotificationAccess)
   val musicSettings: MusicSettings = musicSettings.orElseGet { SessionMusicSettings() }

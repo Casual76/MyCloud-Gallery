@@ -19,6 +19,11 @@ internal class TypoIndex {
   private val words = ArrayList<String>()
   private val docs = ArrayList<Int>()
   private val known = HashMap<String, Int>()
+
+  /**
+   * Per impronta, gli id delle parole. Wave A4 (Audit P4 1.6): ogni elenco cresce **raddoppiando** (prima `old + id` copiava l'elenco a ogni parola:
+   * O(k^2) sulle impronte comuni): `[0]` e' quanti id ci sono, poi gli id; la capacita' e' la lunghezza meno uno.
+   */
   private val variants = HashMap<Int, IntArray>()
 
   val size: Int get() = words.size
@@ -51,7 +56,7 @@ internal class TypoIndex {
     probes += first
     if (max == 2) first.forEach { probes += deletes(it) }
     val found = HashSet<Int>()
-    for (p in probes) variants[p.hashCode()]?.let { ids -> ids.forEach { found += it } }
+    for (p in probes) variants[p.hashCode()]?.let { ids -> for (i in 1..ids[0]) found += ids[i] }
     return found.asSequence().map { it to words[it] }.filter { (_, w) -> w != word }
       .map { (id, w) -> Triple(w, distance(word, w), docs[id]) }
       .filter { it.second <= max }
@@ -62,10 +67,14 @@ internal class TypoIndex {
   private fun put(hash: Int, id: Int) {
     val old = variants[hash]
     if (old == null) {
-      variants[hash] = intArrayOf(id)
-    } else if (old.last() != id) {
-      variants[hash] = old + id
+      variants[hash] = intArrayOf(1, id)
+      return
     }
+    val count = old[0]
+    if (old[count] == id) return
+    val list = if (count + 1 < old.size) old else old.copyOf(1 + count * 2).also { variants[hash] = it }
+    list[count + 1] = id
+    list[0] = count + 1
   }
 
   private fun deletes(w: String): Set<String> = (w.indices).mapTo(HashSet()) { w.removeRange(it, it + 1) }
@@ -146,9 +155,19 @@ internal class TextSearch(private val store: TextRowStore, private val maxWords:
     val counts = store.wordCounts(wanted)
     val unknown = wanted.filter { (counts[it] ?: 0) == 0 }
     if (unknown.isEmpty()) return TextHits(wanted.size, exactHits, exactHits, phraseKeys, emptyList(), emptyList())
-    val fixes = vocabulary { typos -> unknown.associateWith { typos.corrections(it) } }
-    if (fixes.values.all { it.isEmpty() }) return TextHits(wanted.size, exactHits, exactHits, phraseKeys, emptyList(), emptyList())
-    val loose = store.matches(wanted.map { w -> listOf(w) + fixes[w].orEmpty() }).hits
+    // Wave A4 (Audit P4 1.6): prima il **prefisso** (una parola ancora a meta' mentre si scrive: «spiagg»): le parole del vocabolario che cominciano cosi'
+    // valgono come le parole con un refuso (punteggio "almeno meta'"), senza avviso di correzione. Solo le parole che il prefisso non trova passano
+    // all'indice dei refusi, che si costruisce (50.000 parole in memoria) solo se serve davvero.
+    val prefixed = HashMap<String, List<String>>()
+    for (w in unknown) {
+      if (w.length < MIN_PREFIX) continue
+      val words = store.completeWords(w, PREFIX_WORDS).filter { it != w && it.startsWith(w) }
+      if (words.isNotEmpty()) prefixed[w] = words
+    }
+    val stillUnknown = unknown.filter { it !in prefixed }
+    val fixes = if (stillUnknown.isEmpty()) emptyMap() else vocabulary { typos -> stillUnknown.associateWith { typos.corrections(it) } }
+    if (prefixed.isEmpty() && fixes.values.all { it.isEmpty() }) return TextHits(wanted.size, exactHits, exactHits, phraseKeys, emptyList(), emptyList())
+    val loose = store.matches(wanted.map { w -> listOf(w) + prefixed[w].orEmpty() + fixes[w].orEmpty() }).hits
     val corrections = fixes.flatMap { (w, list) -> list.map { c -> "$w>$c" to store.matches(listOf(listOf(c))).all } }
     val corrected = fixes.flatMap { (w, list) -> list.map { w to it } }
     return TextHits(wanted.size, exactHits, loose, phraseKeys, corrections, corrected)
@@ -187,6 +206,12 @@ internal class TextSearch(private val store: TextRowStore, private val maxWords:
   companion object {
     private const val MAX_TERMS = 16
     private const val VOCABULARY_PAGE = 2_000
+
+    /** Wave A4: un prefisso si prova da tante lettere in su (piu' corto troverebbe mezzo vocabolario). */
+    const val MIN_PREFIX: Int = 3
+
+    /** Wave A4: al piu' tante parole del vocabolario per un prefisso. */
+    const val PREFIX_WORDS: Int = 16
 
     /** R3: parole al piu' nel vocabolario dei refusi in memoria (circa 30 MB). */
     const val MAX_WORDS: Int = 50_000

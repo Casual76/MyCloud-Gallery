@@ -19,6 +19,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidExpandableSearch
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
+import dev.antigravity.fluidengine.ui.fluid.fluidGlassGroupsIndexed
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.LocationSearching
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
@@ -109,14 +110,8 @@ private fun LazyListScope.catalogPage(ui: RegionsUi, handlers: RegionsHandlers) 
   item(key = "intro") { FluidSectionFootnote(text = stringResource(R.string.regions_intro)) }
   if (ui.downloaded.isNotEmpty()) {
     item(key = "header-downloaded") { GallerySectionHeader(title = stringResource(R.string.regions_header_downloaded)) }
-    item(key = "downloaded") {
-      FluidListGroup {
-        ui.downloaded.forEachIndexed { index, state ->
-          if (index > 0) FluidListDivider()
-          DownloadedRow(state, handlers)
-        }
-      }
-    }
+    // Wave A4: pannelli di vetro da al piu' 8 righe (un item della lista ciascuno), non un pannello solo con tutte le zone composte nello stesso fotogramma.
+    fluidGlassGroupsIndexed(items = ui.downloaded, key = "downloaded") { _, state -> DownloadedRow(state, handlers) }
     val running = ui.downloaded.firstOrNull { it.status == RegionStatus.DOWNLOADING }
     if (running != null) item(key = "progress") { DownloadProgress(running) }
     item(key = "total") { Total(ui.usedBytes) }
@@ -134,9 +129,9 @@ private fun LazyListScope.catalogPage(ui: RegionsUi, handlers: RegionsHandlers) 
     }
   }
   item(key = "header-italian") { GallerySectionHeader(title = stringResource(R.string.regions_header_italian)) }
-  item(key = "italian") { OfferGroup(ui.italian, handlers) }
+  offerGroups(ui.italian, key = "italian", handlers = handlers)
   item(key = "header-countries") { GallerySectionHeader(title = stringResource(R.string.regions_header_countries)) }
-  item(key = "countries") { OfferGroup(ui.countries, handlers) }
+  offerGroups(ui.countries, key = "countries", handlers = handlers)
   item(key = "bottom") { Box(Modifier.padding(bottom = MapDimens.ListBottom)) }
 }
 
@@ -207,21 +202,21 @@ private fun downloadedText(resources: Resources, state: RegionState) = when (sta
     if (state.stop == null || state.stop == RegionStop.INTERRUPTED || state.stop == RegionStop.NETWORK) FluidIcons.HourglassTop else FluidIcons.Filled.Pause
 }
 
+/** Wave A4: le offerte (venti regioni, decine di paesi) in pannelli di vetro da al piu' 8 righe: un pannello entra nel fotogramma solo quando arriva a schermo. */
+private fun LazyListScope.offerGroups(offers: List<RegionOffer>, key: String, handlers: RegionsHandlers) {
+  fluidGlassGroupsIndexed(items = offers, key = key) { _, offer -> OfferRow(offer, handlers) }
+}
+
 @Composable
-private fun OfferGroup(offers: List<RegionOffer>, handlers: RegionsHandlers) {
+private fun OfferRow(offer: RegionOffer, handlers: RegionsHandlers) {
   val resources = LocalContext.current.resources
-  FluidListGroup {
-    offers.forEachIndexed { index, offer ->
-      if (index > 0) FluidListDivider()
-      FluidListRow(
-        title = RegionText.title(resources, offer.spec),
-        subtitle = offerSubtitle(resources, offer),
-        tone = if (offer.present != null) FluidTone.Success else FluidTone.Neutral,
-        leading = { Icon(imageVector = if (offer.present != null) FluidIcons.Filled.CheckCircle else FluidIcons.CloudDownload, contentDescription = null) },
-        onClick = { handlers.onCatalog(offer.spec) },
-      )
-    }
-  }
+  FluidListRow(
+    title = RegionText.title(resources, offer.spec),
+    subtitle = offerSubtitle(resources, offer),
+    tone = if (offer.present != null) FluidTone.Success else FluidTone.Neutral,
+    leading = { Icon(imageVector = if (offer.present != null) FluidIcons.Filled.CheckCircle else FluidIcons.CloudDownload, contentDescription = null) },
+    onClick = { handlers.onCatalog(offer.spec) },
+  )
 }
 
 private fun offerSubtitle(resources: Resources, offer: RegionOffer): String {

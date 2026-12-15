@@ -100,6 +100,13 @@ internal class Mcgp1 private constructor(
     return text(offNames + offset, u8(recordAt(index) + 16))
   }
 
+  /** Wave A4, per i test: il confronto senza copie di [searchNames] sul nome del luogo [index] (nella cella [cell]). */
+  internal fun nameOfStartsWith(index: Int, cell: Int, folded: String, wordStart: Boolean): Boolean {
+    var offset = i32(offCellName + cell * 4)
+    for (j in cellFirst(cell) until index) offset += u8(recordAt(j) + 16)
+    return nameStartsWith(offNames + offset, u8(recordAt(index) + 16), folded, wordStart)
+  }
+
   /** La cella (indice nella tabella delle celle) che contiene il luogo [index]. */
   fun cellOfRecord(index: Int): Int {
     var lo = 0
@@ -173,21 +180,69 @@ internal class Mcgp1 private constructor(
     return best
   }
 
-  /** Il nome (in UTF-8, [length] byte da [at]) comincia per [folded]? Con [wordStart] anche una sua parola (dopo uno spazio, un trattino o un apostrofo). */
+  /**
+   * Il nome (in UTF-8, [length] byte da [at]) comincia per [folded]? Con [wordStart] anche una sua parola (dopo uno spazio, un trattino o un apostrofo).
+   * Wave A4: confronta i byte UTF-8 **dentro il buffer**, un carattere alla volta, senza copiarli in un `ByteArray` ne' farne una `String` (la ricerca scorre tutti i nomi
+   * del file a ogni lettera scritta): stesse risposte del confronto sulla `String` decodificata, zero allocazioni per nome.
+   */
   private fun nameStartsWith(at: Int, length: Int, folded: String, wordStart: Boolean): Boolean {
-    val text = text(at, length)
-    if (!wordStart) return foldedStartsWith(text, 0, folded)
-    for (i in 1 until text.length) {
-      val previous = text[i - 1]
-      if ((previous == ' ' || previous == '-' || previous == '\'' || previous == '’') && foldedStartsWith(text, i, folded)) return true
+    val end = at + length
+    if (!wordStart) return utf8StartsWith(at, end, folded)
+    var p = at
+    while (p < end) {
+      val packed = utf8At(p, end)
+      p += packed ushr UTF8_LENGTH_SHIFT
+      val cp = packed and UTF8_CODE_MASK
+      // I separatori sono tutti di un'unita' UTF-16: la parola dopo comincia su un confine di carattere (e di byte).
+      if ((cp == ' '.code || cp == '-'.code || cp == '\''.code || cp == '’'.code) && p < end && utf8StartsWith(p, end, folded)) return true
     }
     return false
   }
 
-  private fun foldedStartsWith(text: String, from: Int, folded: String): Boolean {
-    if (text.length - from < folded.length) return false
-    for (k in folded.indices) if (fold(text[from + k]) != folded[k]) return false
+  /** Il testo UTF-8 nei byte [from]..[end] comincia per [folded], confrontando come [fold] le unita' UTF-16 che una `String` avrebbe? Nessuna allocazione. */
+  private fun utf8StartsWith(from: Int, end: Int, folded: String): Boolean {
+    var p = from
+    var k = 0
+    while (k < folded.length) {
+      if (p >= end) return false
+      val packed = utf8At(p, end)
+      p += packed ushr UTF8_LENGTH_SHIFT
+      val cp = packed and UTF8_CODE_MASK
+      if (cp < Character.MIN_SUPPLEMENTARY_CODE_POINT) {
+        if (fold(cp.toChar()) != folded[k]) return false
+        k++
+      } else {
+        // Fuori dal piano di base: due unita' UTF-16, come nella `String`.
+        if (fold(Character.highSurrogate(cp)) != folded[k]) return false
+        k++
+        if (k < folded.length && fold(Character.lowSurrogate(cp)) != folded[k]) return false
+        k++
+      }
+    }
     return true
+  }
+
+  /** Il carattere UTF-8 che comincia al byte [p] (prima di [end]): `(lunghezza in byte shl 21) or code point`. Una sequenza non valida vale U+FFFD lunga un byte. */
+  private fun utf8At(p: Int, end: Int): Int {
+    val b0 = u8(p)
+    if (b0 < 0x80) return (1 shl UTF8_LENGTH_SHIFT) or b0
+    val n: Int
+    val min: Int
+    var cp: Int
+    when {
+      (b0 and 0xE0) == 0xC0 -> { n = 2; min = 0x80; cp = b0 and 0x1F }
+      (b0 and 0xF0) == 0xE0 -> { n = 3; min = 0x800; cp = b0 and 0x0F }
+      (b0 and 0xF8) == 0xF0 -> { n = 4; min = 0x10000; cp = b0 and 0x07 }
+      else -> return UTF8_INVALID
+    }
+    if (p + n > end) return UTF8_INVALID
+    for (k in 1 until n) {
+      val c = u8(p + k)
+      if ((c and 0xC0) != 0x80) return UTF8_INVALID
+      cp = (cp shl 6) or (c and 0x3F)
+    }
+    if (cp < min || cp > Character.MAX_CODE_POINT || (cp >= Character.MIN_SURROGATE.code && cp <= Character.MAX_SURROGATE.code)) return UTF8_INVALID
+    return (n shl UTF8_LENGTH_SHIFT) or cp
   }
 
   /** La latitudine e la longitudine (gradi) del luogo [index], che sta nella cella [cell]. */
@@ -535,6 +590,11 @@ internal class Mcgp1 private constructor(
       val t = text.trim()
       return String(CharArray(t.length) { fold(t[it]) })
     }
+
+    /** [utf8At]: la lunghezza in byte sta sopra il code point (21 bit). */
+    private const val UTF8_LENGTH_SHIFT = 21
+    private const val UTF8_CODE_MASK = (1 shl UTF8_LENGTH_SHIFT) - 1
+    private const val UTF8_INVALID = (1 shl UTF8_LENGTH_SHIFT) or 0xFFFD
 
     /** Metri per unita'' (1e-5 gradi) di meridiano. */
     private const val METERS_PER_UNIT = Mcgp1Format.EARTH_RADIUS_M * Mcgp1Format.RAD_PER_UNIT

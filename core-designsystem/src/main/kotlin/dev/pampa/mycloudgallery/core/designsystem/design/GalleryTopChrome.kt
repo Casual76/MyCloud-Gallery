@@ -17,11 +17,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +71,13 @@ interface GalleryChromeContent {
 
   /** Cambia quando cambia cio' che il contenuto mostra (la vista della griglia): la scelta si rifa'. Letto in composizione. */
   val chromeContentVersion: Any?
+
+  /**
+   * Wave A1: vero mentre il contenuto si muove (scorrimento, lancio, barra di scorrimento, pizzico). Finche' e' vero la chrome adattiva non
+   * rifa' la scelta da capo a ogni riga che entra sotto: tiene quella di adesso finche' regge la soglia ([rememberAdaptiveChromeStyle]).
+   * Falso di serie (un contenuto che non lo dice si ricalcola come prima).
+   */
+  fun chromeContentMoving(): Boolean = false
 }
 
 /**
@@ -82,28 +89,80 @@ interface GalleryChromeContent {
  * che la calcola. L'inchiostro e la polarita' cambiano in un fotogramma, e una pellicola che deve farsi piu' densa lo fa subito; solo
  * una pellicola che puo' **alleggerirsi** lo fa con la molla standard ([adaptiveFilmAlpha]). Prima inchiostro e pellicola si animavano
  * separatamente: fra le due polarita', a meta' strada, il testo stava a 2,56:1.
+ *
+ * **Mentre il contenuto si muove** ([contentMoving]: scorrimento, lancio, barra di scorrimento, pizzico; Wave A1, 120 Hz) la scelta non si
+ * rifa' da capo: a ogni riga che entra sotto il pezzo si controlla soltanto che la scelta di adesso tenga ancora la soglia sul contenuto
+ * nuovo ([holdOrRaise]); se non la tiene, la pellicola si fa piu' densa (stessa polarita', subito), e solo se nemmeno il tetto basta si
+ * sceglie da capo. Niente alleggerimenti e niente cambi di polarita' per strada, quindi niente ricomposizioni della chrome a ogni riga: la
+ * scelta piena (che puo' alleggerire, con la molla) torna a gesto finito. La soglia vale sempre, fermi o in movimento.
+ *
+ * Il conto (le righe sotto, i colori, la scelta) sta dentro uno stato derivato: chi posa la chrome si ricompone solo quando la scelta
+ * cambia davvero. L'opacita' della molla non si legge qui ([GalleryChromeStyle.filmAlpha]): la legge il vetro del pezzo.
  */
 @Composable
-fun rememberAdaptiveChromeStyle(content: GalleryChromeContent?, bounds: Rect?, veil: Color?): GalleryChromeStyle {
+fun rememberAdaptiveChromeStyle(
+  content: GalleryChromeContent?,
+  bounds: Rect?,
+  veil: Color?,
+  contentMoving: () -> Boolean = { content?.chromeContentMoving() == true },
+): GalleryChromeStyle {
   val palette = GalleryChromeStyles.adaptivePalette()
-  val page = MaterialTheme.colorScheme.background
-  val text = MaterialTheme.colorScheme.onSurface
+  val scheme = MaterialTheme.colorScheme
+  val page = scheme.background
+  val text = scheme.onSurface
   val darkTheme = GlassDefaults.isDarkSurface()
-  val key by remember(content, bounds) { derivedStateOf { if (content != null && bounds != null) content.chromeRowsUnder(bounds) else null } }
-  val previous = remember { mutableStateOf<Boolean?>(null) }
   val version = content?.chromeContentVersion
-  val k = key
-  val memo = remember(palette) { AdaptiveMemo(palette) }
-  val choice = remember(k, version, page, text, veil, palette) {
-    val raw = if (content == null || bounds == null) palette.unknown else content.chromeContentUnder(bounds, page, text)
-    val range = if (veil == null) raw else ContentRange(raw.samples.map { veil.compositeOver(it) })
-    memo.adapt(range, previousDark = previous.value ?: !darkTheme)
+  val chooser = remember(palette) { AdaptiveChooser(AdaptiveMemo(palette)) }
+  val moving = rememberUpdatedState(contentMoving)
+  val choice by remember(content, bounds, veil, version, page, text, darkTheme, chooser) {
+    derivedStateOf {
+      chooser.choose(
+        inputs = Inputs(content, bounds, veil, version, page, text),
+        rows = if (content != null && bounds != null) content.chromeRowsUnder(bounds) else null,
+        moving = moving.value(),
+        defaultDark = !darkTheme,
+      ) {
+        val raw = if (content == null || bounds == null) palette.unknown else content.chromeContentUnder(bounds, page, text)
+        if (veil == null) raw else ContentRange(raw.samples.map { veil.compositeOver(it) })
+      }
+    }
   }
-  SideEffect { previous.value = choice.darkInk }
   val reduced = LocalFluidMotionPolicy.current.reducedMotion
   val motion = remember { AdaptiveFilmMotion(choice) }
   LaunchedEffect(choice.darkInk, choice.film.alpha, reduced) { motion.follow(choice, reduced) }
-  return GalleryChromeStyles.adaptive(choice.copy(film = choice.film.copy(alpha = motion.shownAlpha(choice))))
+  val shown = choice
+  val filmAlpha = remember(motion, shown) { derivedStateOf { motion.shownAlpha(shown) } }
+  return remember(shown, scheme, filmAlpha) { GalleryChromeStyles.adaptiveFor(shown, scheme).copy(filmAlpha = filmAlpha) }
+}
+
+/** Gli ingressi di una scelta oltre alle righe sotto: se cambiano (un'altra vista, il velo, il tema), la scelta si rifa'. */
+private data class Inputs(val content: Any?, val bounds: Rect?, val veil: Color?, val version: Any?, val page: Color, val text: Color)
+
+/**
+ * La scelta del vetro adattivo di un pezzo, ricordata fra un fotogramma e l'altro (Wave A1): lo stato derivato la chiede a ogni fotogramma
+ * di uno scorrimento (le righe sotto si leggono dalla posizione della lista), e qui si rifa' solo quando cambiano le righe sotto, gli
+ * ingressi o il movimento. Non e' uno stato osservabile: e' la memoria del conto, che non cambia il risultato a parita' di ingressi.
+ */
+private class AdaptiveChooser(private val memo: AdaptiveMemo) {
+  private var inputs: Inputs? = null
+  private var rows: Long? = null
+  private var moving = false
+  private var choice: AdaptiveInk? = null
+  private var dark: Boolean? = null
+
+  fun choose(inputs: Inputs, rows: Long?, moving: Boolean, defaultDark: Boolean, range: () -> ContentRange): AdaptiveInk {
+    val last = choice
+    if (last != null && inputs == this.inputs && rows == this.rows && moving == this.moving) return last
+    val under = range()
+    val previousDark = dark ?: defaultDark
+    val next = (if (moving && last != null) memo.holdOrRaise(last, under) else null) ?: memo.adapt(under, previousDark)
+    this.inputs = inputs
+    this.rows = rows
+    this.moving = moving
+    choice = next
+    dark = next.darkInk
+    return next
+  }
 }
 
 /**
@@ -120,9 +179,9 @@ internal fun adaptiveFilmAlpha(animated: Float, animatedDark: Boolean, to: Adapt
 /** La molla dell'opacita' della pellicola di un pezzo di chrome, con la polarita' per cui vale. */
 private class AdaptiveFilmMotion(initial: AdaptiveInk) {
   private val alpha = Animatable(initial.film.alpha, visibilityThreshold = AlphaThreshold)
-  private var dark = initial.darkInk
+  private var dark by mutableStateOf(initial.darkInk)
 
-  /** Letta in composizione: cio' che si mostra adesso, gia' sopra la soglia per [choice]. */
+  /** Cio' che si mostra adesso, gia' sopra la soglia per [choice]. Wave A1: la legge il vetro del pezzo, non la composizione di chi lo posa. */
   fun shownAlpha(choice: AdaptiveInk): Float = adaptiveFilmAlpha(alpha.value, dark, choice)
 
   /** Porta la molla verso [choice]: con la molla solo se la pellicola si alleggerisce nella stessa polarita'. */
@@ -152,6 +211,26 @@ private class AdaptiveMemo(private val palette: AdaptivePalette) {
 
   fun adapt(range: ContentRange, previousDark: Boolean): AdaptiveInk =
     choices.getOrPut(range to previousDark) { GalleryLegibility.adapt(range, palette, previousDark = previousDark) }
+
+  /** [adaptiveHoldOrRaise] con la tavolozza di questo pezzo. */
+  fun holdOrRaise(current: AdaptiveInk, range: ContentRange): AdaptiveInk? = adaptiveHoldOrRaise(current, range, palette)
+}
+
+/**
+ * La scelta da mostrare **mentre il contenuto si muove** (Wave A1, GS-5): [current] se tiene ancora [GalleryLegibility.TextContrast] sul
+ * caso peggiore di [range]; se no la stessa polarita' con la pellicola piu' densa che serve (mai meno di quella di adesso, al piu' il tetto
+ * della tavolozza); null se nemmeno il tetto basta (allora si sceglie da capo, anche cambiando polarita'). Mai una coppia sotto la soglia.
+ * Pura: provata senza comporre (`GalleryAdaptiveHoldTest`).
+ */
+internal fun adaptiveHoldOrRaise(current: AdaptiveInk, range: ContentRange, palette: AdaptivePalette): AdaptiveInk? {
+  val target = GalleryLegibility.TextContrast
+  if (GalleryLegibility.worstContrast(current.ink, current.film, range) >= target) return current
+  val floor = current.film.alpha
+  if (floor >= palette.ceiling) return null
+  val alpha = GalleryLegibility.minimalFilmAlpha(current.ink, current.film, range, target, floor, palette.ceiling)
+  val film = current.film.copy(alpha = alpha)
+  val worst = GalleryLegibility.worstContrast(current.ink, film, range)
+  return if (worst >= target) current.copy(film = film, contrast = worst) else null
 }
 
 private const val MemoEntries = 16
@@ -218,9 +297,12 @@ fun GalleryTopChrome(
   val stops = galleryTopEdgeStops(statusBar, topChrome)
   // Il velo sotto un pezzo di chrome: la sfumatura della pagina alla sua opacita' piu' bassa (il bordo basso del pezzo).
   fun veilAt(bounds: Rect?): Color? = bounds?.let { page.copy(alpha = galleryEdgeAlphaAt(stops, with(density) { it.bottom.toDp() })) }
-  val labelStyle = rememberAdaptiveChromeStyle(content, labelBounds.value, veilAt(labelBounds.value))
-  val capsuleStyle = rememberAdaptiveChromeStyle(content, capsuleBounds.value, veilAt(capsuleBounds.value))
-  val backStyle = if (onBack != null) rememberAdaptiveChromeStyle(content, backBounds, veilAt(backBounds)) else null
+  // Wave A1: mentre il contenuto si muove (detto da chi posa la chrome o dal contenuto stesso) la scelta adattiva tiene finche' regge.
+  val latestMoving = rememberUpdatedState(contentMoving)
+  val moving = remember(content) { { latestMoving.value() || content?.chromeContentMoving() == true } }
+  val labelStyle = rememberAdaptiveChromeStyle(content, labelBounds.value, veilAt(labelBounds.value), moving)
+  val capsuleStyle = rememberAdaptiveChromeStyle(content, capsuleBounds.value, veilAt(capsuleBounds.value), moving)
+  val backStyle = if (onBack != null) rememberAdaptiveChromeStyle(content, backBounds, veilAt(backBounds), moving) else null
   Row(
     modifier = modifier
       .fillMaxWidth()

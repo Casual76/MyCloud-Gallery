@@ -55,14 +55,12 @@ class BackupLayoutTest : ComposeBackupTallTest() {
     val root = composeRule.onAllNodes(SemanticsMatcher("radice") { it.isRoot }).fetchSemanticsNodes().first().boundsInRoot
     val nodes = clickable()
     assertWithMessage("$where: ci sono cose da toccare").that(nodes).isNotEmpty()
-    val bar = engineBarRows()
     for (node in nodes) {
       val b = node.boundsInRoot
-      // La barra di `FluidScreen` e' dell'engine: solo i controlli dentro la sua riga possono essere alti 46 dp (ENGINE_BAR_ROW, TODO(R38, MG-12));
-      // larghi sempre 48.
-      val minHeight = with(composeRule.density) { minHeightPx(isEngineBarControl(b, bar)) }
+      // Da Fluid Engine R38 (MG-10) anche i controlli della barra di `FluidScreen` sono alti 48 dp: nessuna eccezione per la sua riga.
+      val minHeight = with(composeRule.density) { minHeightPx() }
       val minWidth = with(composeRule.density) { minWidthPx() }
-      assertWithMessage("$where: ${node.name()} $b alto almeno 48 dp").that(b.height).isAtLeast(minHeight - 1f)
+      assertWithMessage("$where: ${node.name()} $b alto almeno 48 dp").that(node.targetHeightPx()).isAtLeast(minHeight - 1f)
       assertWithMessage("$where: ${node.name()} $b largo almeno 48 dp").that(b.width).isAtLeast(minWidth - 1f)
       assertWithMessage("$where: ${node.name()} $b dentro lo schermo $root").that(b.left >= root.left - 1f && b.right <= root.right + 1f).isTrue()
     }

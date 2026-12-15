@@ -49,6 +49,24 @@ internal object ProblemReport {
   var latest: ExportDocument? = null
 
   /**
+   * Wave A4: chi scrive l'esportazione **quando serve** (la Diagnostica aperta): si chiama solo quando parte una segnalazione, in sottofondo, invece di
+   * riscrivere l'esportazione a ogni lettura della Diagnostica. Conta se non c'e' [latest].
+   */
+  @Volatile
+  var source: (() -> ExportDocument?)? = null
+
+  /** Wave A4: la Diagnostica [owner] se ne va: la sua ultima esportazione resta in [latest] (come prima), senza tenere la Diagnostica in memoria. */
+  fun release(owner: () -> ExportDocument?) {
+    if (source !== owner) return
+    source = null
+    if (latest == null) latest = try {
+      owner()
+    } catch (_: RuntimeException) {
+      null
+    }
+  }
+
+  /**
    * Il testo della sezione: l'esportazione ripulita, **solo** se rispetta ancora la grammatica dell'esportazione (`DiagnosticsExporter.conforms`);
    * altrimenti niente (la segnalazione parte lo stesso, senza la sezione). Vuoto finche' la Diagnostica non ha letto niente.
    */
@@ -59,7 +77,7 @@ internal object ProblemReport {
    * in sottofondo, e legge [latest]: niente ViewModel dentro, niente lavoro a vuoto.
    */
   fun install() {
-    FluidReportSections.add(SECTION_KEY, title = SECTION_TITLE, titleItalian = SECTION_TITLE) { sectionText(latest) }
+    FluidReportSections.add(SECTION_KEY, title = SECTION_TITLE, titleItalian = SECTION_TITLE) { sectionText(latest ?: source?.invoke()) }
   }
 }
 
@@ -71,8 +89,16 @@ internal object ProblemReport {
  * Sta **sotto** il blocco app (`AppLockGate`): con l'app bloccata il foglio, la bozza e lo screenshot non sono in composizione (D-R35-6).
  */
 @Composable
-internal fun ProblemReportHost(document: ExportDocument?, content: @Composable () -> Unit) {
-  SideEffect { ProblemReport.latest = document }
+internal fun ProblemReportHost(
+  document: ExportDocument?,
+  /** Wave A4: chi scrive l'esportazione solo quando parte una segnalazione ([ProblemReport.source]); null: vale [document]. */
+  source: (() -> ExportDocument?)? = null,
+  content: @Composable () -> Unit,
+) {
+  SideEffect {
+    ProblemReport.latest = document
+    ProblemReport.source = source
+  }
   LaunchedEffect(Unit) { ProblemReport.install() }
   if (LocalFluidFeedback.current != null) {
     content()

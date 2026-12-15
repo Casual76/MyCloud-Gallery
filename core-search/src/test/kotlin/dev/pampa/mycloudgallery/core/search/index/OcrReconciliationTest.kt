@@ -124,11 +124,18 @@ class OcrReconciliationTest {
     recovered.close()
   }
 
-  @Test fun savedForRiprendeUnInserimentoInterrottoSenzaRichiedereUnRiavvio() = runTest {
+  /**
+   * Wave A4 (Audit P4 1.5): `savedFor` non allinea piu' le righe SQL (prima, sotto il lucchetto delle scritture, poteva riscriverne decine di migliaia a ogni
+   * domanda del calcolo). Il registro e' la fonte durevole: dice "salvato" appena il testo e' nel registro, anche con SQL giu'; le righe si riallineano senza
+   * riavvio alla prossima scrittura o con [LocalAiIndex.reconcileTexts].
+   */
+  @Test fun unInserimentoInterrottoSiRiprendeSenzaRiavvioMaNonDentroSavedFor() = runTest {
     val rows = InMemoryTextRows()
     var fail = true
+    var replaces = 0
     val faulting = object : TextRowStore by rows {
       override suspend fun replace(records: List<AiTextRecord>) {
+        replaces++
         if (fail) throw IOException("SQL non disponibile.")
         rows.replace(records)
       }
@@ -137,15 +144,100 @@ class OcrReconciliationTest {
     try {
       index.open()
       assertThat(runCatching { index.saveText(key(1), ocrBody("nuova ricevuta")) }.isFailure).isTrue()
-      // Non dice "salvato" finche' SQL non e' di nuovo disponibile.
-      assertThat(runCatching { index.savedFor(key(1), 1, null) }.isFailure).isTrue()
-      fail = false
+      // Il registro l'ha confermato: e' salvato (non si ricalcola), e la domanda non tocca SQL.
+      val before = replaces
       assertThat(index.savedFor(key(1), 1, null)).contains(AiClass.OCR)
+      assertThat(index.savedForBatch(listOf(key(1), key(2)), 1, null)).containsExactly(key(1), setOf(AiClass.OCR))
+      assertThat(replaces).isEqualTo(before)
+      assertThat(rows.rows).isEmpty()
+      // SQL torna: il riallineamento (o la prossima scrittura) porta la riga, senza riavvio.
+      fail = false
+      index.reconcileTexts()
       assertThat(rows.matches(listOf(listOf("ricevuta"))).all).containsExactly(key(1))
       // Una consegna identica resta idempotente dopo la riconciliazione.
       index.saveText(key(1), ocrBody("nuova ricevuta"))
       assertThat(rows.rows).hasSize(1)
     } finally {
+      index.close()
+    }
+  }
+
+  /** Wave A4 (contratto con WA-3): `savedForBatch` risponde come `savedFor` chiave per chiave, con le stesse regole di share e ricetta. */
+  @Test fun savedForBatchRispondeComeSavedForPerOgniChiave() = runTest {
+    val rows = InMemoryTextRows()
+    var replaces = 0
+    val counting = object : TextRowStore by rows {
+      override suspend fun replace(records: List<AiTextRecord>) {
+        replaces++
+        rows.replace(records)
+      }
+    }
+    val index = LocalAiIndex(temp.newFolder(), counting)
+    try {
+      index.open()
+      index.saveText(key(1), ocrBody("uno"))
+      index.saveText(key(3), ocrBody("tre"))
+      val before = replaces
+      val keys = listOf(key(1), key(2), key(3))
+      val batch = index.savedForBatch(keys, 1, null)
+      // Nella mappa solo le chiavi con qualcosa di salvato.
+      assertThat(batch.keys).containsExactly(key(1), key(3))
+      for (k in keys) assertThat(batch[k].orEmpty()).isEqualTo(index.savedFor(k, 1, null))
+      assertThat(index.savedForBatch(keys, 99, null)).isEmpty()
+      assertThat(replaces).isEqualTo(before)
+    } finally {
+      index.close()
+    }
+  }
+
+  /**
+   * Wave A4 (Audit P4 1.5): alla riapertura le righe gia' allineate a questo registro non si riscrivono tutte (prima: ogni avvio rimetteva in attesa ogni
+   * chiave del testo, decine di migliaia). Una riga persa nel catalogo (conteggio diverso) o un registro cambiato rifanno invece tutto.
+   */
+  @Test fun allaRiaperturaLeRigheGiaAllineateNonSiRiscrivono() = runTest {
+    val inner = InMemoryTextRows()
+    var replaced = 0
+    val counted = object : TextRowStore by inner {
+      override suspend fun replace(records: List<AiTextRecord>) {
+        replaced += records.size
+        inner.replace(records)
+      }
+
+      override suspend fun count(): Int = inner.rows.size
+    }
+    val dir = temp.newFolder()
+    LocalAiIndex(dir, counted).also { index ->
+      index.open()
+      (1..5).forEach { index.saveText(key(it), ocrBody("testo $it")) }
+      index.close()
+    }
+    replaced = 0
+    LocalAiIndex(dir, counted).also { index ->
+      index.open()
+      assertThat(replaced).isEqualTo(0)
+      assertThat(index.textsPending).isFalse()
+      assertThat(index.savedFor(key(3), 1, null)).contains(AiClass.OCR)
+      index.close()
+    }
+    // Una riga persa fuori dall'indice: il conteggio non torna e si riallinea tutto.
+    inner.remove(listOf(key(2)))
+    LocalAiIndex(dir, counted).also { index ->
+      index.open()
+      assertThat(replaced).isEqualTo(5)
+      assertThat(inner.rows.keys).containsExactlyElementsIn((1..5).map { key(it) })
+      index.close()
+    }
+    // Senza conteggio dal catalogo (null): per prudenza si riallinea tutto, come prima.
+    replaced = 0
+    val unknown = object : TextRowStore by inner {
+      override suspend fun replace(records: List<AiTextRecord>) {
+        replaced += records.size
+        inner.replace(records)
+      }
+    }
+    LocalAiIndex(dir, unknown).also { index ->
+      index.open()
+      assertThat(replaced).isEqualTo(5)
       index.close()
     }
   }

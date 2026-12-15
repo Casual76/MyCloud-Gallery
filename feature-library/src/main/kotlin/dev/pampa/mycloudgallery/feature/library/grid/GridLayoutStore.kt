@@ -103,8 +103,12 @@ internal class GridLayoutStore(
   /**
    * Calcola i layout che mancano per [current], [first] per primo: sul posto se la vista e' piccola, gli altri livelli sempre su
    * [dispatcher]. Si interrompe se gli input cambiano nel frattempo.
+   *
+   * Wave A1 (120 Hz): fra il livello visibile e gli altri tre si aspetta [awaitRest]: la griglia ci passa "fino a quando non e' ferma (o
+   * comincia un pinch)", cosi' mentre si scorre o si trascina la barra di scorrimento si impagina solo cio' che si vede, e i tre livelli che
+   * servono a un pinch si fanno a riposo (un pinch che comincia prima li sveglia subito). Di serie non si aspetta.
    */
-  suspend fun compute(current: GridLayoutInputs, first: GridLevel) {
+  suspend fun compute(current: GridLayoutInputs, first: GridLevel, awaitRest: suspend () -> Unit = {}) {
     reset(current)
     val small = current.view.size <= syncLimit
     if (ready[first] == null) {
@@ -113,6 +117,9 @@ internal class GridLayoutStore(
       if (ready[first] == null) ready[first] = layout
     }
     val rest = GridLevel.entries.filter { it != first }
+    if (rest.all { ready[it] != null }) return
+    awaitRest()
+    if (inputs != current) return
     if (small) {
       // Vista piccola: gli altri tre livelli in un passaggio solo sul dispatcher, consegnati insieme (una ricomposizione, non tre).
       val missing = rest.filter { ready[it] == null }

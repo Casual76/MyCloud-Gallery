@@ -110,8 +110,23 @@ class ListCatalog(
   override suspend fun safetyCounts(sources: BackupSources): SafetyCounts =
     SafetyCounts.ZERO.copy(onlyCommonCopy = onlyCommonCopy.size + commonNotReturned)
 
+  override suspend fun safetyCountsBySource(
+    rows: Collection<BackupSource>,
+    chosenFolders: BackupSources,
+  ): Map<BackupSource, SafetyCounts> =
+    rows.associateWith { source -> safetyCounts(BackupSources(setOf(source))) }
+
   override suspend fun mediaSafety(mediaId: MediaId): MediaSafety? =
     MediaSafety(if (mediaId in onlyCommonCopy) SafetyStatus.ONLY_COMMON_COPY else SafetyStatus.NO_NAS_COPY, null, null)
+
+  override suspend fun safetyStatusOf(ids: Collection<MediaId>): Map<MediaId, SafetyStatus> {
+    val out = LinkedHashMap<MediaId, SafetyStatus>()
+    for (id in ids) if (id !in out) mediaSafety(id)?.let { out[id] = it.status }
+    return out
+  }
+
+  override suspend fun privateCopiesAmong(share: String, wanted: Collection<Pair<Long, QuickHash>>): Set<Pair<Long, QuickHash>> =
+    wanted.filterTo(LinkedHashSet()) { (size, quickHash) -> privateCopies(share, size, quickHash, 1).isNotEmpty() }
 
   override suspend fun candidates(query: CandidateQuery): List<BackupCandidate> {
     queries++

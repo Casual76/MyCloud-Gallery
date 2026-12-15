@@ -58,7 +58,7 @@ class EngineParityTest {
     }
   }
 
-  private suspend fun compare(f: EngineFixture, queries: Int, seed: Long) {
+  private suspend fun compare(f: EngineFixture, queries: Int, seed: Long, exactLikely: Boolean = true) {
     // Precondizione: le parole del testo non sono refusi delle parole cercate (l'esecutore di riferimento non corregge refusi).
     for (a in queryWords + textWords) for (b in textWords) if (a != b) assertThat(TypoIndex.distance(a, b)).isGreaterThan(2)
     val engine = f.engine()
@@ -70,8 +70,29 @@ class EngineParityTest {
       val order = if (n % 2 == 0) ResultOrder.RECENT else ResultOrder.RELEVANT
       val mine = engine.search(SearchRequest(text, order = order))
       val ref = reference.search(SearchRequest(text, order = order))
-      assertWithMessage("sicuri di «$text» ($order)").that(positions(mine.confident)).containsExactlyElementsIn(positions(ref.confident)).inOrder()
-      assertWithMessage("meno probabili di «$text» ($order)").that(positions(mine.likely)).containsExactlyElementsIn(positions(ref.likely)).inOrder()
+      if (exactLikely) {
+        assertWithMessage("sicuri di «$text» ($order)").that(positions(mine.confident)).containsExactlyElementsIn(positions(ref.confident)).inOrder()
+        assertWithMessage("meno probabili di «$text» ($order)").that(positions(mine.likely)).containsExactlyElementsIn(positions(ref.likely)).inOrder()
+      } else {
+        // Wave A4: con EXACT_STATS = 2.048 (< 6.000) la seconda passata usa il campione statistico di D24 (prima 6.000 <= 8.192 rileggeva tutto):
+        // i sicuri coincidono salvo al piu' un isolato sul bordo di sigma (<= 1%), e dentro lo stesso periodo la pertinenza (da z) puo'
+        // spostarsi leggermente sul bordo della saturazione; fra i meno probabili un isolato nel rumore puo' mancare (D24) senza falsi positivi di massa.
+        val mineConf = positions(mine.confident)
+        val refConf = positions(ref.confident)
+        val mineConfSet = mineConf.toSet()
+        val refConfSet = refConf.toSet()
+        val confDiff = (mineConfSet - refConfSet).size + (refConfSet - mineConfSet).size
+        assertWithMessage("sicuri di «$text» ($order): diff=$confDiff su ref=${refConf.size}")
+          .that(confDiff)
+          .isAtMost(maxOf(1, refConf.size / 100))
+        val minePos = positions(mine.likely)
+        val refPos = positions(ref.likely)
+        val refSet = refPos.toSet()
+        val extra = minePos.count { it !in refSet }
+        assertWithMessage("meno probabili in piu' di «$text» ($order): extra=$extra su ref=${refPos.size}")
+          .that(extra)
+          .isAtMost(maxOf(f.snapshot.size / 500, refPos.size / 20))
+      }
       if (mine.confident.size > 0) nonEmpty++
     }
     // Le query trovano davvero qualcosa (la parita' su risultati vuoti non dimostrerebbe niente).
@@ -91,7 +112,7 @@ class EngineParityTest {
     val f = EngineFixture(tmp.newFolder(), SyntheticLibrary(seed = 12, count = 6_000, placeIds = EngineFixture.PLACE_IDS))
     f.open()
     fill(f)
-    compare(f, 200, 7)
+    compare(f, 200, 7, exactLikely = false)
   }
 
   @Test

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawModifierNode
 import androidx.compose.ui.draw.CacheDrawScope
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPainter
@@ -84,6 +86,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp as lerpFloat
@@ -98,6 +102,8 @@ import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 // La cella **leggera** della griglia della Libreria (docs/fase3-progetto.md §1.2, §2.4, §7).
@@ -109,8 +115,8 @@ import kotlinx.coroutines.launch
 //
 // Le tre regole che la rendono economica:
 //  1. **niente composizione per lo stato**: la miniatura, la pressione e la selezione si leggono dentro il nodo
-//     (`observeReads`), e quando cambiano si ridisegna **solo questa cella** (ognuna ha il suo layer): una miniatura che
-//     arriva non ricompone niente;
+//     (`observeReads`), e quando cambiano si ridisegna **solo questa cella** (Wave A1: senza un layer per cella, si
+//     registra di nuovo la fila, che e' il layer dell'elemento della lista): una miniatura che arriva non ricompone niente;
 //  2. **niente tocchi per cella**: i gesti li riconosce la griglia, con un solo `pointerInput` e il layout per l'hit
 //     test; la cella legge soltanto chi e' premuto ([GalleryGridInteractionState]);
 //  3. **niente animazioni fuori dalla selezione e dalla pressione**: la dissolvenza della miniatura esiste solo per una
@@ -244,6 +250,13 @@ class GalleryGridInteractionState {
 
   /** Solo per i test di budget: chiamata a ogni disegno di una cella, con la sua chiave. Mai in produzione. */
   var drawProbe: ((Any) -> Unit)? = null
+
+  /**
+   * Wave A1 (120 Hz): vero mentre la griglia si muove (scorrimento, lancio, barra di scorrimento, pizzico). Lo imposta la griglia; le celle lo
+   * leggono **solo** quando arriva una miniatura, senza osservarlo: una miniatura che arriva mentre il contenuto scorre compare subito, senza
+   * dissolvenza (una dissolvenza per cella a ogni fila nuova di un lancio e' lavoro a ogni fotogramma che nessuno vede). Falso di serie.
+   */
+  var contentMoving: () -> Boolean = { false }
 
   /** Il dito si appoggia su [key]: la cella cede (`FluidMotion.instant`, arriva in fondo prima che il dito si alzi). */
   suspend fun press(key: Any, reducedMotion: Boolean) {
@@ -471,7 +484,11 @@ fun rememberGalleryGridCellStyle(cornerScale: Float = 1f): GalleryGridCellStyle 
  * @param image la miniatura, come stato osservabile: letta **nel nodo**, mai nella composizione.
  * @param fallback una miniatura di un'altra taglia gia' in memoria, finche' [image] non arriva (un cambio di livello non
  *   fa lampeggiare i segnaposto).
- * @param placeholder il segnaposto sfocato (ThumbHash), o null per la tinta della palette.
+ * @param placeholder il segnaposto sfocato (ThumbHash) gia' in memoria, o null.
+ * @param placeholderState Wave A1: il segnaposto sfocato che si sta decodificando fuori dal thread principale, letto **nel nodo** (come
+ *   [image]): quando arriva ridisegna solo questa cella, senza ricomporre. Conta solo se [placeholder] e' null.
+ * @param placeholderColor Wave A1: la tinta da dipingere finche' non c'e' nessuna immagine (il colore medio del ThumbHash, istantaneo);
+ *   [Color.Unspecified] per la tinta della palette.
  */
 @Composable
 fun GalleryGridCell(
@@ -484,8 +501,14 @@ fun GalleryGridCell(
   modifier: Modifier = Modifier,
   fallback: ImageBitmap? = null,
   placeholder: ImageBitmap? = null,
+  placeholderState: State<ImageBitmap?>? = null,
+  placeholderColor: Color = Color.Unspecified,
 ) {
-  Spacer(modifier.then(GalleryGridCellElement(key, image, fallback, placeholder, badges, style, interaction, actions)))
+  Spacer(
+    modifier.then(
+      GalleryGridCellElement(key, image, fallback, placeholder, placeholderState, placeholderColor, badges, style, interaction, actions),
+    ),
+  )
 }
 
 private class GalleryGridCellElement(
@@ -493,6 +516,8 @@ private class GalleryGridCellElement(
   val image: State<ImageBitmap?>,
   val fallback: ImageBitmap?,
   val placeholder: ImageBitmap?,
+  val placeholderState: State<ImageBitmap?>?,
+  val placeholderColor: Color,
   val badges: GalleryGridCellBadges,
   val style: GalleryGridCellStyle,
   val interaction: GalleryGridInteractionState,
@@ -500,10 +525,10 @@ private class GalleryGridCellElement(
 ) : ModifierNodeElement<GalleryGridCellNode>() {
 
   override fun create(): GalleryGridCellNode =
-    GalleryGridCellNode(key, image, fallback, placeholder, badges, style, interaction, actions)
+    GalleryGridCellNode(key, image, fallback, placeholder, placeholderState, placeholderColor, badges, style, interaction, actions)
 
   override fun update(node: GalleryGridCellNode) {
-    node.update(key, image, fallback, placeholder, badges, style, interaction, actions)
+    node.update(key, image, fallback, placeholder, placeholderState, placeholderColor, badges, style, interaction, actions)
   }
 
   override fun InspectorInfo.inspectableProperties() {
@@ -512,14 +537,16 @@ private class GalleryGridCellElement(
 
   override fun equals(other: Any?): Boolean =
     other is GalleryGridCellElement && other.key == key && other.image === image && other.fallback === fallback &&
-      other.placeholder === placeholder && other.badges == badges && other.style === style &&
-      other.interaction === interaction && other.actions === actions
+      other.placeholder === placeholder && other.placeholderState === placeholderState && other.placeholderColor == placeholderColor &&
+      other.badges == badges && other.style === style && other.interaction === interaction && other.actions === actions
 
   override fun hashCode(): Int {
     var h = key.hashCode()
     h = 31 * h + System.identityHashCode(image)
     h = 31 * h + System.identityHashCode(fallback)
     h = 31 * h + System.identityHashCode(placeholder)
+    h = 31 * h + System.identityHashCode(placeholderState)
+    h = 31 * h + placeholderColor.hashCode()
     h = 31 * h + badges.hashCode()
     h = 31 * h + System.identityHashCode(style)
     h = 31 * h + System.identityHashCode(interaction)
@@ -571,6 +598,8 @@ private class GalleryGridCellNode(
   var image: State<ImageBitmap?>,
   var fallback: ImageBitmap?,
   var placeholder: ImageBitmap?,
+  var placeholderState: State<ImageBitmap?>?,
+  var placeholderColor: Color,
   var badges: GalleryGridCellBadges,
   var style: GalleryGridCellStyle,
   var interaction: GalleryGridInteractionState,
@@ -589,8 +618,27 @@ private class GalleryGridCellNode(
   /** Wave 3: il disco di presenza che la cella disegna adesso ([GalleryPresence.shownIn]); null = nessuno. E' dentro la cache del disegno. */
   private var shownPresence: GalleryPresence? = null
 
-  /** La dissolvenza della miniatura che arriva mentre la cella e' sullo schermo. */
+  /** Wave A1: il segnaposto che si disegna adesso ([placeholder], o quello arrivato da [placeholderState]). */
+  private var shownPlaceholder: ImageBitmap? = null
+
+  /** La dissolvenza della miniatura che arriva mentre la cella e' sullo schermo (e la griglia e' ferma). */
   private val imageAlpha = Animatable(1f)
+  private var fadeJob: Job? = null
+
+  /**
+   * Wave A1: i pennelli del ritaglio, uno per la foto e uno per il segnaposto, tenuti per bitmap e misura: si rifanno quando cambia l'immagine,
+   * non quando cambiano i segni (prima ogni ricostruzione della cache rifaceva `BitmapShader` e matrice). Servono solo alle celle con l'angolo:
+   * quelle squadrate della parete di foto disegnano la bitmap direttamente ([drawCropped]).
+   */
+  private val photoBrush = CropBrushCache()
+  private val placeholderBrush = CropBrushCache()
+
+  /** Wave A1: la disposizione dei segni, tenuta per segni, disco, misura e stile (misurare il testo della durata costa). */
+  private var badgeLayoutCache: BadgeLayout? = null
+  private var badgeLayoutFor: GalleryGridCellBadges? = null
+  private var badgeLayoutPresence: GalleryPresence? = null
+  private var badgeLayoutSize: Size = Size.Unspecified
+  private var badgeLayoutStyle: GalleryGridCellStyle? = null
 
   /** La cella selezionata: la foto si rimpicciolisce in una cornice dell'accento. */
   private val selectedProgress = Animatable(0f)
@@ -610,6 +658,8 @@ private class GalleryGridCellNode(
     image: State<ImageBitmap?>,
     fallback: ImageBitmap?,
     placeholder: ImageBitmap?,
+    placeholderState: State<ImageBitmap?>?,
+    placeholderColor: Color,
     badges: GalleryGridCellBadges,
     style: GalleryGridCellStyle,
     interaction: GalleryGridInteractionState,
@@ -632,10 +682,14 @@ private class GalleryGridCellNode(
       oldStyle = this.style, newStyle = style,
       oldInteraction = this.interaction, newInteraction = interaction,
     )
+    // Wave A1: il segnaposto che arriva da uno stato e la tinta si leggono al disegno: basta ridisegnare.
+    val placeholderSourceChanged = placeholderState !== this.placeholderState || placeholderColor != this.placeholderColor
     this.key = key
     this.image = image
     this.fallback = fallback
     this.placeholder = placeholder
+    this.placeholderState = placeholderState
+    this.placeholderColor = placeholderColor
     this.badges = badges
     this.style = style
     this.interaction = interaction
@@ -647,10 +701,10 @@ private class GalleryGridCellNode(
       isSelected = false
     }
     if (isAttached) observe(initial = newItem)
-    when (drawChange) {
-      GridCellDrawChange.REBUILD -> cache.invalidateDrawCache()
-      GridCellDrawChange.REDRAW -> cache.invalidateDraw()
-      GridCellDrawChange.NONE -> Unit
+    when {
+      drawChange == GridCellDrawChange.REBUILD -> cache.invalidateDrawCache()
+      drawChange == GridCellDrawChange.REDRAW || placeholderSourceChanged -> cache.invalidateDraw()
+      else -> Unit
     }
     if (semanticsChanged) invalidateSemantics()
   }
@@ -662,9 +716,12 @@ private class GalleryGridCellNode(
     var newSelected = false
     var newHidden = false
     var newFiltered = false
+    var newPlaceholder: ImageBitmap? = null
     val presence = badges.presence
     observeReads {
       newBitmap = image.value
+      // Wave A1: il segnaposto che si decodifica altrove si osserva qui, come la miniatura (null se la cella ne ha gia' uno, o nessuno).
+      newPlaceholder = placeholder ?: placeholderState?.value
       newPressed = interaction.pressedKey == key
       newMode = interaction.selectionMode
       newSelected = newMode && key in interaction.selectedKeys
@@ -682,20 +739,31 @@ private class GalleryGridCellNode(
       cache.invalidateDrawCache()
     }
 
+    if (newPlaceholder !== shownPlaceholder) {
+      shownPlaceholder = newPlaceholder
+      // Il disegno legge il segnaposto al momento: la cache (sagoma, segni) resta.
+      cache.invalidateDraw()
+    }
+
     if (newBitmap !== bitmap) {
-      val arriving = bitmap == null && newBitmap != null && !initial && !reduced
+      // Wave A1: niente dissolvenza mentre la griglia si muove (letto senza osservarlo: muoversi non ridisegna nessuna cella).
+      val arriving = bitmap == null && newBitmap != null && !initial && !reduced &&
+        !Snapshot.withoutReadObservation { interaction.contentMoving() }
       val loadedChanged = (bitmap == null) != (newBitmap == null)
       bitmap = newBitmap
       if (arriving) {
-        coroutineScope.launch {
+        fadeJob?.cancel()
+        fadeJob = coroutineScope.launch {
           imageAlpha.snapTo(0f)
           imageAlpha.animateTo(1f, FluidMotion.fadeIn())
         }
       } else if (imageAlpha.value != 1f || imageAlpha.isRunning) {
         // Una coroutine per cella (e il suo `CoroutineScope`) costava ~0,13 ms: si lancia solo se c'e' davvero da riportare l'alfa a 1.
-        coroutineScope.launch { imageAlpha.snapTo(1f) }
+        fadeJob?.cancel()
+        fadeJob = coroutineScope.launch { imageAlpha.snapTo(1f) }
       }
-      cache.invalidateDrawCache()
+      // Wave A1: la foto si legge al disegno (pennello tenuto per bitmap): basta ridisegnare, la disposizione dei segni resta.
+      cache.invalidateDraw()
       // "In caricamento" vale finche' la miniatura non c'e': si aggiorna solo quando arriva o se ne va. A un nodo appena agganciato (`initial`) la semantica
       // la invalida gia' l'aggancio al `LayoutNode`, e a uno riusato `update`: qui non si ripete.
       if (loadedChanged && !initial) invalidateSemantics()
@@ -758,10 +826,9 @@ private class GalleryGridCellNode(
   private fun CacheDrawScope.buildDraw(): DrawResult {
     val s = style
     val outline = s.outlineFor(size)
-    val photo = bitmap ?: fallback
-    val photoBrush = photo?.let { cropBrush(it, size) }
-    val placeholderBrush = placeholder?.let { cropBrush(it, size) }
-    val badgeLayout = if (min(size.width, size.height) >= s.badgesMinSide) layoutBadges(s, badges, shownPresence, size) else null
+    // Wave A1: le celle squadrate della parete di foto (angolo 0) disegnano la bitmap ritagliata con `drawImage`, senza shader ne' sagoma.
+    val square = s.cornerScale == 0f
+    val badgeLayout = badgeLayoutFor(s, size)
     val indicatorCenter = Offset(s.badgeInset + s.indicator / 2f, s.badgeInset + s.indicator / 2f)
 
     return onDrawBehind {
@@ -776,19 +843,29 @@ private class GalleryGridCellNode(
       } else {
         0f
       }
+      // Letti al disegno (Wave A1): la miniatura e il segnaposto che arrivano ridisegnano senza ricostruire la cache.
+      val shown = bitmap
+      val photo = shown ?: fallback
+      val under = shownPlaceholder
 
-      scale(pressScale) {
+      // Wave A1: a riposo (nessuna pressione, nessuna selezione) niente trasformazioni: la cella si disegna dritta.
+      scaledIf(pressScale) {
         // 1. La cornice dell'accento, solo attorno alla foto rimpicciolita di una cella selezionata.
         if (selectedAmount > 0f) drawOutline(outline, s.frameColor, alpha = selectedAmount)
 
-        // 2. La foto: il segnaposto sotto, la miniatura sopra.
-        scale(lerpFloat(1f, GalleryCellDefaults.SelectedScale, selectedAmount)) {
-          val alpha = if (photoBrush != null) imageAlpha.value.coerceIn(0f, 1f) else 0f
+        // 2. La foto: sotto il ripiego (se e' la miniatura che arriva), o il segnaposto, o la tinta; sopra la miniatura.
+        scaledIf(lerpFloat(1f, GalleryCellDefaults.SelectedScale, selectedAmount)) {
+          val alpha = if (photo != null) imageAlpha.value.coerceIn(0f, 1f) else 0f
           if (alpha < 1f) {
-            if (placeholderBrush != null) drawOutline(outline, placeholderBrush) else drawOutline(outline, s.placeholderTint)
+            val underlay = if (shown != null) fallback ?: under else under
+            when {
+              underlay == null -> drawOutline(outline, if (placeholderColor.isSpecified) placeholderColor else s.placeholderTint)
+              underlay === fallback -> drawCropped(underlay, outline, square, photoBrush, 1f, separate = true)
+              else -> drawCropped(underlay, outline, square, placeholderBrush, 1f)
+            }
             if (badges.unreadable) drawBroken(s)
           }
-          if (photoBrush != null && alpha > 0f) drawOutline(outline, photoBrush, alpha = alpha)
+          if (photo != null && alpha > 0f) drawCropped(photo, outline, square, photoBrush, alpha)
           if (pressAmount > 0f) drawOutline(outline, s.pressDim, alpha = pressAmount)
         }
 
@@ -798,6 +875,40 @@ private class GalleryGridCellNode(
         // 4. Il cerchio di selezione, in alto a sinistra.
         if (modeAmount > 0f) drawSelectionIndicator(s, indicatorCenter, modeAmount, selectedAmount)
       }
+    }
+  }
+
+  /** Wave A1: la disposizione dei segni, rifatta solo se cambiano i segni, il disco che si vede, la misura o lo stile. */
+  private fun CacheDrawScope.badgeLayoutFor(s: GalleryGridCellStyle, size: Size): BadgeLayout? {
+    if (badgeLayoutFor == badges && badgeLayoutPresence == shownPresence && badgeLayoutSize == size && badgeLayoutStyle === s) {
+      return badgeLayoutCache
+    }
+    val layout = if (min(size.width, size.height) >= s.badgesMinSide) layoutBadges(s, badges, shownPresence, size) else null
+    badgeLayoutCache = layout
+    badgeLayoutFor = badges
+    badgeLayoutPresence = shownPresence
+    badgeLayoutSize = size
+    badgeLayoutStyle = s
+    return layout
+  }
+
+  /**
+   * [image] ritagliata al centro nella cella (come `ContentScale.Crop`). Squadrata ([square]): `drawImage` con il rettangolo sorgente, nessun
+   * pennello. Con l'angolo: la sagoma riempita con il pennello di [brushes]. [separate]: il ripiego sotto una miniatura che arriva, che non
+   * deve prendere il posto del pennello della miniatura (si rifa' al volo: succede solo durante una dissolvenza).
+   */
+  private fun DrawScope.drawCropped(
+    image: ImageBitmap,
+    outline: Outline,
+    square: Boolean,
+    brushes: CropBrushCache,
+    alpha: Float,
+    separate: Boolean = false,
+  ) {
+    if (square) {
+      drawCroppedImage(image, alpha)
+    } else {
+      drawOutline(outline, if (separate) cropBrush(image, size) else brushes.brushFor(image, size), alpha = alpha)
     }
   }
 
@@ -866,6 +977,56 @@ private class GalleryGridCellNode(
 
   override fun onDetach() {
     bitmap = null
+    shownPlaceholder = null
+    fadeJob = null
+    photoBrush.clear()
+    placeholderBrush.clear()
+  }
+}
+
+/** Wave A1: senza trasformazione quando il fattore e' 1 (la cella a riposo): niente `save`/`concat`/`restore` per cella a ogni fotogramma. */
+private inline fun DrawScope.scaledIf(factor: Float, block: DrawScope.() -> Unit) {
+  if (factor == 1f) block() else scale(factor, block = block)
+}
+
+/** Wave A1: [image] ritagliata al centro dentro la cella (come `ContentScale.Crop`) con `drawImage`, per le celle squadrate. */
+private fun DrawScope.drawCroppedImage(image: ImageBitmap, alpha: Float) {
+  val width = size.width.roundToInt()
+  val height = size.height.roundToInt()
+  if (width <= 0 || height <= 0) return
+  val bw = max(1, image.width)
+  val bh = max(1, image.height)
+  val scale = max(width.toFloat() / bw, height.toFloat() / bh)
+  val srcWidth = (width / scale).roundToInt().coerceIn(1, bw)
+  val srcHeight = (height / scale).roundToInt().coerceIn(1, bh)
+  drawImage(
+    image = image,
+    srcOffset = IntOffset((bw - srcWidth) / 2, (bh - srcHeight) / 2),
+    srcSize = IntSize(srcWidth, srcHeight),
+    dstSize = IntSize(width, height),
+    alpha = alpha,
+  )
+}
+
+/** Wave A1: il pennello del ritaglio di una bitmap, tenuto finche' non cambiano la bitmap o la misura. */
+private class CropBrushCache {
+  private var image: ImageBitmap? = null
+  private var size: Size = Size.Unspecified
+  private var brush: ShaderBrush? = null
+
+  fun brushFor(image: ImageBitmap, size: Size): ShaderBrush {
+    val cached = brush
+    if (cached != null && image === this.image && size == this.size) return cached
+    return cropBrush(image, size).also {
+      this.image = image
+      this.size = size
+      brush = it
+    }
+  }
+
+  fun clear() {
+    image = null
+    brush = null
   }
 }
 

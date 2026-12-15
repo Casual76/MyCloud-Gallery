@@ -134,6 +134,37 @@ class StorageAndEventsContributorsTest {
   }
 
   @Test
+  fun leAreeDellaRicercaSiContanoNellaStessaPassataDelTotale() = runTest {
+    // Wave A4: un solo giro su `noBackupFilesDir`; le aree sono solo le cartelle di PRIMO livello con quel nome.
+    val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val root = context.noBackupFilesDir
+    java.io.File(root, "models/clip").mkdirs()
+    java.io.File(root, "models/clip/m.bin").writeBytes(ByteArray(700))
+    java.io.File(root, "models/k.bin").writeBytes(ByteArray(11))
+    java.io.File(root, "search").mkdirs()
+    java.io.File(root, "search/idx.bin").writeBytes(ByteArray(230))
+    java.io.File(root, "ai-buffer").mkdirs()
+    java.io.File(root, "ai-buffer/q.bin").writeBytes(ByteArray(40))
+    java.io.File(root, "other/models").mkdirs() // stesso nome, ma non di primo livello: conta solo nel totale
+    java.io.File(root, "other/models/z.bin").writeBytes(ByteArray(5))
+    java.io.File(root, "modelsX").mkdirs()
+    java.io.File(root, "modelsX/w.bin").writeBytes(ByteArray(3))
+    java.io.File(root, "top.bin").writeBytes(ByteArray(1))
+    val unconfined = object : DispatcherProvider {
+      override val main: CoroutineDispatcher = Dispatchers.Unconfined
+      override val io: CoroutineDispatcher = Dispatchers.Unconfined
+      override val default: CoroutineDispatcher = Dispatchers.Unconfined
+    }
+
+    val storage = AppStorageSource(context, unconfined).read()
+
+    assertThat(storage.modelsBytes).isEqualTo(711L)
+    assertThat(storage.searchBytes).isEqualTo(230L)
+    assertThat(storage.aiBufferBytes).isEqualTo(40L)
+    assertThat(storage.noBackupBytes).isEqualTo(711L + 230L + 40L + 5L + 3L + 1L)
+  }
+
+  @Test
   fun unaCartellaGrandissimaSiFermaAlTetto() = runTest {
     val context = ApplicationProvider.getApplicationContext<android.app.Application>()
     repeat(30) { java.io.File(context.noBackupFilesDir, "f$it").writeBytes(ByteArray(10)) }

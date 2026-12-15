@@ -103,6 +103,27 @@ class EngineBehaviourTest {
     val videos = preparing.search(SearchRequest("video"))
     val expected = (0 until f.snapshot.size).filter { f.snapshot.kindAt(it) == dev.pampa.mycloudgallery.core.model.MediaKind.VIDEO }
     assertThat(EngineFixture.positions(videos.confident)).containsExactlyElementsIn(expected)
+
+    // Search P1: se `vectorIfLoaded()` torna null ma `readiness` e' gia' tornato `Ready`, il motore riprova una volta subito;
+    // se anche allora torna null con `readiness == Ready`, emette `PreparingContentSearch` (mai `OnlyFiltersAndText`).
+    var calls = 0
+    val warmRace = object : QueryEmbedding {
+      override val readiness: StateFlow<SearchReadiness> = MutableStateFlow(SearchReadiness.Ready)
+      override suspend fun vector(text: String): FloatArray? = null
+      override suspend fun vectorIfLoaded(text: String): FloatArray? = if (++calls == 1) null else f.image(text, 0L)
+    }
+    val recovered = LocalSearchEngine(f.data, f.index, f.keys, f.texts, warmRace, f.today, f.places).search(SearchRequest("cane"))
+    assertThat(calls).isEqualTo(2)
+    assertThat(recovered.notices).doesNotContain(SearchNotice.OnlyFiltersAndText)
+    assertThat(recovered.notices).doesNotContain(SearchNotice.PreparingContentSearch)
+
+    val stillNullReady = object : QueryEmbedding {
+      override val readiness: StateFlow<SearchReadiness> = MutableStateFlow(SearchReadiness.Ready)
+      override suspend fun vector(text: String): FloatArray? = null
+    }
+    val notice = LocalSearchEngine(f.data, f.index, f.keys, f.texts, stillNullReady, f.today, f.places).search(SearchRequest("cane")).notices
+    assertThat(notice).contains(SearchNotice.PreparingContentSearch)
+    assertThat(notice).doesNotContain(SearchNotice.OnlyFiltersAndText)
   }
 
   /** D25, D27: parole esatte = sicuro, con un refuso = meno probabile e lo si dice; le frasi fra virgolette sono obbligatorie. */

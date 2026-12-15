@@ -143,10 +143,11 @@ class FacesCropsFacade(private val graph: FacesGraph) : PeopleCrops {
 class AppCollectionFaceCrops(private val graph: FacesGraph) : CollectionFaceCrops {
   override suspend fun crop(face: FaceLocator, sizePx: Int): CollectionFaceCrop? {
     val live = graph.live.value ?: return null
-    val origins = live.people.shownCellsOf(face)
+    // Wave A4 (Audit P4 2.4): una sola passata dal cancello (le foto d'origine escono con il ritaglio), e per un volto gia' in memoria quella rapida.
+    val shown = live.crops.shown(face, sizePx) ?: return null
+    val origins = shown.origins.orEmpty()
     if (origins.isEmpty()) return null
-    val bitmap = live.crops.crop(face, sizePx) ?: return null
-    return CollectionFaceCrop(bitmap, origins)
+    return CollectionFaceCrop(shown.bitmap, origins)
   }
 
   override val revocations: Flow<Any?> = graph.live.flatMapLatest { live -> live?.crops?.clears?.map { cleared -> Revocation(live, cleared) } ?: flowOf(null) }

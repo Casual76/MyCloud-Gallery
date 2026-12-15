@@ -135,7 +135,20 @@ internal class PeopleCore(
     val lens = l.lens
     val locators = roots.associateWith { lens.facesOf(it) }
     val keys = locators.values.flatMapTo(HashSet<ContentKey>()) { list -> list.map { it.contentKey } }
-    val cellsByKey = if (keys.isEmpty()) emptyMap() else cells.cellsWith(keys)
+    val raw = if (keys.isEmpty()) emptyMap() else cells.cellsWith(keys)
+    // B4: riconferma dal vivo l'appartenenza contenuto -> cella (mai autorizzare un volto da una mappa in cache di 30 s dopo uno split).
+    val allCandidates = raw.values.flatMapTo(HashSet()) { it }
+    val liveByCell = if (allCandidates.isEmpty()) emptyMap() else cells.liveKeysOf(allCandidates)
+    val cellsByKey = if (liveByCell.isEmpty()) {
+      emptyMap()
+    } else {
+      val verified = HashMap<ContentKey, Set<MediaId>>(raw.size)
+      for ((key, candidates) in raw) {
+        val kept = candidates.filterTo(HashSet()) { cell -> liveByCell[cell]?.contains(key) == true }
+        if (kept.isNotEmpty()) verified[key] = kept
+      }
+      verified
+    }
     val show = visibility.shown(cellsByKey.values.flatten().toSet())
     return roots.associateWith { id ->
       val mine = locators.getValue(id)

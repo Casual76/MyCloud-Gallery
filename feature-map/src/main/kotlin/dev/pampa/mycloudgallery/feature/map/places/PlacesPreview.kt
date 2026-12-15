@@ -1,7 +1,6 @@
 package dev.pampa.mycloudgallery.feature.map.places
 
 import android.graphics.Bitmap
-import dev.pampa.mycloudgallery.core.map.contract.GeoBox
 import dev.pampa.mycloudgallery.core.map.contract.GeoClusterIndex
 import dev.pampa.mycloudgallery.core.map.contract.GeoE6
 import dev.pampa.mycloudgallery.core.map.contract.GeoGrid
@@ -73,31 +72,14 @@ object PlacesPreviewFrames {
   /** Il margine attorno ai luoghi, in frazione del lato piu' corto: le foto appuntate non escono dal bordo. */
   const val INSET: Float = 0.18f
 
-  private val WORLD = GeoBox(-GeoGrid.LON_E6, -GeoGrid.LAT_E6, GeoGrid.LON_E6, GeoGrid.LAT_E6)
-
-  /** Uno zoom oltre cui ogni cella e' all'ultimo livello (come `PlacesStates`). */
-  private const val FINEST_ZOOM = 23.0
-
   /**
    * I centri dei luoghi [places]: per ognuno la media delle celle piu' fini dell'indice con quel luogo, pesata sul numero di foto. Un solo passaggio;
    * un luogo senza celle (solo nascosti, o uscito dall'indice) non c'e'.
    */
   fun centers(index: GeoClusterIndex, places: Set<Int>): Map<Int, GeoE6> {
     if (places.isEmpty()) return emptyMap()
-    val sums = HashMap<Int, DoubleArray>()
-    for (cluster in index.clusters(WORLD, FINEST_ZOOM, 1)) {
-      val place = cluster.placeId ?: continue
-      if (place !in places) continue
-      val acc = sums.getOrPut(place) { DoubleArray(3) }
-      acc[0] += GeoGrid.x(cluster.center.lonE6).toDouble() * cluster.count
-      acc[1] += GeoGrid.y(cluster.center.latE6).toDouble() * cluster.count
-      acc[2] += cluster.count.toDouble()
-    }
-    return sums.mapValues { (_, acc) ->
-      val x = acc[0] / acc[2]
-      val y = acc[1] / acc[2]
-      GeoE6(GeoGrid.latE6(y.toLong()), GeoGrid.lonE6(x.toLong()))
-    }
+    // Wave A4 (Audit P4 5.1): dai luoghi che l'indice ha gia' riassunto (un passaggio solo, ricordato), non da una bolla per ogni punto del mondo.
+    return index.placeSummaries().centers(places)
   }
 
   /**

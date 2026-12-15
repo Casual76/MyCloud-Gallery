@@ -91,8 +91,20 @@ class ContentImageOriginTest {
   }
 
   @Test
-  fun unMediaSparitoOUnPermessoRitiratoDannoMancanteSenzaEccezioni() = runTest {
-    assertThat(origin.open(MediaRef.Phone("external_primary", 404, "image/jpeg"))).isEqualTo(OriginResult.Missing)
+  fun unMediaSparitoSiScopreAllaPrimaLetturaComeNonTrovato() = runTest {
+    // Wave A2 (P1-3): `open` non legge piu' un byte di prova (un'apertura del provider in meno per foto): un media sparito o un permesso
+    // ritirato si scopre alla prima lettura vera, e la sonda lo traduce in NOT_FOUND (lo stesso esito di prima per la pagina).
+    val gone = origin.open(MediaRef.Phone("external_primary", 404, "image/jpeg")) as OriginResult.Opened
+    var thrown: Throwable? = null
+    try {
+      gone.bytes.openStream().use { it.read() }
+    } catch (e: FileNotFoundException) {
+      thrown = e
+    }
+    assertThat(thrown).isNotNull()
+    val failure = runCatching { dev.pampa.mycloudgallery.core.imaging.decode.ImageProbe.probeHead(gone.bytes) }.exceptionOrNull()
+    assertThat((failure as dev.pampa.mycloudgallery.core.imaging.decode.ImageFailureException).code)
+      .isEqualTo(dev.pampa.mycloudgallery.core.imaging.contract.ImageFailure.NOT_FOUND)
     // Un riferimento che non e' del telefono non ha byte da aprire qui.
     assertThat(origin.open(MediaRef.Synthetic(1, 10, 10))).isEqualTo(OriginResult.Missing)
     assertThat(origin.openLocal(MediaRef.Synthetic(1, 10, 10))).isNull()

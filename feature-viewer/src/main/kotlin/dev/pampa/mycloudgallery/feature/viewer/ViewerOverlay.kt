@@ -196,6 +196,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** I nomi con cui i test trovano i pezzi del viewer. */
 internal object ViewerTags {
@@ -381,10 +382,6 @@ private fun ViewerHost(
       if (index < 0 || view.snapshot.hasFlag(index, CellFlags.FAVORITE) == state.favoriteOverride[id]) state.favoriteOverride.remove(id)
     }
   }
-  // La Libreria segue il viewer: la cella dell'elemento corrente e' sempre sullo schermo, pronta per la chiusura.
-  LaunchedEffect(state.currentId) {
-    if (state.currentId != request.start && !controller.closing) request.anchor.reveal(state.currentId)
-  }
   // Un avviso breve si spegne da solo. Cantiere 4 (A3): con "Annulla" resta un po' di piu', poi "Annulla" non c'e' piu'.
   LaunchedEffect(state.message, controller.undoToken) {
     val shown = state.message
@@ -411,6 +408,44 @@ private fun ViewerHost(
   val opened by remember { derivedStateOf { controller.opened } }
   val atRest by remember { derivedStateOf { controller.opened && !controller.dismiss.active } }
   var resumeAfterRest by remember { mutableStateOf(false) }
+
+  // La Libreria segue il viewer: la cella dell'elemento corrente e' sullo schermo, pronta per la chiusura. Wave A2 (P1-3): non a ogni pagina sfogliata
+  // (la griglia nascosta scorreva e caricava miniature a ogni swipe): dopo una sosta sulla foto ([RevealSettleMillis]) o appena comincia una chiusura
+  // col dito, che scopre la griglia. La chiusura vera la porta comunque in vista se serve (`ViewerController.closeNow`). Affiancato alla Libreria la
+  // griglia si vede: la segue quasi subito.
+  val docked = dock?.docked == true
+  LaunchedEffect(state.currentId, docked) {
+    val id = state.currentId
+    if (id == request.start || controller.closing) return@LaunchedEffect
+    if (docked) {
+      delay(DockedRevealMillis)
+    } else {
+      // Prima si aspetta che lo scorrimento del pager si fermi, poi la sosta ([RevealSettleMillis]): se il dito riprende a sfogliare prima che
+      // scada, il conteggio riparte (o si annulla appena cambia pagina) cosi' le pagine di passaggio non muovono mai la Libreria nascosta.
+      while (!controller.closing && !controller.dismiss.active) {
+        if (pager.isScrollInProgress) {
+          snapshotFlow { !pager.isScrollInProgress || controller.dismiss.active }.first { it }
+          if (controller.dismiss.active || controller.closing) break
+        }
+        val interrupted = withTimeoutOrNull(RevealSettleMillis) {
+          snapshotFlow { controller.dismiss.active || pager.isScrollInProgress }.first { it }
+        }
+        if (interrupted == null || controller.dismiss.active) break
+      }
+    }
+    if (!controller.closing) request.anchor.reveal(id)
+  }
+  // Wave A2 (P0-2): a viewer aperto e fermo la griglia sotto non si vede: il caricatore delle miniature non avvia lavori nuovi (quelli in corso
+  // finiscono). Riparte appena comincia una chiusura (col dito, Indietro, la X), all'uscita dal viewer e quando la griglia e' affiancata e visibile.
+  val pauseThumbnails = atRest && !controller.closing && !docked
+  val thumbnails = services.thumbnails
+  // WA-Fix-1 (P2): un proprietario della pausa **per viewer** (due finestre, due viewer sullo stesso caricatore): chi si chiude toglie solo la sua pausa,
+  // mai quella dell'altro viewer ancora fermo.
+  val pauseOwner = remember { "$ViewerThumbnailPauseOwner-${java.util.UUID.randomUUID()}" }
+  DisposableEffect(thumbnails, pauseThumbnails, pauseOwner) {
+    thumbnails.setPaused(pauseOwner, pauseThumbnails)
+    onDispose { thumbnails.setPaused(pauseOwner, false) }
+  }
   // Il fondale di vetro delle barre: dal primo riposo in poi (vedi il disegno qui sotto). **A passi**, non tutto nel fotogramma del riposo: il fondale (un layer a schermo
   // intero), la barra in alto e quella in basso compaiono a un fotogramma di distanza l'uno dall'altro (la barra in basso a tre). Sul Tab S9 (03/11) l'arrivo a riposo
   // era il fotogramma piu' lungo dell'apertura, 34 ms con le sue 47 passate di vetro in piu': a passi, 28 ms (il vetro delle barre cambia di un fotogramma, non d'aspetto).
@@ -454,7 +489,9 @@ private fun ViewerHost(
           resumeAfterRest = false
         }
       } else {
-        // D19: il video parte da solo quando la pagina si ferma, con l'audio.
+        // D19: il video parte da solo quando la pagina si ferma, con l'audio. Wave A2 (P1-3): a pager davvero fermo, non mentre il dito ha gia'
+        // ripreso a scorrere (il decoder del video non si prepara per una pagina che si sta lasciando).
+        snapshotFlow { !pager.isScrollInProgress }.first { it }
         when (val ref = controller.refOf(currentId)) {
           is MediaRef.Phone -> {
             val uri = services.intents?.uriOf(ref)
@@ -944,12 +981,18 @@ private fun ViewerOverlays(
       }
     }
   }
-  if (nasController != null) LaunchedEffect(nasController, currentRef, currentId) { nasController.bind(currentRef, currentId) }
+  // Wave A2 (P1-3): le letture del catalogo e del NAS per il menu partono dopo una breve sosta sulla foto ([SecondaryQueryDelayMillis]); sfogliando in
+  // fretta le pagine di passaggio non le pagano. Il bersaglio della foto di prima si toglie subito (`bind`).
+  if (nasController != null) LaunchedEffect(nasController, currentRef, currentId) { nasController.bind(currentRef, currentId, delayMillis = SecondaryQueryDelayMillis) }
   val nasTarget = nasController?.target?.collectAsState()?.value
   // Fase 5B (P12): le voci del backup (Versioni, Ripristina originale, Correggi, Ruota, Modifica con…), "Condividi" con "Rimuovi la posizione" e
   // "Elimina solo dal telefono" con la sua verifica. Il controller non scrive niente: ogni voce e' una richiesta a `:app`, che apre il foglio sopra il viewer.
   val backupController = services.backupActions?.let { actions -> remember(actions) { BackupActionsController(actions, scope) } }
-  if (backupController != null) LaunchedEffect(backupController, currentId, currentKind) { backupController.bind(currentId, currentKind == MediaKind.VIDEO) }
+  if (backupController != null) {
+    LaunchedEffect(backupController, currentId, currentKind) {
+      backupController.bind(currentId, currentKind == MediaKind.VIDEO, delayMillis = SecondaryQueryDelayMillis)
+    }
+  }
   val backupTarget = backupController?.target?.collectAsState()?.value
   val shareWithoutLocation = backupController?.removeLocation?.collectAsState()?.value == true
   val backupShare = backupController?.shareState?.collectAsState()?.value ?: BackupShareUi.Idle
@@ -963,6 +1006,11 @@ private fun ViewerOverlays(
     value = if (editor == null || request.secure || currentKind == null || currentKind == MediaKind.VIDEO) {
       false
     } else {
+      // WA-Fix-1 (P2): durante la sosta vale "no": la risposta della foto di prima (modificabile) non abilita "Modifica" su questa (nascosta, di un altro
+      // account) per i 120 ms dell'attesa.
+      value = false
+      // Wave A2 (P1-3): quattro letture del catalogo: dopo la sosta, come le altre query della foto.
+      delay(SecondaryQueryDelayMillis)
       editor.canEdit(currentId)
     }
   }
@@ -982,6 +1030,9 @@ private fun ViewerOverlays(
   // Il testo dal vivo (Fase 6, P12, D42, D43): il testo letto dell'indice, da qualunque dispositivo, anche con la lettura spenta qui.
   val liveText = controller.liveText
   LaunchedEffect(currentId, services.textSource) {
+    // Wave A2 (P1-3): la selezione della foto di prima si chiude subito; la lettura dell'indice dopo la sosta.
+    liveText.select(currentId)
+    delay(SecondaryQueryDelayMillis)
     liveText.bind(currentId)
     // VT-2: il testo che arriva, cambia o si ritira a foto aperta si vede subito (righe e pulsante "Testo").
     services.textSource?.changes?.collect { liveText.refresh(currentId) }
@@ -997,7 +1048,9 @@ private fun ViewerOverlays(
   val analysisObserved by produceState<AnalysisObserved?>(null, services.analysis, currentId, request.secure) {
     value = AnalysisObserved(currentId, MediaAnalysis.UNKNOWN)
     if (request.secure) return@produceState
-    services.analysis?.observeBound(currentId)?.collect { value = it }
+    val analysis = services.analysis ?: return@produceState
+    delay(SecondaryQueryDelayMillis)
+    analysis.observeBound(currentId).collect { value = it }
   }
   val analysisMedia = observedFor(currentId, analysisObserved)
   val analysisFeedback = remember { AnalysisFeedback() }
@@ -1019,15 +1072,10 @@ private fun ViewerOverlays(
     onEdit = { onEditingMode(ViewerEditLaunchMode.FULL) },
     onMarkup = { onEditingMode(ViewerEditLaunchMode.MARKUP) },
   )
-  // Cantiere 5A: le voci del menu ⋮ (album, simili, analisi, NAS, backup: decine di voci con le loro letture) si costruiscono ~250 ms dopo che la
-  // pagina e' cambiata, o subito se il menu si apre prima: l'arrivo su una foto non le paga. Il tasto c'e' da subito; il pop-up si compone solo
-  // all'apertura, che le costruisce nello stesso passaggio (mai voci di un'altra foto).
-  var menuWarm by remember(currentId) { mutableStateOf(false) }
-  LaunchedEffect(currentId) {
-    delay(MenuWarmupMillis)
-    menuWarm = true
-  }
-  val buildMenu = menuWarm || menuState.isOpen
+  // Cantiere 5A, Wave A2 (P1-3): le voci del menu ⋮ (album, simili, analisi, NAS, backup: decine di voci con le loro letture) si costruiscono solo
+  // quando il menu si apre, nello stesso passaggio del tocco (mai voci di un'altra foto: il menu si chiude cambiando foto). Prima si ricostruivano
+  // 250 ms dopo ogni pagina anche se il menu non si apriva mai. Il tasto c'e' da subito.
+  val buildMenu = menuState.isOpen
   val menuCache = remember { MenuEntriesCache() }
   val nasEntries = if (buildMenu && nasController != null) {
     nasMenuEntries(
@@ -1544,13 +1592,28 @@ private fun BoxScope.CurrentPageNotice(
   }
 }
 
-/** Cantiere 5A: le ultime voci del menu ⋮ costruite, per il tasto finche' il menu non e' "caldo" (non e' stato di Compose: nessuno le disegna da chiuso). */
+/**
+ * Cantiere 5A: le ultime voci del menu ⋮ costruite. Wave A2: servono solo all'uscita del pop-up, che sfuma con le voci che aveva (a menu chiuso non si
+ * ricostruiscono). Non e' stato di Compose: nessuno le disegna da chiuso.
+ */
 private class MenuEntriesCache {
   var last: List<GalleryMenuEntry> = emptyList()
 }
 
-/** Cantiere 5A: quanto aspetta il menu ⋮ a costruire le sue voci dopo un cambio di foto (se non lo si apre prima). */
-private const val MenuWarmupMillis = 250L
+/** Wave A2 (P1-3): la sosta sulla foto dopo cui partono le letture secondarie (menu del NAS e del backup, modificabile, testo, analisi). */
+internal const val SecondaryQueryDelayMillis = 120L
+
+/** Wave A2 (P1-3): dopo quanto la Libreria nascosta porta in vista la cella della foto su cui ci si e' fermati. */
+internal const val RevealSettleMillis = 1_200L
+
+/** Wave A2 (P1-3): lo stesso, con la Libreria affiancata e visibile. */
+internal const val DockedRevealMillis = 150L
+
+/**
+ * Wave A2 (P0-2): il prefisso del proprietario della pausa del caricatore delle miniature (`ThumbnailLoader.setPaused`) a viewer fermo. WA-Fix-1 (P2): ogni
+ * viewer aggiunge il suo suffisso (`viewer-<uuid>`), cosi' due viewer (multi-finestra) non si tolgono la pausa a vicenda.
+ */
+internal const val ViewerThumbnailPauseOwner = "viewer"
 
 /** Restringe di [end] pixel il lato destro: il chrome sta nella parte della foto, accanto alla colonna informazioni. */
 private fun Modifier.shrinkEnd(end: () -> Int): Modifier = layout { measurable, constraints ->

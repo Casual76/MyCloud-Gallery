@@ -148,7 +148,7 @@ class LibraryMediaDocuments(
 ) : MediaDocuments, DocumentIssuer {
 
   /** Il nucleo condiviso con il selettore e la sorgente media (Cantiere 7). */
-  private val query = IntegrationQuery(library, hiddenMask, albums, search, gate)
+  private val query = IntegrationQuery(library, hiddenMask, albums, search, gate = gate)
 
   /** Quando e' stata l'ultima ricerca di una cartella fra tutte quelle note (IN-2): non piu' di una ogni [REDISCOVER_GAP_MS]. */
   private var lastRediscoveryAt: Long = Long.MIN_VALUE

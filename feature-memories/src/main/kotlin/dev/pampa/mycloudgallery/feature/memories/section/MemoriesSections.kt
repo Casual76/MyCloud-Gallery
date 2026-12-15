@@ -16,6 +16,7 @@ import dev.pampa.mycloudgallery.core.model.PersonId
 import dev.pampa.mycloudgallery.feature.memories.R
 import dev.pampa.mycloudgallery.feature.memories.contract.MemoriesSectionState
 import dev.pampa.mycloudgallery.feature.memories.ui.FinalFilter
+import dev.pampa.mycloudgallery.feature.memories.ui.ShownCovers
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoriesText
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoryNames
 import kotlinx.coroutines.CoroutineScope
@@ -99,11 +100,22 @@ class MemoriesSectionModel(
     return Resolved(MemoriesSectionStates.section(view, cards), cards, named)
   }
 
+  /** Wave A4: le copertine dello stato filtrato mostrato adesso ([ShownCovers]); null finche' la sezione mostra lo scaffale non filtrato. Solo il collettore la tocca. */
+  @Volatile
+  private var shown: ShownCovers? = null
+
   private val resolved: StateFlow<Resolved> = memories.shelf.transformLatest { view ->
-    emit(resolve(view, view.items))
+    // Wave A4, niente doppia emissione: lo scaffale non filtrato si mostra solo se una copertina mostrata cambia (forse nascosta) o se non c'e' ancora uno stato
+    // filtrato; altrimenti la sezione tiene il filtrato finche' arriva il nuovo (prima una voce tolta dal filtro tornava per un attimo a ogni emissione).
+    if (shown?.keptBy(view.items) != true) {
+      shown = null
+      emit(resolve(view, view.items))
+    }
     val refined = filter.refine(memories, view.items)
     names.learn(refined)
+    shown = null
     emit(resolve(view, refined))
+    shown = ShownCovers.of(refined)
   }.stateIn(scope, SharingStarted.Eagerly, memories.shelf.value.let { resolve(it, it.items) })
 
   /** Lo stato del §1.5 di adesso. */

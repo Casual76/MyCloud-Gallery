@@ -173,13 +173,17 @@ internal class VectorFile(val file: File, val dimension: Int, windowRecords: Int
     return mapped
   }
 
+  /**
+   * Wave A4 (Audit P4 1.4): il CRC del record **senza copiarlo**: il calcolo legge direttamente la mappatura (`CRC32.update(ByteBuffer)`) con un [CRC32]
+   * riusato per thread. Prima ogni verifica allocava il corpo del record (circa 1,5 KB) e un `CRC32`: migliaia per query semantica.
+   */
   private fun checksumOk(buf: ByteBuffer): Boolean {
-    val body = ByteArray(recordSize - 4)
     val dup = buf.duplicate()
     dup.position(0)
-    dup.get(body)
-    val crc = CRC32()
-    crc.update(body)
+    dup.limit(recordSize - 4)
+    val crc = CRC.get()
+    crc.reset()
+    crc.update(dup)
     return crc.value.toInt() == buf.getInt(recordSize - 4)
   }
 
@@ -209,6 +213,9 @@ internal class VectorFile(val file: File, val dimension: Int, windowRecords: Int
     const val APPEND_CHUNK_BYTES: Int = 4 * 1024 * 1024
 
     private val HEX = "0123456789abcdef".toCharArray()
+
+    /** Wave A4: un [CRC32] per thread (le letture sono concorrenti), riusato da ogni verifica. */
+    private val CRC: ThreadLocal<CRC32> = ThreadLocal.withInitial { CRC32() }
 
     fun hex(bytes: ByteArray): String {
       val out = CharArray(bytes.size * 2)

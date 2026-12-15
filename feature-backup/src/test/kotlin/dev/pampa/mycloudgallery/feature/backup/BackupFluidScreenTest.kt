@@ -41,8 +41,8 @@ import org.junit.Test
  * Wave 3 (Cantiere 8, punto 5): le sei schermate del backup sono una `FluidScreen` dell'engine. Per ognuna, a testo 1,0 e 2,0, in chiaro e in scuro, da
  * sinistra a destra e da destra a sinistra:
  *  - il titolo grande e' l'intestazione della pagina (TalkBack la trova scorrendo per titoli);
- *  - il tasto indietro c'e', ha il suo nome e un bersaglio largo 48 dp e alto quanto la riga dei tasti dell'engine (46 dp: vedi
- *    [ENGINE_BAR_ROW], limite dell'engine segnalato), e in RTL sta a destra;
+ *  - il tasto indietro c'e', ha il suo nome e un bersaglio di almeno 48 x 48 dp (Fluid Engine R38, MG-10: anche dentro la riga dei tasti
+ *    dell'engine), e in RTL sta a destra;
  *  - la pagina e' **una** lista che scorre (le schede sono suoi elementi: nessuna lista dentro una lista).
  */
 class BackupFluidScreenTest : ComposeBackupTallTest() {
@@ -90,13 +90,12 @@ class BackupFluidScreenTest : ComposeBackupTallTest() {
     assertWithMessage("$where: il titolo grande e' l'intestazione").that(headings).isNotEmpty()
     val back = composeRule.onAllNodes(hasContentDescription("Indietro") and hasClickAction()).fetchSemanticsNodes()
     assertWithMessage("$where: il tasto indietro").that(back).hasSize(1)
-    // «Indietro» e' della barra dell'engine: dentro la sua riga puo' essere alto 46 dp (ENGINE_BAR_ROW, soglia fissa, TODO(R38, MG-12)); fuori, 48.
-    // Largo resta da 48.
-    val bounds = back.single().boundsInRoot
-    val inBar = isEngineBarControl(bounds, engineBarRows())
+    // «Indietro» e' della barra dell'engine: da R38 (MG-10) il suo bersaglio e' alto e largo 48 dp anche dentro la riga da 46 (nessuna eccezione).
+    val backNode = back.single()
+    val bounds = backNode.boundsInRoot
     with(composeRule.density) {
       assertWithMessage("$where: indietro largo 48 dp").that(bounds.width).isAtLeast(minWidthPx() - 1f)
-      assertWithMessage("$where: indietro alto almeno la riga dei tasti dell'engine").that(bounds.height).isAtLeast(minHeightPx(engineBar = inBar) - 1f)
+      assertWithMessage("$where: indietro alto 48 dp").that(backNode.targetHeightPx()).isAtLeast(minHeightPx() - 1f)
     }
     val root = composeRule.onAllNodes(isRoot()).fetchSemanticsNodes().first().boundsInRoot
     val atStart = if (rtl) bounds.center.x > root.center.x else bounds.center.x < root.center.x

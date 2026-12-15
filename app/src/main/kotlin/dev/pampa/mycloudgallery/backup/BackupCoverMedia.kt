@@ -20,27 +20,56 @@ import kotlinx.coroutines.withContext
  */
 class CatalogSourceNewest(private val database: GalleryDatabase) : SourceNewestMedia {
 
+  /**
+   * Wave A3 (5.2): prima le cartelle del telefono con una copia presente (poche righe, senza ordinare), riconosciute per sorgente dal percorso
+   * (O-2); poi, **per ogni sorgente chiesta**, una query mirata sulle sue cartelle dal piu' recente con un `LIMIT`. Prima si leggevano in Kotlin
+   * fino a 20.000 righe ordinate di tutta la libreria a ogni apertura della pagina.
+   */
   override suspend fun newest(sources: List<BackupSource>, perSource: Int): Map<String, List<MediaId>> = withContext(Dispatchers.IO) {
     if (sources.isEmpty() || perSource <= 0) return@withContext emptyMap()
-    val wanted = sources.mapTo(HashSet()) { it.id }
-    val out = HashMap<String, MutableList<MediaId>>()
-    var full = 0
-    database.openHelper.readableDatabase.query(
-      "SELECT m.media_id, l.volume, l.relative_path FROM media m JOIN media_location l ON l.version_id = m.current_version_id " +
-        "WHERE l.location_type = 'phone' AND l.state = 'present' AND l.volume IS NOT NULL AND l.relative_path IS NOT NULL " +
-        "ORDER BY m.sort_time DESC, m.media_id DESC LIMIT ?",
-      arrayOf<Any?>(MAX_ROWS),
+    val wanted = sources.mapTo(LinkedHashSet()) { it.id }
+    val db = database.openHelper.readableDatabase
+    val foldersOf = LinkedHashMap<String, MutableList<Pair<String, String>>>()
+    db.query(
+      "SELECT DISTINCT l.volume, l.relative_path FROM media_location l " +
+        "WHERE l.location_type = 'phone' AND l.state = 'present' AND l.volume IS NOT NULL AND l.relative_path IS NOT NULL",
     ).use { c ->
-      while (full < wanted.size && c.moveToNext()) {
-        val id = sourceIdOf(c.getString(1), c.getString(2)) ?: continue
-        if (id !in wanted) continue
-        val list = out.getOrPut(id) { ArrayList(perSource) }
-        if (list.size >= perSource) continue
-        val media = runCatching { MediaId(c.getString(0)) }.getOrNull() ?: continue
+      while (c.moveToNext()) {
+        val volume = c.getString(0)
+        val path = c.getString(1)
+        val id = sourceIdOf(volume, path) ?: continue
+        if (id in wanted) foldersOf.getOrPut(id) { ArrayList() } += volume to path
+      }
+    }
+    val out = HashMap<String, List<MediaId>>()
+    for ((id, folders) in foldersOf) {
+      // (sort_time, media_id) dal piu' recente; un media con due copie nella stessa sorgente conta una volta.
+      val found = ArrayList<Pair<Long, String>>()
+      for (chunk in folders.chunked(MAX_FOLDERS_PER_QUERY)) {
+        val args = ArrayList<Any?>()
+        val where = chunk.joinToString(" OR ", "(", ")") { (volume, path) ->
+          args += volume
+          args += path
+          "(l.volume = ? AND l.relative_path = ?)"
+        }
+        args += perSource + EXTRA_ROWS
+        db.query(
+          "SELECT m.media_id, m.sort_time FROM media m JOIN media_location l ON l.version_id = m.current_version_id " +
+            "WHERE l.location_type = 'phone' AND l.state = 'present' AND $where " +
+            "ORDER BY m.sort_time DESC, m.media_id DESC LIMIT ?",
+          args.toTypedArray(),
+        ).use { c ->
+          while (c.moveToNext()) found += c.getLong(1) to c.getString(0)
+        }
+      }
+      val list = ArrayList<MediaId>(perSource)
+      for ((_, raw) in found.sortedWith(compareByDescending<Pair<Long, String>> { it.first }.thenByDescending { it.second })) {
+        val media = runCatching { MediaId(raw) }.getOrNull() ?: continue
         if (media in list) continue
         list += media
-        if (list.size == perSource) full++
+        if (list.size == perSource) break
       }
+      if (list.isNotEmpty()) out[id] = list
     }
     out
   }
@@ -55,7 +84,10 @@ class CatalogSourceNewest(private val database: GalleryDatabase) : SourceNewestM
   }
 
   private companion object {
-    /** Al piu' tante righe, dal piu' recente: una cartella senza foto recenti resta con la piastrella della famiglia. */
-    const val MAX_ROWS = 20_000
+    /** Cartelle per query (due parametri ciascuna: ben sotto i 999 di SQLite su API 29). */
+    const val MAX_FOLDERS_PER_QUERY = 100
+
+    /** Righe in piu' oltre al tetto per sorgente: lo stesso media con piu' copie nella stessa sorgente si conta una volta. */
+    const val EXTRA_ROWS = 16
   }
 }

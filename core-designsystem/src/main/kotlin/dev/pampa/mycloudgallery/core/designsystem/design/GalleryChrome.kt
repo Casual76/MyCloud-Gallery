@@ -46,13 +46,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.State
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -108,13 +108,26 @@ import kotlinx.coroutines.delay
 //  - l'etichetta e la capsula di una riga hanno la stessa altezza e la stessa sagoma (capsula): due oggetti di vetro
 //    gemelli, non un cartellino accanto a un bottone.
 
-/** Lo stile di un pezzo di chrome: la pellicola del vetro ([tint]) e l'inchiostro di testo e icone. */
+/**
+ * Lo stile di un pezzo di chrome: la pellicola del vetro ([tint]) e l'inchiostro di testo e icone.
+ *
+ * Wave A1 (120 Hz): [filmAlpha] e' l'opacita' della pellicola **mostrata adesso** mentre si alleggerisce con la molla (mai sotto quella di
+ * [tint], che e' il minimo che tiene la soglia: GS-5), o null se e' quella di [tint]. Non si legge in composizione da chi posa la chrome: la
+ * legge solo il vetro del pezzo ([shownTint]), cosi' un fotogramma della molla ricompone il vetro e non tutta la riga.
+ */
 @Immutable
 data class GalleryChromeStyle(
   val tint: GlassTint,
   val ink: Color,
   val destructiveInk: Color,
-)
+  val filmAlpha: State<Float>? = null,
+) {
+  /** La pellicola mostrata adesso ([tint] con l'opacita' di [filmAlpha]). Legge [filmAlpha]: solo dove il vetro si disegna. */
+  fun shownTint(): GlassTint {
+    val alpha = filmAlpha?.value ?: return tint
+    return if (alpha == tint.overlay.alpha) tint else tint.copy(overlay = tint.overlay.copy(alpha = alpha))
+  }
+}
 
 /** L'inchiostro della chrome in cui ci si trova (i tasti dentro una capsula lo leggono da qui). */
 val LocalGalleryChromeInk = compositionLocalOf<Color?> { null }
@@ -130,10 +143,30 @@ object GalleryChromeStyles {
 
   /** Pellicola e inchiostro scelti da [GalleryLegibility.adapt] per il contenuto che c'e' sotto. */
   @Composable
-  fun adaptive(choice: AdaptiveInk): GalleryChromeStyle = adaptiveFor(choice, MaterialTheme.colorScheme)
+  fun adaptive(choice: AdaptiveInk): GalleryChromeStyle {
+    val scheme = MaterialTheme.colorScheme
+    return remember(choice, scheme) { adaptiveFor(choice, scheme) }
+  }
 
-  /** [adaptive] fuori dalla composizione, da uno schema: per i test dei contrasti (la nuvola, B7 della beta) e per chi calcola. */
+  /**
+   * [adaptive] fuori dalla composizione, da uno schema: per i test dei contrasti (la nuvola, B7 della beta) e per chi calcola.
+   *
+   * Wave A1: ricordata per scelta e per i due colori dello schema che usa (la ricerca dell'inchiostro distruttivo sono 14 passi di
+   * contrasti): le stesse scelte tornano di continuo (tre pezzi di chrome, la barra della selezione, scorrendo avanti e indietro).
+   */
   fun adaptiveFor(choice: AdaptiveInk, scheme: ColorScheme): GalleryChromeStyle {
+    val key = StyleKey(choice, scheme.scrim, scheme.error)
+    synchronized(styles) { styles[key] }?.let { return it }
+    return computeAdaptive(choice, scheme).also { style -> synchronized(styles) { styles[key] = style } }
+  }
+
+  private data class StyleKey(val choice: AdaptiveInk, val scrim: Color, val error: Color)
+
+  private val styles = object : LinkedHashMap<StyleKey, GalleryChromeStyle>(StyleMemoEntries, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<StyleKey, GalleryChromeStyle>?): Boolean = size > StyleMemoEntries
+  }
+
+  private fun computeAdaptive(choice: AdaptiveInk, scheme: ColorScheme): GalleryChromeStyle {
     val worst = ContentRange(listOf(if (choice.darkInk) scheme.scrim else GalleryOnPhoto.Content))
     return GalleryChromeStyle(
       tint = GlassTint(
@@ -185,6 +218,7 @@ object GalleryChromeStyles {
   }
 
   private const val FallbackAlpha = 0.94f
+  private const val StyleMemoEntries = 32
   private const val AdaptiveHairline = 0.16f
   private const val DarkInkLift = 0.08f
   /**
@@ -506,8 +540,9 @@ private class ChromeWidthHold {
 
 /**
  * [value], ma **a ritmo**: un valore nuovo si mostra subito, poi per [intervalMillis] si aspetta e alla fine si mostra l'ultimo
- * arrivato (quelli in mezzo si saltano). L'attesa si conta in fotogrammi, non con un timer: chi la aspetta (un test, un lettore di
- * schermo) la vede finire, e durante uno scorrimento i fotogrammi ci sono comunque.
+ * arrivato (quelli in mezzo si saltano). Wave A1 (120 Hz): l'attesa e' un `delay`, non un giro di `withFrameMillis` che chiedeva un
+ * fotogramma a ogni vsync per tutto l'intervallo (anche a griglia ferma). Il `delay` della composizione segue l'orologio dei
+ * fotogrammi: chi la aspetta (un test con il suo orologio, un lettore di schermo) la vede finire lo stesso.
  */
 @Composable
 internal fun <T> rememberChromePaced(value: T, intervalMillis: Long): T {
@@ -517,10 +552,8 @@ internal fun <T> rememberChromePaced(value: T, intervalMillis: Long): T {
     snapshotFlow { latest.value }.collect { next ->
       if (next != shown) {
         shown = next
-        val start = withFrameMillis { it }
-        while (withFrameMillis { it } - start < intervalMillis) {
-          // Il ritmo: i cambi che arrivano adesso aspettano il prossimo giro (snapshotFlow tiene solo l'ultimo).
-        }
+        // Il ritmo: i cambi che arrivano adesso aspettano il prossimo giro (snapshotFlow tiene solo l'ultimo).
+        delay(intervalMillis)
       }
     }
   }
@@ -597,7 +630,8 @@ fun chromeRowHeight(): Dp = maxOf(GalleryChromeDefaults.TopRowHeight, chromePiec
 @Composable
 private fun Modifier.chromeGlass(style: GalleryChromeStyle, backdrop: GlassBackdropState?): Modifier =
   if (backdrop != null) {
-    galleryGlass(state = backdrop, tint = style.tint, shape = FluidCapsuleShape, role = GlassRole.Floating)
+    // Wave A1: la pellicola della molla si legge qui, nel vetro del pezzo (GalleryChromeStyle.filmAlpha).
+    galleryGlass(state = backdrop, tint = style.shownTint(), shape = FluidCapsuleShape, role = GlassRole.Floating)
   } else if (LocalGalleryAccessibility.current.solidSurfaces) {
     gallerySolidSurface(tint = style.tint, shape = FluidCapsuleShape)
   } else {
@@ -710,10 +744,13 @@ private fun chromeSubtitleStyle(): TextStyle = MaterialTheme.typography.bodySmal
 @Composable
 fun GalleryEdgeScrim(color: Color, stops: List<Pair<Dp, Float>>, modifier: Modifier = Modifier) {
   Spacer(
-    modifier = modifier.drawBehind {
+    // Wave A1: il gradiente si costruisce una volta per misura, colore e fermate (`drawWithCache`), non a ogni disegno: la sfumatura sta
+    // sotto la chrome e si ridisegna con lei.
+    modifier = modifier.drawWithCache {
       val height = size.height.coerceAtLeast(1f)
       val colorStops = stops.map { (at, alpha) -> (at.toPx() / height).coerceIn(0f, 1f) to color.copy(alpha = alpha) }.toTypedArray()
-      drawRect(Brush.verticalGradient(colorStops = colorStops, startY = 0f, endY = height))
+      val brush = Brush.verticalGradient(colorStops = colorStops, startY = 0f, endY = height)
+      onDrawBehind { drawRect(brush) }
     },
   )
 }

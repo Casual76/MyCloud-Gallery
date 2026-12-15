@@ -145,6 +145,7 @@ class ExportPrivacyTest {
     credentials = FakeNasCredentialSource { CredentialLoad.Found(NasCredentials(Personal.USER, Personal.PASSWORD.toCharArray())) },
     inputSource = Optional.of(ConnectionTestInputSource { ConnectionTestInput(nasTarget, credentialSlot = "slot") }),
     vpn = FakeVpnController(),
+    dispatchers = dispatchers(),
   )
 
   private fun assertNoPersonalData(text: String) {
@@ -188,6 +189,9 @@ class ExportPrivacyTest {
     )
     advanceUntilIdle()
     viewModel.runConnectionTest()
+    advanceUntilIdle()
+    // Wave A4: l'esportazione si scrive aprendo la sua pagina.
+    viewModel.freezeExport()
     advanceUntilIdle()
 
     val state = viewModel.state.value
@@ -264,6 +268,8 @@ class ExportPrivacyTest {
     val log = RingDiagnosticsLog(capacity = 10, store = store)
 
     val viewModel = viewModel(log = log, contributors = setOf(RecentEventsContributor(log, nowMillis = { 10_000L })))
+    advanceUntilIdle()
+    viewModel.freezeExport()
     advanceUntilIdle()
 
     val text = checkNotNull(viewModel.state.value.export).text

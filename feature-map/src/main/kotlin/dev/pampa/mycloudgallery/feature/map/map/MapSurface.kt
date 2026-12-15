@@ -44,6 +44,19 @@ abstract class MapSurface {
   /** Dove cade [point] nella vista, in pixel, o null se la mappa non e' pronta. Sul thread principale. */
   abstract fun project(point: GeoE6): Offset?
 
+  /**
+   * Wave A4 (Audit P4 5.2): dove cadono tutti i [points] in una volta, in pixel, in [out] (x e y alternati, `2 * points.size` valori); falso se la mappa non
+   * e' pronta. Le bolle lo chiedono una volta per fotogramma per tutte (non una proiezione con i suoi oggetti per bolla). Il default passa da [project].
+   */
+  open fun projectAll(points: List<GeoE6>, out: FloatArray): Boolean {
+    for (i in points.indices) {
+      val at = project(points[i]) ?: return false
+      out[2 * i] = at.x
+      out[2 * i + 1] = at.y
+    }
+    return true
+  }
+
   /** La camera su [spot] senza animazione. */
   abstract fun moveTo(spot: CameraSpot)
 

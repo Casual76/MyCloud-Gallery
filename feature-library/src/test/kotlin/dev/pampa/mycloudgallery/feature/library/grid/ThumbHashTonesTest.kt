@@ -46,4 +46,16 @@ class ThumbHashTonesTest {
     assertThat(tones.minOf { it.luminance() }).isLessThan(0.01f)
     assertThat(tones.maxOf { it.luminance() }).isGreaterThan(0.99f)
   }
+
+  /** Wave A1: l'intestazione letta dai caratteri del Base64 (senza decodificare l'hash) e' quella dei byte. */
+  @Test
+  fun lIntestazioneDalBase64EQuellaDeiByte() {
+    val random = java.util.Random(5)
+    repeat(500) {
+      val bytes = ByteArray(1 + random.nextInt(30)).also(random::nextBytes)
+      val hash = dev.pampa.mycloudgallery.core.model.ThumbHash.of(bytes)
+      val expected = if (bytes.size < 5) -1 else (bytes[0].toInt() and 0xFF) or ((bytes[1].toInt() and 0xFF) shl 8) or ((bytes[2].toInt() and 0xFF) shl 16)
+      assertThat(thumbHashToneHeader(hash)).isEqualTo(expected)
+    }
+  }
 }

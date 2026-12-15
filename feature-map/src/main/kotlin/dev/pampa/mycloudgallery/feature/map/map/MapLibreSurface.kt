@@ -116,6 +116,29 @@ internal class MapLibreSurface : MapSurface() {
     return Offset(p.x, p.y)
   }
 
+  /** Wave A4: le coordinate dell'ultima lista di punti (latitudine e longitudine alternate, come le vuole MapLibre) e il buffer delle risposte. */
+  private var batchOf: List<GeoE6>? = null
+  private var batchIn = DoubleArray(0)
+  private var batchOut = DoubleArray(0)
+
+  /** Wave A4 (Audit P4 5.2): una sola chiamata a MapLibre per tutte le bolle del fotogramma (`Projection.toScreenLocations`), senza oggetti per punto. */
+  override fun projectAll(points: List<GeoE6>, out: FloatArray): Boolean {
+    val m = map ?: return false
+    if (points.isEmpty()) return true
+    if (batchOf !== points) {
+      batchIn = DoubleArray(points.size * 2)
+      for (i in points.indices) {
+        batchIn[2 * i] = points[i].latE6 / 1_000_000.0
+        batchIn[2 * i + 1] = points[i].lonE6 / 1_000_000.0
+      }
+      batchOut = DoubleArray(points.size * 2)
+      batchOf = points
+    }
+    m.projection.toScreenLocations(batchIn, batchOut)
+    for (i in 0 until points.size * 2) out[i] = batchOut[i].toFloat()
+    return true
+  }
+
   override fun moveTo(spot: CameraSpot) {
     map?.moveCamera(CameraUpdateFactory.newCameraPosition(positionOf(spot)))
   }

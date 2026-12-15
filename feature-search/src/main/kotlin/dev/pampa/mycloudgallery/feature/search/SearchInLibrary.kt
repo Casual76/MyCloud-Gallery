@@ -204,7 +204,8 @@ fun SearchResults(
   Box(modifier = modifier.fillMaxSize().graphicsLayer { translationY = -lift() }) {
     AnimatedContent(
       targetState = state,
-      contentKey = { (it as? SearchScreenState.Results)?.let(::listKey) ?: it::class },
+      // Wave A4 (Audit P4 1.5): la chiave leggera della lista, calcolata una volta per stato (prima un ArrayList di tutti gli id a ogni ricomposizione).
+      contentKey = { (it as? SearchScreenState.Results)?.listKey ?: it::class },
       // Fra una lista e la successiva una dissolvenza breve nello stesso posto (non e' una pagina che arriva).
       transitionSpec = { GalleryMotion.contentSwap(reduced) },
       label = "risultati",
@@ -231,16 +232,6 @@ fun SearchResults(
       GalleryLiveAnnouncement(spoken)
     }
   }
-}
-
-/**
- * La chiave di una lista: la stessa finche' i media sono gli stessi nello stesso ordine (un media nascosto altrove la cambia). Cosi' un aggiornamento
- * dell'istantanea che non cambia i risultati (un preferito) non rifa' la dissolvenza ne' riporta la griglia all'inizio.
- */
-private fun listKey(results: SearchScreenState.Results): Any {
-  val ids = ArrayList<MediaId>(results.confident.size + results.likely.size)
-  for (view in listOf(results.confident, results.likely)) for (i in 0 until view.size) ids += view.snapshot.idAt(view.snapshotIndex(i))
-  return ids
 }
 
 /**

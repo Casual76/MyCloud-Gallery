@@ -208,6 +208,18 @@ class FakeThumbnailLoader(
 
   override val stats: StateFlow<ThumbStats> = statsFlow
 
+  /** Wave A2: le pause chieste con [setPaused], nell'ordine (proprietario, in pausa). */
+  val pauses: MutableList<Pair<String, Boolean>> = mutableListOf()
+  private val pausedOwners = HashSet<String>()
+
+  /** Wave A2: almeno un proprietario tiene in pausa il caricatore. */
+  val paused: Boolean get() = pausedOwners.isNotEmpty()
+
+  override fun setPaused(owner: String, paused: Boolean) {
+    pauses += owner to paused
+    if (paused) pausedOwners += owner else pausedOwners -= owner
+  }
+
   private companion object {
     /** `ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN`: da qui l'interfaccia non si vede piu'. */
     const val UI_HIDDEN = 20

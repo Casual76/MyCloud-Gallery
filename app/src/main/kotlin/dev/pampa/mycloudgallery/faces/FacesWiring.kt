@@ -398,7 +398,11 @@ object FacesWiring {
         history = history,
       )
       peopleRef[0] = people
-      val crops = GuardedPeopleCrops(AppPeopleCropSource(cells, ai.ai.buffer, catalogOf, CutoutSources(context.contentResolver, gallery.intents::uriOf, nas.imageOrigin, ReplicaHq(nas.blobs, nas.locations))), people)
+      val crops = GuardedPeopleCrops(
+        AppPeopleCropSource(cells, ai.ai.buffer, catalogOf, CutoutSources(context.contentResolver, gallery.intents::uriOf, nas.imageOrigin, ReplicaHq(nas.blobs, nas.locations))),
+        people,
+        cacheBytes = GuardedPeopleCrops.cacheBytesFor(gallery.imagingBudget.lowMemoryTier),
+      )
       cropsRef[0] = crops
 
       started.complete(Unit)

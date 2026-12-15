@@ -232,7 +232,11 @@ internal fun FollowGridWindow(
 }
 
 /** Una griglia che la pagina mostra: il prefisso delle chiavi delle sue righe, la sua vista e le sue colonne. */
-internal class GridWindowSource(val keyPrefix: String, val view: OrderedTimelineView, val columns: Int)
+/**
+ * Una griglia della pagina per la finestra del caricatore. Wave A4 (Audit P4 4.7): `data class`, cosi' una ricomposizione con la stessa vista e le stesse
+ * colonne non fa ripartire [FollowGridWindow] (prima ogni ricomposizione ne creava una nuova, e l'effetto ripartiva e richiedeva la finestra).
+ */
+internal data class GridWindowSource(val keyPrefix: String, val view: OrderedTimelineView, val columns: Int)
 
 private const val AHEAD_ROWS = 3
 

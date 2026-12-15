@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.core.imaging.scheduler
 
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbRequest
+import dev.pampa.mycloudgallery.core.model.MediaRef
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -38,7 +39,7 @@ internal data class SchedulerCounters(
   /** Lavori partiti e poi annullati perche' la richiesta e' uscita dalla finestra. */
   val cancelled: Long = 0,
   val failed: Long = 0,
-  /** Lavori in volo adesso (compresi quelli annullati che si stanno ancora chiudendo: il tetto vale per tutti). */
+  /** Lavori in volo adesso (compresi quelli annullati che si stanno ancora chiudendo). */
   val inFlight: Int = 0,
   /** Il massimo di lavori in volo osservato. */
   val peakInFlight: Int = 0,
@@ -56,10 +57,19 @@ internal data class SchedulerCounters(
  *   visibile.
  * - **Annullamento.** Un lavoro in volo la cui chiave e' uscita dalla finestra si annulla subito (il `Job`; chi
  *   esegue lo traduce in `CancellationSignal`); una richiesta in coda che esce dalla finestra non parte mai.
- * - **Concorrenza.** Al massimo [maxConcurrent] lavori insieme, compresi quelli annullati che si stanno chiudendo
- *   (il collo di bottiglia e' il MediaProvider: il tetto e' anche una contropressione). Con piu' di uno, **uno slot
- *   e' riservato** alle richieste visibili: quelle in arrivo ne usano al massimo `maxConcurrent - 1`, cosi' una
- *   cella visibile non aspetta mai dietro a lavoro speculativo.
+ * - **Concorrenza.** Al massimo [maxConcurrent] lavori **attivi** insieme (il collo di bottiglia e' il MediaProvider: il
+ *   tetto e' anche una contropressione). Con piu' di uno, **uno slot e' riservato** alle richieste visibili: quelle in
+ *   arrivo ne usano al massimo `maxConcurrent - 1`, cosi' una cella visibile non aspetta mai dietro a lavoro speculativo.
+ * - **Chiusura senza blocchi (Wave A2, P2-2).** Un lavoro annullato che si sta ancora chiudendo (il provider deve vedere il
+ *   `CancellationSignal`) non occupa piu' uno slot attivo: in uno scorrimento veloce le celle nuove partono subito invece di
+ *   aspettare la chiusura di quelle uscite. Il totale dei lavori in volo, chiusure comprese, resta sotto un tetto morbido
+ *   (`maxConcurrent + 4`): la contropressione sul provider non sparisce.
+ * - **Video (Wave A2, P0-2).** Le miniature dei **video** del telefono (il provider estrae un fotogramma col decoder video:
+ *   100-400 ms invece di 15-40) occupano al massimo [maxVideoConcurrent] slot, contando anche quelle che si stanno chiudendo
+ *   (il decoder e' una risorsa scarsa); **almeno uno slot resta sempre alle foto**. Una richiesta video che non trova posto
+ *   si salta, e le foto dopo di lei partono.
+ * - **Pausa (Wave A2, P0-3).** [setPaused]: finche' un proprietario (il viewer a schermo intero, a riposo) tiene la pausa,
+ *   non parte nessun lavoro nuovo (quelli in volo finiscono). Alla ripresa la finestra ricordata riparte da sola.
  * - **Priorita'.** Si parte sempre dalla prima richiesta visibile non ancora in cache; le richieste in arrivo
  *   partono solo quando non ce n'e' una visibile in attesa.
  * - **Fallimenti.** Una miniatura che non arriva si riprova con [RetryPolicy] (attese crescenti, poi basta): la cella
@@ -84,17 +94,26 @@ internal class ThumbnailScheduler(
   private val retry: RetryPolicy = RetryPolicy(),
   /** Chiamata (fuori dal lock) quando i contatori cambiano: il caricatore ripubblica le statistiche. */
   private val onChanged: () -> Unit = {},
+  /** Wave A2: quanti lavori di miniature **video** del telefono insieme (sempre meno di [maxConcurrent], se [maxConcurrent] > 1). */
+  maxVideoConcurrent: Int = maxConcurrent,
 ) {
 
   init {
     require(maxConcurrent >= 1) { "Serve almeno un lavoro alla volta." }
+    require(maxVideoConcurrent >= 1) { "Serve almeno un lavoro video alla volta." }
   }
+
+  /** Il tetto dei video: lascia sempre almeno uno slot alle foto (con un solo slot, il video lo divide con le foto). */
+  private val videoCap: Int = maxVideoConcurrent.coerceAtMost(maxOf(1, maxConcurrent - 1))
+
+  /** Il tetto morbido dei lavori in volo, chiusure comprese. */
+  private val softCap: Int = maxConcurrent + DRAIN_ALLOWANCE
 
   private enum class Priority { VISIBLE, AHEAD }
 
   private class Wanted(val request: ThumbRequest, val priority: Priority)
 
-  private class Running(val job: Job, var priority: Priority) {
+  private class Running(val job: Job, var priority: Priority, val video: Boolean) {
     var cancelRequested: Boolean = false
 
     @Volatile
@@ -116,6 +135,9 @@ internal class ThumbnailScheduler(
   private var cancelled = 0L
   private var failed = 0L
   private var peak = 0
+
+  /** Wave A2: i proprietari che tengono la pausa ([setPaused]). */
+  private val pausedBy = HashSet<String>()
 
   /**
    * La finestra nuova: [visible] sullo schermo, [ahead] in arrivo, entrambe nell'ordine di importanza. Annulla cio'
@@ -171,6 +193,21 @@ internal class ThumbnailScheduler(
     toStart.forEach { it.start() }
   }
 
+  /**
+   * Wave A2 (P0-3): [owner] mette in pausa ([paused] vero) o riprende i lavori nuovi. La pausa vale finche' almeno un proprietario la tiene;
+   * alla ripresa dell'ultimo la finestra ricordata riparte da sola (niente da rimandare).
+   */
+  fun setPaused(owner: String, paused: Boolean) {
+    val toStart = synchronized(lock) {
+      val changed = if (paused) pausedBy.add(owner) else pausedBy.remove(owner)
+      if (changed && pausedBy.isEmpty()) collectStartable() else emptyList()
+    }
+    toStart.forEach { it.start() }
+  }
+
+  /** Vero se qualcuno tiene la pausa. */
+  fun isPaused(): Boolean = synchronized(lock) { pausedBy.isNotEmpty() }
+
   /** Riapplica la finestra corrente (dopo che la cache ha perso delle voci): fa ripartire cio' che manca. */
   fun repump() {
     val toStart = synchronized(lock) { collectStartable() }
@@ -191,6 +228,12 @@ internal class ThumbnailScheduler(
 
   fun counters(): SchedulerCounters = synchronized(lock) {
     SchedulerCounters(started, cancelled, failed, running.size, peak)
+  }
+
+  /** Wave A2: i lavori attivi (non annullati) adesso, e di questi quanti di video (per i test). */
+  internal fun activeCounts(): Pair<Int, Int> = synchronized(lock) {
+    val active = running.values.filter { !it.cancelRequested }
+    active.size to active.count { it.video }
   }
 
   /** Annulla tutto (alla chiusura del caricatore). */
@@ -215,10 +258,16 @@ internal class ThumbnailScheduler(
   private fun collectStartable(): List<Job> {
     // Un ambito chiuso completa subito ogni lavoro nuovo, e il suo gestore tornerebbe qui: niente da avviare.
     if (!scope.isActive) return emptyList()
-    val slots = maxConcurrent - running.size
-    if (slots <= 0 || wanted.isEmpty()) return emptyList()
+    // Wave A2: in pausa (il viewer a riposo) non parte niente.
+    if (pausedBy.isNotEmpty() || wanted.isEmpty()) return emptyList()
+    // Wave A2: chi si sta chiudendo non occupa uno slot attivo, ma conta nel tetto morbido del totale.
+    val active = running.values.count { !it.cancelRequested }
+    val slots = minOf(maxConcurrent - active, softCap - running.size)
+    if (slots <= 0) return emptyList()
     val aheadCap = if (maxConcurrent > 1) maxConcurrent - 1 else 1
     var runningAhead = running.values.count { it.priority == Priority.AHEAD && !it.cancelRequested }
+    // I video contano anche mentre si chiudono: il decoder video e' occupato finche' il provider non ha smesso.
+    var runningVideo = running.values.count { it.video }
     var free = slots
     val toStart = ArrayList<Job>(free)
     val now = clockMs()
@@ -231,13 +280,17 @@ internal class ThumbnailScheduler(
       if (isBlocked(key, now)) continue
       // Niente posto per questa richiesta: ne' per le successive (le visibili vengono prima delle in arrivo).
       if (!hasRoom(w.priority == Priority.VISIBLE)) break
+      val video = isVideo(w.request)
+      // Un video senza posto si salta: le foto dopo di lui partono lo stesso.
+      if (video && runningVideo >= videoCap) continue
       if (w.priority == Priority.AHEAD) {
         if (runningAhead >= aheadCap) break
         // Con un solo slot le richieste in arrivo partono solo se nessuna visibile e' in attesa: l'ordine
         // della finestra lo garantisce (le visibili vengono prima).
         runningAhead++
       }
-      toStart += register(w)
+      if (video) runningVideo++
+      toStart += register(w, video)
       free--
     }
     return toStart
@@ -249,7 +302,12 @@ internal class ThumbnailScheduler(
     return now - failure.lastAtMs < retry.delayAfter(failure.attempts)
   }
 
-  private fun register(w: Wanted): Job {
+  private fun isVideo(request: ThumbRequest): Boolean {
+    val ref = request.ref
+    return ref is MediaRef.Phone && ref.mime?.startsWith("video/") == true
+  }
+
+  private fun register(w: Wanted, video: Boolean): Job {
     val key = w.request.key
     lateinit var run: Running
     val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -262,7 +320,7 @@ internal class ThumbnailScheduler(
         run.result = LoadResult.FAILED
       }
     }
-    run = Running(job, w.priority)
+    run = Running(job, w.priority, video)
     running[key] = run
     started++
     if (running.size > peak) peak = running.size
@@ -304,9 +362,12 @@ internal class ThumbnailScheduler(
     }
   }
 
-  private companion object {
-    const val MAX_VISIBLE = 512
-    const val MAX_AHEAD = 256
-    const val MAX_FAILURES = 1024
+  companion object {
+    private const val MAX_VISIBLE = 512
+    private const val MAX_AHEAD = 256
+    private const val MAX_FAILURES = 1024
+
+    /** Wave A2: quante chiusure in corso si tollerano oltre [maxConcurrent] prima di fermare i lavori nuovi. */
+    const val DRAIN_ALLOWANCE = 4
   }
 }

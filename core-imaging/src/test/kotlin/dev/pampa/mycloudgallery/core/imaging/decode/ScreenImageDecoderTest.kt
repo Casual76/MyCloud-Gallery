@@ -213,6 +213,21 @@ class ScreenImageDecoderTest {
     }
   }
 
+  @Test
+  fun wave2LaDecodificaCheFaDaSondaDaIFattiDallaTestaEUnaBitmapDritta() {
+    val image = ByteArrayImageBytes(TestImages.jpegWithOrientation(6, 64, 32))
+    val head = ImageProbe.probeHead(image, readSize = false)
+    assertThat(head.sizeBytes).isNull()
+    var seen: ImageFacts? = null
+    val decoded = ScreenImageDecoder.decodeProbing(image, head, screen, budget, CancellationSignal()) { seen = it }
+    val probed = ImageProbe.probe(image)
+    assertThat(seen!!.decoderWidth).isEqualTo(probed.decoderWidth)
+    assertThat(seen!!.decoderHeight).isEqualTo(probed.decoderHeight)
+    assertThat(seen!!.uprightWidth).isEqualTo(probed.uprightWidth)
+    assertThat(decoded.bitmap.width).isEqualTo(32)
+    assertThat(decoded.bitmap.height).isEqualTo(64)
+  }
+
   // --- Tasselli ------------------------------------------------------------------------------------------
 
   private fun facts(format: ImageFormat, animated: Boolean = false) = ImageFacts(
@@ -247,5 +262,16 @@ class ScreenImageDecoderTest {
     // Se il sistema non regge le regioni su HEIC, lo zoom resta sulla decodifica campionata.
     val strict = TilePolicy { false }
     assertThat(strict.supportsTiles(facts(ImageFormat.HEIF)) { ByteArrayImageBytes(ByteArray(4)) }).isFalse()
+  }
+
+  @Test
+  fun wave2SoloHeicEAvifFermiChiedonoLaProvaRimandataDeiTasselli() {
+    val policy = TilePolicy { error("la prova non si fa qui") }
+    assertThat(policy.needsProbe(facts(ImageFormat.HEIF))).isTrue()
+    assertThat(policy.needsProbe(facts(ImageFormat.AVIF))).isTrue()
+    assertThat(policy.needsProbe(facts(ImageFormat.JPEG))).isFalse()
+    assertThat(policy.needsProbe(facts(ImageFormat.PNG))).isFalse()
+    assertThat(policy.needsProbe(facts(ImageFormat.TIFF_RAW))).isFalse()
+    assertThat(policy.needsProbe(facts(ImageFormat.GIF, animated = true))).isFalse()
   }
 }

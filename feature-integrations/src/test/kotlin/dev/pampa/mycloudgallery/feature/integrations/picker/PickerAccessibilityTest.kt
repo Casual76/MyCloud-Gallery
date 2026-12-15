@@ -77,15 +77,17 @@ class PickerAccessibilityTest : PickerComposeBase() {
 
   @Test fun treScelti() = clean("tre scelti") { Screen(PickerSamples.grid(library, multi, selected = 3)) }
 
-  /** Revisione della Wave 3 (M10): l'eccezione del ruolo prende le celle della griglia, non le schede che si chiamano come loro. */
+  /** Revisione della Wave 3 (M10) + R38 (MG-11): le schede hanno Role.Tab (mai esenti), e in scelta multipla le celle di `FluidPreviewGrid` espongono Role.Checkbox + ToggleableState. */
   @Test
   fun lEccezioneDelRuoloEsoloPerLeCelle() {
     show { Screen(PickerSamples.grid(library, multi, selected = 1)) }
     val tabs = composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
     assertThat(tabs.map { A11yAssertions.name(it) }).containsAtLeast("Recenti", "Video")
     for (tab in tabs) assertWithMessage("scheda ${A11yAssertions.name(tab)}").that(isPreviewGridCell(tab)).isFalse()
-    val cells = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
-      .fetchSemanticsNodes().filter { it.config.getOrNull(SemanticsProperties.Role) == null }
+    // Da Fluid Engine R38 (MG-11) le celle in modo selezione espongono `Role.Checkbox` + `ToggleableState`.
+    val cells = composeRule.onAllNodes(
+      SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState),
+    ).fetchSemanticsNodes()
     assertThat(cells).isNotEmpty()
     for (cell in cells) assertWithMessage("cella ${A11yAssertions.name(cell)}").that(isPreviewGridCell(cell)).isTrue()
   }

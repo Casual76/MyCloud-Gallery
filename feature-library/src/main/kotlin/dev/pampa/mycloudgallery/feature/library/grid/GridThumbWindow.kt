@@ -9,7 +9,10 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import kotlin.math.max
 import kotlin.math.min
 
-/** Le righe che contano per le miniature, in un istante: quelle sullo schermo e quelle che stanno per entrarci. */
+/**
+ * Le righe che contano per le miniature, in un istante: quelle sullo schermo e quelle che stanno per entrarci. [direction] e' +1 verso il
+ * fondo (i piu' recenti), -1 verso l'alto: dice da quale capo si chiedono le righe fuori dallo schermo (dal bordo verso fuori).
+ */
 @Immutable
 internal data class ThumbWindowRows(
   val layout: GridLayout,
@@ -17,6 +20,7 @@ internal data class ThumbWindowRows(
   val visible: IntRange,
   val ahead: IntRange,
   val behind: IntRange,
+  val direction: Int = 1,
 )
 
 /** Le richieste per il caricatore (`ThumbnailLoader.window`): prima le visibili, poi quelle in arrivo. */
@@ -30,6 +34,13 @@ internal class ThumbWindowPlan(val visible: List<ThumbRequest>, val ahead: List<
  *
  * Le richieste si ricordano per posizione finche' layout e vista non cambiano: scorrendo di una riga se ne creano solo
  * quelle della riga nuova (un `MediaId` e una chiave per cella), non quelle di tutta la finestra.
+ *
+ * Wave A1: le righe fuori dallo schermo si chiedono **dalla piu' vicina al bordo**: scorrendo verso l'alto le righe in arrivo sono sopra lo
+ * schermo e si chiedono dal basso verso l'alto (prima si chiedevano dall'alto, cioe' dalla piu' lontana: il caricatore, che serve in ordine,
+ * decodificava per ultima la riga che stava per entrare). Lo stesso per le righe alle spalle scorrendo verso il fondo.
+ *
+ * [plan] puo' girare fuori dal thread principale (la griglia lo fa su `Dispatchers.Default`): legge solo la vista e il layout (immutabili) e
+ * la memoria delle posizioni dello stato, che e' sincronizzata; una sola chiamata alla volta per finestra.
  */
 internal class GridThumbWindow(private val state: MediaGridState) {
 
@@ -44,17 +55,20 @@ internal class GridThumbWindow(private val state: MediaGridState) {
       cachedView = rows.view
     }
     val keep = HashSet<Int>()
-    val visible = requests(rows, rows.visible, keep)
-    val ahead = requests(rows, rows.ahead, keep) + requests(rows, rows.behind, keep)
+    val visible = requests(rows, rows.visible, keep, descending = false)
+    // Dal bordo verso fuori: verso l'alto le righe in arrivo sono sopra lo schermo (dalla piu' bassa), verso il fondo lo sono quelle alle spalle.
+    val ahead = requests(rows, rows.ahead, keep, descending = rows.direction < 0) + requests(rows, rows.behind, keep, descending = rows.direction >= 0)
     cache.keys.retainAll(keep)
     return ThumbWindowPlan(visible, ahead, visible.map { it.key.mediaId })
   }
 
-  private fun requests(rows: ThumbWindowRows, range: IntRange, keep: MutableSet<Int>): List<ThumbRequest> {
+  private fun requests(rows: ThumbWindowRows, range: IntRange, keep: MutableSet<Int>, descending: Boolean): List<ThumbRequest> {
     if (range.isEmpty()) return emptyList()
     val l = rows.layout
     val out = ArrayList<ThumbRequest>()
-    for (row in max(0, range.first)..min(l.rowCount - 1, range.last)) {
+    val from = max(0, range.first)
+    val to = min(l.rowCount - 1, range.last)
+    for (row in if (descending) to downTo from else from..to) {
       if (l.rowKind(row) != RowKind.CELLS) continue
       val first = l.firstItemIn(row)
       for (position in first until first + l.itemCountIn(row)) {
@@ -106,7 +120,7 @@ internal class GridThumbWindow(private val state: MediaGridState) {
       } else {
         GridGeometry.rowsBetween(layout, bottom, bottom + over, contentTop, v)
       }
-      return ThumbWindowRows(layout, view, visible, ahead, behind)
+      return ThumbWindowRows(layout, view, visible, ahead, behind, if (direction >= 0) 1 else -1)
     }
   }
 }

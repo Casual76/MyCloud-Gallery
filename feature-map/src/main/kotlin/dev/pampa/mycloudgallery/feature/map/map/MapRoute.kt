@@ -136,7 +136,10 @@ fun MapRoute(
       split = split,
       modifier = modifier,
       map = { mapModifier ->
-        MapScreen(ui = ui, surface = surface, content = viewModel.content, thumbnails = thumbnails, snapshot = snapshot, handlers = handlers, modifier = mapModifier)
+        // Wave A4: la camera di partenza si legge quando la carta nasce (qui dentro, cosi' una carta ricreata riparte dall'ultima camera ferma), non a ogni fermata.
+        val start = remember(controller, ui.initial) { controller.startFrom(ui.initial) }
+        val shown = if (start == ui.initial) ui else ui.copy(initial = start)
+        MapScreen(ui = shown, surface = surface, content = viewModel.content, thumbnails = thumbnails, snapshot = snapshot, handlers = handlers, modifier = mapModifier)
       },
       zone = { zoneModifier ->
         val key = zoneKey

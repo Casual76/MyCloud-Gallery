@@ -4,21 +4,23 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import dev.antigravity.fluidengine.security.FluidLockedContentTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,16 +57,15 @@ class LockedLookTest {
     rule.onNodeWithText("Sblocca").performClick()
     assertThat(taps).isEqualTo(1)
 
-    // Revisione della Wave 3 (M9): mentre la schermata di sistema e' aperta il tasto e' spento anche per TalkBack («In attesa dello sblocco», nessuna
-    // azione); un tocco dove sta il tasto non arriva.
+    // R38 MG-15: mentre la schermata di sistema e' aperta il tasto nativo di `FluidLockedContent` e' spento e in caricamento
+    // (`enabled = false`, `loading = true`, `ProgressBarRangeInfo.Indeterminate`), la porta espone «In attesa dello sblocco» e il tocco non arriva.
     val button = rule.onNodeWithText("Sblocca").fetchSemanticsNode().boundsInRoot.center
     enabled = false
     rule.waitForIdle()
-    val waiting = rule.onNode(hasStateDescription("In attesa dello sblocco"))
-    waiting.assertIsNotEnabled()
-    assertThat(waiting.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single())
-      .isEqualTo("MyCloud Gallery è bloccata. Sblocca con il telefono. Sblocca")
-    assertThat(rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()).isEmpty()
+    rule.onNodeWithText("MyCloud Gallery è bloccata").assertIsDisplayed()
+    rule.onNode(hasStateDescription("In attesa dello sblocco")).assertIsDisplayed()
+    rule.onNodeWithTag(FluidLockedContentTags.View).assertIsNotEnabled()
+    rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
     rule.onRoot().performTouchInput { click(button) }
     assertThat(taps).isEqualTo(1)
 

@@ -74,7 +74,7 @@ fun memoriesSectionProvider(
   mask: HiddenMask,
   scope: CoroutineScope,
 ): CollectionsSectionProvider {
-  val sources = MemoriesSectionSources(resources, memories, MemoryNames(people, places), FinalFilter(mask), scope)
+  val sources = MemoriesSectionSources(resources, memories, MemoryNames(people, places), FinalFilter(mask, compute = Dispatchers.Default), scope)
   return FlowSection(MemoriesSectionSources.CODE, sources.section.map { it.toGroup() }.stateIn(scope, SharingStarted.Eagerly, sources.section.value.toGroup()))
 }
 

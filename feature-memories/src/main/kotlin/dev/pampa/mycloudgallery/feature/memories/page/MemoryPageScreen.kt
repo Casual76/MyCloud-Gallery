@@ -147,7 +147,9 @@ private fun ReadyPage(
   val actions = rememberCellActions(page.view, stringResource(R.string.memorie_cell_open), handlers::onOpenPhoto)
   val header = page.header
   val cover = remember(page.view, page.cover) { coverRequest(thumbnails, page.view.snapshot, page.cover, ThumbBucket.L) }
-  FollowGridWindow(listState, thumbnails, "photos", page.view, columns, extra = listOfNotNull(cover))
+  // Wave A4: la stessa lista a ogni ricomposizione (una nuova riavviava la finestra delle miniature).
+  val coverExtra = remember(cover) { listOfNotNull(cover) }
+  FollowGridWindow(listState, thumbnails, "photos", page.view, columns, extra = coverExtra)
   // Fase 10 (P5, D16): da finestra estesa il menu offre "Apri in una nuova finestra" su questo ricordo.
   val newWindow = rememberNewWindowEntry(stringResource(R.string.memorie_open_new_window)) { port -> port.openMemory(header.id.value) }
   val moreLabel = stringResource(R.string.memorie_more)

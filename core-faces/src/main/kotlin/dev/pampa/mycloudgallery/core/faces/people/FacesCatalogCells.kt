@@ -15,4 +15,12 @@ class FacesCatalogCells(private val catalog: FacesCatalog) : PeopleCells {
   override suspend fun cellsWith(keys: Collection<ContentKey>): Map<ContentKey, Set<MediaId>> = if (keys.isEmpty()) emptyMap() else catalog.mediaWith(keys)
 
   override suspend fun keysOf(media: MediaId): Set<ContentKey> = catalog.cellKeys(listOf(media))[media].orEmpty()
+
+  override suspend fun cellsOwning(key: ContentKey, cells: Set<MediaId>): Set<MediaId> =
+    if (cells.isEmpty()) emptySet() else catalog.cellsOwning(key, cells)
+
+  override suspend fun liveKeysOf(cells: Collection<MediaId>): Map<MediaId, Set<ContentKey>> =
+    if (cells.isEmpty()) emptyMap() else catalog.liveCellKeys(cells)
+
+  override suspend fun catalogVersion(): Long? = catalog.catalogVersion()
 }

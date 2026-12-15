@@ -5,15 +5,19 @@ import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagAction
+import dev.pampa.mycloudgallery.core.common.diagnostics.DiagCode
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagSection
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagSeverity
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
@@ -343,6 +347,27 @@ class DiagnosticsScreensTest {
 
     composeRule.onNodeWithText(string(R.string.diagnostics_export_refused_title)).assertIsDisplayed()
     assertThat(composeRule.onAllNodesWithText(string(R.string.diagnostics_export_save)).fetchSemanticsNodes()).isEmpty()
+  }
+
+  @Test
+  fun iCinquantaUltimiEsitiStannoInPiuPannelliSenzaPerdereRighe() {
+    // Wave A4: pannelli da `FluidGlassGroupMaxRows` righe invece di un item solo con 50 righe. Ogni voce si raggiunge ancora,
+    // nell'ordine, e il «cosa fare» resta attaccato alla sua.
+    val items = (0 until 50).map { i ->
+      item(code = DiagCode("EVT_A4_%02d".format(i)), section = DiagSection.RECENT_EVENTS, titleRes = 0)
+    }
+    val state = DiagnosticsUiState(loading = false, sections = mapOf(DiagSection.RECENT_EVENTS to items), recentEvents = 50)
+    show {
+      DiagnosticsSectionScreen(DiagSection.RECENT_EVENTS, state, onBack = {}, onRefresh = {}, onRunTest = {}, onAction = {})
+    }
+
+    composeRule.onNodeWithText("EVT_A4_00", substring = true).assertIsDisplayed()
+    val list = composeRule.onNode(hasScrollToNodeAction())
+    for (i in listOf(7, 8, 9, 31, 49)) {
+      val code = "EVT_A4_%02d".format(i)
+      list.performScrollToNode(hasText(code, substring = true))
+      composeRule.onNodeWithText(code, substring = true).assertIsDisplayed()
+    }
   }
 
   @Test

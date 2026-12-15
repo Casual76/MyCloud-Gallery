@@ -198,11 +198,68 @@ class TimelineFlagPatchTest {
     assertThat(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.FAVORITES), FilteredTimelineView(next, LibraryFilter.FAVORITES))).isFalse()
     // Filtri diversi.
     assertThat(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.ALL), FilteredTimelineView(next, LibraryFilter.VIDEOS))).isFalse()
-    // Una patch completa (colonne nuove, anche se uguali): nel dubbio no.
+    // Wave A3 (P1-5): una patch completa o una ricostruzione (colonne nuove con la stessa geometria) tengono il layout.
     assertThat(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.ALL), FilteredTimelineView(fullPatch(source, current, ids), LibraryFilter.ALL)))
+      .isTrue()
+    assertThat(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.ALL), FilteredTimelineView(source.expected(), LibraryFilter.ALL))).isTrue()
+    // Ma la mappa dei preferiti cambia comunque.
+    assertThat(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.FAVORITES), FilteredTimelineView(source.expected(), LibraryFilter.FAVORITES)))
       .isFalse()
-    // Una ricostruzione: no.
-    assertThat(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.ALL), FilteredTimelineView(source.expected(), LibraryFilter.ALL))).isFalse()
+  }
+
+  /**
+   * Wave A3 (P1-5): un indice ricostruito per un ThumbHash arrivato (META) o un riferimento cambiato tiene i layout; un cambiamento di cio' che
+   * il motore dei layout legge (quali media e quanti, giorni, proporzioni, luoghi delle intestazioni, gruppi) li rifa'.
+   */
+  @Test
+  fun sameLayout_veroSeCambianoSoloSegnapostiORiferimenti_falsoSeCambiaLaGeometria() {
+    val keeps: List<Pair<String, (ModelSource, String) -> Unit>> = listOf(
+      "segnaposto" to { s, id -> s.media.getValue(id).let { it.row = it.row.copy(thumbHash = byteArrayOf(9, 9, 9)) } },
+      "segnaposto tolto" to { s, id -> s.media.getValue(id).let { it.row = it.row.copy(thumbHash = null) } },
+      "riferimento" to { s, id -> s.media.getValue(id).ref = MediaRef.Phone("external_primary", 99_999L, "image/png") },
+      "riferimento tolto" to { s, id -> s.media.getValue(id).ref = null },
+      "durata" to { s, id -> s.media.getValue(id).let { it.row = it.row.copy(durationMs = 42L) } },
+    )
+    for ((what, change) in keeps) {
+      val source = model(120)
+      val current = source.expected()
+      val id = source.media.keys.drop(7).first()
+      change(source, id)
+      source.commit(listOf(id), structural = false)
+      val rebuilt = source.expected()
+      // La ricostruzione ha colonne nuove: vale il confronto della geometria, non l'identita' degli array.
+      assertWithMessage(what).that(TimelineFlagsOnly.sharesAllButFlags(current, rebuilt)).isFalse()
+      for (next in listOf(fullPatch(source, current, listOf(id)), rebuilt)) {
+        assertWithMessage(what).that(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.ALL), FilteredTimelineView(next, LibraryFilter.ALL)))
+          .isTrue()
+        assertWithMessage(what)
+          .that(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.VIDEOS), FilteredTimelineView(next, LibraryFilter.VIDEOS)))
+          .isTrue()
+      }
+    }
+    val redoes: List<Pair<String, (ModelSource, String) -> Unit>> = listOf(
+      "proporzione" to { s, id -> s.media.getValue(id).let { it.row = it.row.copy(aspectMilli = 1_777) } },
+      "giorno" to { s, id -> s.media.getValue(id).let { it.row = it.row.copy(localDay = 20250101) } },
+      "istante (ordine)" to { s, id -> s.media.getValue(id).let { it.row = it.row.copy(sortTime = 1_800_000_000_000L) } },
+      "luogo" to { s, id -> s.media.getValue(id).let { it.row = it.row.copy(placeId = 17) } },
+      "nascosto (quanti)" to { s, id -> s.media.getValue(id).hidden = true },
+      "nuovo (quanti)" to { s, _ -> UUID(3, 4).toString().let { n -> s.media[n] = ModelSource.Media(indexRow(n, sortTime = 1_650_000_000_000L)) } },
+      "gruppo" to { s, id ->
+        val other = s.media.keys.first { it != id }
+        s.media.getValue(id).group = UUID(8, 8).toString()
+        s.media.getValue(other).group = UUID(8, 8).toString()
+      },
+    )
+    for ((what, change) in redoes) {
+      val source = model(120)
+      val current = source.expected()
+      val id = source.media.keys.drop(7).first()
+      change(source, id)
+      source.commit(listOf(id), structural = true)
+      assertWithMessage(what)
+        .that(TimelineFlagsOnly.sameLayout(FilteredTimelineView(current, LibraryFilter.ALL), FilteredTimelineView(source.expected(), LibraryFilter.ALL)))
+        .isFalse()
+    }
   }
 
   // --- Il repository ------------------------------------------------------------------------------------------------------

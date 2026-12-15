@@ -135,11 +135,19 @@ internal class LiveTextController(
    * si rilegge ogni volta (il testo puo' essere cambiato mentre si guardava un altro media).
    */
   suspend fun bind(id: MediaId) {
+    select(id)
+    reload(id)
+  }
+
+  /**
+   * Wave A2 (P1-3): la parte immediata di [bind], senza leggere l'indice: la selezione del media di prima si chiude subito. Il viewer la chiama
+   * al cambio di pagina e rimanda [bind] (la lettura) di un attimo, cosi' le pagine sfogliate di passaggio non interrogano l'indice.
+   */
+  fun select(id: MediaId) {
     if (bound != id) {
       bound = id
       if (owner != id) reset()
     }
-    reload(id)
   }
 
   /**

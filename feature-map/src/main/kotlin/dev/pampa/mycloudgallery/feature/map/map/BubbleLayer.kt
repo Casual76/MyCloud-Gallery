@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
@@ -46,6 +47,7 @@ import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
+import dev.pampa.mycloudgallery.core.map.contract.GeoE6
 import dev.pampa.mycloudgallery.feature.map.R
 import dev.pampa.mycloudgallery.feature.map.contract.MapThumbnails
 import dev.pampa.mycloudgallery.feature.map.ui.MapDimens
@@ -89,6 +91,9 @@ internal fun BubbleLayer(
   // grande per prima, a parita' la chiave minore) e non in ordine di posizione sullo schermo; ognuna dice "12 foto, Firenze".
   val order = remember(bubbles) { bubbles.sortedWith(compareByDescending<PlacedBubble> { it.count }.thenBy { it.key.level }.thenBy { it.key.prefix }) }
   val rank = remember(order) { order.withIndex().associate { (i, b) -> b.key to i } }
+  // Wave A4 (Audit P4 5.2): le posizioni di tutte le bolle si proiettano una volta per fotogramma (non una proiezione per bolla) e ognuna legge la sua.
+  val projector = remember(bubbles, surface) { BubbleProjector(surface, bubbles.map { it.at }) }
+  val halfBubblePx = with(LocalDensity.current) { MapDimens.Bubble.toPx() / 2f }
   val listText = stringResource(R.string.mappa_bubbles_list)
   Box(
     modifier = modifier.fillMaxSize().semantics {
@@ -99,14 +104,44 @@ internal fun BubbleLayer(
       }
     },
   ) {
-    for (placed in bubbles) key(placed.key) { BubbleView(placed, surface, thumbnails, snapshot, onTap, probe, rank[placed.key] ?: 0, onZoom, onZone) }
+    for ((at, placed) in bubbles.withIndex()) {
+      key(placed.key) { BubbleView(placed, projector, at, halfBubblePx, thumbnails, snapshot, onTap, probe, rank[placed.key] ?: 0, onZoom, onZone) }
+    }
   }
+}
+
+/**
+ * Wave A4 (Audit P4 5.2): le posizioni sullo schermo delle bolle di [points], ricalcolate al piu' una volta per fotogramma della mappa (la prima bolla che lo
+ * chiede nel suo layer le proietta tutte). Sul thread principale, come i layer che la leggono.
+ */
+internal class BubbleProjector(private val surface: MapSurface, private val points: List<GeoE6>) {
+  private val xy = FloatArray(points.size * 2)
+  private var frame = Long.MIN_VALUE
+  private var ready = false
+
+  /** Le posizioni per il fotogramma [now]: vero se la mappa le sa dire. */
+  fun at(now: Long): Boolean {
+    if (now != frame) {
+      frame = now
+      ready = surface.projectAll(points, xy)
+    }
+    return ready
+  }
+
+  /** Il numero del fotogramma della mappa: leggerlo nel layer lo fa rifare a ogni movimento. */
+  val surfaceFrame: Long get() = surface.frame
+
+  fun x(i: Int): Float = xy[2 * i]
+
+  fun y(i: Int): Float = xy[2 * i + 1]
 }
 
 @Composable
 private fun BubbleView(
   placed: PlacedBubble,
-  surface: MapSurface,
+  projector: BubbleProjector,
+  index: Int,
+  halfBubblePx: Float,
   thumbnails: MapThumbnails,
   snapshot: TimelineSnapshot?,
   onTap: (PlacedBubble) -> Unit,
@@ -119,19 +154,19 @@ private fun BubbleView(
   val description = MapText.bubble(resources, placed.count, placed.label)
   val zoomText = stringResource(R.string.mappa_bubble_zoom)
   val zoneText = stringResource(R.string.mappa_bubble_zone)
-  val bubbleSize = MapDimens.Bubble
   Column(
     modifier = Modifier
       // La posizione: la traslazione del layer, riletta a ogni fotogramma della mappa. Il centro del cerchio sta sul punto; il nome, se c'e', pende sotto.
+      // Wave A4: la posizione viene dalla proiezione comune del fotogramma (una per tutte le bolle), senza oggetti per fotogramma.
       .graphicsLayer {
-        if (surface.frame < 0L) return@graphicsLayer
-        val at = surface.project(placed.at)
-        if (at == null) {
+        val now = projector.surfaceFrame
+        if (now < 0L) return@graphicsLayer
+        if (!projector.at(now)) {
           alpha = 0f
         } else {
           alpha = 1f
-          translationX = at.x - size.width / 2f
-          translationY = at.y - bubbleSize.toPx() / 2f
+          translationX = projector.x(index) - size.width / 2f
+          translationY = projector.y(index) - halfBubblePx
         }
       }
       .then(if (probe == null) Modifier else Modifier.layout { measurable, constraints -> probe.measures++; val p = measurable.measure(constraints); layout(p.width, p.height) { p.place(0, 0) } })

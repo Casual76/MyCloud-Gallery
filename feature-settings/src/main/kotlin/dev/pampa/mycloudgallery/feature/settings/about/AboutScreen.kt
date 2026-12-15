@@ -22,6 +22,7 @@ import dev.antigravity.fluidengine.foundation.EngineBuild
 import dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
+import dev.antigravity.fluidengine.ui.fluid.fluidGlassGroupsIndexed
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
@@ -199,22 +200,20 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
     item {
       GallerySectionHeader(title = stringResource(R.string.about_section_libraries))
     }
-    item {
+    // Wave A4: le 32 librerie erano UN item con 32 righe composte e misurate nello stesso fotogramma (il singhiozzo all'arrivo della sezione).
+    // Ora sono pannelli di vetro da `FluidGlassGroupMaxRows` righe, col taglio invisibile: si compone il pannello che entra nello schermo.
+    // Il testo resta selezionabile riga per riga (il nome, l'autore e la licenza da copiare stanno nella stessa riga).
+    fluidGlassGroupsIndexed(items = ABOUT_LIBRARIES, key = "about-libraries") { _, library ->
       SelectionContainer {
-        FluidListGroup {
-          ABOUT_LIBRARIES.forEachIndexed { index, library ->
-            if (index > 0) FluidListDivider()
-            FluidListRow(
-              title = library.name,
-              subtitle = library.subtitle,
-              meta = stringResource(library.license.shortName),
-              tone = FluidTone.Neutral,
-              leading = { RowTile(FluidIcons.Code) },
-              leadingTile = false,
-              disclosure = false,
-            )
-          }
-        }
+        FluidListRow(
+          title = library.name,
+          subtitle = library.subtitle,
+          meta = stringResource(library.license.shortName),
+          tone = FluidTone.Neutral,
+          leading = { RowTile(FluidIcons.Code) },
+          leadingTile = false,
+          disclosure = false,
+        )
       }
     }
     item { FluidSectionFootnote(text = stringResource(R.string.about_libraries_footnote)) }

@@ -20,6 +20,7 @@ import dev.pampa.mycloudgallery.core.database.entity.NasCopyRow
 import dev.pampa.mycloudgallery.core.database.entity.NasRefRow
 import dev.pampa.mycloudgallery.core.database.entity.SimilarCandidateRow
 import dev.pampa.mycloudgallery.core.database.entity.VisualSignatureEntity
+import dev.pampa.mycloudgallery.core.database.entity.WorkStateEntity
 import dev.pampa.mycloudgallery.core.model.AccountId
 import dev.pampa.mycloudgallery.core.model.CaptureTime
 import dev.pampa.mycloudgallery.core.model.CaptureTimeConfidence
@@ -57,6 +58,9 @@ import dev.pampa.mycloudgallery.core.model.PlaceRef
 import dev.pampa.mycloudgallery.core.model.Presence
 import dev.pampa.mycloudgallery.core.model.QuickHash
 import dev.pampa.mycloudgallery.core.model.SafetyStatus
+import dev.pampa.mycloudgallery.core.database.entity.PhoneRefRow
+import dev.pampa.mycloudgallery.core.database.entity.SafetyPhonePlaceRow
+import dev.pampa.mycloudgallery.core.database.entity.MediaGraph
 import dev.pampa.mycloudgallery.core.model.Sha256
 import dev.pampa.mycloudgallery.core.model.VersionId
 import dev.pampa.mycloudgallery.core.model.VersionKind
@@ -1076,6 +1080,11 @@ class MediaCatalog(
    * e' ancora la versione corrente (una lettura arrivata dopo una modifica non cambia il tipo).
    */
   suspend fun updateMetadata(versionId: VersionId, metadata: MediaMetadata, kind: MediaKind? = null): Unit = write { tx ->
+    writeMetadata(tx, versionId, metadata, kind)
+  }
+
+  /** Il corpo di [updateMetadata], dentro una transazione del catalogo. */
+  private suspend fun writeMetadata(tx: Tx, versionId: VersionId, metadata: MediaMetadata, kind: MediaKind?) {
     // P14 (Q6 (a)): una correzione solo nell'app vale sopra i metadati letti dal file, anche a ogni rilettura di META.
     val corrected = correctionDao.get(versionId.value)?.let { applyCorrection(metadata, it) } ?: metadata
     versionDao.upsertMetadata(corrected.toEntity(versionId, clock()))
@@ -1090,6 +1099,68 @@ class MediaCatalog(
         }
       }
     }
+  }
+
+  /**
+   * Wave A3 (P0-3): gli esiti di un **lotto** della fase META in **una** transazione del catalogo (e un solo [CatalogChange]): per ognuno i
+   * metadati letti (come [updateMetadata], se ci sono) e poi lo stato della fase (come [updateWork]). Prima due transazioni per file: su 20 file
+   * 40 transazioni e 40 annunci ai lettori della griglia.
+   *
+   * **B5 (revisione di Wave A): un esito superato non si scrive.** Fra la lettura dei byte di un file e questo commit passano gli altri file del
+   * lotto e le attese della mano ferma: nel frattempo un editor o la sincronizzazione puo' aver registrato una versione nuova (ogni cambio della
+   * corrente rimette META `PENDING` sulla nuova, `VersionRules.stagesToRedo`), un'unione o una cancellazione puo' aver tolto il media (e le sue
+   * versioni: la chiave esterna differita farebbe fallire **tutto** il lotto). Dentro questa transazione, per **ogni** esito ([acceptsOutcome]):
+   *  - il media c'e' ancora, con il suo id (un alias non si segue: l'unione ha gia' fuso gli stati e META rifara' il sopravvissuto);
+   *  - la sua versione corrente e' ancora quella letta (`MetadataWrite.versionId`, o la versione dello stato);
+   *  - la fase e' ancora da fare (`PENDING`, `IN_PROGRESS`, `FAILED`, come la sceglie META): un esito che un altro ha gia' scritto resta.
+   * Un esito che non passa si scarta per intero (metadati, tipo, stato della fase, annuncio) e gli altri del lotto si scrivono lo stesso: un
+   * `PENDING` della versione nuova resta `PENDING`. Il risultato dice quali si sono scritti, per i contatori e i gruppi proposti del chiamante.
+   */
+  suspend fun recordMetadataBatch(writes: List<MetadataWrite>): MetadataBatchOutcome {
+    if (writes.isEmpty()) return MetadataBatchOutcome(recorded = emptySet(), discarded = emptySet())
+    return write { tx ->
+      // Gli stati attuali delle fasi del lotto: una lettura (a lotti di 500 id), dentro la transazione che scrive.
+      val states = HashMap<Pair<String, String>, WorkStateEntity>()
+      for (chunk in writes.map { it.mediaId.value }.distinct().chunked(TimelineIndexDao.MAX_IDS)) {
+        for (row in workDao.workStatesFor(chunk)) states[row.mediaId to row.stage] = row
+      }
+      val recorded = LinkedHashSet<MediaId>()
+      val discarded = LinkedHashSet<MediaId>()
+      val accepted = ArrayList<WorkStateEntity>()
+      for (w in writes) {
+        val key = w.mediaId.value to w.work.stage.code
+        val version = acceptsOutcome(w, states[key])
+        if (version == null) {
+          discarded += w.mediaId
+          continue
+        }
+        val metadata = w.metadata
+        if (metadata != null) writeMetadata(tx, version, metadata, w.kind)
+        val entity = w.work.toEntity(w.mediaId)
+        accepted += entity
+        // Un secondo esito dello stesso media nello stesso lotto vede gia' questo (fase fatta: si scarta).
+        states[key] = entity
+        recorded += w.mediaId
+      }
+      if (accepted.isNotEmpty()) workDao.upsert(accepted)
+      for (w in writes) if (w.work.stage == WorkStage.META && w.mediaId in recorded) tx.touch(w.mediaId)
+      MetadataBatchOutcome(recorded = recorded, discarded = discarded - recorded)
+    }
+  }
+
+  /**
+   * B5: la versione su cui scrivere l'esito [w] se vale ancora (vedi [recordMetadataBatch]), altrimenti null. [current] e' lo stato attuale
+   * della fase di quel media, letto nella stessa transazione.
+   */
+  private suspend fun acceptsOutcome(w: MetadataWrite, current: WorkStateEntity?): VersionId? {
+    val version = w.versionId ?: w.work.versionId ?: return null
+    // Metadati di una versione e stato di un'altra: incoerente, non si scrive niente.
+    if (w.work.versionId != null && w.work.versionId != version) return null
+    val row = mediaDao.get(w.mediaId.value) ?: return null
+    if (row.currentVersionId != version.value) return null
+    current ?: return null
+    val status = enumByCode<WorkStatus>(current.status)
+    return version.takeIf { status == WorkStatus.PENDING || status == WorkStatus.IN_PROGRESS || status == WorkStatus.FAILED }
   }
 
   /** Una correzione (data, luogo, rotazione) scritta nei file [holders] come nuova versione (E-L8). */
@@ -1283,6 +1354,105 @@ class MediaCatalog(
       lost = byStatus[SafetyStatus.LOST.code] ?: 0,
       problems = problems,
     )
+  }
+
+  /**
+   * Wave A3 (5.1): di [wanted] (dimensione, impronta rapida), quelle con una copia **presente** nell'area privata [share] del proprietario: come
+   * [privateCopies] con tetto 1, ma una query ogni [BackupQueries.MAX_IDS] dimensioni invece di una per candidato (il censimento del primo backup).
+   */
+  suspend fun privateCopiesAmong(share: String, wanted: Collection<Pair<Long, QuickHash>>): Set<Pair<Long, QuickHash>> {
+    if (wanted.isEmpty()) return emptySet()
+    val me = localAccount.value
+    val shareKey = Location.Nas.shareKeyOf(share)
+    val asked = wanted.toHashSet()
+    val out = HashSet<Pair<Long, QuickHash>>()
+    for (chunk in asked.mapTo(LinkedHashSet()) { it.first }.toList().chunked(BackupQueries.MAX_IDS)) {
+      for (row in backupQueryDao.privateSizeHashes(me, shareKey, chunk)) {
+        val hash = row.quickHash ?: continue
+        val pair = row.size to QuickHash(hash)
+        if (pair in asked) out += pair
+      }
+    }
+    return out
+  }
+
+  /**
+   * Wave A3 (5.1): lo stato di sicurezza di [ids] a lotti di [BackupQueries.MAX_IDS] (una query per lotto); un id che non e' piu' un media (un
+   * alias dopo un'unione) si risolve uno per uno, come [mediaSafety]. Gli id sconosciuti non ci sono.
+   */
+  suspend fun safetyStatusOf(ids: Collection<MediaId>): Map<MediaId, SafetyStatus> {
+    if (ids.isEmpty()) return emptyMap()
+    val out = HashMap<MediaId, SafetyStatus>()
+    val distinct = ids.distinct()
+    for (chunk in distinct.chunked(BackupQueries.MAX_IDS)) {
+      for (row in backupQueryDao.safetyOf(chunk.map { it.value })) out[MediaId(row.mediaId)] = enumByCode<SafetyStatus>(row.safety)
+    }
+    for (id in distinct) {
+      if (id in out) continue
+      val target = resolve(id) ?: continue
+      mediaDao.get(target.value)?.let { out[id] = enumByCode<SafetyStatus>(it.safety) }
+    }
+    return out
+  }
+
+  /**
+   * Wave A3 (P0-2, P4 §5.1): [safetyCounts] per **ogni riga** della pagina Backup in una passata: quattro letture (i media propri, le loro posizioni
+   * del telefono, i caricamenti `new_copy` del diario, i problemi) invece di due scansioni complete della libreria per riga (fotocamera,
+   * screenshot, ogni cartella: N+2). Ogni riga e' una sorgente sola e conta come `safetyCounts(setOf(riga), outside)`, con [outside] = le
+   * cartelle scelte **solo** per le righe che non sono cartelle (la cartella scelta vince sul tipo, O-2); una cartella si conta senza esclusioni.
+   * Le regole sono quelle di [BackupQueries.safetyByStatus] e [BackupQueries.problemsByCode] (appartenenza, D2, assenze storiche), rifatte qui.
+   */
+  suspend fun safetyCountsBySource(rows: Collection<CatalogSource>, outside: Set<CatalogSource.Folder>): Map<CatalogSource, CatalogSafetyCounts> {
+    if (rows.isEmpty()) return emptyMap()
+    val me = localAccount.value
+    val media = backupQueryDao.ownSafetyRows(me)
+    if (media.isEmpty()) return rows.associateWith { CatalogSafetyCounts.ZERO }
+    val places = HashMap<String, MutableList<SafetyPhonePlaceRow>>()
+    for (place in backupQueryDao.ownPhonePlaces(me)) places.getOrPut(place.mediaId) { ArrayList(2) } += place
+    val uploadedHere = backupQueryDao.newCopyMediaIds().toHashSet()
+    val problemsOf = HashMap<String, MutableList<String>>()
+    for (row in backupQueryDao.problemCodes()) problemsOf.getOrPut(row.mediaId) { ArrayList(1) } += row.code
+    val excluded = outside.mapTo(HashSet()) { it.volume to it.relativePath }
+    val noCopy = SafetyStatus.NO_NAS_COPY.code
+    val out = LinkedHashMap<CatalogSource, CatalogSafetyCounts>()
+    for (row in rows) {
+      val code = when (row) {
+        CatalogSource.Camera -> MediaSource.CAMERA.code
+        CatalogSource.Screenshots -> MediaSource.SCREENSHOT.code
+        is CatalogSource.Folder -> null
+      }
+      val folder = (row as? CatalogSource.Folder)?.let { it.volume to it.relativePath }
+      val byStatus = HashMap<String, Int>()
+      val problems = HashMap<String, Int>()
+      for (m in media) {
+        val mine = places[m.mediaId].orEmpty()
+        val belongs = if (folder != null) {
+          mine.any { it.volume == folder.first && it.relativePath == folder.second }
+        } else {
+          // Per tipo: solo i media che questo telefono ha avuto (una posizione del telefono, anche assente, o un caricamento da qui: D2),
+          // e mai quelli con una posizione del telefono in una cartella scelta (O-2).
+          m.source == code && (mine.isNotEmpty() || m.mediaId in uploadedHere) &&
+            (excluded.isEmpty() || mine.none { (it.volume to it.relativePath) in excluded })
+        }
+        if (!belongs) continue
+        // Le assenze storiche servono alla sicurezza, mai a promettere un caricamento (`actionableSource`).
+        val actionable = m.safety != noCopy || mine.any { p ->
+          p.live && (if (folder != null) p.volume == folder.first && p.relativePath == folder.second else m.source == code)
+        }
+        if (!actionable) continue
+        byStatus.merge(m.safety, 1, Int::plus)
+        problemsOf[m.mediaId]?.forEach { problems.merge(it, 1, Int::plus) }
+      }
+      out[row] = CatalogSafetyCounts(
+        safe = byStatus[SafetyStatus.SAFE.code] ?: 0,
+        unverified = byStatus[SafetyStatus.PRIVATE_COPY_UNVERIFIED.code] ?: 0,
+        onlyCommonCopy = byStatus[SafetyStatus.ONLY_COMMON_COPY.code] ?: 0,
+        noNasCopy = byStatus[SafetyStatus.NO_NAS_COPY.code] ?: 0,
+        lost = byStatus[SafetyStatus.LOST.code] ?: 0,
+        problems = problems,
+      )
+    }
+    return out
   }
 
   /**
@@ -2179,10 +2349,77 @@ class MediaCatalog(
 
   suspend fun media(id: MediaId): Media? = resolve(id)?.let { mediaDao.graph(it.value)?.toDomain() }
 
+  /**
+   * Wave A3 (5.2, "Libera spazio"): per ogni id di [ids] (anche un alias, risolto come [media]) il grafo, il MIME della versione attuale (come
+   * [versionMetadata]) e il problema del backup (come `mediaSafety(...).problem`), a lotti di [BackupQueries.MAX_IDS]: tre o quattro query per
+   * lotto invece di cinque o sei per media. Gli id che non sono (piu') media mancano.
+   */
+  suspend fun mediaBriefs(ids: Collection<MediaId>): Map<MediaId, CatalogMediaBrief> {
+    if (ids.isEmpty()) return emptyMap()
+    val distinct = ids.distinct()
+    val graphs = HashMap<String, MediaGraph>()
+    for (chunk in distinct.chunked(BackupQueries.MAX_IDS)) mediaDao.graphs(chunk.map { it.value }).forEach { graphs[it.media.mediaId] = it }
+    val target = LinkedHashMap<MediaId, String>()
+    for (id in distinct) {
+      if (id.value in graphs) {
+        target[id] = id.value
+        continue
+      }
+      // Un alias dopo un'unione (raro): si risolve uno per uno, come `media`.
+      val resolved = resolve(id) ?: continue
+      if (resolved.value !in graphs) mediaDao.graph(resolved.value)?.let { graphs[resolved.value] = it }
+      if (resolved.value in graphs) target[id] = resolved.value
+    }
+    val problems = HashMap<String, String>()
+    for (chunk in target.values.distinct().chunked(BackupQueries.MAX_IDS)) problemDao.ofMedia(chunk).forEach { problems[it.mediaId] = it.code }
+    val out = LinkedHashMap<MediaId, CatalogMediaBrief>()
+    for ((id, mediaId) in target) {
+      val graph = graphs.getValue(mediaId)
+      val mime = graph.versions.firstOrNull { it.version.versionId == graph.media.currentVersionId }?.metadata?.mimeType
+      out[id] = CatalogMediaBrief(graph.toDomain(), mime, problems[mediaId])
+    }
+    return out
+  }
+
   suspend fun safety(id: MediaId): SafetyReport? =
     media(id)?.let { SafetyRules.evaluate(it, localAccount, areas()) }
 
   suspend fun workStates(id: MediaId): List<WorkState> = workDao.forMedia(id.value).map { it.toDomain() }
+
+  /** Wave A3 (P0-3): lo stato di [stage] per ognuno di [ids] (come [workStates], senza risolvere gli alias), a lotti di 500 id per query. */
+  suspend fun workStatesOf(ids: Collection<MediaId>, stage: WorkStage): Map<MediaId, WorkState> {
+    if (ids.isEmpty()) return emptyMap()
+    val out = HashMap<MediaId, WorkState>()
+    for (chunk in ids.map { it.value }.distinct().chunked(TimelineIndexDao.MAX_IDS)) {
+      for (row in workDao.workStatesFor(chunk)) {
+        val state = row.toDomain()
+        if (state.stage == stage) out[MediaId(row.mediaId)] = state
+      }
+    }
+    return out
+  }
+
+  /** Wave A3 (P0-3): c'e' almeno un [stage] in attesa? Una lettura dell'indice (prima della coda, che a coda vuota scorre la libreria). */
+  suspend fun hasPendingWork(stage: WorkStage): Boolean = workDao.hasPending(stage.code)
+
+  /**
+   * Wave A3 (P0-3, 5.2): i grafi di [ids] (anche alias, risolti come [media]) a lotti di 500: una lettura con le relazioni per lotto invece di una
+   * per media. Gli id che non sono (piu') media mancano.
+   */
+  suspend fun mediaOf(ids: Collection<MediaId>): Map<MediaId, Media> {
+    if (ids.isEmpty()) return emptyMap()
+    val distinct = ids.distinct()
+    val graphs = HashMap<String, MediaGraph>()
+    for (chunk in distinct.chunked(TimelineIndexDao.MAX_IDS)) mediaDao.graphs(chunk.map { it.value }).forEach { graphs[it.media.mediaId] = it }
+    val out = LinkedHashMap<MediaId, Media>()
+    val domain = HashMap<String, Media>()
+    for (id in distinct) {
+      val target = if (id.value in graphs) id.value else resolve(id)?.value ?: continue
+      val graph = graphs[target] ?: mediaDao.graph(target)?.also { graphs[target] = it } ?: continue
+      out[id] = domain.getOrPut(target) { graph.toDomain() }
+    }
+    return out
+  }
 
   /** Il numero di sequenza dell'ultimo cambiamento dell'indice (0 su un database nuovo). */
   suspend fun changeSeq(): Long = indexDao.changeSeq()
@@ -2197,11 +2434,8 @@ class MediaCatalog(
    * leggibile sul telefono adesso.
    */
   suspend fun phoneRefs(ids: Collection<MediaId>): Map<MediaId, MediaRef.Phone> =
-    ids.map { it.value }.distinct().chunked(TimelineIndexDao.MAX_IDS)
-      .flatMap { indexDao.phoneRefs(it) }
-      .groupBy { it.mediaId }
-      .mapKeys { MediaId(it.key) }
-      .mapValues { (_, rows) -> rows.first().let { MediaRef.Phone(it.volume, it.mediaStoreId, it.mimeType) } }
+    PhoneRefRow.preferred(ids.map { it.value }.distinct().chunked(TimelineIndexDao.MAX_IDS).flatMap { indexDao.phoneRefs(it) })
+      .entries.associate { (id, row) -> MediaId(id) to MediaRef.Phone(row.volume, row.mediaStoreId, row.mimeType) }
 
   suspend fun mediaStoreCursor(volume: String): MediaStoreCursor? = cursorDao.get(volume)?.toDomain()
 
@@ -3374,4 +3608,13 @@ class MediaCatalog(
 
     private const val MILLIS_PER_SECOND: Long = 1_000L
   }
+}
+
+/**
+ * B5: l'esito di [MediaCatalog.recordMetadataBatch]. [recorded] sono i media il cui esito META e' stato scritto; [discarded] quelli il cui esito
+ * era superato (versione nuova, media unito o cancellato, fase gia' chiusa da un altro) e non ha toccato il catalogo. Solo i primi contano nei
+ * contatori della fase e nei gruppi proposti.
+ */
+class MetadataBatchOutcome(val recorded: Set<MediaId>, val discarded: Set<MediaId>) {
+  override fun toString(): String = "MetadataBatchOutcome(recorded=${recorded.size}, discarded=${discarded.size})"
 }

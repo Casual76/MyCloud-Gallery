@@ -131,9 +131,16 @@ class LocalSearchEngine(
     if (parsed.semantic != null) {
       // CE-9: il motore delle query non si aspetta: se si sta ancora caricando, filtri e testo rispondono subito e il contenuto arriva dopo.
       // D-R35-3: con il vettore gia' calcolato da chi chiama il motore delle query non serve.
-      val query = precomputed ?: embedding.vectorIfLoaded(parsed.semantic)
+      var query = precomputed ?: embedding.vectorIfLoaded(parsed.semantic)
+      if (query == null && precomputed == null && embedding.readiness.value is SearchReadiness.Ready) {
+        // Search P1: se il motore e' tornato `Ready` mentre `vectorIfLoaded()` ritornava null, riprova una volta subito.
+        query = embedding.vectorIfLoaded(parsed.semantic)
+      }
       if (query == null) {
-        notices += if (embedding.readiness.value is SearchReadiness.PreparingContent) SearchNotice.PreparingContentSearch else SearchNotice.OnlyFiltersAndText
+        notices += when (embedding.readiness.value) {
+          is SearchReadiness.PreparingContent, SearchReadiness.Ready -> SearchNotice.PreparingContentSearch
+          is SearchReadiness.FiltersAndTextOnly -> SearchNotice.OnlyFiltersAndText
+        }
       } else {
         content = core.withMap(snapshot) { map ->
           ContentScorer.score(query, candidates, map, TwoPassIndex(core.index, map), SearchThresholds.ZC, SearchThresholds.ZL, job)

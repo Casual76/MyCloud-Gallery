@@ -49,7 +49,14 @@ sealed interface SearchScreenState {
     val similar: Int? = null,
     /** I2: i media da cui viene "Trova simili" (la riga sopra la barra mostra la foto del primo, se e' ancora nella Libreria visibile). */
     val similarTo: List<MediaId> = emptyList(),
-  ) : SearchScreenState
+  ) : SearchScreenState {
+    /**
+     * Wave A4 (Audit P4 1.5): la chiave **leggera** della lista (la dissolvenza di `AnimatedContent`): la stessa finche' i media sono gli stessi nello stesso
+     * ordine, anche su un'istantanea nuova (un preferito non rifa' la dissolvenza ne' riporta la griglia all'inizio). Un'impronta a 64 bit degli id calcolata
+     * **una volta** per stato (prima: un `ArrayList` di tutti gli id a ogni ricomposizione). Fuori da `equals`.
+     */
+    val listKey: Long by lazy(LazyThreadSafetyMode.PUBLICATION) { listKeyOf(confident, likely) }
+  }
 
   /** Nessun risultato (E-Q3) per [text] (null per "Trova simili"): una riga sola sopra la barra, mai una pagina. */
   data class NoResults(
@@ -140,4 +147,22 @@ interface SearchActions {
 
   /** "Libera spazio" (P8, §2.6: `AI_MODEL_NO_SPACE`, `AI_STORAGE_LOW`, `CUTOUT_SAVE_FAILED`): la pagina di :app che libera spazio. Di serie non fa niente. */
   fun openFreeSpace() = Unit
+}
+
+/** L'impronta FNV-1a a 64 bit degli id di [confident] e poi [likely], nell'ordine mostrato, con le due misure (Wave A4). */
+internal fun listKeyOf(confident: OrderedTimelineView, likely: OrderedTimelineView): Long {
+  var h = -0x340d631b7bdddcdbL // 0xcbf29ce484222325, la base di FNV-1a
+  fun mix(v: Long) {
+    h = (h xor v) * 0x100000001b3L
+  }
+  for (view in arrayOf(confident, likely)) {
+    mix(view.size.toLong())
+    val snapshot = view.snapshot
+    for (i in 0 until view.size) {
+      val id = snapshot.idAt(view.snapshotIndex(i)).value
+      mix(id.length.toLong())
+      mix(id.hashCode().toLong())
+    }
+  }
+  return h
 }

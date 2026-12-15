@@ -357,12 +357,16 @@ class AppIntegrationLibrary(
 
   override fun phoneUri(ref: MediaRef.Phone): Uri = intents.uriOf(ref)
 
+  /**
+   * Wave A4: i grafi e il MIME della versione attuale di tutti gli [ids] a lotti `IN (...)` ([MediaCatalog.mediaBriefs], gli alias risolti come
+   * `media(id)`), invece di due query per media: aprire una cartella SAF da mille elementi faceva duemila letture. Stesso ordine, stessi esclusi.
+   */
   override suspend fun fileInfos(ids: List<MediaId>): Map<MediaId, MediaFileInfo> {
+    if (ids.isEmpty()) return emptyMap()
     val cat = catalog() ?: return emptyMap()
     val out = LinkedHashMap<MediaId, MediaFileInfo>()
-    for (id in ids.distinct()) {
-      val media = cat.media(id) ?: continue
-      out[id] = MediaFileInfos.of(media, cat.versionMetadata(media.currentVersionId)?.mimeType) ?: continue
+    for ((id, brief) in cat.mediaBriefs(ids)) {
+      out[id] = MediaFileInfos.of(brief.media, brief.currentMime) ?: continue
     }
     return out
   }

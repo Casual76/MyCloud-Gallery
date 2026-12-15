@@ -22,7 +22,6 @@ import dev.pampa.mycloudgallery.core.designsystem.icons.FolderShared
 import dev.pampa.mycloudgallery.core.designsystem.icons.HourglassTop
 import dev.pampa.mycloudgallery.core.designsystem.icons.PhonelinkErase
 import dev.pampa.mycloudgallery.core.designsystem.icons.SyncProblem
-import kotlinx.coroutines.awaitCancellation
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -118,7 +117,9 @@ internal fun FreeHero(plan: FreeSpacePlan, modifier: Modifier = Modifier) {
   // Per TalkBack l'anello dice quanto si libera; la riga sotto (quanti sono) si legge da se'.
   val spoken = if (empty) null else stringResource(R.string.backup_free_summary_title, size)
   val ring = GalleryProgressRingDefaults.Hero
-  val media = remember(plan) { plan.items.map { it.mediaId } }
+  // Wave A4: le anteprime sono al piu' [FreePreviewCount]: bastano i primi candidati del piano (con margine per quelli che la Libreria visibile non lascia
+  // passare), non una lista e un insieme da migliaia di id a ogni piano.
+  val media = remember(plan) { plan.items.asSequence().map { it.mediaId }.take(FreePreviewCount * FreePreviewCandidatesFactor).toList() }
   Column(
     modifier = modifier
       .fillMaxWidth()
@@ -213,10 +214,19 @@ internal fun FreePreviews(media: List<MediaId>, total: Int, modifier: Modifier =
     update()
     onDispose { lifecycle.removeObserver(observer); covers.release(FreePreviewOwner); lease?.close() }
   }
-  LaunchedEffect(covers, media, view, revision, lifecycle) {
+  // Wave A4: senza `revision` fra le chiavi. La revisione sale anche per ogni approvazione (la nostra e quelle delle altre finestre): rilanciare l'effetto a
+  // ogni giro rifaceva l'approvazione e ricominciava il ciclo. Ora la revisione si segue qui dentro e l'approvazione si rifa' **solo se non c'e' piu'**: un
+  // cambio dei Nascosti la cancella (e alza la revisione), e le anteprime tornano solo dopo una nuova approvazione (fallisce chiuso come prima).
+  LaunchedEffect(covers, media, view, lifecycle) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-      covers.approve(FreePreviewOwner, media.toSet())
-      awaitCancellation()
+      val ids = media.toSet()
+      var granted = false
+      covers.revision.collect {
+        if (!granted || ids.none(covers::allows)) {
+          covers.approve(FreePreviewOwner, ids)
+          granted = ids.any(covers::allows)
+        }
+      }
     }
   }
   val requests = remember(view, media, revision) { freePreviewRequests(media) { covers.request(view, it) } }
@@ -302,6 +312,9 @@ private fun PreviewThumb(covers: BackupCovers, request: ThumbRequest) {
 
 /** Quante anteprime al piu': quattro e il «+N» stanno nella testata sul telefono dell'utente (360 dp: 288 dp dentro la scheda). */
 internal const val FreePreviewCount: Int = 4
+
+/** Wave A4: quanti candidati per anteprima si guardano nel piano (i primi `FreePreviewCount * questo`), per quelli che la Libreria visibile non lascia passare. */
+internal const val FreePreviewCandidatesFactor: Int = 4
 
 /** Chi tiene le richieste delle anteprime accanto alla finestra della griglia. */
 private const val FreePreviewOwner = "libera-spazio"

@@ -3,8 +3,11 @@ package dev.pampa.mycloudgallery.search
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.ai.testing.FakeTextEmbedder
 import dev.pampa.mycloudgallery.core.search.contract.SearchReadiness
+import dev.pampa.mycloudgallery.core.search.contract.asSearchProbe
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -22,7 +25,8 @@ class LazyQueryEmbeddingTest {
   fun aFreddoLaRicercaNonAspettaIlMotoreEQuestoSiCaricaInUnLavoroAParte() = runTest {
     val embedder = FakeTextEmbedder(coldStartMs = 5_000)
     val lazy = LazyQueryEmbedding(backgroundScope, { true }, { embedder })
-    assertThat(lazy.readiness.value).isEqualTo(SearchReadiness.Ready)
+    // Wave A4: a freddo non e' "pronto" (nessuno deve usarlo credendolo caldo).
+    assertThat(lazy.readiness.value).isNotEqualTo(SearchReadiness.Ready)
 
     // Il motore e' freddo: risposta immediata (nessun vettore), e il tempo non e' passato.
     val before = testScheduler.currentTime
@@ -145,5 +149,125 @@ class LazyQueryEmbeddingTest {
 
     assertThat(lazy.vectorIfLoaded("cane")).isNull()
     assertThat(embedder.warmUps).isEqualTo(0)
+  }
+
+  /** Wave A4 (Audit P4 1.1): appena creato il motore non e' "pronto" e niente lo carica: ne' la creazione ne' il tempo che passa. */
+  @Test
+  fun aFreddoNonEProntoENessunoLoCarica() = runTest {
+    var built = 0
+    val embedder = FakeTextEmbedder(coldStartMs = 5_000)
+    val lazy = LazyQueryEmbedding(backgroundScope, { true }, { built++; embedder })
+
+    assertThat(lazy.readiness.value).isEqualTo(SearchReadiness.PreparingContent)
+    advanceTimeBy(60_000)
+    runCurrent()
+
+    assertThat(built).isEqualTo(0)
+    assertThat(lazy.loaded).isFalse()
+    assertThat(embedder.warmUps).isEqualTo(0)
+    assertThat(lazy.readiness.value).isNotEqualTo(SearchReadiness.Ready)
+  }
+
+  /** Wave A4 (Audit P4 1.2): le 22 prove degli esempi di Cerca non caricano mai il 270M: a motore freddo rispondono null e basta. */
+  @Test
+  fun unaProvaAMotoreFreddoNonLoCaricaENonCambiaLoStato() = runTest {
+    var built = 0
+    val embedder = FakeTextEmbedder(coldStartMs = 5_000)
+    val lazy = LazyQueryEmbedding(backgroundScope, { true }, { built++; embedder })
+    val before = lazy.readiness.value
+
+    repeat(22) { i ->
+      assertThat(asSearchProbe { lazy.vectorIfLoaded("prova $i") }).isNull()
+      assertThat(asSearchProbe { lazy.vector("prova $i") }).isNull()
+    }
+    advanceTimeBy(10_000)
+    runCurrent()
+
+    assertThat(built).isEqualTo(0)
+    assertThat(embedder.warmUps).isEqualTo(0)
+    assertThat(embedder.embeds).isEqualTo(0)
+    assertThat(lazy.loaded).isFalse()
+    assertThat(lazy.readiness.value).isEqualTo(before)
+  }
+
+  /** Wave A4: a motore gia' caldo (Cerca aperta) una prova ha il suo vettore come una ricerca vera. */
+  @Test
+  fun unaProvaAMotoreCaldoHaIlVettore() = runTest {
+    val embedder = FakeTextEmbedder()
+    val lazy = LazyQueryEmbedding(backgroundScope, { true }, { embedder })
+    lazy.preload()
+    runCurrent()
+    assertThat(lazy.readiness.value).isEqualTo(SearchReadiness.Ready)
+
+    assertThat(asSearchProbe { lazy.vectorIfLoaded("mare") }).isNotNull()
+    assertThat(embedder.warmUps).isEqualTo(1)
+  }
+
+  /** Wave A4: dopo il rilascio per inattivita' una prova non lo ricarica; una ricerca vera si'. */
+  @Test
+  fun rilasciatoUnaProvaNonLoRicaricaUnaRicercaVeraSi() = runTest {
+    val embedder = FakeTextEmbedder()
+    val lazy = LazyQueryEmbedding(backgroundScope, { true }, { embedder }, idle = 3.minutes)
+    lazy.preload()
+    runCurrent()
+    advanceTimeBy(3.minutes.inWholeMilliseconds + 1)
+    runCurrent()
+    assertThat(lazy.loaded).isFalse()
+
+    assertThat(asSearchProbe { lazy.vectorIfLoaded("cane") }).isNull()
+    runCurrent()
+    assertThat(lazy.loaded).isFalse()
+    assertThat(embedder.warmUps).isEqualTo(1)
+
+    assertThat(lazy.vectorIfLoaded("cane")).isNull()
+    runCurrent()
+    assertThat(lazy.loaded).isTrue()
+    assertThat(embedder.warmUps).isEqualTo(2)
+  }
+
+  /**
+   * WA-Fix-1 (P1): una ricerca vede il motore freddo, poi (mentre controlla il modello) il caricamento finisce e pubblica `Ready`. Prima la ricerca rimetteva
+   * `PreparingContent` sopra il `Ready` e nessuno lo toglieva piu' (il motore era caldo: niente nuovo caricamento, niente nuovo `Ready`). Ora il `Ready`
+   * resta e la ricerca usa subito il motore caldo.
+   */
+  @Test
+  fun unaRicercaCheHaVistoIlMotoreFreddoNonRimetteStoPreparandoSopraUnReadyAppenaArrivato() = runTest {
+    val embedder = FakeTextEmbedder(coldStartMs = 1_000)
+    val gate = CompletableDeferred<Unit>()
+    var checks = 0
+    // Il primo controllo del modello e' quello del caricamento; il secondo (della ricerca) si ferma finche' il caricamento non e' finito.
+    val lazy = LazyQueryEmbedding(backgroundScope, { if (++checks == 2) gate.await(); true }, { embedder })
+    lazy.preload()
+    runCurrent()
+    assertThat(checks).isEqualTo(1)
+
+    val search = async { lazy.vectorIfLoaded("cane") }
+    runCurrent()
+    assertThat(checks).isEqualTo(2)
+    assertThat(search.isCompleted).isFalse()
+
+    advanceTimeBy(1_001)
+    runCurrent()
+    assertThat(lazy.readiness.value).isEqualTo(SearchReadiness.Ready)
+
+    gate.complete(Unit)
+    runCurrent()
+    assertThat(search.await()).isNotNull()
+    assertThat(lazy.readiness.value).isEqualTo(SearchReadiness.Ready)
+    assertThat(embedder.warmUps).isEqualTo(1)
+  }
+
+  /** Search P1: rilasciato il motore (inattivita' o memoria bassa), `readiness` non resta `Ready` su un motore freddo. */
+  @Test
+  fun rilasciatoIlMotoreReadinessTornaPreparingContent() = runTest {
+    val embedder = FakeTextEmbedder()
+    val lazy = LazyQueryEmbedding(backgroundScope, { true }, { embedder }, idle = 3.minutes)
+    lazy.preload()
+    runCurrent()
+    assertThat(lazy.readiness.value).isEqualTo(SearchReadiness.Ready)
+
+    lazy.release()
+    assertThat(lazy.loaded).isFalse()
+    assertThat(lazy.readiness.value).isEqualTo(SearchReadiness.PreparingContent)
   }
 }

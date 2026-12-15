@@ -68,6 +68,7 @@ object LiveJobUpdates {
     smallIcon = R.drawable.ic_stat_gallery,
     labels = FluidNotifyLabels.of(FluidLanguage.Italian),
     launchActivity = MainActivity::class.java,
+    liveOnly = true,
   )
 
   @Volatile private var installed: FluidNotify? = null

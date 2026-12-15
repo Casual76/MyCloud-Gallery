@@ -25,8 +25,12 @@ import dev.pampa.mycloudgallery.core.library.contract.RowKind
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.max
+import dev.pampa.mycloudgallery.core.model.ThumbHash
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 // La griglia vista dalla chrome che le sta sopra (G1, G2, docs/grafica-progetto.md): quale sezione e' sotto la linea della
 // chrome, lo scrubber disegnato fuori dalla griglia, e che cosa passa sotto un rettangolo di chrome (per il vetro adattivo).
@@ -122,8 +126,12 @@ internal class MediaGridFastScrollTarget(private val state: MediaGridState) : Fl
   override val totalItems: Int
     get() = state.layout?.rowCount ?: 0
 
+  // Wave A1: O(1). Il piede e' l'ultimo elemento della lista: se si vede, e' l'ultimo dei visibili (prima si contavano tutti a ogni lettura).
   override val visibleItems: Int
-    get() = state.listState.layoutInfo.visibleItemsInfo.count { it.key != FooterKey }
+    get() {
+      val items = state.listState.layoutInfo.visibleItemsInfo
+      return if (items.lastOrNull()?.key == FooterKey) items.size - 1 else items.size
+    }
 
   override val firstIndex: Int
     get() {
@@ -133,7 +141,8 @@ internal class MediaGridFastScrollTarget(private val state: MediaGridState) : Fl
 
   override val fractionalFirstIndex: Float
     get() {
-      val first = state.listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key != FooterKey }
+      // Wave A1: O(1). Il primo visibile e' il piede solo quando si vede soltanto lui.
+      val first = state.listState.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.key != FooterKey }
       return FluidFastScroll.fractionalFirstIndex(
         firstIndex = firstIndex,
         firstOffsetPx = state.listState.firstVisibleItemScrollOffset,
@@ -144,13 +153,19 @@ internal class MediaGridFastScrollTarget(private val state: MediaGridState) : Fl
   override val isScrollInProgress: Boolean
     get() = state.listState.isScrollInProgress
 
+  /**
+   * Wave A1 (120 Hz): il salto e' un `requestScrollToItem`, che la lista applica alla misura del prossimo fotogramma, senza sospendere e senza
+   * prendere il `MutatorMutex` dello scorrimento (`scrollToItem` lo prendeva a ogni salto: a ogni evento del dito una coroutine che aspettava il
+   * suo turno). L'engine fa lo stesso con le sue liste (`rememberFluidFastScrollTarget`, che salta subito dal tocco); il suo percorso immediato e'
+   * interno all'engine, quindi qui il salto arriva dal giro dei salti dell'engine (un canale che tiene l'ultimo), con lo stesso effetto.
+   */
   override suspend fun scrollToIndex(index: Int) {
     val count = totalItems
     if (count <= 0) return
     state.userScrolled = true
     // MG-04: la griglia si muove per lo scorrimento rapido (il dito sulla maniglia o TalkBack): lo dice `inMotion`, come prima la maniglia trascinata.
     state.fastScrollRequests++
-    state.listState.scrollToItem(index.coerceIn(0, count - 1))
+    state.listState.requestScrollToItem(index.coerceIn(0, count - 1))
   }
 }
 
@@ -197,15 +212,36 @@ fun MediaGridScrubber(
   )
   // MG-04: «si muove per lo scorrimento rapido» finche' arrivano salti, e per un momento dopo l'ultimo (il dito fermo sulla maniglia non muove niente).
   LaunchedEffect(state) {
-    snapshotFlow { state.fastScrollRequests }.collectLatest { requests ->
-      if (requests == 0) return@collectLatest
-      state.fastScrolling = true
-      try {
-        delay(FastScrollQuietMillis)
-      } finally {
-        state.fastScrolling = false
+    followFastScrollRequests(snapshotFlow { state.fastScrollRequests }, setMoving = { state.fastScrolling = it })
+  }
+}
+
+/**
+ * MG-04: [setMoving] vero al primo salto di [requests] (un contatore: 0 = nessun salto), falso [quietMillis] dopo l'ultimo, o quando chi segue
+ * smette (la maniglia esce dalla composizione). Wave A1: prima ogni salto annullava l'attesa del precedente con `collectLatest`, e il suo `finally`
+ * rimetteva falso un istante prima che il salto nuovo rimettesse vero: lo stato oscillava a ogni evento del dito (e con lui `inMotion`, la chrome,
+ * le celle che leggono il movimento). Ora solo l'attesa si rinnova; lo stato cambia due volte per gesto.
+ */
+internal suspend fun followFastScrollRequests(
+  requests: Flow<Int>,
+  setMoving: (Boolean) -> Unit,
+  quietMillis: Long = FastScrollQuietMillis,
+) {
+  try {
+    coroutineScope {
+      var quiet: Job? = null
+      requests.collect { count ->
+        if (count == 0) return@collect
+        quiet?.cancel()
+        setMoving(true)
+        quiet = launch {
+          delay(quietMillis)
+          setMoving(false)
+        }
       }
     }
+  } finally {
+    setMoving(false)
   }
 }
 
@@ -239,7 +275,10 @@ fun MediaGridState.contentUnder(rect: Rect, page: Color, text: Color): ContentRa
   val top = contentTop(l)
   val y0 = GridGeometry.contentY(rect.top, top, v)
   val y1 = GridGeometry.contentY(rect.bottom, top, v)
-  val samples = LinkedHashSet<Color>()
+  // Wave A1: i campioni in un buffer riusato (niente insieme, niente byte del ThumbHash decodificati, niente lista di toni per cella): si
+  // alloca solo l'intervallo che si restituisce. Gli stessi campioni, nello stesso ordine, di prima: la scelta del vetro non cambia.
+  val samples = chromeTones
+  samples.clear()
   if (y0 < 0f) samples += page
   if (y1 >= l.totalHeight) {
     samples += page
@@ -259,12 +298,12 @@ fun MediaGridState.contentUnder(rect: Rect, page: Color, text: Color): ContentRa
         for (position in first until first + l.itemCountIn(row)) {
           val left = l.itemLeft(position).toFloat()
           if (left + l.itemWidth(position) < rect.left || left > rect.right) continue
-          val hash = snapshot.thumbHashAt(snapshotIndexAt(l, position))?.bytes()
-          if (hash == null) {
+          val header = snapshot.thumbHashAt(snapshotIndexAt(l, position))?.let(::thumbHashToneHeader) ?: -1
+          if (header < 0) {
             samples += UnknownDark
             samples += UnknownLight
           } else {
-            samples.addAll(thumbHashTones(hash))
+            addThumbHashTones(header, samples)
           }
         }
       }
@@ -273,7 +312,73 @@ fun MediaGridState.contentUnder(rect: Rect, page: Color, text: Color): ContentRa
   }
   // Sotto il rettangolo solo fessure o il vuoto di una riga incompleta: c'e' la pagina.
   if (samples.isEmpty()) samples += page
-  return ContentRange(samples.toList())
+  return samples.toRange()
+}
+
+/**
+ * Wave A1: i colori distinti di [contentUnder], nell'ordine in cui arrivano, in un buffer riusato (uno per griglia, letto solo sul thread
+ * principale, dove la chrome sceglie il suo stile). I colori sono tenuti come i loro 64 bit.
+ */
+internal class ChromeToneSet {
+  private var values = LongArray(InitialTones)
+  private var count = 0
+
+  fun clear() {
+    count = 0
+  }
+
+  fun isEmpty(): Boolean = count == 0
+
+  operator fun plusAssign(color: Color) {
+    val bits = color.value.toLong()
+    for (i in 0 until count) if (values[i] == bits) return
+    if (count == values.size) values = values.copyOf(count * 2)
+    values[count++] = bits
+  }
+
+  fun toRange(): ContentRange = ContentRange(List(count) { Color(values[it].toULong()) })
+
+  private companion object {
+    const val InitialTones = 32
+  }
+}
+
+/**
+ * L'intestazione a 24 bit di un ThumbHash (L, P, Q e la scala di L) letta dai primi caratteri del suo Base64, senza decodificarlo; -1 se
+ * l'hash ha meno di 5 byte (come [thumbHashTones]: il caso peggiore).
+ */
+internal fun thumbHashToneHeader(hash: ThumbHash): Int {
+  val text = hash.base64
+  val padding = (if (text.endsWith("==")) 2 else if (text.endsWith("=")) 1 else 0)
+  if (text.length / 4 * 3 - padding < 5) return -1
+  var header = 0
+  for (i in 0 until 4) {
+    val sextet = base64Sextet(text[i])
+    if (sextet < 0) return -1
+    header = (header shl 6) or sextet
+  }
+  // I 24 bit dei primi quattro caratteri sono i byte 0, 1, 2 in ordine: l'intestazione li legge little-endian.
+  return ((header shr 16) and 0xFF) or (header and 0xFF00) or ((header and 0xFF) shl 16)
+}
+
+private fun base64Sextet(c: Char): Int = when (c) {
+  in 'A'..'Z' -> c - 'A'
+  in 'a'..'z' -> c - 'a' + 26
+  in '0'..'9' -> c - '0' + 52
+  '+' -> 62
+  '/' -> 63
+  else -> -1
+}
+
+/** I tre toni di [thumbHashTones] da un'intestazione gia' letta ([thumbHashToneHeader]), dritti nel buffer. */
+private fun addThumbHashTones(header: Int, sink: ChromeToneSet) {
+  val l = (header and 63) / 63f
+  val p = ((header shr 6) and 63) / 31.5f - 1f
+  val q = ((header shr 12) and 63) / 31.5f - 1f
+  val spread = ((header shr 18) and 31) / 31f
+  sink += lpq(l, p, q)
+  sink += lpq(l - spread, p, q)
+  sink += lpq(l + spread, p, q)
 }
 
 /**

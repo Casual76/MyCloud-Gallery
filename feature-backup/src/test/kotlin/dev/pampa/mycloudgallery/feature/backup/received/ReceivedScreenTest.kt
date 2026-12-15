@@ -21,9 +21,9 @@ import dev.pampa.mycloudgallery.feature.backup.BackupDimens
 import dev.pampa.mycloudgallery.feature.backup.ComposeBackupTallTest
 import dev.pampa.mycloudgallery.feature.backup.LARGE_TEXT
 import dev.pampa.mycloudgallery.feature.backup.ENGINE_BAR_ROW
-import dev.pampa.mycloudgallery.feature.backup.isEngineBarControl
 import dev.pampa.mycloudgallery.feature.backup.minHeightPx
 import dev.pampa.mycloudgallery.feature.backup.minWidthPx
+import dev.pampa.mycloudgallery.feature.backup.targetHeightPx
 import dev.pampa.mycloudgallery.feature.backup.testing.ReceivedSamples
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Test
@@ -230,14 +230,12 @@ class ReceivedScreenTest : ComposeBackupTallTest() {
     val root = composeRule.onAllNodes(SemanticsMatcher("radice") { it.isRoot }).fetchSemanticsNodes().first().boundsInRoot
     val nodes = clickable()
     assertWithMessage("$where: ci sono cose da toccare").that(nodes).isNotEmpty()
-    val bar = engineBarRows()
     for (node in nodes) {
       val b = node.boundsInRoot
-      // La barra di `FluidScreen` e' dell'engine: solo i controlli dentro la sua riga possono essere alti 46 dp (ENGINE_BAR_ROW, TODO(R38, MG-12));
-      // larghi sempre 48.
-      val minHeight = with(composeRule.density) { minHeightPx(isEngineBarControl(b, bar)) }
+      // Da Fluid Engine R38 (MG-10) anche i controlli della barra di `FluidScreen` sono alti 48 dp: nessuna eccezione per la sua riga.
+      val minHeight = with(composeRule.density) { minHeightPx() }
       val minWidth = with(composeRule.density) { minWidthPx() }
-      assertWithMessage("$where: ${node.name()} $b alto almeno 48 dp").that(b.height).isAtLeast(minHeight - 1f)
+      assertWithMessage("$where: ${node.name()} $b alto almeno 48 dp").that(node.targetHeightPx()).isAtLeast(minHeight - 1f)
       assertWithMessage("$where: ${node.name()} $b largo almeno 48 dp").that(b.width).isAtLeast(minWidth - 1f)
       assertWithMessage("$where: ${node.name()} $b dentro lo schermo $root").that(b.left >= root.left - 1f && b.right <= root.right + 1f).isTrue()
     }
@@ -324,13 +322,11 @@ class ReceivedTabletLayoutTest : dev.pampa.mycloudgallery.feature.backup.Compose
     val maxWidth = with(composeRule.density) { (640 + 2 * 16).dp.toPx() }
     val nodes = clickable()
     assertThat(nodes).isNotEmpty()
-    val bar = engineBarRows()
     for (node in nodes) {
-      // La barra di `FluidScreen` e' dell'engine: solo i controlli dentro la sua riga possono essere alti 46 dp (ENGINE_BAR_ROW, TODO(R38, MG-12)), e
-      // la riga stessa («Torna all'inizio») e' larga quanto la barra, non quanto la colonna dell'elenco.
-      val engine = isEngineBarControl(node.boundsInRoot, bar)
-      val minHeight = with(composeRule.density) { minHeightPx(engine) }
-      assertWithMessage(node.name()).that(node.boundsInRoot.height).isAtLeast(minHeight - 1f)
+      // Ogni controllo e' alto 48 dp, anche nella barra di `FluidScreen` (Fluid Engine R38, MG-10). La riga della barra («Torna all'inizio») e' larga
+      // quanto la barra, non quanto la colonna dell'elenco.
+      val minHeight = with(composeRule.density) { minHeightPx() }
+      assertWithMessage(node.name()).that(node.targetHeightPx()).isAtLeast(minHeight - 1f)
       if (node.name() != ENGINE_BAR_ROW) assertWithMessage(node.name()).that(node.boundsInRoot.width).isAtMost(maxWidth)
     }
     val root = composeRule.onAllNodes(SemanticsMatcher("radice") { it.isRoot }).fetchSemanticsNodes().first().boundsInRoot.width

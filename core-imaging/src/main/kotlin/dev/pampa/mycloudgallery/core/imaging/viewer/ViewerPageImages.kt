@@ -1,7 +1,9 @@
 package dev.pampa.mycloudgallery.core.imaging.viewer
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntSize
 import dev.pampa.mycloudgallery.core.imaging.contract.ViewerImageState
+import dev.pampa.mycloudgallery.core.imaging.contract.ZoomSpec
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import kotlinx.coroutines.flow.Flow
 
@@ -28,4 +30,17 @@ enum class ViewerPageRole {
 interface ViewerPageImages {
 
   fun state(ref: MediaRef, screen: IntSize, role: ViewerPageRole): Flow<ViewerImageState>
+
+  /**
+   * Wave A2 (P0-3): come [state], con [preview] la miniatura che il viewer ha gia' in memoria (`ThumbnailLoader.peek` / `peekFallback`).
+   * Per un media del telefono l'anteprima e' quella: niente seconda richiesta al MediaProvider (`loadThumbnail`) a ogni pagina. Null =
+   * come [state]. Di serie ignora [preview].
+   */
+  fun state(ref: MediaRef, screen: IntSize, role: ViewerPageRole, preview: ImageBitmap?): Flow<ViewerImageState> = state(ref, screen, role)
+
+  /**
+   * Wave A2 (P2-1): la risposta vera dei tasselli per un `ZoomSpec` con `tilesPending` (HEIC, AVIF): fa la prova rimandata e la ricorda.
+   * Bloccante (legge il media): da chiamare su un filo di I/O, solo per la pagina che si guarda quando lo zoom si arma. Di serie null.
+   */
+  fun resolveTiles(ref: MediaRef): ZoomSpec? = null
 }

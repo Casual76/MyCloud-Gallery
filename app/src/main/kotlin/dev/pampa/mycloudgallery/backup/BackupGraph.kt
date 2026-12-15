@@ -318,6 +318,7 @@ class BackupGraph(
       revertsWatcher = null
       partsFlow.value = null
       summaryCache.clear()
+      countsCache.clear()
       fiveB.clear()
       readOnlyShares.clear()
     }
@@ -416,6 +417,7 @@ class BackupGraph(
     partsFlow.value = Parts(share, deviceId, catalog, backupCatalog, planner, engine, light, heavy, guardian)
     // Fase I (BS-1): un riepilogo delle parti di prima (un'altra area, un altro account) non vale per queste.
     summaryCache.clear()
+    countsCache.clear()
     // Il catalogo cambia (un media arriva al sicuro, la lettura del telefono porta novita'): le schermate rileggono, accorpato.
     changesWatcher = scope.launch { catalog.changes.collect { kick() } }
     // BK-13: un permesso dei media che cambia (anche dalle Impostazioni di Android) cambia lo stato senza altri eventi.
@@ -489,6 +491,7 @@ class BackupGraph(
     recheck = null
     partsFlow.value = null
     summaryCache.clear()
+    countsCache.clear()
     fiveB.clear()
     readOnlyShares.clear()
     inputs.jobs.cancelAll()
@@ -857,7 +860,7 @@ class BackupGraph(
     val p = parts ?: return null
     if (settings.deviceFolder.value == null || !gate.stateOf(p.share).open) return null
     val sources = settings.sources.value
-    val counts = if (sources.isEmpty) SafetyCounts.ZERO else p.backupCatalog.safetyCounts(sources)
+    val counts = if (sources.isEmpty) SafetyCounts.ZERO else countsOf(p.backupCatalog, sources)
     return BackupDailyFacts(
       queued = BackupStatusReducers.queuedOf(counts),
       lastBeatAt = listOfNotNull(memory.photoBeat.lastBeatAt(), memory.videoBeat.lastBeatAt()).maxOrNull(),
@@ -945,6 +948,7 @@ class BackupGraph(
     if (stopped.get()) return
     memory.setProblem(null)
     runCatching { refreshArea() }
+    countsCache.clear()
     kick()
   }
 
@@ -1016,6 +1020,7 @@ class BackupGraph(
   fun noteNothingToDo() {
     nothingToDo = true
     unservedQueue = -1
+    countsCache.clear()
     kick()
   }
   private var progressLoaded = false
@@ -1089,6 +1094,9 @@ class BackupGraph(
       var lastRunningKick = Long.MIN_VALUE
       partsFlow.flatMapLatest { it?.engine?.status ?: emptyFlow() }.collect { engineStatus ->
         val now = monotonicMs()
+        // Wave A3 (P0-2): la fine di un giro (ogni stato che non e' "in corso") puo' aver cambiato diario e problemi: i conteggi si rileggono.
+        // L'avanzamento di un file in corso no: i conteggi restano quelli in cache finche' il catalogo non cambia.
+        if (engineStatus !is BackupStatus.Running) countsCache.clear()
         if (engineStatus !is BackupStatus.Running || observed() || lastRunningKick == Long.MIN_VALUE || now - lastRunningKick >= UNOBSERVED_RUNNING_GAP_MS) {
           if (engineStatus is BackupStatus.Running) lastRunningKick = now
           kick()
@@ -1131,7 +1139,8 @@ class BackupGraph(
     val share = privateShare()
     val access = phoneProvider()?.access?.state?.value
     val catalog = backupCatalogOrNull()
-    val counts = if (catalog != null && !sources.isEmpty) catalog.safetyCounts(sources) else SafetyCounts.ZERO
+    // Wave A3 (P0-2): una scansione della libreria solo se il catalogo e' cambiato (rete, batteria, caldo e avanzamento non la ripetono).
+    val counts = if (catalog != null && !sources.isEmpty) countsOf(catalog, sources) else SafetyCounts.ZERO
 
     val status = composeStatus(sources, share, access, counts)
     statusFlow.value = status
@@ -1192,7 +1201,7 @@ class BackupGraph(
         return BackupStatus.Problem(checkNotNull(state.problem), 0)
     }
     // Il primo backup lo avvia l'utente, con il riepilogo (§2.11): finche' non ha scelto la cartella del dispositivo non si carica niente.
-    if (settings.deviceFolder.value == null) return BackupStatus.FirstBackupReady(summary())
+    if (settings.deviceFolder.value == null) return BackupStatus.FirstBackupReady(firstBackupSummary())
     // R4: "In pausa" prima di tutto il resto (anche mentre il file in volo finisce), cosi' la pagina e la notifica dicono la stessa cosa.
     if (gateState == BackupGateState.PAUSED) return BackupStatus.Stopped(StopBy.USER)
 
@@ -1250,7 +1259,9 @@ class BackupGraph(
   private suspend fun remainingBytes(sources: BackupSources): Long? {
     if (sources.isEmpty) return null
     val queuedBytes = try {
-      backupCatalogOrNull()?.queuedBytes(sources)
+      backupCatalogOrNull()?.let { catalog ->
+        countsCache.cached(listOf("bytes", catalogRef(), nasInputs.account(), sources), catalogSeq(), monotonicMs()) { catalog.queuedBytes(sources) }
+      }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1282,7 +1293,8 @@ class BackupGraph(
       val catalog = backupCatalogOrNull() ?: return
       val sources = settings.sources.value
       if (sources.isEmpty) return
-      progress.roundStarting(queuedOf(catalog.safetyCounts(sources)))
+      countsCache.clear()
+      progress.roundStarting(queuedOf(countsOf(catalog, sources)))
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1430,12 +1442,13 @@ class BackupGraph(
     // Le cartelle scelte vincono sul tipo (O-2, come il piano): uno screenshot dentro una cartella scelta sta nella riga della cartella, non anche
     // in quella degli screenshot. Prima compariva due volte nella pagina.
     val folders = BackupSources(chosen.sources.filterIsInstanceTo(LinkedHashSet<BackupSource.Folder>()))
-    return all.map { source ->
-      val counts = if (source is BackupSource.Folder) {
-        catalog.safetyCounts(BackupSources(setOf(source)))
-      } else {
-        catalog.safetyCounts(BackupSources(setOf(source)), outside = folders)
-      }
+    // Wave A3 (P0-2): tutte le righe in una passata del catalogo (non N+2 scansioni complete), e di nuovo solo se il catalogo e' cambiato.
+    val rows = all.toList()
+    val byRow = countsCache.cached(listOf("rows", catalogRef(), nasInputs.account(), rows, folders), catalogSeq(), monotonicMs()) {
+      catalog.safetyCountsBySource(rows, folders)
+    }
+    return rows.map { source ->
+      val counts = byRow[source] ?: SafetyCounts.ZERO
       // T-1: la riga conta cio' che si puo' ancora salvare o e' al sicuro; i persi restano nei problemi (la pagina li dice a parte, una volta).
       SourceStatus(
         source = source,
@@ -1472,18 +1485,89 @@ class BackupGraph(
     // BK-8: la chiave comprende cio' che il backup ha fatto (media al sicuro e in coda, una query di conteggi): un riepilogo "assestato" non
     // resta piu' quello di una settimana fa, con i numeri e la stima dell'intero primo backup. Il calcolo pieno costa (due query per
     // candidato): si rifa' solo se qualcosa e' cambiato davvero.
-    val counts = if (sources.isEmpty) SafetyCounts.ZERO else p.backupCatalog.safetyCounts(sources)
+    val counts = if (sources.isEmpty) SafetyCounts.ZERO else countsOf(p.backupCatalog, sources)
     // Fase I (BS-1, BF-3): con l'account, l'area delle parti e la scansione finita o no: numeri e cancello si rifanno insieme quando cambiano.
-    val key = SummaryCache.keyOf(
-      sources.sources.map { it.id }, similar.progress.value.pending == 0, counts, nasInputs.account(), p.share, privateAreaScanned(),
-    )
-    val base = summaryCache.summaryOf(key, monotonicMs(), generation, stillCurrent = { parts === p }) { p.planner.summary() } ?: return@withLock counting()
+    val similarSettled = similar.progress.value.pending == 0
+    val account = nasInputs.account()
+    val scanned = privateAreaScanned()
+    val key = SummaryCache.keyOf(sources.sources.map { it.id }, similarSettled, counts, account, p.share, scanned)
+    val identity = SummaryCache.identityOf(sources.sources.map { it.id }, similarSettled, account, p.share, scanned)
+    val base = summaryCache.summaryOf(key, monotonicMs(), generation, stillCurrent = { parts === p }, identity = identity) { p.planner.summary() }
+      ?: return@withLock counting()
     val summary = base.copy(existing = live(base.existing))
     // BS3-1 (critico, giro 3): `live` sospende (rilegge le regole). Se intanto `start` ha cambiato le parti o svuotato la cache, questo riepilogo e'
     // di prima: non si restituisce (il foglio non si riaccende con i numeri di un'altra area), si torna a «sto contando».
     if (summaryCache.generation() != generation || parts !== p) return@withLock counting()
     summary
   }
+
+  /**
+   * Wave A3 (P0-2, P4 §5.2): il riepilogo per lo stato **ricalcolato da solo** ([recompute]). Il piano costa circa due query per candidato (26.000 su
+   * 13.500 media) e un'onda di cambiamenti del catalogo lo rifaceva a ogni foto modificata:
+   * - nessuno guarda la pagina Backup (solo il piede della Libreria, o nessuno): **mai il piano**. Vale l'ultimo riepilogo se ha ancora la stessa
+   *   identita' (sorgenti, area, account, scansione, confronto), altrimenti «sto contando» (il piede tace, come all'apertura);
+   * - la pagina e' guardata: con la stessa identita' il piano si rifa' al piu' ogni [SUMMARY_MIN_GAP_MS] (un ricalcolo e' gia' fissato per allora);
+   *   un'identita' nuova (un'altra area, la scansione finita: BS-1, BF-3) lo rifa' subito.
+   * Le domande esplicite ([summary], [uploadEstimateBytes]) restano sempre fresche (BK-8).
+   *
+   * P1 (revisione di Wave A): il percorso rapido rispetta BS3-1 come [summary]. Generazione della cache e parti si leggono **prima** di tutto
+   * (identita' compresa) e si ricontrollano **dopo** `live` ([refreshedIfUnchanged]), che sospende (rilegge le regole): se intanto `start` ha
+   * cambiato le parti o svuotato la cache, il riepilogo in cache e' di prima e non si restituisce («sto contando»).
+   */
+  private suspend fun firstBackupSummary(): BackupSummary {
+    val generation = summaryCache.generation()
+    val p = parts
+    val identity = summaryIdentity(p)
+    val now = monotonicMs()
+    if (statusFlow.subscriptionCount.value == 0) {
+      val last = summaryCache.last()
+      val usable = last != null && identity != null && summaryCache.recent(identity, now, generation, Long.MAX_VALUE) != null
+      return if (usable) cachedSummary(checkNotNull(last), generation, p) else counting()
+    }
+    if (identity != null) {
+      summaryCache.recent(identity, now, generation, SUMMARY_MIN_GAP_MS)?.let { recent ->
+        summaryCache.gapLeftMs(now, SUMMARY_MIN_GAP_MS)?.let { recheckLater(it) }
+        return cachedSummary(recent, generation, p)
+      }
+    }
+    return summary()
+  }
+
+  /** P1: il riepilogo in [cached] con le copie esistenti di adesso, se generazione e parti lette prima ([generation], [before]) valgono ancora. */
+  private suspend fun cachedSummary(cached: BackupSummary, generation: Long, before: Parts?): BackupSummary =
+    refreshedIfUnchanged(cached, summaryCache, generation, before, partsNow = { parts }, live = { live(it) }) ?: counting()
+
+  /** L'identita' del riepilogo con le parti [p] ([SummaryCache.identityOf]); null senza le parti dell'area di adesso. */
+  private suspend fun summaryIdentity(p: Parts?): String? {
+    p ?: return null
+    val share = privateShare() ?: return null
+    if (!p.share.equals(share, ignoreCase = true)) return null
+    return SummaryCache.identityOf(
+      settings.sources.value.sources.map { it.id }, similar.progress.value.pending == 0, nasInputs.account(), p.share, privateAreaScanned(),
+    )
+  }
+
+  // --- I conteggi sul catalogo (Wave A3, P0-2) ---------------------------------------------------------------------------------------
+
+  private val countsCache = BackupCountsCache(COUNTS_MAX_AGE_MS)
+
+  /** Il catalogo di adesso (l'identita' fa parte della chiave dei conteggi). */
+  private suspend fun catalogRef(): MediaCatalog? = parts?.catalog ?: catalogProvider()
+
+  /** La sequenza dei cambiamenti del catalogo (null = non si sa: niente cache). */
+  private suspend fun catalogSeq(): Long? = try {
+    catalogRef()?.changeSeq()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    null
+  }
+
+  /** `safetyCounts` di [sources] (con [outside]) da [catalog], ricordato finche' il catalogo non cambia ([BackupCountsCache]). */
+  private suspend fun countsOf(catalog: BackupCatalog, sources: BackupSources, outside: BackupSources = BackupSources.NONE): SafetyCounts =
+    countsCache.cached(listOf("counts", catalogRef(), nasInputs.account(), sources, outside), catalogSeq(), monotonicMs()) {
+      if (outside.isEmpty) catalog.safetyCounts(sources) else catalog.safetyCounts(sources, outside)
+    }
 
   /** «Sto contando»: il riepilogo non c'e' (ancora, o piu'), con il motivo che ferma la ricerca se ce n'e' uno. */
   private suspend fun counting(): BackupSummary = BackupSummary.COUNTING.let { it.copy(existing = live(it.existing)) }
@@ -1585,6 +1669,12 @@ class BackupGraph(
     private const val EXCLUSIVE_POLL_MS: Long = 500L
     private const val SUMMARY_REFRESH_MS: Long = 60_000L
 
+    /** Wave A3 (P0-2): il ricalcolo automatico del riepilogo, con la stessa identita', al piu' ogni 30 secondi (la pagina guardata). */
+    private const val SUMMARY_MIN_GAP_MS: Long = 30_000L
+
+    /** Wave A3 (P0-2): un conteggio con la stessa sequenza del catalogo vale al piu' due minuti (diario e problemi fuori dalla sequenza). */
+    private const val COUNTS_MAX_AGE_MS: Long = 120_000L
+
     /** Fase I: ogni quanto si rilegge l'avanzamento della scansione dell'area privata (e il motivo di una pausa) mentre il primo backup aspetta. */
     private const val SCAN_REFRESH_MS: Long = 10_000L
 
@@ -1617,3 +1707,21 @@ data class BackupDailyFacts(
   val notIntact: Int,
   val commonCopyLost: Int,
 )
+
+/**
+ * P1 (revisione di Wave A): BS3-1 per un riepilogo del primo backup gia' in cache. [cached] con le copie esistenti rilette da [live] (sospende:
+ * rilegge le regole), **solo** se dopo [live] la cache [cache] e' ancora alla generazione [generation] e le parti di adesso ([partsNow]) sono, per
+ * identita', quelle [before] lette prima della cache. Altrimenti null: `start` ha cambiato le parti o svuotato la cache mentre si aspettava, e il
+ * riepilogo e' di prima (chi chiama dice «sto contando»).
+ */
+internal suspend fun <P : Any> refreshedIfUnchanged(
+  cached: BackupSummary,
+  cache: SummaryCache,
+  generation: Long,
+  before: P?,
+  partsNow: () -> P?,
+  live: suspend (ExistingCopiesState) -> ExistingCopiesState,
+): BackupSummary? {
+  val summary = cached.copy(existing = live(cached.existing))
+  return summary.takeIf { cache.generation() == generation && partsNow() === before }
+}

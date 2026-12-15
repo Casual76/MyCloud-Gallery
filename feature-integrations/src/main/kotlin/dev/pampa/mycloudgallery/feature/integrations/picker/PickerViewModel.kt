@@ -42,6 +42,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.Dispatchers
 
 // Fase 5B (P10, docs/fase5-progetto.md §2.7, D23, C17; E-H1, E-X1, E-X4, E-X6, E-X7): lo stato del selettore. Decide cosa si vede e quando
 // qualcosa puo' uscire; non sa niente di Compose ne' di Android a parte gli URI.
@@ -163,13 +166,20 @@ class PickerViewModel(
   albums: IntegrationAlbums = NoIntegrationAlbums,
   /** Cantiere 7: quanto si aspetta dopo l'ultimo tasto prima di cercare. */
   private val searchDebounceMs: Long = SEARCH_DEBOUNCE_MS,
+  /**
+   * Wave A4: dove gira la scelta degli elementi (la vista intera e il filtro finale a lotti). Null: `Dispatchers.Default` nel selettore vero (senza [scope]),
+   * il dispatcher dello scope dato nei test.
+   */
+  compute: CoroutineContext? = null,
 ) : ViewModel() {
 
   private val scope: CoroutineScope = scope ?: viewModelScope
   private val deliverer = PickerDeliverer(library, issuer, request, authority, nasProbeDeadlineMs, preparer, hiddenMask)
 
-  /** Cantiere 7: il nucleo condiviso, con il cancello di questo selettore come secondo controllo. */
-  private val query = IntegrationQuery(library, hiddenMask, albums, search) { gate.decide() }
+  /** Cantiere 7: il nucleo condiviso, con il cancello di questo selettore come secondo controllo. Wave A4: scelta e filtro fuori dal thread principale. */
+  private val query = IntegrationQuery(library, hiddenMask, albums, search, compute ?: if (scope == null) Dispatchers.Default else EmptyCoroutineContext) {
+    gate.decide()
+  }
 
   private val filter = QueryFilter(images = request.images, videos = request.videos, localOnly = request.localOnly)
 

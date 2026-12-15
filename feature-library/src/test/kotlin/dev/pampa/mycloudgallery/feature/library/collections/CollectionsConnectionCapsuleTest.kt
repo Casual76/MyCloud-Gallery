@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -101,10 +102,10 @@ class CollectionsConnectionCapsuleTest : ComposeScreenTest() {
     showScreen()
     composeRule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("VPN spenta")))
       .assertExists()
-      // Eccezione dichiarata (revisione della Wave 3, M10), come la riga della barra di `FluidScreen` nelle prove del backup: il bersaglio della capsula e'
-      // dell'engine, 44 dp (`FluidConnectionCapsuleDefaults.TouchTarget`), non i 48 dp delle nostre prove. Soglia fissa, non letta dall'engine:
-      // TODO(R38, MG-12), all'engine si chiede la capsula da 48 dp. Quando arriva, qui torna 48.
-      .assertHeightIsAtLeast(ENGINE_CAPSULE_MIN_TARGET)
+      // Wave A1: con l'engine R38 (MG-12) il bersaglio della capsula e' di 48 dp, come quello di tutte le nostre prove: niente piu' eccezione.
+      // Soglia fissa, non letta dall'engine: se l'engine tornasse sotto, la prova lo dice.
+      .assertHeightIsAtLeast(MIN_TOUCH_TARGET)
+      .assertWidthIsAtLeast(MIN_TOUCH_TARGET)
   }
 
   @Test
@@ -123,5 +124,5 @@ class CollectionsConnectionCapsuleTest : ComposeScreenTest() {
   }
 }
 
-/** L'eccezione dichiarata per la capsula della connessione dell'engine (revisione della Wave 3, M10; TODO(R38, MG-12)): 44 dp invece di 48. */
-private val ENGINE_CAPSULE_MIN_TARGET = 44.dp
+/** Il bersaglio minimo di un controllo (48 dp), anche per la capsula della connessione dell'engine dalla R38 (MG-12). */
+private val MIN_TOUCH_TARGET = 48.dp

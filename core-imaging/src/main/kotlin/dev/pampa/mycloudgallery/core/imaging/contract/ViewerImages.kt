@@ -85,6 +85,12 @@ data class ZoomSpec(
   val width: Int,
   val height: Int,
   val tiled: Boolean,
+  /**
+   * Wave A2 (P2-1): per HEIC e AVIF la prova dei tasselli (`BitmapRegionDecoder` sull'intero file, fino a 48 MB) non si fa finche' lo zoom
+   * non serve davvero: [tiled] e' falso **per ora** e questa bandiera dice che la risposta vera si chiede con
+   * `ViewerPageImages.resolveTiles` (solo per la pagina che si guarda, quando lo zoom si arma). Mai per le pagine vicine.
+   */
+  val tilesPending: Boolean = false,
 ) {
   init {
     require(width > 0 && height > 0) { "Dimensioni non valide." }

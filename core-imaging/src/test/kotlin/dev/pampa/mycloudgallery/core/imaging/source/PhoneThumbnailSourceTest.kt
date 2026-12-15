@@ -101,16 +101,26 @@ class PhoneThumbnailSourceTest {
     assertThat(small.allocationByteCount).isLessThan(512 * 384 * 4 / 8)
 
     val portrait = FakeContent { SyntheticPixels.bitmap(1, 384, 512) }
-    val p = source(portrait).load(phone(), 320, CancellationSignal())!!
-    assertThat(p.width).isEqualTo(240)
-    assertThat(p.height).isEqualTo(320)
+    val p = source(portrait).load(phone(), 240, CancellationSignal())!!
+    assertThat(p.width).isEqualTo(180)
+    assertThat(p.height).isEqualTo(240)
+  }
+
+  @Test
+  fun wave2LaMiniaturaDa512PerLaTagliaMediaNonSiRiduceSullaCpu() = runTest {
+    // Wave A2 (P0-1): 512 <= 320 * 1,65: la miniatura del provider si tiene com'e', niente `scale` per cella.
+    val original = SyntheticPixels.bitmap(1, 512, 384)
+    assertThat(source(FakeContent { original }).load(phone(), 320, CancellationSignal())).isSameInstanceAs(original)
+    val sampled = SyntheticPixels.bitmap(1, 256, 192)
+    assertThat(source(FakeContent { sampled }).load(phone(), 160, CancellationSignal())).isSameInstanceAs(sampled)
+    assertThat(PhoneThumbnailSource.DEFAULT_TOLERANCE).isEqualTo(1.65f)
   }
 
   @Test
   fun unaMiniaturaGiaDellaTagliaGiustaNonSiToccaNeSiCopia() = runTest {
     val original = SyntheticPixels.bitmap(1, 400, 300)
     val content = FakeContent { original }
-    // 400 <= 320 * 1.25: abbastanza vicina, resta com'e'.
+    // 400 <= 320 * 1,65: abbastanza vicina, resta com'e'.
     assertThat(source(content).load(phone(), 320, CancellationSignal())).isSameInstanceAs(original)
   }
 
@@ -225,5 +235,67 @@ class PhoneThumbnailSourceTest {
     val releaseRouter = RoutingThumbnailSource(source(phoneContent))
     assertThat(releaseRouter.load(MediaRef.Synthetic(3, 400, 300), 160, CancellationSignal())).isNull()
     assertThat(NoThumbnailSource.load(phone(), 160, CancellationSignal())).isNull()
+  }
+
+  // --- Wave A2: la cache su disco col percorso con la chiave --------------------------------------------------------------------------
+
+  private fun key(id: Int = 42, bucket: dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket = dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket.M) =
+    dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey(
+      dev.pampa.mycloudgallery.core.model.MediaId("00000000-0000-4000-8000-%012d".format(id)),
+      versionKey = 1,
+      bucket = bucket,
+    )
+
+  private fun disk(allow: Boolean) = dev.pampa.mycloudgallery.core.imaging.cache.PhoneThumbDiskCache(
+    directory = kotlin.io.path.createTempDirectory("phone-thumbs").toFile(),
+    maxBytes = 10L * 1024 * 1024,
+    allowDiskCache = { allow },
+    codec = dev.pampa.mycloudgallery.core.imaging.cache.RawTestCodec(),
+    writer = java.util.concurrent.Executor { it.run() },
+  )
+
+  @Test
+  fun conLaChiaveLaSecondaVoltaLaMiniaturaArrivaDalDiscoSenzaIlProvider() = runTest {
+    val content = FakeContent { SyntheticPixels.bitmap(1, 320, 240) }
+    val cache = disk(allow = true)
+    val source = PhoneThumbnailSource(content, Dispatchers.Unconfined, diskCache = cache)
+    val context = dev.pampa.mycloudgallery.core.imaging.contract.ThumbContext.Visible
+    val first = source.loadKeyed(key(), phone(), CancellationSignal(), context, compact = false)
+    assertThat(first).isInstanceOf(dev.pampa.mycloudgallery.core.imaging.contract.ThumbResult.Loaded::class.java)
+    assertThat(content.calls).hasSize(1)
+    assertThat(cache.entryCount).isEqualTo(1)
+    val second = source.loadKeyed(key(), phone(), CancellationSignal(), context, compact = false)
+      as dev.pampa.mycloudgallery.core.imaging.contract.ThumbResult.Loaded
+    assertThat(content.calls).hasSize(1)
+    assertThat(second.bitmap.width).isEqualTo(320)
+    // Senza la chiave (l'anteprima del viewer) la cache su disco non si usa: si chiede al provider.
+    source.load(phone(), 320, CancellationSignal())
+    assertThat(content.calls).hasSize(2)
+  }
+
+  @Test
+  fun unMediaNascostoNonFiniscePaiSulDisco() = runTest {
+    val content = FakeContent { SyntheticPixels.bitmap(1, 320, 240) }
+    val cache = disk(allow = false)
+    val source = PhoneThumbnailSource(content, Dispatchers.Unconfined, diskCache = cache)
+    val context = dev.pampa.mycloudgallery.core.imaging.contract.ThumbContext.Visible
+    assertThat(source.loadKeyed(key(), phone(), CancellationSignal(), context, compact = false)).isNotNull()
+    assertThat(source.loadKeyed(key(), phone(), CancellationSignal(), context, compact = false)).isNotNull()
+    // Ogni volta dal provider: niente su disco.
+    assertThat(content.calls).hasSize(2)
+    assertThat(cache.entryCount).isEqualTo(0)
+  }
+
+  @Test
+  fun ilRouterPortaLaChiaveAlTelefonoEIlSolitoLoadResultAgliAltri() = runTest {
+    val content = FakeContent { SyntheticPixels.bitmap(1, 320, 240) }
+    val cache = disk(allow = true)
+    val router = RoutingThumbnailSource(PhoneThumbnailSource(content, Dispatchers.Unconfined, diskCache = cache), SyntheticThumbnailSource())
+    val context = dev.pampa.mycloudgallery.core.imaging.contract.ThumbContext.Visible
+    router.loadKeyed(key(), phone(), CancellationSignal(), context, compact = false)
+    assertThat(cache.entryCount).isEqualTo(1)
+    val synthetic = router.loadKeyed(key(7), MediaRef.Synthetic(7, 400, 300), CancellationSignal(), context, compact = false)
+    assertThat(synthetic).isNotNull()
+    assertThat(cache.entryCount).isEqualTo(1)
   }
 }

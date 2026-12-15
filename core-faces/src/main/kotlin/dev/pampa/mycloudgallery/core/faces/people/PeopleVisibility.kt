@@ -35,4 +35,18 @@ class PeopleVisibility(private val visible: VisibleMedia, private val mask: Hidd
    * nascosto: li' la riga "Persone" c'e', ma questa risposta e' falsa e le pagine che ne nascono non mostrano mai altri nascosti.
    */
   suspend fun mayShow(media: MediaId): Boolean = shown(listOf(media)).isNotEmpty()
+
+  /**
+   * Wave A4 (Audit P4 2.4): il percorso rapido per celle **gia' viste mostrabili** (un ritaglio in memoria): quali di [cells] stanno ancora
+   * nell'istantanea della Libreria (in memoria, senza letture) e passano il **filtro finale dei Nascosti** (che si chiede sempre: un media
+   * nascosto un attimo fa, prima che l'istantanea si rifaccia, non passa). Un errore delle fonti fallisce chiuso (vuoto).
+   */
+  suspend fun stillShown(cells: Collection<MediaId>): Set<MediaId> {
+    if (cells.isEmpty()) return emptySet()
+    val snap = visible.snapshot.value ?: return emptySet()
+    val inLibrary = cells.filterTo(HashSet()) { snap.indexOf(it) >= 0 }
+    if (inLibrary.isEmpty()) return emptySet()
+    val masked = mask.hiddenAmong(inLibrary)
+    return if (masked.isEmpty()) inLibrary else inLibrary.filterTo(HashSet()) { it !in masked }
+  }
 }

@@ -5,10 +5,12 @@ import dev.pampa.mycloudgallery.core.common.perf.AvvioTrace
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -49,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * Dove si era nella griglia, **come elemento ancorato e scostamento, mai come indice** (E-P18): l'elemento al centro
@@ -187,7 +190,14 @@ class MediaGridState(
   internal var shownView: TimelineView by mutableStateOf(view)
     private set
 
-  internal val interaction = GalleryGridInteractionState().apply { filterActive = view.filtered }
+  internal val interaction = GalleryGridInteractionState().apply {
+    filterActive = view.filtered
+    // Wave A1: una miniatura che arriva mentre la griglia si muove compare senza dissolvenza (letto dalla cella solo all'arrivo).
+    contentMoving = { inMotion }
+  }
+
+  /** Wave A1: il buffer dei colori di `contentUnder` (la chrome adattiva), riusato: letto e scritto solo sul thread principale. */
+  internal val chromeTones = ChromeToneSet()
 
   /** MG-04: i salti chiesti dallo scorrimento rapido (`MediaGridFastScrollTarget.scrollToIndex`), contati: [MediaGridScrubber] ne ricava [fastScrolling]. */
   internal var fastScrollRequests: Int by mutableIntStateOf(0)
@@ -233,8 +243,22 @@ class MediaGridState(
    * (`GalleryChromeLabel(contentMoving)`). Sono letture di stato: chi lo guarda da un `derivedStateOf` si ricompone solo quando la
    * risposta cambia (all'inizio e alla fine del gesto), non a ogni fotogramma.
    */
-  internal val inMotion: Boolean
-    get() = pinching || pinch.scale.value != 1f || listState.isScrollInProgress || fastScrolling
+  val inMotion: Boolean
+    get() = motion.value
+
+  /**
+   * Wave A1: [inMotion] in uno stato derivato. Le sue letture (la scala del pinch cambia a ogni fotogramma della molla) restano qui dentro: chi
+   * legge [inMotion] da un `derivedStateOf`, da un `snapshotFlow` o dal disegno viene avvisato solo quando la risposta cambia.
+   */
+  private val motion = derivedStateOf { pinching || pinch.scale.value != 1f || listState.isScrollInProgress || fastScrolling }
+
+  /**
+   * Wave A1: sospende finche' la griglia non e' ferma (nessuno scorrimento, nessuno scorrimento rapido) o finche' comincia un pinch: e' il momento
+   * di impaginare i livelli che non si vedono (`GridLayoutStore.compute`). Un pinch li vuole subito, quindi li sveglia.
+   */
+  internal suspend fun awaitLayoutRest() {
+    snapshotFlow { pinching || !(listState.isScrollInProgress || fastScrolling) }.first { it }
+  }
 
   /** Vero dopo che l'utente ha trascinato: da li' la griglia non si riporta piu' in fondo da sola. */
   internal var userScrolled: Boolean = false
@@ -339,10 +363,11 @@ class MediaGridState(
   internal val positionIds: PositionIds = PositionIds { position -> idAt(position) ?: MediaId(NoId) }
 
   /** La posizione nell'indice di un media visto di recente (le celle composte), senza cercare nell'indice intero. */
-  internal fun indexOf(id: MediaId): Int = recentIndex[id] ?: shownView.snapshot.indexOf(id)
+  internal fun indexOf(id: MediaId): Int = synchronized(recentIndex) { recentIndex[id] } ?: shownView.snapshot.indexOf(id)
 
+  /** Wave A1: sincronizzata, perche' la finestra delle miniature ([GridThumbWindow.plan]) la scrive da `Dispatchers.Default`. */
   internal fun noteIndex(id: MediaId, index: Int) {
-    recentIndex[id] = index
+    synchronized(recentIndex) { recentIndex[id] = index }
   }
 
   /** La chiave della miniatura della cella [index] dell'indice, alla taglia [bucket]. */
@@ -412,7 +437,9 @@ class MediaGridState(
     val shown = layout ?: return false
     if (shown.rowCount == 0 || next === shown || nextView === shownView) return false
     if (next.spec.level != shown.spec.level || next.spec.widthPx != shown.spec.widthPx) return false
-    return listState.isScrollInProgress
+    // Wave A1: anche lo scorrimento rapido (i suoi salti non sono uno scorrimento in corso per la lista) e il pinch: l'ancora del layout nuovo
+    // combatterebbe con loro. Niente letture della scala del pinch, che cambia a ogni fotogramma della molla.
+    return listState.isScrollInProgress || fastScrolling || pinching
   }
 
   private fun onlyLevelChanged(previous: GridLayout, previousView: TimelineView, next: GridLayout, nextView: TimelineView): Boolean {

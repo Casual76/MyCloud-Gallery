@@ -5,13 +5,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
@@ -83,8 +83,9 @@ class GalleryRowPresence(
 
 /**
  * I dischi di presenza di una riga ([presence]), sopra le sue celle (che per questo si disegnano senza il disco). Va **dopo** le celle fra i
- * figli della riga, alto e largo come lei; non ha semantica ne' tocchi (la presenza la dice gia' la descrizione della cella). Sta su un
- * layer suo: cambia solo se cambia la riga.
+ * figli della riga, alto e largo come lei; non ha semantica ne' tocchi (la presenza la dice gia' la descrizione della cella). Wave A1: senza
+ * un layer suo (un layer in piu' per riga costava piu' di quanto risparmiasse): si registra con la riga, che e' gia' il layer dell'elemento
+ * della lista, e i posti dei dischi si calcolano una volta per riga e stato, non a ogni disegno.
  */
 @Composable
 fun GalleryGridRowPresence(
@@ -95,7 +96,7 @@ fun GalleryGridRowPresence(
 ) {
   // Niente disco da vedere (celle troppo piccole per i segni): niente nodo.
   if (!presence.drawsAt(style)) return
-  Spacer(modifier.graphicsLayer { }.then(GalleryRowPresenceElement(presence, style, interaction)))
+  Spacer(modifier.then(GalleryRowPresenceElement(presence, style, interaction)))
 }
 
 private class GalleryRowPresenceElement(
@@ -134,6 +135,13 @@ private class GalleryRowPresenceNode(
   var interaction: GalleryGridInteractionState,
 ) : DrawModifierNode, Modifier.Node() {
 
+  /** Wave A1: i posti dei dischi (null = nessun disco), riusati finche' non cambiano riga, stile, selezione o filtro. */
+  private var rects: Array<Rect?> = emptyArray()
+  private var rectsFor: GalleryRowPresence? = null
+  private var rectsStyle: GalleryGridCellStyle? = null
+  private var rectsSelecting = false
+  private var rectsFiltered = false
+
   override fun ContentDrawScope.draw() {
     // Letti qui, nel disegno: la pressione di una cella ridisegna le righe (come ridisegnava la cella), niente altro.
     val pressedKey = interaction.pressedKey
@@ -142,7 +150,24 @@ private class GalleryRowPresenceNode(
     val p = presence
     val selecting = p.contextual && interaction.selectionMode
     val filtered = p.contextual && interaction.filterActive
-    drawPresence(p, style, pressedKey, pressAmount, interaction.hiddenKey, selecting, filtered)
+    drawPresence(p, style, rectsFor(p, style, selecting, filtered), pressedKey, pressAmount, interaction.hiddenKey)
+  }
+
+  private fun rectsFor(p: GalleryRowPresence, s: GalleryGridCellStyle, selecting: Boolean, filtered: Boolean): Array<Rect?> {
+    if (p === rectsFor && s === rectsStyle && selecting == rectsSelecting && filtered == rectsFiltered) return rects
+    val buffer = if (rects.size == p.kinds.size) rects else arrayOfNulls(p.kinds.size)
+    // Wave 3: i dischi che adesso non si vedono ([GalleryPresence.shownIn]) non hanno un posto.
+    for (i in buffer.indices) {
+      buffer[i] = p.kinds[i]?.shownOrNull(selecting, filtered)?.let { kind ->
+        badgeSlots(p.widths[i].toFloat(), p.height.toFloat(), s.metrics, 0, null, kind).presence
+      }
+    }
+    rects = buffer
+    rectsFor = p
+    rectsStyle = s
+    rectsSelecting = selecting
+    rectsFiltered = filtered
+    return buffer
   }
 }
 
@@ -150,16 +175,11 @@ private class GalleryRowPresenceNode(
 private fun DrawScope.drawPresence(
   p: GalleryRowPresence,
   s: GalleryGridCellStyle,
+  rects: Array<Rect?>,
   pressedKey: Any?,
   pressAmount: Float,
   hiddenKey: Any? = null,
-  selecting: Boolean = false,
-  filtered: Boolean = false,
 ) {
-  // Wave 3: i dischi che adesso non si vedono ([GalleryPresence.shownIn]) non hanno un posto.
-  val rects = Array(p.kinds.size) { i ->
-    p.kinds[i]?.shownOrNull(selecting, filtered)?.let { kind -> badgeSlots(p.widths[i].toFloat(), p.height.toFloat(), s.metrics, 0, null, kind).presence }
-  }
   val pressScale = lerp(1f, GalleryCellDefaults.PressedScale, pressAmount)
   for (pass in 0 until Passes) {
     for (i in p.kinds.indices) {

@@ -7,6 +7,7 @@ import dev.pampa.mycloudgallery.feature.memories.contract.AllMemoriesUi
 import dev.pampa.mycloudgallery.feature.memories.section.MemoriesSectionStates
 import dev.pampa.mycloudgallery.feature.memories.ui.FinalFilter
 import dev.pampa.mycloudgallery.feature.memories.ui.MemoryNames
+import dev.pampa.mycloudgallery.feature.memories.ui.ShownCovers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,11 +34,25 @@ class AllMemoriesController(
 
   private fun first(cards: List<MemoryCard>) = AllMemoriesUi(MemoriesSectionStates.list(cards), snapshot = null, named = named(cards))
 
+  /**
+   * Wave A4: le copertine dello stato filtrato che la schermata mostra adesso; null quando mostra lo scaffale senza copertine o non e' certo cosa mostri. La tocca
+   * solo il collettore di [ui] (uno, `stateIn`).
+   */
+  @Volatile
+  private var shown: ShownCovers? = null
+
   val ui: StateFlow<AllMemoriesUi> = memories.shelf.transformLatest { view ->
-    emit(first(view.items))
+    // Wave A4, niente lampo: se ogni copertina mostrata e' ancora la copertina della sua voce nel nuovo scaffale, la schermata tiene lo stato filtrato finche'
+    // arriva il nuovo (prima a ogni emissione le copertine sparivano e tornavano). Altrimenti (una copertina cambiata: forse nascosta) via le copertine subito.
+    if (shown?.keptBy(view.items) != true) {
+      shown = null
+      emit(first(view.items))
+    }
     val refined = filter.refine(memories, view.items)
     names.learn(refined)
     val snapshot = refined.firstOrNull()?.let { card -> memories.memory(card.id).firstOrNull()?.view?.snapshot }
+    shown = null
     emit(AllMemoriesUi(MemoriesSectionStates.list(refined), snapshot, named(refined)))
+    if (snapshot != null) shown = ShownCovers.of(refined)
   }.stateIn(scope, SharingStarted.Eagerly, first(memories.shelf.value.items))
 }

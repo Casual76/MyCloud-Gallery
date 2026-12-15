@@ -9,8 +9,6 @@ import dev.pampa.mycloudgallery.core.imaging.contract.UnavailableReason
 import dev.pampa.mycloudgallery.core.imaging.decode.ContentImageBytes
 import dev.pampa.mycloudgallery.core.imaging.decode.ImageBytes
 import dev.pampa.mycloudgallery.core.model.MediaRef
-import java.io.FileNotFoundException
-import java.io.IOException
 
 /** L'esito dell'apertura di un media per il viewer. */
 sealed interface OriginResult {
@@ -87,24 +85,17 @@ interface ImageOrigin {
 }
 
 /**
- * I byte del telefono, dal MediaStore. Apre il file descriptor del provider **solo per verificare che esista**; la
- * decodifica legge poi a flusso. Nessun URI finisce nei log.
+ * I byte del telefono, dal MediaStore: la decodifica legge a flusso. Nessun URI finisce nei log.
+ *
+ * Wave A2 (P1-3): [open] non apre piu' il provider per una lettura di prova da un byte (era un'IPC col MediaProvider in piu' per ogni foto
+ * aperta nel viewer). Un media sparito o un permesso ritirato si scopre alla prima lettura vera: la sonda (`ImageProbe`) traduce
+ * `FileNotFoundException` e `SecurityException` in `ImageFailure.NOT_FOUND`, lo stesso esito che dava [OriginResult.Missing].
  */
 class ContentImageOrigin(private val resolver: ContentResolver) : ImageOrigin {
 
   override suspend fun open(ref: MediaRef): OriginResult {
     val bytes = openLocal(ref) ?: return OriginResult.Missing
-    return try {
-      // Una lettura da un byte: il provider risponde subito se il file e' sparito o il permesso e' stato ritirato.
-      bytes.openStream().use { it.read() }
-      OriginResult.Opened(bytes)
-    } catch (_: FileNotFoundException) {
-      OriginResult.Missing
-    } catch (_: IOException) {
-      OriginResult.Missing
-    } catch (_: SecurityException) {
-      OriginResult.Missing
-    }
+    return OriginResult.Opened(bytes)
   }
 
   override fun openLocal(ref: MediaRef): ImageBytes? {

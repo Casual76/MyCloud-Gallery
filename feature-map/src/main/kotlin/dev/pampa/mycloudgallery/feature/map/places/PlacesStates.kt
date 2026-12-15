@@ -1,7 +1,5 @@
 package dev.pampa.mycloudgallery.feature.map.places
 
-import dev.pampa.mycloudgallery.core.map.contract.GeoBox
-import dev.pampa.mycloudgallery.core.map.contract.GeoGrid
 import dev.pampa.mycloudgallery.core.map.contract.GeoIndexState
 import dev.pampa.mycloudgallery.core.map.contract.MapPoints
 import dev.pampa.mycloudgallery.core.map.contract.RebuildReason
@@ -41,25 +39,17 @@ object PlacesStates {
    * numero e poi di id, **solo quelli con un nome** (senza nome o "Casa" non si mostrano). Al piu' [PlacesSectionState.Ready.MAX_PLACES].
    */
   internal fun topPlaces(ready: GeoIndexState.Ready, names: MapPlaceNames): List<PlaceRow> {
-    val tally = HashMap<Int, Int>()
-    for (cluster in ready.index.clusters(WORLD, FINEST_ZOOM, 1)) {
-      val place = cluster.placeId ?: continue
-      if (place != 0) tally.merge(place, cluster.count, Int::plus)
-    }
+    // Wave A4 (Audit P4 5.1): i luoghi gia' contati e ordinati dall'indice, in un passaggio solo (prima una bolla con copertina per ogni punto del mondo).
+    val places = ready.index.placeSummaries()
     val out = ArrayList<PlaceRow>(PlacesSectionState.Ready.MAX_PLACES)
-    for ((place, count) in tally.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })) {
+    for (i in 0 until places.size) {
+      val place = places.placeAt(i)
       val label = MapLabels.clean(names.label(place)) ?: continue
-      out += PlaceRow(place, label, count)
+      out += PlaceRow(place, label, places.countAt(i))
       if (out.size == PlacesSectionState.Ready.MAX_PLACES) break
     }
     return out
   }
-
-  /** Tutto il mondo: la vista da cui si contano i luoghi (l'indice ha solo punti validi, entro +-85 gradi). */
-  private val WORLD = GeoBox(-GeoGrid.LON_E6, -GeoGrid.LAT_E6, GeoGrid.LON_E6, GeoGrid.LAT_E6)
-
-  /** Uno zoom oltre cui ogni cella e' l'ultimo livello (il piu' fine). */
-  private const val FINEST_ZOOM = 23.0
 }
 
 /**

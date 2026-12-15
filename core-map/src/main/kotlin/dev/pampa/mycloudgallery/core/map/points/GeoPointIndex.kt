@@ -7,6 +7,7 @@ import dev.pampa.mycloudgallery.core.map.contract.GeoClusterIndex
 import dev.pampa.mycloudgallery.core.map.contract.GeoE6
 import dev.pampa.mycloudgallery.core.map.contract.GeoGrid
 import dev.pampa.mycloudgallery.core.map.contract.MapPoint
+import dev.pampa.mycloudgallery.core.map.contract.PlaceSummaries
 import dev.pampa.mycloudgallery.core.model.MediaId
 import java.util.UUID
 
@@ -197,6 +198,53 @@ class GeoPointIndex internal constructor(
   }
 
   override fun boundsOfAll(): GeoBox? = bounds
+
+  /**
+   * Wave A4 (Audit P4 5.1): i luoghi in un passaggio solo sulle colonne, ricordati (l'indice e' immutabile: la sezione Luoghi e la sua anteprima li chiedono
+   * allo stesso indice). Le stesse risposte di `clusters(mondo, livello piu' fine, 1)` raggruppate per luogo: le celle del livello piu' fine sono le chiavi
+   * uguali consecutive, il luogo di una cella e' il piu' frequente non nullo (a parita' l'id minore), il centro la media intera per difetto. Nessun oggetto
+   * per punto o per cella, nessun id costruito.
+   */
+  override fun placeSummaries(): PlaceSummaries = summaries
+
+  private val summaries: PlaceSummaries by lazy(LazyThreadSafetyMode.PUBLICATION) { computePlaceSummaries() }
+
+  private fun computePlaceSummaries(): PlaceSummaries {
+    val n = keys.size
+    if (n == 0) return PlaceSummaries.EMPTY
+    val builder = PlaceSummaries.Builder()
+    val tally = PlaceTally()
+    var i = 0
+    while (i < n) {
+      val key = keys[i]
+      var j = i + 1
+      while (j < n && keys[j] == key) j++
+      val count = j - i
+      if (count == 1) {
+        val p = place[i]
+        if (p > 0) builder.add(p, 1, GeoGrid.x(lon[i]).toDouble(), GeoGrid.y(lat[i]).toDouble())
+      } else {
+        var sumLat = 0L
+        var sumLon = 0L
+        tally.reset()
+        for (k in i until j) {
+          sumLat += lat[k]
+          sumLon += lon[k]
+          val p = place[k]
+          if (p > 0) tally.add(p)
+        }
+        val best = tally.best()
+        tally.reset()
+        if (best > 0) {
+          val cLat = Math.floorDiv(sumLat, count.toLong()).toInt()
+          val cLon = Math.floorDiv(sumLon, count.toLong()).toInt()
+          builder.add(best, count, GeoGrid.x(cLon).toDouble(), GeoGrid.y(cLat).toDouble())
+        }
+      }
+      i = j
+    }
+    return builder.build()
+  }
 
   override fun toString(): String = "GeoPointIndex(${keys.size})"
 

@@ -5,6 +5,8 @@ import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
 import dev.pampa.mycloudgallery.core.common.coroutines.DefaultDispatcherProvider
@@ -21,6 +23,7 @@ import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
 import dev.pampa.mycloudgallery.core.imaging.contract.ViewerImageSource
 import dev.pampa.mycloudgallery.core.imaging.contract.ViewerImageState
 import dev.pampa.mycloudgallery.core.imaging.contract.ZoomSpec
+import dev.pampa.mycloudgallery.core.imaging.decode.DecodedImage
 import dev.pampa.mycloudgallery.core.imaging.decode.ExifOrientation
 import dev.pampa.mycloudgallery.core.imaging.decode.GraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.imaging.decode.ImageBytes
@@ -36,6 +39,10 @@ import dev.pampa.mycloudgallery.core.imaging.source.withCancellationSignal
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import java.io.FileNotFoundException
 import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
 import kotlin.math.min
@@ -52,6 +59,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
@@ -119,11 +127,27 @@ class PipelineViewerImageSource(
   private val facts: MutableMap<MediaRef, ImageFacts> = lruMap(FACTS_ENTRIES)
   private val zoomSpecs: MutableMap<MediaRef, ZoomSpec> = lruMap(FACTS_ENTRIES)
 
+  /**
+   * Wave A2 (P0-3): le sonde della testa in corso, per media. Chi arriva mentre un'altra e' in volo (lo zoom e l'animazione chiesti dalla
+   * pagina mentre la nitida si decodifica) aspetta la sua risposta invece di riaprire il media: una sola sonda per media alla volta.
+   */
+  private val factsInFlight = ConcurrentHashMap<MediaRef, CompletableFuture<ImageFacts?>>()
+  private val probes = AtomicLong()
+
+  /** Quante sonde della testa sono state fatte davvero (per i test della deduplica). */
+  val probeCount: Long get() = probes.get()
+
   val stats: StateFlow<ViewerStats> = statsFlow
 
   override fun state(ref: MediaRef, screen: IntSize): Flow<ViewerImageState> = state(ref, screen, ViewerPageRole.CURRENT)
 
-  override fun state(ref: MediaRef, screen: IntSize, role: ViewerPageRole): Flow<ViewerImageState> = flow {
+  override fun state(ref: MediaRef, screen: IntSize, role: ViewerPageRole): Flow<ViewerImageState> = state(ref, screen, role, preview = null)
+
+  /**
+   * Wave A2 (P0-3): con [preview] (la miniatura gia' in memoria del viewer) un media del telefono non chiede l'anteprima al MediaProvider:
+   * si emette quella, e un video la usa anche come immagine finale se e' abbastanza grande ([usableHint]).
+   */
+  override fun state(ref: MediaRef, screen: IntSize, role: ViewerPageRole, preview: ImageBitmap?): Flow<ViewerImageState> = flow {
     statsFlow.update { it.copy(started = it.started + 1) }
     var outcome = Outcome.CANCELLED
     try {
@@ -132,10 +156,15 @@ class PipelineViewerImageSource(
       } else {
         // Il telefono resta sul percorso di sempre, senza un coroutine in piu' nell'apertura del viewer
         // (docs/bench/misure-s25-2026-10-13.md §3.3). Un video del NAS non apre mai l'originale: la nitida e' la sua miniatura.
-        val preview = loadPreview(ref)
-        if (preview != null) emit(ViewerImageState.Preview(preview.asImageBitmap()))
+        val hint = preview?.takeIf { ref is MediaRef.Phone && usableHint(ref, it) }
+        val previewBitmap = if (hint != null) hint.asAndroidBitmap() else loadPreview(ref)
+        if (hint != null) {
+          emit(ViewerImageState.Preview(hint))
+        } else if (previewBitmap != null) {
+          emit(ViewerImageState.Preview(previewBitmap.asImageBitmap()))
+        }
         emit(ViewerImageState.Loading(progress = null))
-        emit(withSlot { produce(ref, screen, preview) { } })
+        emit(withSlot { produce(ref, screen, previewBitmap) { } })
         Outcome.TERMINAL
       }
     } finally {
@@ -195,6 +224,21 @@ class PipelineViewerImageSource(
       val declared = origin.declaredSize(ref) ?: return null
       return ZoomSpec(width = declared.width, height = declared.height, tiled = false)
     }
+    if (tiles.needsProbe(known)) {
+      // Wave A2 (P2-1): HEIC/AVIF: la prova dei tasselli legge tutto il file; si rimanda a [resolveTiles] (zoom armato sulla pagina
+      // che si guarda). Non si tiene in cache: la risposta vera arriva dopo.
+      return ZoomSpec(width = known.uprightWidth, height = known.uprightHeight, tiled = false, tilesPending = true)
+    }
+    return resolvedSpec(ref, known)
+  }
+
+  override fun resolveTiles(ref: MediaRef): ZoomSpec? {
+    zoomSpecs[ref]?.let { return it }
+    val known = factsOf(ref) ?: return zoomSpec(ref)
+    return resolvedSpec(ref, known)
+  }
+
+  private fun resolvedSpec(ref: MediaRef, known: ImageFacts): ZoomSpec {
     val spec = ZoomSpec(
       width = known.uprightWidth,
       height = known.uprightHeight,
@@ -331,22 +375,32 @@ class PipelineViewerImageSource(
     try {
       withCancellationSignal { signal ->
         withContext(dispatchers.default) {
+          // Wave A2 (P0-3): una sola sonda per media alla volta. Se un'altra e' in volo (lo zoom della pagina) si usa la sua risposta;
+          // altrimenti questa decodifica fa da sonda e pubblica i fatti appena la testa e' letta.
+          val owned = if (cacheFacts) CompletableFuture<ImageFacts?>() else null
+          val running = owned?.let { factsInFlight.putIfAbsent(ref, it) }
+          val mine = owned.takeIf { running == null }
           try {
-            val known = ImageProbe.probe(bytes)
-            if (cacheFacts) facts[ref] = known
-            val decoded = ScreenImageDecoder.decode(bytes, known, screen, budget, signal)
-            // Se la pagina e' uscita mentre si decodificava, la bitmap non si prepara ne' si consegna.
-            ensureActive()
-            preparer.prepare(decoded.bitmap)
-            ViewerImageState.Sharp(decoded.bitmap.asImageBitmap(), decoded.hdr, decoded.colorSpace)
-          } catch (e: ImageFailureException) {
-            if (e.code == ImageFailure.UNSUPPORTED_FORMAT || e.code == ImageFailure.DECODE_FAILED) {
+            try {
+              val decoded = decodeSharp(ref, bytes, screen, signal, running, mine)
+              // Se la pagina e' uscita mentre si decodificava, la bitmap non si prepara ne' si consegna.
+              ensureActive()
+              preparer.prepare(decoded.bitmap)
+              ViewerImageState.Sharp(decoded.bitmap.asImageBitmap(), decoded.hdr, decoded.colorSpace)
+            } catch (e: ImageFailureException) {
+              if (e.code == ImageFailure.UNSUPPORTED_FORMAT || e.code == ImageFailure.DECODE_FAILED) {
+                decodeGraphicFallback(ref, bytes, screen, cacheFacts, signal) ?: throw e
+              } else {
+                throw e
+              }
+            } catch (e: java.io.IOException) {
               decodeGraphicFallback(ref, bytes, screen, cacheFacts, signal) ?: throw e
-            } else {
-              throw e
             }
-          } catch (e: java.io.IOException) {
-            decodeGraphicFallback(ref, bytes, screen, cacheFacts, signal) ?: throw e
+          } finally {
+            if (mine != null) {
+              mine.complete(facts[ref])
+              factsInFlight.remove(ref, mine)
+            }
           }
         }
       }
@@ -363,6 +417,44 @@ class PipelineViewerImageSource(
       GalleryLog.d(TAG) { "decodifica non riuscita: ${e.javaClass.simpleName}" }
       fail(ImageFailure.DECODE_FAILED)
     }
+
+  /**
+   * Wave A2 (P0-3): la nitida. Con la risposta di una sonda in volo ([running]) si decodifica con quella (nessuna testa riletta); altrimenti
+   * la testa breve ([ImageProbe.probeHead], senza le misure) e poi la decodifica che legge le misure dall'ascoltatore della testa: due
+   * aperture del media invece di tre (quattro per HEIC/RAW). I fatti si pubblicano in [mine] e in cache appena si conoscono.
+   *
+   * WA-Fix-1 (P2): la sonda in volo e' **condivisa** (lo zoom, altre pagine dello stesso media). Si aspetta una sua copia (`thenApply`): l'`await` di
+   * kotlinx annulla il futuro che aspetta quando chi aspetta se ne va, e annullare quello condiviso faceva fallire con una cancellazione tutti gli altri
+   * che lo aspettavano (una pagina che scorre via spegneva la nitida dell'altra). Se il futuro condiviso e' stato annullato davvero e questa pagina e' viva,
+   * si legge la testa da se'.
+   */
+  private suspend fun decodeSharp(
+    ref: MediaRef,
+    bytes: ImageBytes,
+    screen: IntSize,
+    signal: android.os.CancellationSignal,
+    running: CompletableFuture<ImageFacts?>?,
+    mine: CompletableFuture<ImageFacts?>?,
+  ): DecodedImage {
+    if (running != null) {
+      val known = try {
+        running.thenApply { it }.await()
+      } catch (e: CancellationException) {
+        // Annullati noi: si esce. Annullata la sonda condivisa mentre noi siamo vivi: niente fatti da lei, si sonda qui sotto.
+        currentCoroutineContext().ensureActive()
+        null
+      }
+      if (known != null) return ScreenImageDecoder.decode(bytes, known, screen, budget, signal)
+    }
+    probes.incrementAndGet()
+    val head = ImageProbe.probeHead(bytes, readSize = false)
+    return ScreenImageDecoder.decodeProbing(bytes, head, screen, budget, signal) { known ->
+      if (mine != null) {
+        facts[ref] = known
+        mine.complete(known)
+      }
+    }
+  }
 
   /** Ripiego tramite `engine-viewer-graphics` per RAW (CR2/CR3/NEF/ARW/DNG), TIFF, PSD/PSB e SVG/SVGZ. */
   private suspend fun decodeGraphicFallback(
@@ -410,18 +502,52 @@ class PipelineViewerImageSource(
     is MediaRef.Synthetic -> false
   }
 
-  /** La testa del file di [ref]: dalla cache, oppure (solo da una sorgente locale) leggendola adesso. */
+  /**
+   * La testa del file di [ref]: dalla cache, oppure (solo da una sorgente locale) leggendola adesso. Wave A2 (P0-3): se un'altra sonda dello
+   * stesso media e' in volo (la decodifica della nitida, o un'altra chiamata) si aspetta la sua risposta invece di riaprire il media.
+   * Bloccante: da chiamare fuori dal thread principale.
+   */
   private fun factsOf(ref: MediaRef): ImageFacts? {
     facts[ref]?.let { return it }
-    val local = origin.openLocal(ref) ?: return null
-    return try {
-      local.use { ImageProbe.probe(it) }.also { facts[ref] = it }
-    } catch (_: ImageFailureException) {
+    val mine = CompletableFuture<ImageFacts?>()
+    val running = factsInFlight.putIfAbsent(ref, mine)
+    if (running != null) return awaitFacts(ref, running)
+    try {
+      facts[ref]?.let { return it }
+      val local = origin.openLocal(ref) ?: return null
+      val known = try {
+        probes.incrementAndGet()
+        local.use { ImageProbe.probe(it) }
+      } catch (_: ImageFailureException) {
+        null
+      } catch (_: Exception) {
+        null
+      }
+      if (known != null) facts[ref] = known
+      return known
+    } finally {
+      mine.complete(facts[ref])
+      factsInFlight.remove(ref, mine)
+    }
+  }
+
+  /** La risposta di una sonda in volo; se tarda troppo (o non c'e') quella in cache. Mai un'eccezione. */
+  private fun awaitFacts(ref: MediaRef, running: CompletableFuture<ImageFacts?>): ImageFacts? =
+    try {
+      running.get(FACTS_WAIT_MS, TimeUnit.MILLISECONDS)
+    } catch (_: InterruptedException) {
+      Thread.currentThread().interrupt()
       null
     } catch (_: Exception) {
       null
-    }
-  }
+    } ?: facts[ref]
+
+  /**
+   * Wave A2: una miniatura gia' in memoria vale come anteprima di una foto (la nitida arriva subito dopo); per un video, che la tiene come
+   * immagine finale, solo se e' grande almeno 3/4 dell'anteprima che si chiederebbe ([previewPx]).
+   */
+  private fun usableHint(ref: MediaRef.Phone, hint: ImageBitmap): Boolean =
+    !isVideo(ref) || max(hint.width, hint.height) * 4 >= previewPx * 3
 
   /**
    * Il disegno animato di [bytes] con il lato lungo al massimo [maxSide]: un GIF tiene in memoria piu' fotogrammi,
@@ -443,6 +569,9 @@ class PipelineViewerImageSource(
   private companion object {
     const val TAG = "ViewerImages"
     const val FACTS_ENTRIES = 64
+
+    /** Quanto aspetta al massimo chi chiede i fatti mentre un'altra sonda e' in volo (la testa arriva in decine di millisecondi). */
+    const val FACTS_WAIT_MS = 5_000L
 
     fun <K, V> lruMap(max: Int): MutableMap<K, V> = Collections.synchronizedMap(
       object : LinkedHashMap<K, V>(16, 0.75f, true) {

@@ -108,10 +108,13 @@ object GraphModule {
     // Fase 10 (P13, §1.4 "ReleaseGraph"): il manifest firmato nasce prima del grafo (la sessione e i cancelli lo leggono); l'ora del NAS gliela da' il grafo appena c'e'.
     var built: AppGraph? = null
     val release = ReleaseWiring.create(context) { built?.nasClock?.nowMillisOrNull()?.let(java.time.Instant::ofEpochMilli) }
+    // La vita del processo: niente la cancella. Un errore in un figlio non ferma gli altri.
+    val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     return AppGraph(
       context = context,
-      // La vita del processo: niente la cancella. Un errore in un figlio non ferma gli altri.
-      scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+      scope = processScope,
+      // Wave A3 (P1-6): i DataStore sullo stesso lavoro (stessa vita) ma su IO, fuori dai thread di calcolo.
+      storageScope = CoroutineScope(processScope.coroutineContext + Dispatchers.IO),
       platform = platform,
       flags = flags,
       appVersion = BuildConfig.VERSION_NAME,

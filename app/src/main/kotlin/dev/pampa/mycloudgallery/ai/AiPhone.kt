@@ -54,6 +54,11 @@ class AppAiPhone(
   private val recipe: AiRecipe = AiRecipe.CURRENT,
   private val fence: BackupFence? = null,
   private val account: () -> String? = { null },
+  /**
+   * Wave A3 (P0.3B, T2.4): "gia' salvato qui" (solo i propri byte) per una pagina intera di chiavi con la ricetta data, in una lettura
+   * dell'indice (`LocalAiIndex.savedForBatch`: un solo lock). Null = una domanda per chiave a [results] (i montaggi di prova).
+   */
+  private val savedBatch: (suspend (Collection<ContentKey>, Int) -> Map<ContentKey, Set<AiClass>>)? = null,
 ) : AiPhoneMedia {
 
   /** Per ogni sorgente aperta qui, l'impronta rapida che i suoi byte devono avere (la legge [CheckedPreparer]). */
@@ -75,8 +80,10 @@ class AppAiPhone(
       while (out.size < limit) {
         val page = catalog.phoneOnlyWork(cursor, PAGE)
         if (page.isEmpty()) break
+        // Wave A3 (T2.4): cio' che e' gia' a posto si legge per tutta la pagina (un lock dell'indice, una lettura dei segni), non per media.
+        val settled = settledAll(page.map { it.contentKey })
         for (item in page) {
-          val missing = wanted - settled(item.contentKey)
+          val missing = wanted - settled[item.contentKey].orEmpty()
           if (missing.isEmpty() || !allowed(catalog, item.mediaId, item.versionId)) continue
           facts.put(item.contentKey, ContentFact(item.mediaId, item.versionId, item.size, item.source, item.quickHash))
           out += AiCandidate(item.contentKey, item.kind, item.source, missing)
@@ -109,6 +116,24 @@ class AppAiPhone(
     if (missing.isEmpty()) return null
     facts.put(key, ContentFact(media.id, version.id, version.fingerprint.size, media.source, version.fingerprint.quickHash))
     return AiCandidate(key, media.kind, media.source, missing)
+  }
+
+  /** [settled] per una pagina di chiavi: due letture dell'indice al piu' (una per ricetta) e una dei segni "non supportati". */
+  private suspend fun settledAll(keys: List<ContentKey>): Map<ContentKey, Set<AiClass>> {
+    if (keys.isEmpty()) return emptyMap()
+    val batch = savedBatch ?: return keys.associateWith { settled(it) }
+    val forVec = batch(keys, recipe.version)
+    val forOcr = if (recipe.ocrVersion == recipe.version) forVec else batch(keys, recipe.ocrVersion)
+    val marks = unsupported.classesOf(keys)
+    val out = HashMap<ContentKey, Set<AiClass>>(keys.size * 2)
+    for (key in keys) {
+      out[key] = buildSet {
+        if (AiClass.VEC in forVec[key].orEmpty()) add(AiClass.VEC)
+        if (AiClass.OCR in forOcr[key].orEmpty()) add(AiClass.OCR)
+        marks[key]?.let { addAll(it) }
+      }
+    }
+    return out
   }
 
   /** Le classi gia' a posto per [key]: salvate qui con la ricetta corrente, o segnate "non supportate" (E-A12). */

@@ -305,4 +305,27 @@ class CatalogProjectionTest {
     assertThat(a.projection.apply(tombstone)).isEqualTo(ProjectionResult.APPLIED)
     assertThat(a.flags(id)).isEqualTo(PersonalFlags(favorite = true, hidden = false))
   }
+
+  /** B1: un «Nascondi» remoto passa dal gancio [CatalogPersonalProjection.onHiding] **prima** che Room scriva `hidden = true`. */
+  @Test
+  fun b1_unNascondiRemotoChiamaIlGancioPrimaDellaScritturaInCatalogo() = runBlocking<Unit> {
+    val b = newPhone()
+    val quick = QuickHash("ef".repeat(32))
+    val one = b.record(Fingerprint(9_000, quick))
+    val twin = b.catalog.record(observation(Fingerprint(9_000, quick)), MediaCatalog.WhenUndecided.KEEP_SEPARATE).mediaId!!
+    val seenBeforeCommit = ArrayList<dev.pampa.mycloudgallery.core.model.MediaId>()
+    var hiddenBeforeWrite = true
+    var hiddenAfterWrite = false
+    val guarded = CatalogPersonalProjection(b.catalog, b.db) { targets, write ->
+      seenBeforeCommit += targets
+      hiddenBeforeWrite = b.flags(one).hidden || b.flags(twin).hidden
+      write()
+      hiddenAfterWrite = b.flags(one).hidden && b.flags(twin).hidden
+    }
+    val entry = PersonalEntry(flagKey(one.value, PersonalFields.HIDDEN), NAS_NOW, world.device().id, PersonalValue.Flag(true), PersonalFingerprint(9_000, quick))
+    assertThat(guarded.apply(entry)).isEqualTo(ProjectionResult.APPLIED)
+    assertThat(seenBeforeCommit).containsExactly(one, twin)
+    assertThat(hiddenBeforeWrite).isFalse()
+    assertThat(hiddenAfterWrite).isTrue()
+  }
 }

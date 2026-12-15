@@ -1,5 +1,6 @@
 package dev.pampa.mycloudgallery.core.database
 
+import dev.pampa.mycloudgallery.core.model.Media
 import dev.pampa.mycloudgallery.core.model.FileStamp
 import dev.pampa.mycloudgallery.core.model.Location
 import dev.pampa.mycloudgallery.core.model.LocationId
@@ -163,6 +164,14 @@ class CatalogGuardCandidate(
 
 /** Lo stato di sicurezza di un media (`MediaSafety`); [problem] e' un codice di `BackupProblemCode`. */
 data class CatalogMediaSafety(val status: SafetyStatus, val verifiedAtMillis: Long?, val problem: String?)
+
+/**
+ * Wave A3 (5.2): cio' che "Libera spazio" legge di un media, a lotti (`MediaCatalog.mediaBriefs`): il grafo, il MIME della versione attuale e il
+ * codice del problema del backup (come `mediaSafety(...).problem`). Non va nei log.
+ */
+class CatalogMediaBrief(val media: Media, val currentMime: String?, val problem: String?) {
+  override fun toString(): String = "CatalogMediaBrief"
+}
 
 /** Cosa ha fatto il catalogo con un hash completo calcolato qui (`HashRecord`). */
 enum class FullHashRecord(override val code: String) : StableCode {

@@ -54,6 +54,7 @@ import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.memories.R
 import dev.pampa.mycloudgallery.feature.memories.contract.MemoriesThumbnails
+import dev.pampa.mycloudgallery.feature.memories.contract.MemoryHeader
 import dev.pampa.mycloudgallery.feature.memories.contract.PlayerClipSurface
 import dev.pampa.mycloudgallery.feature.memories.contract.PlayerImages
 import dev.pampa.mycloudgallery.feature.memories.contract.PlayerIntro
@@ -189,71 +190,81 @@ internal fun PlayerScreen(
       }
 
       val showFooter = ui.musicMissing || ui.intro != null || (ui.controls && !systemTalkBack)
-      val activeStories = if (storiesVisible) {
-        val snap = checkNotNull(snapshot)
-        val count = ui.items.size
-        ui.items.mapIndexed { i, item ->
-          val isVetted = item.media in vettedIds
-          val at = snap.indexOf(item.media)
-          val baseDescription = if (isVetted) describe(resources, ui, snap, at) else ""
-          val position = resources.getString(R.string.memorie_player_position, i + 1, count)
-          val spoken = when {
-            !isVetted -> ""
-            isTalkBack -> "$baseDescription. $position"
-            else -> baseDescription
-          }
-          val introExtra = if (i == 0 && introLatch.seen) PlayerTimings.INTRO_MS else 0L
-          // Orologio unico in `FluidStories` (onora «Tempo per agire», pausa, dito tenuto fermo, trascinamento e TalkBack).
-          val storyDuration = durationOf(item) + introExtra
-          FluidStory(
-            key = item.media.value,
-            description = spoken,
-            durationMillis = storyDuration,
-            ground = darkGround,
-            accent = darkAccent,
-            ink = darkInk,
-            background = {
-              PlayerTheme {
-                Box(Modifier.fillMaxSize()) {
-                  if (isVetted) {
-                    PlayerStage(
-                      snapshot = snap,
-                      item = item,
-                      index = i,
-                      moving = isCurrent && isPlaying && ui.intro == null,
-                      reducedMotion = isReducedMotion,
-                      durationMs = durationOf(item),
-                      thumbnails = thumbnails,
-                      images = images,
-                      clips = clips,
-                      modifier = Modifier.fillMaxSize(),
+      // Wave A4: le storie si rifanno solo quando cambia cio' che le fa (elementi, approvate, descrizioni, durate, colori): non a ogni `PlayerUi` nuovo
+      // (indice, pausa, controlli). Cio' che cambia mentre si guarda (in riproduzione, l'introduzione, i controlli) si legge dentro le storie, dallo stato.
+      val playingNow by rememberUpdatedState(isPlaying)
+      val introNow by rememberUpdatedState(ui.intro)
+      val reducedNow by rememberUpdatedState(isReducedMotion)
+      val uiNow by rememberUpdatedState(ui)
+      val talkBackNow by rememberUpdatedState(isTalkBack)
+      val introSeen = introLatch.seen
+      val header = ui.header
+      val activeStories = remember(
+        storiesVisible, snapshot, ui.items, vettedIds, resources, isTalkBack, introSeen, header, darkGround, darkAccent, darkInk, showFooter, thumbnails, images, clips,
+        handlers,
+      ) {
+        activeStoriesOf(storiesVisible, snapshot) { snap ->
+          val count = ui.items.size
+          ui.items.mapIndexed { i, item ->
+            val isVetted = item.media in vettedIds
+            val at = snap.indexOf(item.media)
+            val baseDescription = if (isVetted) describe(resources, header, snap, at) else ""
+            val position = resources.getString(R.string.memorie_player_position, i + 1, count)
+            val spoken = when {
+              !isVetted -> ""
+              isTalkBack -> "$baseDescription. $position"
+              else -> baseDescription
+            }
+            val introExtra = if (i == 0 && introSeen) PlayerTimings.INTRO_MS else 0L
+            // Orologio unico in `FluidStories` (onora «Tempo per agire», pausa, dito tenuto fermo, trascinamento e TalkBack).
+            val storyDuration = durationOf(item) + introExtra
+            FluidStory(
+              key = item.media.value,
+              description = spoken,
+              durationMillis = storyDuration,
+              ground = darkGround,
+              accent = darkAccent,
+              ink = darkInk,
+              background = {
+                PlayerTheme {
+                  Box(Modifier.fillMaxSize()) {
+                    if (isVetted) {
+                      PlayerStage(
+                        snapshot = snap,
+                        item = item,
+                        index = i,
+                        moving = isCurrent && playingNow && introNow == null,
+                        reducedMotion = reducedNow,
+                        durationMs = durationOf(item),
+                        thumbnails = thumbnails,
+                        images = images,
+                        clips = clips,
+                        modifier = Modifier.fillMaxSize(),
+                      )
+                    }
+                    TopScrim(modifier = Modifier.align(Alignment.TopCenter))
+                  }
+                }
+              },
+              footer = if (showFooter) {
+                {
+                  PlayerTheme {
+                    StoryFooter(
+                      ui = uiNow,
+                      playing = playingNow,
+                      talkBack = talkBackNow,
+                      systemTalkBack = systemTalkBack,
+                      handlers = handlers,
                     )
                   }
-                  TopScrim(modifier = Modifier.align(Alignment.TopCenter))
                 }
-              }
-            },
-            footer = if (showFooter) {
-              {
-                PlayerTheme {
-                  StoryFooter(
-                    ui = ui,
-                    playing = isPlaying,
-                    talkBack = isTalkBack,
-                    systemTalkBack = systemTalkBack,
-                    handlers = handlers,
-                  )
-                }
-              }
-            } else {
-              null
-            },
-            content = {},
-          )
+              } else {
+                null
+              },
+              content = {},
+            )
+          }
         }
-      } else {
-        // D31 / E-H8: nessun contenuto vecchio mantenuto in cache durante l'uscita o quando il ricordo diventa `gone`.
-        emptyList()
       }
 
       val storiesState = rememberFluidStoriesState(initialIndex = controllerIndex)
@@ -416,13 +427,23 @@ private fun Gone(handlers: PlayerHandlers) {
   }
 }
 
-/** La frase di TalkBack per una foto: "Foto del 12 marzo 2025, Oslo", e "con Anna" solo dentro l'app (§2.4). Mai il nome del file. */
-internal fun describe(resources: android.content.res.Resources, ui: PlayerUi, snapshot: TimelineSnapshot, at: Int): String {
+/**
+ * La frase di TalkBack per una foto: "Foto del 12 marzo 2025, Oslo", e "con Anna" solo dentro l'app (§2.4). Mai il nome del file. Wave A4: prende la sola
+ * intestazione (l'unica parte di `PlayerUi` che la frase usa), cosi' le storie non dipendono da tutto `PlayerUi`.
+ */
+internal fun describe(resources: android.content.res.Resources, header: MemoryHeader?, snapshot: TimelineSnapshot, at: Int): String {
   val base = if (at >= 0) cellDescription(resources, snapshot, at) else resources.getString(R.string.memorie_cell_undated)
   // Con il descrittore legato da :app il luogo c'e' gia' nella frase: non si dice due volte.
-  val withPlace = ui.header?.placeNames?.firstOrNull()?.let { if (base.contains(it)) base else "$base, $it" } ?: base
-  return ui.header?.personName?.let { resources.getString(R.string.memorie_player_photo_with, withPlace, it) } ?: withPlace
+  val withPlace = header?.placeNames?.firstOrNull()?.let { if (base.contains(it)) base else "$base, $it" } ?: base
+  return header?.personName?.let { resources.getString(R.string.memorie_player_photo_with, withPlace, it) } ?: withPlace
 }
+
+/**
+ * Wave A4: le storie della presentazione, o nessuna (D31 / E-H8: nessun contenuto vecchio tenuto durante l'uscita o quando il ricordo diventa `gone`) se non
+ * si vedono o manca l'istantanea.
+ */
+private inline fun activeStoriesOf(visible: Boolean, snapshot: TimelineSnapshot?, build: (TimelineSnapshot) -> List<FluidStory>): List<FluidStory> =
+  if (visible && snapshot != null) build(snapshot) else emptyList()
 
 /**
  * In basso (dentro `FluidStory.footer`, raggiungibile da TalkBack): "Pausa" o "Riproduci" a tutta larghezza e, sotto,

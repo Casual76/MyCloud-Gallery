@@ -32,12 +32,14 @@ class ViewerOrderedViewTest : ViewerTestBase() {
     composeRule.waitForIdle()
     composeRule.onNodeWithContentDescription("47 di 50").assertExists()
     // Il successivo nella vista e' l'indice 3 della Libreria (piu' recente), non il 5.
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(3))
 
     // Indietro di uno: di nuovo l'elemento di partenza (la sua cella e' gia' sullo schermo, non serve portarla in vista).
     composeRule.onNodeWithTag(ViewerTags.Pager).performTouchInput { swipeRight() }
     composeRule.waitForIdle()
     composeRule.onNodeWithContentDescription("46 di 50").assertExists()
+    settleReveal()
     assertThat(fixture.anchor.revealed).doesNotContain(fixture.idAt(5))
   }
 }

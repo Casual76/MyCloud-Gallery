@@ -134,7 +134,11 @@ class AiStack(
     val sources = CutoutSources(context.contentResolver, gallery.intents::uriOf, nas?.imageOrigin, hq)
     val names = RememberedSourceName()
     // R18, VR-3: un solo ritaglio negli appunti, che scade; e gli appunti con un ritaglio nostro di un processo morto (il file e' stato tolto) si svuotano.
-    val clipboard = share?.let { CutoutClipboard(context, graph.scope).also { CutoutClipboard.clearIfOurs(context) } }
+    // Wave A3 (avvio freddo): il controllo degli appunti (una chiamata al sistema) fuori dal thread principale, e solo se in questo processo non c'e'
+    // gia' un ritaglio nostro ([CutoutClipboard.onForeground]); la stessa pulizia si rifa' a ogni schermata che torna davanti.
+    val clipboard = share?.let {
+      CutoutClipboard(context, graph.scope).also { board -> graph.scope.launch(kotlinx.coroutines.Dispatchers.IO) { board.onForeground() } }
+    }
     val files = share?.let { CutoutFiles(it.cache, it.uris, holder = it.holder, revoker = it.revoker, clipboard = clipboard) } ?: CutoutShareFiles { null }
     return GalleryGraph.SearchViewerHooks(
       // VT-2: il viewer rilegge il media aperto quando l'indice cambia (testo arrivato, ritirato, tolto con una revoca).
@@ -302,7 +306,8 @@ object AiWiring {
     val stores: StateFlow<LedgerPersonalStore?> =
       organizerParts?.map { it?.personalStore }?.stateIn(scope, SharingStarted.Eagerly, organizerParts.value?.personalStore)
         ?: kotlinx.coroutines.flow.MutableStateFlow(null)
-    val personal = PersonalSettingsHub(stores, scope, PersonalLocalSettings(File(noBackup, PersonalLocalSettings.FILE)))
+    // Wave A3 (avvio freddo): le scelte in sospeso si leggono su IO; fino ad allora "niente in sospeso" (vale il registro o il default).
+    val personal = PersonalSettingsHub(stores, scope, PersonalLocalSettings(File(noBackup, PersonalLocalSettings.FILE), loadOn = scope))
     val memory = TextReadingMemory(File(noBackup, TextReadingMemory.FILE))
     lateinit var switch: AppTextReadingSwitch
     // Il lettore OCR 100% locale (`TesseractTextReader` via `:engine-viewer-ocr`) dietro il cancello:

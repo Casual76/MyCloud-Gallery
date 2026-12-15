@@ -150,12 +150,26 @@ class FileAiUnsupported(
   fun classesOf(keys: Collection<ContentKey>): Map<ContentKey, Set<AiClass>> = classesOf(keys, null)
 
   /** Le classi "non supportate" di [keys] in [share] (null = il telefono): i segni propri e quelli di un'anteprima di quella share. */
-  fun classesOf(keys: Collection<ContentKey>, share: String?): Map<ContentKey, Set<AiClass>> = synchronized(lock) {
+  fun classesOf(keys: Collection<ContentKey>, share: String?): Map<ContentKey, Set<AiClass>> {
+    if (keys.isEmpty()) return emptyMap()
     val tag = share?.let { shareTag(it) }
     val fresh = now()
-    val valid = loadLocked().filter { m -> fresh - m.at in 0 until EXPIRY_MILLIS && (m.share == null || m.share == tag) }
-      .mapTo(HashSet()) { it.key }
-    keys.associateWith { k -> AiClass.entries.filterTo(LinkedHashSet()) { AiKey(k, it) in valid } }.filterValues { it.isNotEmpty() }
+    // Wave A3 (T2.4): un solo lock e un solo insieme dei segni validi per tutta la pagina; poi solo ricerche per le chiavi chieste
+    // (O(segni + chiavi), non O(segni x chiavi) di una chiamata per media).
+    val valid = synchronized(lock) {
+      val marks = loadLocked()
+      if (marks.isEmpty()) return emptyMap()
+      marks.filterTo(ArrayList()) { m -> fresh - m.at in 0 until EXPIRY_MILLIS && (m.share == null || m.share == tag) }.mapTo(HashSet(marks.size * 2)) { it.key }
+    }
+    if (valid.isEmpty()) return emptyMap()
+    val out = HashMap<ContentKey, Set<AiClass>>()
+    for (k in keys) {
+      if (k in out) continue
+      var classes: LinkedHashSet<AiClass>? = null
+      for (cls in AiClass.entries) if (AiKey(k, cls) in valid) (classes ?: LinkedHashSet<AiClass>().also { classes = it }) += cls
+      classes?.let { out[k] = it }
+    }
+    return out
   }
 
   /** R5: un dispositivo revocato: i segni nati dalle sue anteprime (e da quelle di un dispositivo non noto) si tolgono. */
@@ -311,8 +325,11 @@ class CatalogAiCandidates(
   private val phone: AppAiPhone? = null,
   /** XS-4: il media che l'utente ha toccato per chiedere una chiave (per ritrovare un media del solo telefono oltre il limite della lista). */
   private val mediaOfRequest: (ContentKey) -> MediaId? = { null },
-  /** Solo per il conteggio del calcolo: la pubblicazione resta nel lavoro del motore. */
-  private val savedFor: suspend (ContentKey, String) -> Set<AiClass> = { _, _ -> emptySet() },
+  /**
+   * Solo per il conteggio del calcolo: la pubblicazione resta nel lavoro del motore. Wave A3 (P0.3B): per un mese intero in una chiamata
+   * (l'indice prende il lock una volta), non per ogni media; nella mappa solo le chiavi con qualcosa di salvato.
+   */
+  private val savedForBatch: suspend (Collection<ContentKey>, String) -> Map<ContentKey, Set<AiClass>> = { _, _ -> emptyMap() },
 ) : AiCandidates {
   /**
    * XS-4: la lista di sempre (dal piu' recente, al piu' [limit]) con in piu' i candidati chiesti ([include]) che stanno nella share e che la
@@ -343,10 +360,13 @@ class CatalogAiCandidates(
     val out = ArrayList<AiCandidate>()
     for (month in months) {
       val media = work.monthMedia(share, month)
-      val settled = work.settled(share, media.map { it.contentKey })
+      if (media.isEmpty()) continue
+      val keys = media.map { it.contentKey }
+      val settled = work.settled(share, keys)
+      val saved = savedForBatch(keys, share)
+      val wanted = if (readingHere()) setOf(AiClass.VEC, AiClass.OCR) else setOf(AiClass.VEC)
       for (item in media) {
-        val wanted = if (readingHere()) setOf(AiClass.VEC, AiClass.OCR) else setOf(AiClass.VEC)
-        val missing = wanted - settled[item.contentKey].orEmpty() - savedFor(item.contentKey, share)
+        val missing = wanted - settled[item.contentKey].orEmpty() - saved[item.contentKey].orEmpty()
         if (missing.isNotEmpty()) out += AiCandidate(item.contentKey, item.kind, MediaSource.OTHER, missing)
         if (out.size >= limit) return out
       }
@@ -427,13 +447,18 @@ class AppCoverage(
     val cells = cat.cellContentKeysOf(ids)
     val out = HashSet<MediaId>()
     val own = marks.classesOf(cells.flatMap { it.own })
+    // Wave A3 (T2.4): una lettura dei segni per share (un lock e un insieme), non una per cella e share.
+    val keysByShare = HashMap<String, MutableSet<ContentKey>>()
+    for (cell in cells) for (share in shares[cell.mediaId].orEmpty()) keysByShare.getOrPut(share) { HashSet() } += cell.own
+    val byShare = keysByShare.mapValues { (share, keys) -> marks.classesOf(keys, share) }
     for (cell in cells) {
       if (cell.own.any { AiClass.VEC in own[it].orEmpty() }) {
         out += cell.mediaId
         continue
       }
       for (share in shares[cell.mediaId].orEmpty()) {
-        if (marks.classesOf(cell.own, share).values.any { AiClass.VEC in it }) {
+        val inShare = byShare[share].orEmpty()
+        if (cell.own.any { AiClass.VEC in inShare[it].orEmpty() }) {
           out += cell.mediaId
           break
         }

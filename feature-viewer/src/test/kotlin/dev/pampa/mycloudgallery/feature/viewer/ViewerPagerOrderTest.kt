@@ -56,6 +56,7 @@ class ViewerPagerOrderTest : ViewerTestBase() {
     // La posizione 5 della Libreria e' piu' vecchia della 4: la sua cella e' portata in vista.
     composeRule.onNodeWithContentDescription("6 di 50").assertExists()
     assertThat(fixture.library.snapshot.sortTimeAt(5)).isLessThan(fixture.library.snapshot.sortTimeAt(4))
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(5))
 
     pager().performTouchInput { swipeLeft() }
@@ -65,6 +66,7 @@ class ViewerPagerOrderTest : ViewerTestBase() {
     composeRule.waitForIdle()
     composeRule.onNodeWithContentDescription("4 di 50").assertExists()
     assertThat(fixture.library.snapshot.sortTimeAt(3)).isGreaterThan(fixture.library.snapshot.sortTimeAt(4))
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(3))
   }
 
@@ -114,6 +116,7 @@ class ViewerPagerOrderTest : ViewerTestBase() {
     pager().performTouchInput { swipeLeft() }
     composeRule.waitForIdle()
     composeRule.onNodeWithContentDescription("4 di 49").assertExists()
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(3))
   }
 
@@ -150,6 +153,7 @@ class ViewerPagerOrderTest : ViewerTestBase() {
     pager().performTouchInput { swipeRight() }
     composeRule.waitForIdle()
     composeRule.onNodeWithContentDescription("7 di 50").assertExists()
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(6))
     fixture.placeCell(6)
     composeRule.onNodeWithContentDescription("Chiudi").performClick()
@@ -169,12 +173,14 @@ class ViewerPagerOrderTest : ViewerTestBase() {
     composeRule.waitForIdle()
     // Verso sinistra, l'indice 3: piu' recente, ma e' la posizione dopo nella vista (e a destra c'e' la 5, piu' vecchia, come prima).
     composeRule.onNodeWithContentDescription("47 di 50").assertExists()
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(3))
     pager().performTouchInput { swipeRight() }
     composeRule.waitForIdle()
     pager().performTouchInput { swipeRight() }
     composeRule.waitForIdle()
     composeRule.onNodeWithContentDescription("45 di 50").assertExists()
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(5))
   }
 
@@ -188,6 +194,7 @@ class ViewerPagerOrderTest : ViewerTestBase() {
     pager().performTouchInput { swipeLeft() }
     composeRule.waitForIdle()
     composeRule.onNodeWithContentDescription("2 di 50").assertExists()
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(49))
   }
 }

@@ -75,6 +75,7 @@ class ViewerOverlayTest : ViewerTestBase() {
     pager().performTouchInput { swipeToNext() }
     composeRule.waitForIdle()
     // La cella di cio' che si guarda e' portata in vista mentre si scorre, cosi' la chiusura e' gia' pronta.
+    settleReveal()
     assertThat(fixture.anchor.revealed.last()).isEqualTo(fixture.idAt(5))
     fixture.placeCell(5)
     composeRule.onNodeWithContentDescription("Chiudi").performClick()

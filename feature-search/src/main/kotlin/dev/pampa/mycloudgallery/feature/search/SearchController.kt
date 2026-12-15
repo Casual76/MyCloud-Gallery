@@ -119,6 +119,8 @@ class SearchController(
   /** Wave 2C: una ricerca dell'utente e' in volo ([searchToken] dice quale: una piu' nuova la sostituisce). */
   private var searching = false
   private var searchToken = 0L
+  /** Search P1: conta ogni passaggio a pronto di motore/modello (anche se `readiness` era gia' `Ready` prima di una ricarica a caldo). */
+  private var contentReadyEpoch = 0L
 
   /** Gli ultimi completamenti di cio' che si scrive, e se in alto ci sono invece le recenti perche' la ricerca non ha trovato niente (CS-12). */
   private var lastCompletions: List<SuggestionItem> = emptyList()
@@ -127,7 +129,7 @@ class SearchController(
   init {
     scope.launch { history.entries.collect { if (mutableQuery.value.isBlank()) refreshIdleSuggestions() } }
     examples?.let { ex ->
-      ex.start { suggestions.idle() }
+      // Wave A4 (Audit P4 1.2): gli esempi **non** partono qui (all'avvio dell'app, a Cerca chiusa): partono alla prima apertura vera ([onOpened]).
       // Gli esempi pronti, un volto o una foto arrivati: la barra rilegge le anteprime (senza far girare la terna).
       scope.launch {
         ex.updates.collect {
@@ -143,7 +145,10 @@ class SearchController(
       var wasReady = queryModel.value is ModelState.Ready
       queryModel.collect { model ->
         val ready = model is ModelState.Ready
-        if (ready && !wasReady) refreshContent()
+        if (ready && !wasReady) {
+          contentReadyEpoch++
+          refreshContent()
+        }
         wasReady = ready
       }
     }
@@ -151,7 +156,10 @@ class SearchController(
       var wasReady = readiness.value == SearchReadiness.Ready
       readiness.collect { now ->
         val ready = now == SearchReadiness.Ready
-        if (ready && !wasReady) refreshContent()
+        if (ready && !wasReady) {
+          contentReadyEpoch++
+          refreshContent()
+        }
         wasReady = ready
       }
     }
@@ -173,7 +181,17 @@ class SearchController(
   /** La ricerca si apre (D35, CE-9): il motore delle query comincia a caricarsi, cosi' la prima ricerca non lo aspetta; i suggerimenti a riposo si rileggono. */
   fun onOpened() {
     engine.warmUp()
+    // Wave A4: la preparazione degli esempi comincia qui, alla prima apertura vera (mai all'avvio dell'app); le loro prove non caricano il motore.
+    examples?.start { suggestions.idle() }
     if (mutableQuery.value.isBlank()) scope.launch { refreshIdleSuggestions() }
+  }
+
+  /**
+   * Wave A4: l'utente scorre o tocca (la Libreria dietro la barra, i risultati) [busy] vero, o ha smesso: gli esempi fermano prove e riassunti finche' dura,
+   * cosi' non rubano processore ai fotogrammi. Chi disegna lo chiama all'inizio e alla fine dello scorrimento.
+   */
+  fun onInteraction(busy: Boolean) {
+    examples?.onBusy(busy)
   }
 
   /** La ricerca si chiude (H4): il campo si svuota e dietro torna la Libreria. La prossima apertura riparte da capo. */
@@ -287,7 +305,7 @@ class SearchController(
    * La ricerca [request], dopo [waitMillis] (il rimbalzo mentre si scrive; zero per un tocco). Finche' non risponde resta in vista cio' che c'era. [record]: la
    * ricerca entra fra le recenti (D32) quando risponde.
    */
-  private fun launch(request: Last, waitMillis: Long = 0, record: Boolean = false) {
+  private fun launch(request: Last, waitMillis: Long = 0, record: Boolean = false, retryOnReady: Boolean = true) {
     cancelSearch()
     last = request
     val token = searchToken
@@ -298,6 +316,12 @@ class SearchController(
         if (waitMillis > 0) delay(waitMillis)
         // Wave 2C: la versione del contenuto **prima** della ricerca: cio' che arriva mentre il motore lavora rifa' la ricerca dopo, non va perso.
         val since = data?.contentVersion?.value
+        // WA-Fix-1 + Search P1: com'erano motore, modello ed epoca di prontezza **prima** della ricerca. Se diventano pronti mentre lei gira
+        // (anche con una ricarica dopo rilascio `Ready -> PreparingContent -> Ready`), [refreshContent] non la puo' rifare finche' `results` e' null:
+        // ci pensa lei una volta sola qui sotto.
+        val readyBefore = readiness.value == SearchReadiness.Ready
+        val modelBefore = queryModel.value is ModelState.Ready
+        val readyEpochBefore = contentReadyEpoch
         val found = try {
           query(request)
         } catch (e: CancellationException) {
@@ -315,6 +339,12 @@ class SearchController(
         publish(found)
         if (record && request is Last.Query) record(request.text, found.chips)
         if (request is Last.Query && mutableState.value is SearchScreenState.NoResults) offerRecents(request.text)
+        // WA-Fix-1 + Search P1: risposta senza il contenuto ma motore o modello sono diventati pronti mentre la ricerca girava (compreso
+        // `Ready -> PreparingContent -> Ready` dopo un rilascio del motore): si rifa' subito, al piu' una volta (`retryOnReady = false`).
+        if (retryOnReady && request is Last.Query && lacksContent(found) && shouldRetryForContent(found, readyBefore, modelBefore, readyEpochBefore)) {
+          this@SearchController.launch(request, retryOnReady = false)
+          return@launch
+        }
         follow(request, found, since)
       } finally {
         // La ricerca e' finita (o e' stata annullata senza una nuova al suo posto): gli esempi possono riprendere, se il campo e' vuoto.
@@ -353,9 +383,31 @@ class SearchController(
   private fun refreshContent() {
     val again = last as? Last.Query ?: return
     val shown = results ?: return
-    if (shown.notices.none { it == SearchNotice.PreparingContentSearch || it == SearchNotice.OnlyFiltersAndText }) return
+    if (!lacksContent(shown)) return
     launch(again)
   }
+
+  /** I risultati sono senza il contenuto: l'avviso "sto preparando" o "solo filtri e testo". */
+  private fun lacksContent(found: SearchResults): Boolean =
+    found.notices.any { it == SearchNotice.PreparingContentSearch || it == SearchNotice.OnlyFiltersAndText }
+
+  /**
+   * WA-Fix-1 + Search P1: se vale la pena rifare una volta la ricerca perche' il contenuto mancante e' diventato pronto mentre lei girava:
+   *  - motore o modello passati a pronto rispetto a prima;
+   *  - oppure l'epoca di prontezza e' salita (es. `Ready -> PreparingContent -> Ready` dopo un rilascio del motore);
+   *  - oppure la risposta dice `PreparingContentSearch` mentre `readiness` e' gia' `Ready` (anche con conflation completa di `StateFlow`:
+   *    `LocalSearchEngine` non emette mai `OnlyFiltersAndText` quando `readiness` e' `Ready`).
+   */
+  private fun shouldRetryForContent(
+    found: SearchResults,
+    readyBefore: Boolean,
+    modelBefore: Boolean,
+    readyEpochBefore: Long,
+  ): Boolean =
+    contentReadyEpoch != readyEpochBefore ||
+      (!readyBefore && readiness.value == SearchReadiness.Ready) ||
+      (!modelBefore && queryModel.value is ModelState.Ready) ||
+      (SearchNotice.PreparingContentSearch in found.notices && readiness.value == SearchReadiness.Ready)
 
   /**
    * E-Q13, CE-4: un media nascosto o eliminato altrove esce anche dai risultati in vista. Wave 2C: e i media nuovi della Libreria, il testo letto e i vettori
@@ -493,6 +545,9 @@ class SearchController(
    * per la prossima apertura). Senza: i migliori a riposo di solo testo (H4).
    */
   private suspend fun refreshIdleSuggestions(advance: Boolean = false) {
+    // WA-Fix-1 (P2): con gli esempi, prima della prima apertura vera di Cerca la barra a riposo non si prepara (la cronologia che cambia all'avvio
+    // dell'app, a Cerca chiusa, non legge suggerimenti e non chiede anteprime): la prepara [onOpened].
+    if (examples != null && !examples.started) return
     val idle = try {
       suggestions.idle()
     } catch (e: CancellationException) {

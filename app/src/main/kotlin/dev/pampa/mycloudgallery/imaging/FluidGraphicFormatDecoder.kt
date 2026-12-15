@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.net.Uri
 import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.IntSize
 import com.caverock.androidsvg.SVG
@@ -21,6 +22,7 @@ import dev.pampa.mycloudgallery.core.imaging.decode.ImageSniffer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
@@ -40,7 +42,8 @@ import kotlinx.coroutines.ensureActive
  * Chiude B1 e M6:
  * - per richieste sopra i 1024 px (editor, rotazione VE-4, visore a schermo intero):
  *   - TIFF passa da `FluidViewerRegistry.open` (`FluidViewerContent.Pages` → piena risoluzione);
- *   - Camera RAW (CR2/CR3/NEF/ARW) passa da [RawFullPreviewDecoder] (anteprima JPEG incorporata a piena risoluzione);
+ *   - Camera RAW (CR2/CR3/NEF/ARW) passa da [RawFullPreviewDecoder] (anteprima JPEG incorporata a piena risoluzione):
+ *     da un file o PFD seekable si leggono solo IFD/box e l'anteprima ([RawFullPreviewDecoder.decodeSeekable]);
  *   - SVG/SVGZ viene rasterizzato con `AndroidSVG` (senza DTD/ENTITY) alla risoluzione richiesta;
  * - per le miniature della griglia (`<= 1024 px`) e per PSD/DNG passa da `FluidViewerRegistry.thumbnail`.
  */
@@ -70,6 +73,9 @@ class FluidGraphicFormatDecoder(context: Context) : GraphicFormatDecoder {
             return decodeSvgBytes(rawBytes, side, maxPixels, cancel)
           }
           isCameraRaw(mime, null) -> {
+            // File locale o PFD di un file vero: solo IFD/box e l'anteprima scelta, nessuna copia del RAW intero.
+            decodeRawSeekable(uri, isCr3(mime, null), side, maxPixels, cancel)?.let { return it }
+            // Flusso non seekable, oppure nessuna anteprima dichiarata: lettura completa (MakerNote, miniatura EXIF).
             val rawBytes = readUriBounded(uri, MAX_GRAPHIC_COPY_BYTES, cancel) ?: return null
             val cr3 = isCr3(mime, null) || RawFullPreviewDecoder.looksLikeCr3(rawBytes)
             return RawFullPreviewDecoder.decode(rawBytes, cr3, side, maxPixels, cancel)
@@ -151,13 +157,13 @@ class FluidGraphicFormatDecoder(context: Context) : GraphicFormatDecoder {
             }
           }
           isSvg(mime, format) -> {
-            val raw = bytes.openStream().use { readStreamBounded(it, MAX_SVG_BYTES, cancel) } ?: return null
+            val raw = bytes.openStream().use { readStreamBounded(it, MAX_SVG_BYTES, cancel, bytes.sizeBytes) } ?: return null
             return decodeSvgBytes(raw, side, effectiveMaxPixels, cancel)
           }
           isCameraRaw(mime, format) -> {
             // In caso di OOM o anteprima non trovata su un RAW enorme, il visore ripiega sulla miniatura a 1024 px invece di fallire.
             val fullRaw = try {
-              val raw = bytes.openStream().use { readStreamBounded(it, MAX_GRAPHIC_COPY_BYTES, cancel) }
+              val raw = bytes.openStream().use { readStreamBounded(it, MAX_GRAPHIC_COPY_BYTES, cancel, bytes.sizeBytes) }
               if (raw != null) {
                 val cr3 = isCr3(mime, format) || RawFullPreviewDecoder.looksLikeCr3(raw)
                 RawFullPreviewDecoder.decode(raw, cr3, side, effectiveMaxPixels, cancel)
@@ -275,19 +281,85 @@ class FluidGraphicFormatDecoder(context: Context) : GraphicFormatDecoder {
     return out
   }
 
+  /**
+   * Il percorso RAW per una sorgente seekable: un file locale o un `ParcelFileDescriptor` con dimensione nota (un file
+   * vero del MediaStore, non una pipe). `null` se la sorgente non e' seekable o nessuna anteprima dichiarata si decodifica.
+   */
+  private suspend fun decodeRawSeekable(
+    uri: Uri,
+    isCr3: Boolean,
+    side: Int,
+    maxPixels: Long,
+    cancel: CancellationSignal,
+  ): Bitmap? {
+    if (uri.scheme == "file") {
+      val file = uri.path?.let(::File)?.takeIf { it.isFile } ?: return null
+      return FileInputStream(file).use { input ->
+        RawFullPreviewDecoder.decodeSeekable(ChannelRawAccess(input.channel), isCr3, side, maxPixels, cancel)
+      }
+    }
+    val pfd = try {
+      appContext.contentResolver.openFileDescriptor(uri, "r")
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    } ?: return null
+    // `statSize` < 0: pipe o socket di un provider che genera i byte al volo, non seekable -> percorso a flusso.
+    if (pfd.statSize <= 0L) {
+      runCatching { pfd.close() }
+      return null
+    }
+    return ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+      RawFullPreviewDecoder.decodeSeekable(ChannelRawAccess(input.channel), isCr3, side, maxPixels, cancel)
+    }
+  }
+
   private suspend fun readUriBounded(uri: Uri, maxBytes: Long, cancel: CancellationSignal): ByteArray? {
     val stream = if (uri.scheme == "file") {
       uri.path?.let { File(it) }?.takeIf { it.isFile }?.inputStream()
     } else {
       appContext.contentResolver.openInputStream(uri)
     } ?: return null
-    return stream.use { readStreamBounded(it, maxBytes, cancel) }
+    val knownSize = if (uri.scheme == "file") uri.path?.let { File(it).length() }?.takeIf { it > 0L } else null
+    return stream.use { readStreamBounded(it, maxBytes, cancel, knownSize) }
   }
 
-  private suspend fun readStreamBounded(stream: InputStream, maxBytes: Long, cancel: CancellationSignal): ByteArray? {
-    val out = ByteArrayOutputStream()
+  /**
+   * Legge al massimo [maxBytes]. Con [expectedSize] noto: rifiuta subito un file oltre il tetto (invece di leggerne 128 MiB
+   * per poi scartarli) e legge in un solo array della misura giusta, senza i raddoppi di un `ByteArrayOutputStream` e la
+   * copia finale. Un file cambiato nel frattempo (piu' corto o piu' lungo) resta corretto: si ripiega sul percorso generico.
+   */
+  private suspend fun readStreamBounded(
+    stream: InputStream,
+    maxBytes: Long,
+    cancel: CancellationSignal,
+    expectedSize: Long? = null,
+  ): ByteArray? {
+    val out: ByteArrayOutputStream
+    var total: Long
+    if (expectedSize != null && expectedSize > 0L) {
+      if (expectedSize > maxBytes) throw IOException("File grafico oltre il limite di $maxBytes byte.")
+      val exact = ByteArray(expectedSize.toInt())
+      var filled = 0
+      while (filled < exact.size) {
+        checkCancelled(cancel)
+        val n = stream.read(exact, filled, min(exact.size - filled, EXACT_READ_CHUNK))
+        if (n < 0) return exact.copyOf(filled)
+        filled += n
+      }
+      val extra = stream.read()
+      if (extra < 0) return exact
+      if (exact.size.toLong() + 1L > maxBytes) throw IOException("File grafico oltre il limite di $maxBytes byte.")
+      out = ByteArrayOutputStream(exact.size + 64 * 1024)
+      out.write(exact)
+      out.write(extra)
+      total = exact.size.toLong() + 1L
+    } else {
+      out = ByteArrayOutputStream()
+      total = 0L
+    }
     val buf = ByteArray(64 * 1024)
-    var total = 0L
     while (true) {
       checkCancelled(cancel)
       val n = stream.read(buf)
@@ -355,6 +427,7 @@ class FluidGraphicFormatDecoder(context: Context) : GraphicFormatDecoder {
     private const val MAX_SVG_BYTES = 8L * 1024 * 1024
     private const val MAX_GRAPHIC_COPY_BYTES = 128L * 1024 * 1024
     private const val MAX_FULL_PIXELS = 16L * 1024 * 1024
+    private const val EXACT_READ_CHUNK = 1 shl 20
     private val CAMERA_RAW_MIMES = setOf(
       "image/x-canon-cr2",
       "image/x-canon-cr3",

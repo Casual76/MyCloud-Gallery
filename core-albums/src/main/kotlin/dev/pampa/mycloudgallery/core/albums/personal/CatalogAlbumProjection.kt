@@ -122,17 +122,54 @@ class CatalogAlbumProjection(
       for ((album, refs) in unresolvedByAlbum) if (refs.ids.any { it in ids } || refs.fingerprints.any { it in fingerprints }) out += album
     }
     out += drifted()
-    val real = media.distinct().mapNotNull { catalog.resolve(it) }.distinct()
+    // Wave A4 (Audit P4 4.4): a gruppi di [AFFECTED_CHUNK] (una scansione ne tocca migliaia: prima erano da due a cinque letture per media).
+    val real = resolveAll(media.distinct())
     if (real.isNotEmpty()) {
       withContext(Dispatchers.IO) {
-        for (id in real) {
-          database.openHelper.readableDatabase.query(REFERENCING_SQL, arrayOf<Any?>(id.value, id.value, id.value, id.value)).use { cursor ->
+        val db = database.openHelper.readableDatabase
+        for (chunk in real.chunked(AFFECTED_CHUNK)) {
+          val marks = chunk.joinToString(",") { "?" }
+          val args = arrayOfNulls<Any?>(chunk.size * 4)
+          for (part in 0 until 4) for ((i, id) in chunk.withIndex()) args[part * chunk.size + i] = id
+          db.query(referencingSql(marks), args).use { cursor ->
             while (cursor.moveToNext()) out += cursor.getString(0)
           }
         }
       }
     }
     return out
+  }
+
+  /**
+   * Wave A4: i media come il catalogo li ha adesso (un id assorbito vale il sopravvissuto, uno sconosciuto non vale), come `MediaCatalog.resolve` ma a
+   * gruppi: chi c'e' fra i media, poi gli alias degli altri. Gli id distinti, nell'ordine dato.
+   */
+  private suspend fun resolveAll(media: List<MediaId>): List<String> {
+    if (media.isEmpty()) return emptyList()
+    return withContext(Dispatchers.IO) {
+      val db = database.openHelper.readableDatabase
+      val out = LinkedHashSet<String>()
+      for (chunk in media.chunked(AFFECTED_CHUNK)) {
+        val ids = chunk.map { it.value }
+        val marks = ids.joinToString(",") { "?" }
+        val present = HashSet<String>()
+        db.query("SELECT media_id FROM media WHERE media_id IN ($marks)", ids.toTypedArray<Any?>()).use { cursor ->
+          while (cursor.moveToNext()) present += cursor.getString(0)
+        }
+        val absent = ids.filter { it !in present }
+        val targets = HashMap<String, String>()
+        if (absent.isNotEmpty()) {
+          db.query("SELECT alias_id, media_id FROM media_alias WHERE alias_id IN (${absent.joinToString(",") { "?" }})", absent.toTypedArray<Any?>()).use { cursor ->
+            while (cursor.moveToNext()) targets[cursor.getString(0)] = cursor.getString(1)
+          }
+        }
+        for (id in ids) {
+          val real = if (id in present) id else targets[id]
+          if (real != null) out += real
+        }
+      }
+      out.toList()
+    }
   }
 
   /**
@@ -278,9 +315,13 @@ class CatalogAlbumProjection(
     private const val MAX_VARIABLES = 500
 
     /** Gli album che hanno una riga su un media: elementi, foto d'esempio, esclusioni e copertina (la scelta dell'utente, non il calcolo). */
-    private const val REFERENCING_SQL: String =
-      "SELECT album_id FROM album_item WHERE media_id = ? UNION SELECT album_id FROM album_rule WHERE media_id = ? " +
-        "UNION SELECT album_id FROM album_exclusion WHERE media_id = ? UNION SELECT album_id FROM album WHERE cover_media_id = ?"
+    /** Wave A4: quanti media per lettura (4 x 200 parametri, sotto il tetto di SQLite). */
+    private const val AFFECTED_CHUNK = 200
+
+    /** Gli album che indicano uno dei media dei segnaposto [marks] (lo stesso gruppo ripetuto quattro volte negli argomenti). */
+    private fun referencingSql(marks: String): String =
+      "SELECT album_id FROM album_item WHERE media_id IN ($marks) UNION SELECT album_id FROM album_rule WHERE media_id IN ($marks) " +
+        "UNION SELECT album_id FROM album_exclusion WHERE media_id IN ($marks) UNION SELECT album_id FROM album WHERE cover_media_id IN ($marks)"
     private const val ORIGIN_MANUAL = "manual"
     private const val ORIGIN_ACCEPTED = "accepted"
     private const val ORIGIN_AUTO = "auto"

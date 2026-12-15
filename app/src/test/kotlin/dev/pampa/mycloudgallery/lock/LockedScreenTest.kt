@@ -11,12 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -140,9 +140,9 @@ class LockedScreenTest {
 
     authenticating = true
     rule.waitForIdle()
-    // Revisione della Wave 3 (M9): con la schermata di sistema aperta il tasto e' spento anche per TalkBack, e un tocco non arriva.
-    rule.onNode(hasStateDescription(WAITING)).assertIsNotEnabled()
-    assertThat(rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()).isEmpty()
+    // R38 MG-15: con la schermata di sistema aperta il tasto nativo e' spento e in caricamento, e un tocco non arriva.
+    rule.onNode(hasStateDescription(WAITING)).assertIsDisplayed()
+    rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed().assertIsNotEnabled()
     rule.onRoot().performTouchInput { click(button) }
     assertThat(unlocks).isEqualTo(1)
 
@@ -218,15 +218,14 @@ class LockedScreenTest {
       }
     }
     rule.waitForIdle()
-    // Bloccata: il contenuto non e' in composizione, lo sblocco e' partito da solo (una volta). Con la schermata di sistema aperta la porta chiusa e' un
-    // nodo solo per TalkBack (revisione della Wave 3, M9), che dice il titolo.
+    // Bloccata: il contenuto non e' in composizione, lo sblocco e' partito da solo (una volta). R38 MG-15: titolo visibile e tasto nativo spento in caricamento.
     rule.onAllNodesWithTag("content").assertCountEquals(0)
-    rule.onNode(hasContentDescription(string(R.string.locked_title), substring = true)).assertIsDisplayed()
+    rule.onNodeWithText(string(R.string.locked_title)).assertIsDisplayed()
     assertThat(authenticator.calls).isEqualTo(1)
 
-    // Con la schermata di sistema aperta il tasto non ne apre una seconda (revisione della Wave 3, M9: per TalkBack e' spento, «In attesa dello sblocco»).
-    rule.onNode(hasStateDescription(WAITING)).assertIsNotEnabled()
-    assertThat(rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()).isEmpty()
+    // Con la schermata di sistema aperta il tasto non ne apre una seconda (R38 MG-15: spento + spinner + «In attesa dello sblocco»).
+    rule.onNode(hasStateDescription(WAITING)).assertIsDisplayed()
+    rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed().assertIsNotEnabled()
     rule.onRoot().performTouchInput { click(center) }
     rule.waitForIdle()
     assertThat(authenticator.calls).isEqualTo(1)

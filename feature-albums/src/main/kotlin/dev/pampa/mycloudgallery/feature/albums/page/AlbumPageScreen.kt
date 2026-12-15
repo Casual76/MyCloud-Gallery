@@ -229,18 +229,23 @@ private fun ReadyPage(
   val heldByRelease = dev.pampa.mycloudgallery.core.designsystem.state.LocalWritesHeldByRelease.current
   val strips = remember(page, ui.suggested, ui.creatorName, heldByRelease) { AlbumStrips.of(resources, page, ui.suggested, ui.creatorName, heldByRelease = heldByRelease) }
   val cover = album.cover.media
+  // Wave A4 (Audit P4 4.7): il tocco e le sorgenti della finestra restano gli stessi fra una ricomposizione e l'altra (niente effetti che ripartono).
+  val pickingCover = ui.pickingCover
+  val onTap: (MediaId) -> Unit = remember(pickingCover, handlers) { { media -> if (pickingCover) handlers.onPickCover(media) else handlers.onOpenItem(media) } }
   val actions = rememberCellActions(
     view = content.items,
     coverMedia = cover,
     clickLabel = stringResource(if (ui.pickingCover) R.string.album_pick_cover_title else R.string.album_cell_open),
     longClickLabel = if (ui.pickingCover) null else stringResource(R.string.album_item_actions),
-    onTap = { media -> if (ui.pickingCover) handlers.onPickCover(media) else handlers.onOpenItem(media) },
+    onTap = onTap,
     onLong = handlers::onItemMenu,
   )
   // Wave 3 (Cantiere 8): la copertina della testata (solo se e' fra gli elementi visibili: fail-closed sui Nascosti) entra nella finestra del caricatore.
   val heroCover = remember(album, content.items) { heroCoverOf(album, content.items) }
   val heroRequest = remember(heroCover) { heroCover?.let { thumbnails.refs.request(it) } }
-  FollowGridWindow(listState, thumbnails, listOf(GridWindowSource("items", content.items, columns)), extra = listOfNotNull(heroRequest))
+  val windowSources = remember(content.items, columns) { listOf(GridWindowSource("items", content.items, columns)) }
+  val windowExtra = remember(heroRequest) { listOfNotNull(heroRequest) }
+  FollowGridWindow(listState, thumbnails, windowSources, extra = windowExtra)
   // Fase 10 (P5, D16): da finestra estesa il menu offre "Apri in una nuova finestra" su questo album.
   val newWindow = rememberNewWindowEntry(stringResource(R.string.album_open_new_window)) { port -> port.openAlbum(album.id.value) }
   val moreLabel = stringResource(R.string.album_more)
@@ -273,7 +278,7 @@ private fun ReadyPage(
     } else {
       albumGrid(
         keyPrefix = "items", view = content.items, columns = columns, thumbnails = thumbnails, style = style, interaction = interaction, actions = actions,
-        onTap = { media -> if (ui.pickingCover) handlers.onPickCover(media) else handlers.onOpenItem(media) },
+        onTap = onTap,
         onLong = if (ui.pickingCover) null else handlers::onItemMenu,
         dragOrigin = DragOrigin.ALBUM,
       )

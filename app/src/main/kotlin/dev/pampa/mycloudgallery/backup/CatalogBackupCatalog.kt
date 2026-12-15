@@ -34,6 +34,7 @@ import dev.pampa.mycloudgallery.core.model.AccountId
 import dev.pampa.mycloudgallery.core.model.FileStamp
 import dev.pampa.mycloudgallery.core.model.Location
 import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.core.model.SafetyStatus
 import dev.pampa.mycloudgallery.core.model.MediaTrait
 import dev.pampa.mycloudgallery.core.model.NasPath
 import dev.pampa.mycloudgallery.core.model.NasStamp
@@ -84,7 +85,19 @@ class CatalogBackupCatalog(
   override suspend fun safetyCounts(sources: BackupSources, outside: BackupSources): SafetyCounts {
     val chosen = catalogSources(sources)
     if (chosen.isEmpty()) return SafetyCounts.ZERO
-    val counts = catalog.safetyCounts(chosen, catalogSources(outside).filterIsInstanceTo(LinkedHashSet<CatalogSource.Folder>()))
+    return toSafetyCounts(catalog.safetyCounts(chosen, catalogSources(outside).filterIsInstanceTo(LinkedHashSet<CatalogSource.Folder>())))
+  }
+
+  /** Wave A3 (P0-2): le righe della pagina Backup in una passata del catalogo (`MediaCatalog.safetyCountsBySource`), non N+2 scansioni. */
+  override suspend fun safetyCountsBySource(rows: Collection<BackupSource>, chosenFolders: BackupSources): Map<BackupSource, SafetyCounts> {
+    if (rows.isEmpty()) return emptyMap()
+    val folders = catalogSources(chosenFolders).filterIsInstanceTo(LinkedHashSet<CatalogSource.Folder>())
+    val mapped = rows.associateWith { catalogSources(BackupSources(setOf(it))).single() }
+    val counts = catalog.safetyCountsBySource(mapped.values.toSet(), folders)
+    return rows.associateWith { row -> toSafetyCounts(counts[mapped.getValue(row)] ?: dev.pampa.mycloudgallery.core.database.CatalogSafetyCounts.ZERO) }
+  }
+
+  private fun toSafetyCounts(counts: dev.pampa.mycloudgallery.core.database.CatalogSafetyCounts): SafetyCounts {
     val problems = HashMap<BackupProblemCode, Int>()
     for ((code, n) in counts.problems) problemOf(code)?.let { problems.merge(it, n, Int::plus) }
     return SafetyCounts(counts.safe, counts.unverified, counts.onlyCommonCopy, counts.noNasCopy, counts.lost, problems)
@@ -143,6 +156,15 @@ class CatalogBackupCatalog(
 
   override suspend fun privateCopies(share: String, size: Long, quickHash: QuickHash?, limit: Int): List<NasCopyRef> =
     catalog.privateCopies(share, size, quickHash, limit).mapNotNull { it.toRef() }
+
+  /**
+   * Wave A3 (5.1): il censimento del primo backup a lotti (una query ogni 500 dimensioni). E' una stima per il riepilogo, non una decisione:
+   * collegare lo decide la rilettura completa (D8), come prima.
+   */
+  override suspend fun privateCopiesAmong(share: String, wanted: Collection<Pair<Long, QuickHash>>): Set<Pair<Long, QuickHash>> =
+    catalog.privateCopiesAmong(share, wanted)
+
+  override suspend fun safetyStatusOf(ids: Collection<MediaId>): Map<MediaId, SafetyStatus> = catalog.safetyStatusOf(ids)
 
   override suspend fun verifyCandidates(scope: VerifyScope, limit: Int): List<CopyToVerify> {
     val catalogScope = when (scope) {

@@ -9,7 +9,8 @@ import dev.pampa.mycloudgallery.core.library.index.FilteredTimelineView
  * Cantiere 5B (audit 4): due viste della timeline che differiscono **solo per i flag** delle celle (l'aggiornamento "solo flag" del
  * repository, [TimelineFlagPatch]). Per la griglia vuol dire che i layout dei quattro livelli (Anni, Mesi, Giorni, Comodo) restano validi:
  * stesse celle, nello stesso ordine, con gli stessi giorni, proporzioni e gruppi. Cambia solo cio' che la cella disegna (il segno "al
- * sicuro", il cuore, il badge di presenza).
+ * sicuro", il cuore, il badge di presenza). Wave A3: anche un indice ricostruito con la stessa geometria ([sameGeometry]: solo ThumbHash o
+ * riferimenti diversi) tiene i layout.
  */
 object TimelineFlagsOnly {
 
@@ -24,13 +25,33 @@ object TimelineFlagsOnly {
     if (previous.javaClass != next.javaClass || previous.filter != next.filter) return false
     val a = previous.snapshot as? ColumnarTimelineSnapshot ?: return false
     val b = next.snapshot as? ColumnarTimelineSnapshot ?: return false
-    if (!sharesAllButFlags(a, b)) return false
+    if (!sharesAllButFlags(a, b) && !sameGeometry(a, b)) return false
     if (previous is FilteredTimelineView && previous.filter == LibraryFilter.ALL) return true
     val size = previous.size
     if (size != next.size) return false
     for (v in 0 until size) if (previous.snapshotIndex(v) != next.snapshotIndex(v)) return false
     return true
   }
+
+  /**
+   * Wave A3 (P1-5): i due indici hanno la stessa **geometria** della griglia, anche se ricostruiti (array diversi con lo stesso contenuto):
+   * stesso numero di celle, stessi media nello stesso ordine, stessi giorni, proporzioni, luoghi (le intestazioni delle sezioni) e gruppi. Il
+   * motore dei layout legge solo questi; un indice nuovo per un ThumbHash arrivato o un riferimento cambiato (`_ID`, volume, MIME, chiave di
+   * contenuto), o per altri dati che la cella disegna (tipo, durata, sorgente, numero del gruppo), tiene i layout dei quattro livelli. Prima
+   * ogni ThumbHash scritto da META rifaceva tutti i layout. O(n) confronti di interi, solo quando gli array non sono gli stessi.
+   */
+  internal fun sameGeometry(a: ColumnarTimelineSnapshot, b: ColumnarTimelineSnapshot): Boolean =
+    a === b || (
+      a.size == b.size &&
+        same(a.idMsb, b.idMsb) && same(a.idLsb, b.idLsb) && same(a.localDay, b.localDay) && same(a.aspect, b.aspect) &&
+        same(a.place, b.place) && same(a.groupIndex, b.groupIndex) && same(a.groupMsb, b.groupMsb) && same(a.groupLsb, b.groupLsb)
+      )
+
+  private fun same(x: LongArray, y: LongArray): Boolean = x === y || x.contentEquals(y)
+
+  private fun same(x: IntArray, y: IntArray): Boolean = x === y || x.contentEquals(y)
+
+  private fun same(x: ShortArray, y: ShortArray): Boolean = x === y || x.contentEquals(y)
 
   /** I due indici hanno le stesse colonne (gli stessi array, non solo uguali) tranne, al piu', quella dei flag. */
   internal fun sharesAllButFlags(a: ColumnarTimelineSnapshot, b: ColumnarTimelineSnapshot): Boolean =

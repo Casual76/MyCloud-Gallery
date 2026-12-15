@@ -147,6 +147,27 @@ class MapControllerTest {
     assertThat(settings.lastCamera.value).isEqualTo(CameraSpot(other.center, 11.0))
   }
 
+  @Test
+  fun laCameraFermaNonCambiaLaPagina_maUnaCartaRicreataRiparteDaLi() = runTest {
+    val controller = controller(FakeMapPoints(rig.ready), InMemoryMapSettings(), network = MapNetwork.WIFI)
+    runCurrent()
+    val decided = controller.ui.value.initial
+    assertThat(decided).isInstanceOf(MapInitial.FitAll::class.java)
+    // Prima di ogni fermata la carta parte dal punto deciso.
+    assertThat(controller.startFrom(decided)).isSameInstanceAs(decided)
+    assertThat(controller.startFrom(null)).isNull()
+    val vp = viewport(GeoE6(43_000_000, 11_000_000), 9.0, world)
+    controller.onIdle(vp)
+    runCurrent()
+    // Wave A4: la fermata non passa da `ui` (nessuna richiesta nuova per la carta a ogni sosta) ...
+    assertThat(controller.ui.value.initial).isSameInstanceAs(decided)
+    // ... ma una carta ricreata (rotazione, E-MAP17) riparte dall'ultima camera ferma.
+    assertThat(controller.startFrom(controller.ui.value.initial)).isEqualTo(MapInitial.Saved(CameraSpot(vp.center, 9.0)))
+    val other = viewport(GeoE6(45_000_000, 9_000_000), 11.0, world)
+    controller.onIdle(other)
+    assertThat(controller.startFrom(decided)).isEqualTo(MapInitial.Saved(CameraSpot(other.center, 11.0)))
+  }
+
   // --- Bolle ----------------------------------------------------------------------------------------------------------------------
 
   @Test

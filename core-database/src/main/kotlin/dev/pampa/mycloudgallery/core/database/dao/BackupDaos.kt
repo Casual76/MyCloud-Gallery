@@ -23,6 +23,10 @@ import dev.pampa.mycloudgallery.core.database.entity.NasCopyRow
 import dev.pampa.mycloudgallery.core.database.entity.PendingTaskEntity
 import dev.pampa.mycloudgallery.core.database.entity.PhoneMediaRow
 import dev.pampa.mycloudgallery.core.database.entity.PhonePlaceRow
+import dev.pampa.mycloudgallery.core.database.entity.MediaCodeRow
+import dev.pampa.mycloudgallery.core.database.entity.SafetyPhonePlaceRow
+import dev.pampa.mycloudgallery.core.database.entity.SafetySourceRow
+import dev.pampa.mycloudgallery.core.database.entity.SizeHashRow
 import dev.pampa.mycloudgallery.core.database.entity.SimilarCandidateRow
 import dev.pampa.mycloudgallery.core.database.entity.StatusCount
 import dev.pampa.mycloudgallery.core.database.entity.VisualSignatureEntity
@@ -153,6 +157,10 @@ interface BackupProblemDao {
   @Query("SELECT * FROM backup_problem WHERE media_id = :mediaId")
   suspend fun get(mediaId: String): BackupProblemEntity?
 
+  /** Wave A3 (5.2): i problemi di [mediaIds] (al piu' 500) in una query. */
+  @Query("SELECT * FROM backup_problem WHERE media_id IN (:mediaIds)")
+  suspend fun ofMedia(mediaIds: List<String>): List<BackupProblemEntity>
+
   @Upsert
   suspend fun upsert(row: BackupProblemEntity)
 
@@ -238,6 +246,37 @@ interface BackupQueryDao {
   @RawQuery
   suspend fun total(query: SupportSQLiteQuery): Long
 
+  /**
+   * Wave A3 (P0-2): le righe della pagina Backup in una passata (`MediaCatalog.safetyCountsBySource`): i media propri con stato di sicurezza e
+   * sorgente. Prima una scansione completa per riga (fotocamera, screenshot, ogni cartella) e per conteggio.
+   */
+  @Query("SELECT media_id, safety, source FROM media WHERE owner_account = :account")
+  suspend fun ownSafetyRows(account: String): List<SafetySourceRow>
+
+  /** Wave A3: le posizioni del telefono dei media propri, con la condizione "viva" di `BackupQueries.actionableSource`. */
+  @Query(OWN_PHONE_PLACES_SQL)
+  suspend fun ownPhonePlaces(account: String): List<SafetyPhonePlaceRow>
+
+  /** Wave A3: i media caricati da questo telefono (`new_copy` del diario): fanno parte di "questo telefono li ha avuti" (D2). */
+  @Query("SELECT DISTINCT media_id FROM backup_item WHERE kind = 'new_copy' AND media_id IS NOT NULL")
+  suspend fun newCopyMediaIds(): List<String>
+
+  /** Wave A3: i problemi del backup (pochi: uno per media). */
+  @Query("SELECT media_id, code FROM backup_problem")
+  suspend fun problemCodes(): List<MediaCodeRow>
+
+  /** Wave A3 (5.1): stato di sicurezza (e sorgente) dei media [ids] (al piu' [BackupQueries.MAX_IDS]): il censimento del primo backup a lotti. */
+  @Query("SELECT media_id, safety, source FROM media WHERE media_id IN (:ids)")
+  suspend fun safetyOf(ids: List<String>): List<SafetySourceRow>
+
+  /**
+   * Wave A3 (5.1): le coppie (dimensione, impronta rapida) delle versioni con una copia **presente** nell'area privata [shareKey] del proprietario
+   * [account], fra le dimensioni [sizes] (al piu' [BackupQueries.MAX_IDS]): come [BackupQueries.privateCopies] per un lotto intero. Dall'indice
+   * (`size`, `quick_hash`) di `media_version`; l'impronta si confronta in memoria.
+   */
+  @Query(PRIVATE_SIZE_HASHES_SQL)
+  suspend fun privateSizeHashes(account: String, shareKey: String, sizes: List<Long>): List<SizeHashRow>
+
   /** Le share con area privata dell'account (di norma una: `LocalDeviceProfile.privateShare`). */
   /**
    * P14 (P9, `FreeSpaceCatalog.phoneMedia`): i media con una copia **presente** sul telefono (presenza derivata `phone_only` o
@@ -283,6 +322,22 @@ interface BackupQueryDao {
         "FROM media_location l JOIN media_store_cursor c ON c.volume = l.volume AND c.ms_version = l.media_store_version " +
         "WHERE l.version_id = :versionId AND l.location_type = 'phone' AND l.state = 'present' AND l.media_store_id IS NOT NULL " +
         "ORDER BY l.location_id LIMIT 1"
+
+    /**
+     * Wave A3 (P0-2): ogni posizione del telefono (ogni versione, ogni stato) dei media propri; `live` e' la condizione di
+     * `BackupQueries.actionableSource` (versione da proteggere, presente, `_ID` valido per la versione attuale del MediaStore).
+     */
+    const val PRIVATE_SIZE_HASHES_SQL: String =
+      "SELECT DISTINCT v.size AS size, v.quick_hash AS quick_hash FROM media_version v CROSS JOIN media_location l ON l.version_id = v.version_id " +
+        "WHERE v.size IN (:sizes) AND +l.location_type = 'nas' AND +l.state = 'present' AND +l.account_id = :account AND +l.share_key = :shareKey " +
+        "AND EXISTS (SELECT 1 FROM nas_share s WHERE s.account_id = l.account_id AND s.share_key = l.share_key AND s.area = 'private')"
+
+    const val OWN_PHONE_PLACES_SQL: String =
+      "SELECT v.media_id AS media_id, l.volume AS volume, l.relative_path AS relative_path, " +
+        "((v.version_id = m.current_version_id OR v.kind = 'original') AND l.state = 'present' AND l.media_store_id IS NOT NULL " +
+        "AND EXISTS (SELECT 1 FROM media_store_cursor c WHERE c.volume = l.volume AND c.ms_version = l.media_store_version)) AS live " +
+        "FROM media m JOIN media_version v ON v.media_id = m.media_id JOIN media_location l ON l.version_id = v.version_id " +
+        "WHERE m.owner_account = :account AND l.location_type = 'phone'"
   }
 }
 
@@ -348,11 +403,19 @@ interface SimilarDao {
     const val SECOND_SQL: String =
       "SELECT $COLUMNS $FROM WHERE m.sort_time >= :fromMs AND m.sort_time < :toMs AND $ELIGIBLE ORDER BY m.sort_time, m.media_id"
 
+    /**
+     * Wave A3 (P1-4): i candidati senza firma con un compagno, contati **per secondo e tipo** (`GROUP BY` con `HAVING COUNT(*) > 1`) in un
+     * passaggio, invece di una sottoquery correlata per riga: il costo non cresce con le raffiche nello stesso secondo (100 mila media, 8 per
+     * secondo: 102 ms contro 225 su SQLite 3.45; un compagno ogni 50: 109 contro 71). Uguale a [HAS_PEER] per le ore di scatto dal 1970 in
+     * poi; prima (`sort_time` negativo) il secondo e' quello della divisione intera, come per le pagine di [RUNS_SQL]. E' una stima del
+     * lavoro che resta, non una decisione.
+     */
     const val UNSIGNED_COUNT_SQL: String =
-      "SELECT COUNT(*) FROM media m JOIN version_metadata md ON md.version_id = m.current_version_id " +
+      "SELECT COALESCE(SUM(unsigned), 0) FROM (SELECT SUM(s.version_id IS NULL) AS unsigned " +
+        "FROM media m JOIN version_metadata md ON md.version_id = m.current_version_id " +
         "LEFT JOIN media_group g ON g.group_id = m.group_id " +
         "LEFT JOIN visual_signature s ON s.version_id = m.current_version_id AND s.algorithm = :algorithm " +
-        "WHERE s.version_id IS NULL AND $ELIGIBLE AND $HAS_PEER"
+        "WHERE $ELIGIBLE GROUP BY (m.sort_time / 1000), (m.kind = 'video') HAVING COUNT(*) > 1)"
   }
 }
 

@@ -153,6 +153,11 @@ class AppGraph(
    * `ReadOnly` o `Stopped` ogni cancello di scrittura e' fermo ([NasInputs.releaseWritesStopped]). Null nei test che non lo provano: nessun effetto.
    */
   val release: dev.pampa.mycloudgallery.release.ReleaseGraph? = null,
+  /**
+   * Wave A3 (P1-6): dove girano i DataStore del grafo (lettura del file, scritture serializzate). In produzione lo stesso lavoro di [scope] (la vita del processo) ma su
+   * `Dispatchers.IO`: prima letture e scritture dei file occupavano i thread di calcolo di [scope] all'avvio. Nei test, di solito, [scope] stesso.
+   */
+  storageScope: CoroutineScope = scope,
 ) {
 
   /** Chi scrive nell'anello della Diagnostica: lavori, sessione NAS, backup, VPN (solo codici e numeri). */
@@ -245,17 +250,17 @@ class AppGraph(
   val facesKeys: dev.pampa.mycloudgallery.core.security.faces.FacesKeys get() = platform.facesKeys
 
   // --- Archivi locali (DataStore e file in noBackupFilesDir: fuori da backup e trasferimenti) ---------------------
-  val accountStore = DataStoreNasAccountStore(SetupDataStores.account(context, scope))
+  val accountStore = DataStoreNasAccountStore(SetupDataStores.account(context, storageScope))
   val account: StateFlow<NasAccount?> = accountStore.observe().stateIn(scope, SharingStarted.Eagerly, null)
   val onboardingStore = DataStoreOnboardingStateStore(
-    dataStore = SetupDataStores.onboarding(context, scope),
+    dataStore = SetupDataStores.onboarding(context, storageScope),
     scope = scope,
     deviceKeyPresent = { platform.deviceKeys.hasDeviceKey() },
   )
-  val homeStore = DataStoreHomeFingerprintStore.create(context, scope)
-  val vpnConfigStore = DataStoreVpnControlConfigStore.create(context, scope)
-  val ruleSettings = DataStoreRuleSettingsStore(preferences(context, scope, RULES_FILE))
-  val trafficLedger = DataStoreTrafficLedger(preferences(context, scope, TRAFFIC_FILE))
+  val homeStore = DataStoreHomeFingerprintStore.create(context, storageScope)
+  val vpnConfigStore = DataStoreVpnControlConfigStore.create(context, storageScope)
+  val ruleSettings = DataStoreRuleSettingsStore(preferences(context, storageScope, RULES_FILE))
+  val trafficLedger = DataStoreTrafficLedger(preferences(context, storageScope, TRAFFIC_FILE))
   val heartbeat = HeartbeatStore(File(noBackup, HEARTBEAT_FILE))
 
   /** D13: dove stanno i ritagli del soggetto e la loro sorgente del backup (la recinzione esiste solo in debug). */
@@ -266,7 +271,7 @@ class AppGraph(
    * sono quelle del passo 6 dell'onboarding (fotocamera e screenshot, come le ha scelte); l'azzeramento le cancella.
    */
   val backupSettingsStorage = DataStoreBackupSettingsStorage(
-    dataStore = preferences(context, scope, BACKUP_FILE),
+    dataStore = preferences(context, storageScope, BACKUP_FILE),
     // Fase 6 (P13, D47): con almeno una scelta anche la cartella dei ritagli (in debug con un account di prova, quella recintata di D13).
     initialSources = combine(onboardingStore.state.filterIsInstance<StoreState.Ready>(), account) { state, nasAccount ->
       val choices = state.snapshot.choices
@@ -287,7 +292,7 @@ class AppGraph(
   // --- Sessione NAS (P1) --------------------------------------------------------------------------------------
   val credentials: AppCredentialStore = platform.credentials
   val credentialSource: NasCredentialSource = VaultNasCredentialSource { slot -> credentials.load(slot) }
-  val breakers = AuthBreakerRegistry(DataStoreBreakerStore.create(context, scope), scope, platform.deviceNow)
+  val breakers = AuthBreakerRegistry(DataStoreBreakerStore.create(context, storageScope), scope, platform.deviceNow)
   val session: SmbNasSessionManager = SmbNasSessionManager(
     // Fase 10 (P13, E-REL6): una versione fermata dal manifest non apre nessuna sessione (come senza account: nessun socket, nessun traffico).
     account = { if (release?.stopped == true) null else account.value },

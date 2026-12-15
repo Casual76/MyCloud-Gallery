@@ -52,18 +52,15 @@ interface TimelineIndexDao {
   suspend fun hiddenRows(): List<IndexRow>
 
   /** Quanti membri visibili ha ogni gruppo (il numero sulla copertina). */
-  @Query(
-    "SELECT m.group_id AS group_id, COUNT(*) AS size $FROM " +
-      "WHERE m.group_id IS NOT NULL AND m.presence != 'none' AND COALESCE(p.hidden, 0) = 0 GROUP BY m.group_id",
-  )
+  @Query(GROUP_SIZES_SQL)
   suspend fun groupSizes(): List<GroupSizeRow>
 
   /**
    * Le copie sul telefono **leggibili adesso** dei media [ids] (al massimo [MAX_IDS]): presenti, con un
    * `_ID` in cache letto con la versione attuale del MediaStore di quel volume (`media_store_cursor`).
    * Un `_ID` di un'altra versione puo' essere di un altro file (E-P22): finche' la scansione non lo
-   * rilegge, il media non ha riferimento e la griglia mostra il segnaposto. Per ogni media prima le copie
-   * della versione corrente.
+   * rilegge, il media non ha riferimento e la griglia mostra il segnaposto. Nessun ordine in SQL (Wave A3): la copia per
+   * media (prima la versione corrente, poi la posizione piu' vecchia) la sceglie `PhoneRefRow.preferred`.
    *
    * P11: `+l.state` (il `+` toglie la colonna dalla scelta degli indici). Senza statistiche (sul telefono nessuno
    * esegue `ANALYZE`) SQLite partiva da `media_location` con l'indice `(state, absent_since)`, cioe' da **tutte** le
@@ -83,7 +80,7 @@ interface TimelineIndexDao {
   suspend fun nasRefs(ids: List<String>): List<NasRefRow>
 
   /** Il numero di sequenza dei cambiamenti dell'ultima transazione del catalogo (0 se non ce ne sono state). */
-  @Query("SELECT COALESCE((SELECT value FROM catalog_meta WHERE `key` = '$CHANGE_SEQ'), 0)")
+  @Query(CHANGE_SEQ_SQL)
   suspend fun changeSeq(): Long
 
   companion object {
@@ -92,15 +89,18 @@ interface TimelineIndexDao {
 
     const val CHANGE_SEQ: String = "change_seq"
 
+    /** Testo di [changeSeq]: pubblico per la lettura dell'indice in una transazione di sola lettura (`CatalogTimelineSource`). */
+    const val CHANGE_SEQ_SQL: String = "SELECT COALESCE((SELECT value FROM catalog_meta WHERE `key` = '$CHANGE_SEQ'), 0)"
+
     /** Testo della query di [phoneRefs]: pubblico per il test che ne controlla il piano (P11). */
     const val PHONE_REFS_SQL: String =
-      "SELECT m.media_id AS media_id, l.volume AS volume, l.media_store_id AS media_store_id, md.mime_type AS mime_type " +
+      "SELECT m.media_id AS media_id, l.volume AS volume, l.media_store_id AS media_store_id, md.mime_type AS mime_type, " +
+      "l.location_id AS location_id, (v.version_id = m.current_version_id) AS is_current " +
       "FROM media m JOIN media_version v ON v.media_id = m.media_id " +
       "JOIN media_location l ON l.version_id = v.version_id " +
       "JOIN media_store_cursor c ON c.volume = l.volume AND c.ms_version = l.media_store_version " +
       "LEFT JOIN version_metadata md ON md.version_id = v.version_id " +
-      "WHERE m.media_id IN (:ids) AND l.location_type = 'phone' AND +l.state = 'present' AND l.media_store_id IS NOT NULL " +
-      "ORDER BY m.media_id, CASE WHEN v.version_id = m.current_version_id THEN 0 ELSE 1 END, l.location_id"
+      "WHERE m.media_id IN (:ids) AND l.location_type = 'phone' AND +l.state = 'present' AND l.media_store_id IS NOT NULL"
 
     /** Testo della query di [nasRefs]: pubblico per il test che ne controlla il piano (v3). */
     const val NAS_REFS_SQL: String =
@@ -125,6 +125,11 @@ interface TimelineIndexDao {
 
     /** Testo della query dell'indice: pubblico per il test che ne controlla il piano di esecuzione. */
     const val INDEX_SQL: String = "SELECT $COLUMNS $FROM WHERE $INDEXED ORDER BY m.sort_time DESC, m.media_id DESC"
+
+    /** Testo di [groupSizes] (colonne `group_id`, `size`): pubblico per la lettura dell'indice in sola lettura (`CatalogTimelineSource`). */
+    const val GROUP_SIZES_SQL: String =
+      "SELECT m.group_id AS group_id, COUNT(*) AS size $FROM " +
+        "WHERE m.group_id IS NOT NULL AND m.presence != 'none' AND COALESCE(p.hidden, 0) = 0 GROUP BY m.group_id"
   }
 }
 
@@ -151,6 +156,10 @@ interface CatalogMetaDao {
   /** Pacchetto F: le righe con la chiave in `[from, until)` (un prefisso, senza `LIKE`: le chiavi possono contenere `%` e `_`). */
   @Query("SELECT * FROM catalog_meta WHERE `key` >= :from AND `key` < :until ORDER BY `key`")
   suspend fun range(from: String, until: String): List<CatalogMetaEntity>
+
+  /** Wave A3 (P0-3): i valori delle chiavi [keys] che ci sono (al massimo 500 per volta, sotto il limite delle variabili di SQLite). */
+  @Query("SELECT * FROM catalog_meta WHERE `key` IN (:keys)")
+  suspend fun getAll(keys: List<String>): List<CatalogMetaEntity>
 
   @Query("DELETE FROM catalog_meta WHERE `key` = :key")
   suspend fun delete(key: String)

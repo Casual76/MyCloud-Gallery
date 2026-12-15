@@ -58,7 +58,16 @@ private class GridChromeContent(private val grid: MediaGridState) : GalleryChrom
 
   override val chromeOriginInWindow: Offset get() = grid.originInWindow
 
-  override val chromeContentVersion: Any? get() = grid.view
+  /**
+   * GS-5 (P1, revisione Wave A): la vista **mostrata**, non quella chiesta. `rowsUnder` e `contentUnder` leggono il layout sullo schermo e i
+   * ThumbHash di [MediaGridState.shownView], che restano sulla vista di prima finche' la nuova si impagina: con [MediaGridState.view] la versione
+   * cambiava prima del contenuto e la scelta da capo si faceva sulle righe vecchie. Con `shownView` la versione cambia insieme al contenuto che
+   * la chrome campiona.
+   */
+  override val chromeContentVersion: Any? get() = grid.shownView
+
+  /** Wave A1: mentre la griglia si muove la chrome adattiva tiene la scelta finche' regge la soglia (`rememberAdaptiveChromeStyle`). */
+  override fun chromeContentMoving(): Boolean = grid.inMotion
 }
 
 /** L'adattatore della griglia, uno per griglia (le chiavi dello stile adattivo devono restare stabili). */

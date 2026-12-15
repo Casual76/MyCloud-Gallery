@@ -84,6 +84,7 @@ import dev.pampa.mycloudgallery.feature.settings.SettingsGraphRoute
 import dev.pampa.mycloudgallery.feature.settings.SettingsNetworkRoute
 import dev.pampa.mycloudgallery.feature.settings.SettingsPasswordRoute
 import dev.pampa.mycloudgallery.feature.settings.settingsGraph
+import dev.pampa.mycloudgallery.core.designsystem.theme.LocalGalleryEngineSettings
 import dev.pampa.mycloudgallery.feature.widget.ui.GalleryWidgetShowcase
 import dev.pampa.mycloudgallery.feature.update.ui.openUpdates
 import dev.pampa.mycloudgallery.feature.update.ui.updatesGraph
@@ -404,8 +405,8 @@ private fun AppNavGraph(destination: RootDestination, nav: NavHostController, st
             openMap = if (mapHost != null) ({ nav.openMapSettings() }) else null,
             // Pacchetto U (12/11/2026): Impostazioni -> Aggiornamenti (sezione "Avanzate"), la pagina di feature-update.
             openUpdates = { nav.openUpdates() },
-            // Fase 2 (Blocco 2E): vetrina in-app del widget (Glance/engine-widget confinati in :feature-widget).
-            widgetShowcase = { GalleryWidgetShowcase() },
+            // Fase 2 (Blocco 2E): vetrina in-app del widget (Glance/engine-widget confinati in :feature-widget), col tema scelto dall'utente.
+            widgetShowcase = { GalleryWidgetShowcase(settings = LocalGalleryEngineSettings.current) },
           )
           // Pacchetto U: la pagina Aggiornamenti (canale, controllo, scaricamento, installazione).
           updatesGraph(nav = nav)
@@ -590,6 +591,11 @@ private fun MainDestination(
   // H4: la ricerca e' la barra che nasce dal cerchio accanto alla pillola, aperta sopra la scheda [tab] con la Libreria dietro (Indietro la chiude e torna
   // li'). Il cablaggio (aperta, fuoco, che cosa sa il motore) e' in MainSearch, provato da RicercaCablaggioTest (CS-18).
   val mainSearch = rememberMainSearch(searchController)
+  // Wave A4: sospende gli esempi di ricerca mentre la griglia Libreria e' in movimento.
+  LaunchedEffect(searchController, state) {
+    snapshotFlow { state.grid.inMotion }
+      .collect { busy -> searchController.onInteraction(busy) }
+  }
   val search = remember(searchSource, searchController, searchHost, searchActions, mainSearch) {
     ScaffoldSearch(
       source = searchSource,

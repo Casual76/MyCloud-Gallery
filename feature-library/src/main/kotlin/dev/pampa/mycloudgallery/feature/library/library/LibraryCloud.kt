@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -99,6 +100,7 @@ import dev.pampa.mycloudgallery.core.designsystem.icons.KeyboardArrowRight
 import dev.pampa.mycloudgallery.core.designsystem.icons.MonitorHeart
 import dev.pampa.mycloudgallery.core.designsystem.icons.Timer
 import dev.pampa.mycloudgallery.core.designsystem.icons.VpnLock
+import kotlinx.coroutines.flow.StateFlow
 
 // La nuvola di stato della Libreria (B2 della beta, lista dell'utente del 31/10): le tre voci che stavano in fondo alla griglia (la
 // rete, il NAS, il backup) diventano **una nuvola** nella capsula dei comandi in alto a destra, con tanti stati quanti ne servono
@@ -338,8 +340,9 @@ internal fun LibraryCloudButton(
   network: LibraryNetworkStatus?,
   nas: State<LibraryNasStatus>,
   backup: State<LibraryBackupStatus>,
-  analysis: State<LibraryAnalysisStatus> = remember { mutableStateOf(LibraryAnalysisStatus.Idle) },
-  indexSync: State<LibraryIndexSync> = remember { mutableStateOf(LibraryIndexSync.NotApplicable) },
+  /** Wave A1: raccolti solo a pop-up aperto (la nuvola e la sua descrizione non li dicono). Null: non ci sono. */
+  analysis: StateFlow<LibraryAnalysisStatus>? = null,
+  indexSync: StateFlow<LibraryIndexSync>? = null,
   lastSync: State<Long?>,
   commands: LibraryCommands,
   actions: LibraryCloudActions,
@@ -368,8 +371,8 @@ internal fun LibraryCloudButton(
         commands = commands,
         actions = actions,
         close = close,
-        analysis = analysis.value,
-        indexSync = indexSync.value,
+        analysis = analysis?.collectAsState()?.value ?: LibraryAnalysisStatus.Idle,
+        indexSync = indexSync?.collectAsState()?.value ?: LibraryIndexSync.NotApplicable,
       )
     }
   }

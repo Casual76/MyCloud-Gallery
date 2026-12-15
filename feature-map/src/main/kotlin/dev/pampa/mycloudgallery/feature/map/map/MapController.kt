@@ -99,6 +99,10 @@ class MapController(
   @Volatile
   private var lastLevel: Int = -1
 
+  /** Wave A4: l'ultima camera ferma, **fuori** da [ui]. Una mappa ricreata riparte da qui ([startFrom]); salvarla a ogni fermata non rifa' piu' tutta la pagina. */
+  @Volatile
+  private var resumeSpot: CameraSpot? = null
+
   private var saveJob: Job? = null
 
   private val hasRegions: StateFlow<Boolean> = regions.regions.map { it.isNotEmpty() }.stateIn(scope, SharingStarted.Eagerly, regions.regions.value.isNotEmpty())
@@ -194,14 +198,24 @@ class MapController(
   override fun onIdle(viewport: MapViewport) {
     lastLevel = GeoGrid.levelFor(viewport.zoom, BubbleEngine.CELL_DP)
     lastIdle = viewport
-    // Una mappa ricreata (rotazione, E-MAP17) riparte da dove l'utente l'ha lasciata, non dal punto di partenza della prima volta.
-    initial.value = MapInitial.Saved(CameraSpot(viewport.center, viewport.zoom.coerceIn(0.0, CameraSpot.MAX_ZOOM)))
+    // Una mappa ricreata (rotazione, E-MAP17) riparte da dove l'utente l'ha lasciata ([startFrom]), non dal punto di partenza della prima volta. Wave A4: non in [ui], che
+    // altrimenti cambierebbe (e ricomporrebbe la pagina con una richiesta nuova) a ogni fermata della camera.
+    resumeSpot = CameraSpot(viewport.center, viewport.zoom.coerceIn(0.0, CameraSpot.MAX_ZOOM))
     pending.value = viewport
     saveJob?.cancel()
     saveJob = scope.launch {
       delay(saveCalmMs)
       settings.saveCamera(CameraSpot(viewport.center, viewport.zoom.coerceIn(0.0, CameraSpot.MAX_ZOOM)))
     }
+  }
+
+  /**
+   * Da dove parte una carta che nasce adesso: [decided] (il punto di partenza di [MapUi.initial]) finche' la camera non si e' mai fermata, poi l'ultima camera ferma
+   * (E-MAP17). Null finche' la camera non e' decisa: mai una carta in un posto sbagliato. Si legge una volta, quando la carta nasce (non e' reattivo apposta).
+   */
+  fun startFrom(decided: MapInitial?): MapInitial? {
+    if (decided == null) return null
+    return resumeSpot?.let { MapInitial.Saved(it) } ?: decided
   }
 
   /** Cosa fa il tocco su [bubble] (D28): avvicinarsi o aprire la griglia della zona. */

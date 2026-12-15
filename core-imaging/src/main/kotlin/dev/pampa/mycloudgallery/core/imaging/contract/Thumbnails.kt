@@ -102,6 +102,19 @@ interface ThumbnailLoader {
   fun peek(key: ThumbKey): ImageBitmap?
 
   /**
+   * Restituisce la migliore miniatura gia' in memoria fra gli altri bucket di [key] (ordine [ThumbBucket.fallbacksOf]) in
+   * una sola acquisizione di lock. Usata dalla griglia per non ripetere 4-5 lock per cella durante lo scorrimento.
+   */
+  fun peekFallback(key: ThumbKey): ImageBitmap? =
+    ThumbBucket.fallbacksOf(key.bucket).firstNotNullOfOrNull { peek(key.copy(bucket = it)) }
+
+  /**
+   * Mette in pausa o riprende il caricamento di nuove miniature per conto di un proprietario (es. il Viewer a schermo intero
+   * mette in pausa le richieste della griglia nascosta finche' e' a riposo). Di serie non fa niente.
+   */
+  fun setPaused(owner: String, paused: Boolean) {}
+
+  /**
    * Avvio istantaneo (28/10): vero se la cella di [key] ha gia' la sua risposta, cioe' la miniatura in memoria oppure un tentativo finito senza
    * (la cella resta sul segnaposto finche' non riprova). Non conta come lettura della cache. Di serie: la miniatura c'e'.
    */
@@ -211,6 +224,21 @@ sealed interface ThumbResult {
  */
 interface PlaceholderCache {
   fun image(h: ThumbHash): ImageBitmap
+
+  /**
+   * Lettura non bloccante dalla sola cache RAM: mai decodificare IDCT sul thread principale in composizione.
+   * Per i finti di test ([threadSafe] == false) ricade su [image] per mantenere compatibilita'.
+   */
+  fun peek(h: ThumbHash): ImageBitmap? = if (threadSafe) null else image(h)
+
+  /**
+   * Stato osservabile per il segnaposto di [h]: null finche' la decodifica off-main non termina, poi l'[ImageBitmap].
+   * Di serie null (le celle usano [peek] + tinta media istantanea).
+   */
+  fun state(h: ThumbHash): State<ImageBitmap?>? = null
+
+  /** Accoda la decodifica off-main deduplicata di [h] senza bloccare il chiamante. */
+  fun request(h: ThumbHash) {}
 
   /**
    * Vero se [image] si puo' chiamare anche da un thread di lavoro: la griglia allora decodifica in anticipo, fuori dal

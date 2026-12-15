@@ -13,7 +13,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
-import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagAction
 import dev.pampa.mycloudgallery.core.common.diagnostics.DiagSection
@@ -55,11 +54,7 @@ fun DiagnosticsSectionScreen(
       item { ConnectionTestPanel(state.connectionTest, onRunTest) }
     }
     if (items.isNotEmpty()) {
-      item {
-        FluidListGroup {
-          DiagItemRows(items, actions, onAction)
-        }
-      }
+      diagItemGroups(items, key = "diag:${section.name}", actions = actions, onAction = onAction)
     } else if (section != DiagSection.CONNECTION_TEST) {
       item {
         // CS-17 (fase I): la forma comune dello stato vuoto; la frase dietro la «i».

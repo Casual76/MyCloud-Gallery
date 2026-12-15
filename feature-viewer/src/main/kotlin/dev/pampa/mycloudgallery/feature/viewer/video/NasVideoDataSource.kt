@@ -24,6 +24,8 @@ import dev.pampa.mycloudgallery.core.nas.contract.NasResult
 import dev.pampa.mycloudgallery.core.nas.contract.Purpose
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -78,6 +80,21 @@ class NasVideoSource(
    * ([Media3ViewerPlayer]); si puo' chiamare da qualunque thread, anche piu' volte.
    */
   fun releaseIdle() = handles.releaseAll()
+
+  /**
+   * Wave A2 (P1-4): come [releaseIdle], ma le chiusure (una `CLOSE` SMB per apertura, sulla rete) vanno su [closeOn]: il lettore lo chiama dal
+   * thread principale a ogni cambio o fermo del video. Le aperture escono dal parcheggio subito (nessun video le riprende, un caricamento che si chiude
+   * dopo non parcheggia piu'); solo la chiusura vera aspetta [closeOn].
+   */
+  fun releaseIdle(closeOn: Executor) {
+    val detached = handles.detachAll()
+    if (detached.isEmpty()) return
+    try {
+      closeOn.execute { detached.forEach(NasVideoHandle::close) }
+    } catch (_: RejectedExecutionException) {
+      detached.forEach(NasVideoHandle::close)
+    }
+  }
 
   /**
    * Puo' partire? Si ferma qui, prima di aprire il NAS, se la rete di adesso non lo permette: D-15, prima il percorso (VPN spenta fuori casa,

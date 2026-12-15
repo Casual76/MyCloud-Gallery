@@ -71,6 +71,8 @@ internal class WorldCells(private val world: PeopleWorld) : PeopleCells {
   override suspend fun cellsWith(keys: Collection<ContentKey>): Map<ContentKey, Set<MediaId>> = keys.associateWith { world.mediaOf(it) }
 
   override suspend fun keysOf(media: MediaId): Set<ContentKey> = world.keysOf(media)
+
+  override suspend fun catalogVersion(): Long = world.media.hashCode().toLong()
 }
 
 /** Scrive nell'archivio i corpi dei volti e l'istantanea del raggruppamento di un mondo (come farebbero il calcolo e il custode). */

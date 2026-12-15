@@ -140,7 +140,8 @@ class CatalogAlbums(
     scope.launch { store.effectiveEntries.collect { reconcile(emptySet()) } }
     // La Libreria cambia (un nascosto, un media nuovo o sparito): conteggi e copertine si ricalcolano.
     // Una scansione fa cambiare l'istantanea mille volte: l'elenco si ricalcola al piu' una volta ogni [REFRESH_GAP_MS].
-    scope.launch { visible.snapshot.collect { refresh().also { delay(REFRESH_GAP_MS) } } }
+    // Wave A4 (Audit P4 4.2): da qui la revisione cambia solo se l'elenco e' cambiato davvero (il contenuto di un album segue gia' l'istantanea da se').
+    scope.launch { visible.snapshot.collect { refresh(force = false).also { delay(REFRESH_GAP_MS) } } }
     shared?.let { scope.launch { it.visible.collect { refresh().also { delay(REFRESH_GAP_MS) } } } }
   }
 
@@ -184,7 +185,7 @@ class CatalogAlbums(
    * Ricalcola l'elenco dalle tabelle e dallo stato: dopo ogni modifica, ogni cambiamento di Libreria e ogni novita' degli album condivisi. Wave 2C: su
    * [compute], anche quando lo chiede una modifica fatta dalla schermata.
    */
-  private suspend fun refresh() = withContext(compute) {
+  private suspend fun refresh(force: Boolean = true) = withContext(compute) {
     refreshLock.withLock {
       // Gli smart in attesa all'inizio di questo giro: solo questi si possono togliere (uno annunciato mentre si legge non era ancora nelle tabelle).
       val waitingBefore = awaiting.value
@@ -192,8 +193,12 @@ class CatalogAlbums(
       val states = statesById(entries)
       val sort = AlbumListSort.fromCode(albums.listSort(entries))
       val list = reader.personal(states, family.me()) + shared?.visible?.value.orEmpty()
-      mutableAll.value = AlbumList(sorted(list, sort, states), sort)
-      revision.value = revision.value + 1
+      val next = AlbumList(sorted(list, sort, states), sort)
+      val changed = next != mutableAll.value
+      mutableAll.value = next
+      // Wave A4 (Audit P4 4.2): un giro per un cambio di Libreria che non cambia l'elenco non fa ricostruire ogni pagina d'album aperta ([content] segue gia'
+      // l'istantanea); una modifica ([force]) la fa sempre (righe, ordine o suggerimenti possono cambiare senza cambiare l'elenco).
+      if (force || changed) revision.value = revision.value + 1
       loaded.value = true
       // Uno smart eliminato (o mai arrivato) non resta "in attesa del primo calcolo" per sempre. Non uno che `create` sta ancora scrivendo nelle tabelle: questo giro puo'
       // essere partito dopo il suo segno e prima della proiezione, e non lo vede ancora (`creating` si svuota solo sotto questo stesso lucchetto: o il giro finisce
@@ -418,7 +423,7 @@ class CatalogAlbums(
   }
 
   private companion object {
-    const val REFRESH_GAP_MS: Long = 150
+    const val REFRESH_GAP_MS: Long = 800
 
     /** L'ordine "Nome": minuscolo, senza accenti. */
     fun fold(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase(Locale.ITALIAN)

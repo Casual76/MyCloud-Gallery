@@ -404,7 +404,10 @@ internal fun LibraryFooter(state: LibraryTabState, phone: LibraryPhoneStatus) {
 
 /** Se [LibraryNotices] mostra qualcosa: serve a chi misura la loro altezza per sapere quando e' tornata a zero. */
 internal fun hasNotices(phone: LibraryPhoneStatus, notice: ActionNotice?, share: LibraryShare = LibraryShare.Idle): Boolean =
-  phone.access == MediaAccess.PARTIAL || phone.pendingLocation > 0 || notice != null || share is LibraryShare.Preparing
+  phoneHasNotices(phone) || notice != null || share is LibraryShare.Preparing
+
+/** La parte di [hasNotices] che viene dal telefono: la Libreria la deriva da sola, senza ricomporre a ogni passo della lettura. */
+internal fun phoneHasNotices(phone: LibraryPhoneStatus): Boolean = phone.access == MediaAccess.PARTIAL || phone.pendingLocation > 0
 
 /**
  * Gli avvisi sotto la barra: accesso parziale (E-P1), foto in attesa del permesso della posizione (E-P21) e, in cima, l'azione
@@ -634,20 +637,16 @@ internal fun requestPhoneDelete(state: LibraryTabState, openSheet: () -> Unit) {
  */
 @Composable
 internal fun LibraryDeleteSheet(visible: Boolean, state: LibraryTabState, onDismiss: () -> Unit) {
-  val grid = state.grid
-  val selected by grid.selection.selected.collectAsState()
+  // Wave A1: il foglio sta sempre alla radice della Libreria, e ogni tocco in selezione cambia la selezione. Mai aperto non compone niente; chiuso
+  // non la legge ne' la scorre (`onPhone`, i flag dell'indice): tiene i fatti dell'ultima apertura, cosi' il testo non cambia mentre esce.
+  val facts = rememberFactsWhileVisible(visible) { deleteFactsNow(state) } ?: return
   var scope by remember { mutableStateOf(GalleryDeleteScope.PhoneOnly) }
   // GA-8: il foglio conta e tocca solo i media che hanno una copia sul telefono; gli altri, solo sul NAS, restano dove sono e lo dice.
-  val onPhone = remember(selected) { state.commands.onPhone(selected.ids) }
-  val nasLeft = selected.size - onPhone.size
-  // D-B1: la vista e' una chiave, come per i preferiti: un media che diventa "al sicuro" a foglio aperto cambia l'avviso.
-  val view = grid.view
-  val unsafe = remember(onPhone, view) { grid.unsafeAmong(onPhone) }
-  // K4: con dei video nella selezione il titolo non dice "foto" ma "elementi" (e il dettaglio parla al maschile). Si conta solo a foglio aperto, per
-  // non aggiungere un giro sulla selezione a ogni tocco in selezione; a foglio che si chiude resta l'ultima risposta, cosi' il titolo non cambia mentre esce.
-  val lastHasVideo = remember { booleanArrayOf(false) }
-  if (visible) lastHasVideo[0] = remember(onPhone, view) { grid.hasVideoAmong(onPhone) }
-  val hasVideo = lastHasVideo[0]
+  val onPhone = facts.onPhone
+  val nasLeft = facts.nasLeft
+  val unsafe = facts.unsafe
+  // K4: con dei video nella selezione il titolo non dice "foto" ma "elementi" (e il dettaglio parla al maschile).
+  val hasVideo = facts.hasVideo
   val phoneDetail = deletePhoneDetail(total = onPhone.size, unsafe = unsafe, items = hasVideo)
   val nasLeftDetail = if (nasLeft > 0) pluralStringResource(R.plurals.library_delete_nas_left, nasLeft, GalleryNumbers.format(nasLeft)) else null
   GalleryDeleteSheet(
@@ -673,6 +672,54 @@ internal fun LibraryDeleteSheet(visible: Boolean, state: LibraryTabState, onDism
     scopes = listOf(GalleryDeleteScope.PhoneOnly),
     title = if (hasVideo) deleteItemsTitle(onPhone.size.coerceAtLeast(1)) else null,
   )
+}
+
+/** Cio' che il foglio "Elimina dal telefono" dice e tocca, letto dalla selezione a foglio aperto. */
+internal class DeleteSheetFacts(val onPhone: Set<MediaId>, val nasLeft: Int, val unsafe: Int, val hasVideo: Boolean)
+
+/** Cio' che il foglio "Nascondi" dei gruppi dice e tocca, letto dalla selezione a foglio aperto. */
+internal class HideSheetFacts(val ids: Set<MediaId>, val total: Int)
+
+/**
+ * Wave A1: i fatti di un foglio che sta sempre in composizione ma si apre di rado. Null finche' il foglio non si e' mai aperto (chi chiama non
+ * compone niente). A foglio aperto [read] gira, e con lui le sue letture della selezione e della vista; a foglio chiuso non gira (le sue
+ * raccolte si fermano) e resta l'ultima risposta, per l'uscita animata e per la prossima apertura, che rilegge.
+ */
+@Composable
+internal fun <T : Any> rememberFactsWhileVisible(visible: Boolean, read: @Composable () -> T): T? {
+  val last = remember { arrayOfNulls<Any>(1) }
+  if (visible) {
+    val now = read()
+    last[0] = now
+    return now
+  }
+  @Suppress("UNCHECKED_CAST")
+  return last[0] as T?
+}
+
+@Composable
+private fun deleteFactsNow(state: LibraryTabState): DeleteSheetFacts {
+  val grid = state.grid
+  val selected by grid.selection.selected.collectAsState()
+  val onPhone = remember(selected) { state.commands.onPhone(selected.ids) }
+  // D-B1: la vista e' una chiave, come per i preferiti: un media che diventa "al sicuro" a foglio aperto cambia l'avviso.
+  val view = grid.view
+  return remember(selected, onPhone, view) {
+    DeleteSheetFacts(
+      onPhone = onPhone,
+      nasLeft = selected.size - onPhone.size,
+      unsafe = grid.unsafeAmong(onPhone),
+      hasVideo = grid.hasVideoAmong(onPhone),
+    )
+  }
+}
+
+@Composable
+private fun hideFactsNow(state: LibraryTabState): HideSheetFacts {
+  val grid = state.grid
+  val selected by grid.selection.selected.collectAsState()
+  val view = grid.view
+  return remember(selected, view) { HideSheetFacts(ids = selected.ids, total = grid.hiddenWithGroups(selected.ids)) }
 }
 
 /** K4: il titolo del foglio quando nella selezione c'e' almeno un video: "Eliminare N elementi?" (un solo elemento: "Eliminare questo elemento?"). */
@@ -724,10 +771,10 @@ internal fun deletePhoneDetail(total: Int, unsafe: Int, items: Boolean = false):
  */
 @Composable
 internal fun LibraryHideGroupSheet(visible: Boolean, state: LibraryTabState, onDismiss: () -> Unit) {
-  val grid = state.grid
+  // Wave A1: come [LibraryDeleteSheet], chiuso non legge la selezione e non conta i gruppi.
+  val facts = rememberFactsWhileVisible(visible) { hideFactsNow(state) } ?: return
   val scope = rememberCoroutineScope()
-  val selected by grid.selection.selected.collectAsState()
-  val total = remember(selected, grid.view) { grid.hiddenWithGroups(selected.ids) }
+  val total = facts.total
   val title = countText(R.plurals.library_hide_group_title, total)
   GalleryConfirmSheet(visible = visible, onDismissRequest = onDismiss, paneTitle = title) {
     GallerySheetScaffold(
@@ -739,7 +786,7 @@ internal fun LibraryHideGroupSheet(visible: Boolean, state: LibraryTabState, onD
         FluidButton(
           text = stringResource(R.string.library_action_hide),
           onClick = {
-            val ids = selected.ids
+            val ids = facts.ids
             onDismiss()
             scope.launch { state.hide(ids) }
           },

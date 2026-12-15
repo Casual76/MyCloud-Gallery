@@ -86,13 +86,18 @@ class SimilarQueriesTest : CatalogTestBase() {
     val plans = mapOf(
       "runRows" to planOf(SimilarDao.RUNS_SQL, 0L, 500),
       "secondRows" to planOf(SimilarDao.SECOND_SQL, 0L, 1_000L),
-      "unsignedCount" to planOf(SimilarDao.UNSIGNED_COUNT_SQL, 1),
     )
     plans.forEach { (name, plan) ->
       println("Piano di $name: $plan")
       assertWithMessage(name).that(plan).contains("index_media_sort_time_media_id")
       assertWithMessage(name).that(plan).doesNotContain("TEMP B-TREE")
     }
+    // Wave A3 (P1-4): il conteggio e' un passaggio solo, raggruppato per secondo e tipo: nessuna sottoquery correlata per riga (il suo costo
+    // cresceva con le raffiche). Il raggruppamento per un'espressione di `sort_time` vuole il suo B-tree temporaneo, e solo quello.
+    val unsignedPlan = planOf(SimilarDao.UNSIGNED_COUNT_SQL, 1)
+    println("Piano di unsignedCount: $unsignedPlan")
+    assertWithMessage("unsignedCount").that(unsignedPlan).doesNotContain("CORRELATED")
+    assertWithMessage("unsignedCount").that(unsignedPlan.split("TEMP B-TREE").size - 1).isAtMost(1)
 
     // Tutta la libreria, a pagine da 500 righe: nessun secondo spezzato, nessuna coppia persa.
     var from = 0L

@@ -1,5 +1,6 @@
 package dev.pampa.mycloudgallery.core.metadata.format
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -216,24 +217,25 @@ internal object ThumbHashAlgorithm {
 
     var nibbleIndex = 0
     val acStart = if (hasAlpha) 6 else 5
+    // Senza liste di `Double` incassati: il numero dei coefficienti del triangolo si conta prima, poi si leggono in un array.
     fun readAc(nx: Int, ny: Int, scale: Double): DoubleArray {
-      val list = ArrayList<Double>()
+      val out = DoubleArray(acCount(nx, ny))
+      var k = 0
       for (cy in 0 until ny) {
         var cx = if (cy > 0) 0 else 1
         while (cx * ny < nx * (ny - cy)) {
           val byteAt = acStart + (nibbleIndex shr 1)
-          val value = if (byteAt < hash.size) {
+          out[k++] = if (byteAt < hash.size) {
             val nibble = (hash.u8(byteAt) shr ((nibbleIndex and 1) shl 2)) and 15
             (nibble / 7.5 - 1) * scale
           } else {
             0.0
           }
           nibbleIndex++
-          list += value
           cx++
         }
       }
-      return list.toDoubleArray()
+      return out
     }
     val lAc = readAc(lx, ly, lScale)
     val pAc = readAc(3, 3, pScale * 1.25)
@@ -241,12 +243,17 @@ internal object ThumbHashAlgorithm {
     val aAc = if (hasAlpha) readAc(5, 5, aScale) else DoubleArray(0)
 
     val out = IntArray(width * height)
-    val fx = DoubleArray(max(lx, 5))
-    val fy = DoubleArray(max(ly, 5))
+    // Le basi del coseno per colonna e per riga, calcolate una volta per misura (e tenute per le misure piccole, quelle della griglia): prima
+    // erano `width * height * nx + height * ny` chiamate a `cos` per segnaposto (oltre 7.000 per un 32 x 32), adesso nessuna. Gli stessi
+    // valori, con la stessa espressione: i pixel restano identici bit per bit.
+    val nx = max(lx, 5)
+    val ny = max(ly, 5)
+    val cosX = cosTable(width, nx)
+    val cosY = cosTable(height, ny)
     for (y in 0 until height) {
-      for (cy in fy.indices) fy[cy] = cos(PI / height * (y + 0.5) * cy)
+      val fy = y * ny
       for (x in 0 until width) {
-        for (cx in fx.indices) fx[cx] = cos(PI / width * (x + 0.5) * cx)
+        val fx = x * nx
         var l = lDc
         var p = pDc
         var q = qDc
@@ -254,20 +261,20 @@ internal object ThumbHashAlgorithm {
 
         var j = 0
         for (cy in 0 until ly) {
-          val fy2 = fy[cy] * 2
+          val fy2 = cosY[fy + cy] * 2
           var cx = if (cy > 0) 0 else 1
           while (cx * ly < lx * (ly - cy)) {
-            l += lAc[j] * fx[cx] * fy2
+            l += lAc[j] * cosX[fx + cx] * fy2
             cx++
             j++
           }
         }
         j = 0
         for (cy in 0 until 3) {
-          val fy2 = fy[cy] * 2
+          val fy2 = cosY[fy + cy] * 2
           var cx = if (cy > 0) 0 else 1
           while (cx < 3 - cy) {
-            val f = fx[cx] * fy2
+            val f = cosX[fx + cx] * fy2
             p += pAc[j] * f
             q += qAc[j] * f
             cx++
@@ -277,10 +284,10 @@ internal object ThumbHashAlgorithm {
         if (hasAlpha) {
           j = 0
           for (cy in 0 until 5) {
-            val fy2 = fy[cy] * 2
+            val fy2 = cosY[fy + cy] * 2
             var cx = if (cy > 0) 0 else 1
             while (cx < 5 - cy) {
-              a += aAc[j] * fx[cx] * fy2
+              a += aAc[j] * cosX[fx + cx] * fy2
               cx++
               j++
             }
@@ -295,6 +302,59 @@ internal object ThumbHashAlgorithm {
     }
     return out
   }
+
+  /**
+   * Il colore medio (ARGB non premoltiplicato) di un ThumbHash **dalla sola intestazione**: la componente continua di L, P e Q (e
+   * dell'alfa, se c'e') nei primi byte, senza decodificare niente e senza allocare. E' il pixel che [decode] darebbe con tutti i
+   * coefficienti AC a zero, cioe' la media dell'immagine: la tinta istantanea di una cella mentre il segnaposto sfocato si decodifica
+   * altrove. Un hash di meno di 3 byte da' il grigio neutro.
+   */
+  fun averageArgb(hash: ByteArray): Int {
+    if (hash.size < 3) return GRAY
+    val header24 = hash.u8(0) or (hash.u8(1) shl 8) or (hash.u8(2) shl 16)
+    val l = (header24 and 63) / 63.0
+    val p = ((header24 shr 6) and 63) / 31.5 - 1
+    val q = ((header24 shr 12) and 63) / 31.5 - 1
+    val hasAlpha = (header24 shr 23) != 0
+    val a = if (hasAlpha && hash.size > 5) (hash.u8(5) and 15) / 15.0 else 1.0
+    val b = l - 2.0 / 3.0 * p
+    val r = (3.0 * l - b + q) / 2.0
+    val g = r - q
+    return (channel(a) shl 24) or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
+  }
+
+  /** Quanti coefficienti AC ha il triangolo `cx * ny < nx * (ny - cy)` (la componente continua esclusa). */
+  private fun acCount(nx: Int, ny: Int): Int {
+    var n = 0
+    for (cy in 0 until ny) {
+      var cx = if (cy > 0) 0 else 1
+      while (cx * ny < nx * (ny - cy)) {
+        n++
+        cx++
+      }
+    }
+    return n
+  }
+
+  /**
+   * `cos(PI / size * (i + 0.5) * c)` per `i` in `0 until size` e `c` in `0 until n`, riga per riga (`i * n + c`). Le misure piccole
+   * (quelle dei segnaposto della griglia, al piu' [MaxCachedSide]) si tengono: sono poche e le leggono piu' thread, mai le scrivono
+   * dopo averle pubblicate. Una misura enorme (una richiesta assurda) si calcola e basta.
+   */
+  private fun cosTable(size: Int, n: Int): DoubleArray {
+    val cacheable = size <= MaxCachedSide && n <= MaxCachedTerms
+    val key = (size.toLong() shl 8) or n.toLong()
+    if (cacheable) cosTables[key]?.let { return it }
+    val table = DoubleArray(size * n)
+    for (i in 0 until size) for (c in 0 until n) table[i * n + c] = cos(PI / size * (i + 0.5) * c)
+    if (cacheable && cosTables.size < MaxCachedTables) cosTables.putIfAbsent(key, table)
+    return table
+  }
+
+  private val cosTables = ConcurrentHashMap<Long, DoubleArray>()
+  private const val MaxCachedSide = 128
+  private const val MaxCachedTerms = 16
+  private const val MaxCachedTables = 64
 
   private fun channel(value: Double): Int = Math.round(255.0 * min(1.0, max(0.0, value))).toInt()
 

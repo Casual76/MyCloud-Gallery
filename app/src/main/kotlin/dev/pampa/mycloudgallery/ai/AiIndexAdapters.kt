@@ -80,6 +80,16 @@ class IndexAiResults(
     return index.savedFor(key, recipe, share)
   }
 
+  /**
+   * Wave A3 (P0.3B, T2.4): [savedFor] per una pagina intera di chiavi con un solo lock dell'indice (`LocalAiIndex.savedForBatch`): il conteggio
+   * del lavoro che resta e i candidati del telefono non prendono piu' il lock una volta per media. Nella mappa solo le chiavi con qualcosa.
+   */
+  suspend fun savedForBatch(keys: Collection<ContentKey>, recipe: Int, share: String?): Map<ContentKey, Set<AiClass>> {
+    if (keys.isEmpty()) return emptyMap()
+    opened()
+    return index.savedForBatch(keys, recipe, share)
+  }
+
   override suspend fun vectors(key: ContentKey): VecBody? = vectorsFor(key, null)
 
   override suspend fun text(key: ContentKey): OcrBody? = textFor(key, null)

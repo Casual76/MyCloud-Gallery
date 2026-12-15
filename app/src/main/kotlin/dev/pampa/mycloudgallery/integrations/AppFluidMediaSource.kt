@@ -110,7 +110,9 @@ class AppFluidMediaSource(
   override val capabilities: FluidMediaSourceCapabilities
     get() {
       val searchEngine = searchProvider()
-      val semantic = searchEngine?.readiness?.value is SearchReadiness.Ready
+      // Wave A4: il motore delle query si carica solo all'apertura di Cerca (a freddo non e' `Ready`): la ricerca per contenuto c'e' finche' il modello
+      // non manca (la prima ricerca lo carica), non solo a motore gia' caldo.
+      val semantic = searchEngine != null && searchEngine.readiness.value !is SearchReadiness.FiltersAndTextOnly
       val max = maxDeliveryCap()
       return FluidMediaSourceCapabilities(
         search = searchEngine != null,

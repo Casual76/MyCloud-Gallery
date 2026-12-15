@@ -207,6 +207,16 @@ interface BackupCatalog {
   suspend fun safetyCounts(sources: BackupSources, outside: BackupSources): SafetyCounts = safetyCounts(sources)
 
   /**
+   * Wave A3 (P0-2): i conteggi di **ogni riga** della pagina Backup ([rows], una sorgente per riga) in una passata: una cartella conta da sola, le
+   * altre righe senza i media che hanno una posizione del telefono in una cartella di [chosenFolders] (O-2), esattamente come [safetyCounts] con
+   * `outside`. Di serie una chiamata per riga (i cataloghi finti); il catalogo vero legge la libreria una volta sola.
+   */
+  suspend fun safetyCountsBySource(rows: Collection<BackupSource>, chosenFolders: BackupSources): Map<BackupSource, SafetyCounts> =
+    rows.associateWith { source ->
+      if (source is BackupSource.Folder) safetyCounts(BackupSources(setOf(source))) else safetyCounts(BackupSources(setOf(source)), chosenFolders)
+    }
+
+  /**
    * D-9, D-11: i byte da caricare dei media propri delle [sources] ancora senza una copia sul NAS (la dimensione della versione attuale), per
    * "Da caricare" e per l'avanzamento. Null = il catalogo non lo sa (i cataloghi finti): chi chiede ripiega su cio' che sa il diario.
    */
@@ -253,6 +263,13 @@ interface BackupCatalog {
    */
   suspend fun privateCopies(share: String, size: Long, quickHash: QuickHash?, limit: Int): List<NasCopyRef>
 
+  /**
+   * Wave A3 (5.1): di [wanted] (dimensione, impronta rapida), quelle che hanno almeno una copia in [share] secondo [privateCopies]: il censimento del
+   * primo backup a lotti. Di serie una domanda per coppia (i cataloghi finti); il catalogo vero ne fa una ogni 500 dimensioni.
+   */
+  suspend fun privateCopiesAmong(share: String, wanted: Collection<Pair<Long, QuickHash>>): Set<Pair<Long, QuickHash>> =
+    wanted.filterTo(LinkedHashSet()) { (size, quickHash) -> privateCopies(share, size, quickHash, 1).isNotEmpty() }
+
   /** Le copie private da rileggere per [scope] (non verificate, `FULL_HASH`, rotazione per `verified_at` crescente). */
   suspend fun verifyCandidates(scope: VerifyScope, limit: Int): List<CopyToVerify>
 
@@ -269,6 +286,13 @@ interface BackupCatalog {
   // --- Stato (P5, P7) ---------------------------------------------------------------------------------------------------------
 
   suspend fun mediaSafety(mediaId: MediaId): MediaSafety?
+
+  /** Wave A3 (5.1): solo lo stato di sicurezza di [ids], a lotti nel catalogo vero (di serie [mediaSafety] per media). Gli sconosciuti mancano. */
+  suspend fun safetyStatusOf(ids: Collection<MediaId>): Map<MediaId, SafetyStatus> {
+    val out = LinkedHashMap<MediaId, SafetyStatus>()
+    for (id in ids) if (id !in out) mediaSafety(id)?.let { out[id] = it.status }
+    return out
+  }
 }
 
 // --- Cancello, orologio, confronto, recinzione ----------------------------------------------------------------------------------

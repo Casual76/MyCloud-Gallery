@@ -12,14 +12,18 @@ import dev.pampa.mycloudgallery.core.search.contract.PlaceLevel
 import dev.pampa.mycloudgallery.core.search.contract.PlaceOption
 import dev.pampa.mycloudgallery.core.search.contract.ResultOrder
 import dev.pampa.mycloudgallery.core.search.contract.SearchChip
+import dev.pampa.mycloudgallery.core.search.contract.SearchEngine
 import dev.pampa.mycloudgallery.core.search.contract.SearchMediaType
 import dev.pampa.mycloudgallery.core.search.contract.SearchNotice
 import dev.pampa.mycloudgallery.core.search.contract.SearchReadiness
+import dev.pampa.mycloudgallery.core.search.contract.SearchRequest
+import dev.pampa.mycloudgallery.core.search.contract.SearchResults
 import dev.pampa.mycloudgallery.core.search.contract.Suggestion
 import dev.pampa.mycloudgallery.core.search.testing.FakeSearchData
 import dev.pampa.mycloudgallery.core.search.testing.InMemorySearchHistory
 import dev.pampa.mycloudgallery.feature.search.contract.SearchScreenState
 import dev.pampa.mycloudgallery.feature.search.contract.SearchUnavailableReason
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -442,6 +446,138 @@ class SearchControllerTest {
     type(c, "mare")
     assertThat(c.results.notices).containsExactly(SearchNotice.PreparingContentSearch)
     engine.readiness.value = SearchReadiness.Ready
+    runCurrent()
+    assertThat(engine.requests).hasSize(2)
+    assertThat(c.results.notices).isEmpty()
+  }
+
+  /**
+   * WA-Fix-1 (P1): il motore delle query finisce di scaldarsi **mentre** gira la prima ricerca. Il passaggio a `Ready` arriva quando non c'e' ancora
+   * nessun risultato in vista (`results` null) e non puo' rifare niente; prima la ricerca usciva poi con "sto preparando" e restava cosi'. Ora la ricerca,
+   * finita, vede che il motore e' diventato pronto e si rifa' una volta.
+   */
+  @Test
+  fun ilMotoreProntoMentreGiraLaPrimaRicerca_laRicercaSiRifaAllaFine() = runTest {
+    engine.readiness.value = SearchReadiness.PreparingContent
+    engine.script = {
+      lib.results(notices = if (engine.readiness.value == SearchReadiness.Ready) emptyList() else listOf(SearchNotice.PreparingContentSearch))
+    }
+    var gate: CompletableDeferred<Unit>? = CompletableDeferred()
+    // La risposta e' gia' calcolata (a motore freddo) ma arriva dopo: in mezzo il motore diventa pronto.
+    val slow = object : SearchEngine by engine {
+      override suspend fun search(request: SearchRequest): SearchResults {
+        val found = engine.search(request)
+        gate?.await()
+        return found
+      }
+    }
+    val c = SearchController(slow, suggestions, history, data, models, backgroundScope, completionDebounceMillis = COMPLETION, searchDebounceMillis = SEARCH)
+    runCurrent()
+    c.onOpened()
+    type(c, "mare")
+    assertThat(engine.requests).hasSize(1)
+
+    engine.readiness.value = SearchReadiness.Ready
+    runCurrent()
+    assertThat(engine.requests).hasSize(1)
+
+    val waiting = gate!!
+    gate = null
+    waiting.complete(Unit)
+    runCurrent()
+    assertThat(engine.requests).hasSize(2)
+    assertThat(c.results.notices).isEmpty()
+  }
+
+  /** WA-Fix-1 (P1): lo stesso con il modello delle query che finisce di scaricarsi mentre gira la ricerca ("solo filtri e testo"). Mai un giro infinito. */
+  @Test
+  fun ilModelloProntoMentreGiraLaRicerca_laRicercaSiRifaUnaVoltaSola() = runTest {
+    val model = ModelCatalog.QUERY_270M.id
+    models.set(model, ModelState.Fetching(ModelSourceKind.HTTPS, 10, 100))
+    engine.script = {
+      lib.results(notices = if (models.states.value[model] is ModelState.Ready) emptyList() else listOf(SearchNotice.OnlyFiltersAndText))
+    }
+    var gate: CompletableDeferred<Unit>? = CompletableDeferred()
+    val slow = object : SearchEngine by engine {
+      override suspend fun search(request: SearchRequest): SearchResults {
+        val found = engine.search(request)
+        gate?.await()
+        return found
+      }
+    }
+    val c = SearchController(slow, suggestions, history, data, models, backgroundScope, completionDebounceMillis = COMPLETION, searchDebounceMillis = SEARCH)
+    runCurrent()
+    type(c, "mare")
+    models.set(model, ModelState.Ready(100, ModelSourceKind.HTTPS, 1))
+    runCurrent()
+    assertThat(engine.requests).hasSize(1)
+
+    val waiting = gate!!
+    gate = null
+    waiting.complete(Unit)
+    runCurrent()
+    advanceTimeBy(SEARCH * 10)
+    runCurrent()
+    assertThat(engine.requests).hasSize(2)
+    assertThat(c.results.notices).isEmpty()
+  }
+
+  /**
+   * Search P1: `readiness` era `Ready` all'avvio della query, passa a `PreparingContent` e torna `Ready` mentre la query sta ancora girando
+   * (es. motore appena rilasciato). La ricerca risponde con `PreparingContentSearch`, vede la ricarica avvenuta e si rifa' una volta sola.
+   */
+  @Test
+  fun prontoPoiInPreparazionePoiProntoMentreGiraLaRicerca_siRifaUnaVoltaSola() = runTest {
+    engine.readiness.value = SearchReadiness.Ready
+    var calls = 0
+    engine.script = {
+      calls++
+      lib.results(notices = if (calls == 1) listOf(SearchNotice.PreparingContentSearch) else emptyList())
+    }
+    var gate: CompletableDeferred<Unit>? = CompletableDeferred()
+    val slow = object : SearchEngine by engine {
+      override suspend fun search(request: SearchRequest): SearchResults {
+        if (calls == 0) engine.readiness.value = SearchReadiness.PreparingContent
+        val found = engine.search(request)
+        gate?.await()
+        return found
+      }
+    }
+    val c = SearchController(slow, suggestions, history, data, models, backgroundScope, completionDebounceMillis = COMPLETION, searchDebounceMillis = SEARCH)
+    runCurrent()
+    type(c, "mare")
+    assertThat(engine.requests).hasSize(1)
+
+    engine.readiness.value = SearchReadiness.Ready
+    runCurrent()
+    assertThat(engine.requests).hasSize(1)
+
+    val waiting = gate!!
+    gate = null
+    waiting.complete(Unit)
+    runCurrent()
+    advanceTimeBy(SEARCH * 10)
+    runCurrent()
+    assertThat(engine.requests).hasSize(2)
+    assertThat(c.results.notices).isEmpty()
+  }
+
+  /**
+   * Search P1 (conflation completa): `readiness` resta `Ready` prima e dopo la query (il collettore non ha mai visto `PreparingContent`) e il
+   * motore ha emesso `PreparingContentSearch` perche' `vectorIfLoaded()` e' tornato null mentre `readiness` era gia' `Ready`. Si rilancia una volta sola.
+   */
+  @Test
+  fun conConflationCompletaReadyEPreparingContentSearch_siRifaUnaVoltaSola() = runTest {
+    engine.readiness.value = SearchReadiness.Ready
+    var calls = 0
+    engine.script = {
+      calls++
+      lib.results(notices = if (calls == 1) listOf(SearchNotice.PreparingContentSearch) else emptyList())
+    }
+    val c = SearchController(engine, suggestions, history, data, models, backgroundScope, completionDebounceMillis = COMPLETION, searchDebounceMillis = SEARCH)
+    runCurrent()
+    type(c, "mare")
+    advanceTimeBy(SEARCH * 10)
     runCurrent()
     assertThat(engine.requests).hasSize(2)
     assertThat(c.results.notices).isEmpty()

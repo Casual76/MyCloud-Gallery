@@ -6,6 +6,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicLong
@@ -100,6 +101,20 @@ internal class ThumbnailCache(val budgetBytes: Long) {
     entry?.image
   }
 
+  /**
+   * Wave A2 (P0-1): la migliore miniatura gia' in cache fra gli **altri** bucket di [key], nell'ordine di [ThumbBucket.fallbacksOf] (prima i
+   * piu' grandi, poi i piu' piccoli), in **una sola** acquisizione del lock: la griglia la chiede per ogni cella ancora vuota mentre scorre, e
+   * quattro `peek` di fila erano quattro lock e quattro conteggi falsi di mancate. Non conta nelle statistiche (non e' la cella che legge la
+   * sua chiave); la voce trovata si segna come usata di recente, come con [peek].
+   */
+  fun peekFallback(key: ThumbKey): ImageBitmap? = synchronized(lock) {
+    for (bucket in FALLBACKS.getValue(key.bucket)) {
+      val entry = entries[key.copy(bucket = bucket)]
+      if (entry != null) return entry.image
+    }
+    null
+  }
+
   /** Vero se [key] e' in cache; la segna come usata di recente (la finestra protegge cio' che serve). */
   fun touch(key: ThumbKey): Boolean = synchronized(lock) { entries[key] != null }
 
@@ -147,7 +162,7 @@ internal class ThumbnailCache(val budgetBytes: Long) {
    * richiede di nuovo se l'app e' ancora in primo piano).
    */
   fun trim(level: Int): Boolean {
-    val fraction = keepFraction(level)
+    val fraction = keepFraction(level, budgetBytes)
     if (fraction >= 1.0) return false
     return shrinkTo((budgetBytes * fraction).toLong(), protectVisible = level < TrimLevels.RUNNING_CRITICAL)
   }
@@ -214,14 +229,22 @@ internal class ThumbnailCache(val budgetBytes: Long) {
   companion object {
     private const val SWEEP_START = 2048
 
+    /** Da questo budget in su (fascia alta, Wave A2) a `UI_HIDDEN` si tiene meta' della cache invece di un quarto. */
+    const val LARGE_BUDGET_BYTES: Long = 128L * 1024L * 1024L
+
+    /** Gli altri bucket di ciascun bucket, nell'ordine di [ThumbBucket.fallbacksOf]: calcolati una volta, non a ogni cella. */
+    private val FALLBACKS: Map<ThumbBucket, List<ThumbBucket>> =
+      ThumbBucket.entries.associateWith { ThumbBucket.fallbacksOf(it) }
+
     /**
      * Che frazione del budget tenere a un livello di `onTrimMemory` (`ComponentCallbacks2.TRIM_MEMORY_*`). I
      * livelli "in esecuzione" (5, 10, 15) valgono mentre l'app e' visibile: si riduce senza svuotare. Da `UI_HIDDEN` in
-     * su l'interfaccia non si vede piu': prima un quarto, poi niente.
+     * su l'interfaccia non si vede piu': prima un quarto (meta' con un budget di almeno [LARGE_BUDGET_BYTES]: chi torna
+     * dall'altra app ritrova la griglia pronta senza ricaricarla, e su un telefono da 12 GB 96 MB tenuti non pesano), poi niente.
      */
-    fun keepFraction(level: Int): Double = when {
+    fun keepFraction(level: Int, budgetBytes: Long = 0L): Double = when {
       level >= TrimLevels.BACKGROUND -> 0.0
-      level >= TrimLevels.UI_HIDDEN -> 0.25
+      level >= TrimLevels.UI_HIDDEN -> if (budgetBytes >= LARGE_BUDGET_BYTES) 0.5 else 0.25
       level >= TrimLevels.RUNNING_CRITICAL -> 0.25
       level >= TrimLevels.RUNNING_LOW -> 0.5
       level >= TrimLevels.RUNNING_MODERATE -> 0.75

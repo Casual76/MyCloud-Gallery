@@ -227,16 +227,13 @@ class Phase9ScreenshotTest(private val dark: Boolean) {
       "mappa", "Mappa",
       ready = { viewModel.controller.ui.value.screen is MapScreenState.Ready },
       then = { surface.settle() },
-      // Finche' le bolle non ci sono, la camera si ferma di nuovo (un viewport appena diverso: lo stesso non sarebbe un cambiamento per il controllore).
+      // Dopo `surface.settle()` il calcolo gira su `Dispatchers.Default` e torna sul thread principale: mai richiamare
+      // `zoomTo`+`settle` a ogni giro di `waitUntil`, altrimenti `collectLatest` annulla il calcolo in volo e lo zoom
+      // deriva fuori dalle tre citta'.
       done = {
         // Il calcolo delle bolle torna sul thread principale: il suo looper (in pausa in Robolectric) va fatto girare.
         shadowOf(Looper.getMainLooper()).idle()
-        val ready = viewModel.controller.ui.value.bubbles.isNotEmpty()
-        if (!ready) {
-          surface.zoomTo(surface.viewport.zoom + NUDGE)
-          surface.settle()
-        }
-        ready
+        viewModel.controller.ui.value.bubbles.isNotEmpty()
       },
     ) { MapRoute(NoMapActions, thumbnails, onBack = {}, viewModel = viewModel) }
   }
@@ -264,7 +261,6 @@ class Phase9ScreenshotTest(private val dark: Boolean) {
   companion object {
     const val DIR = "../docs/screenshots/9-P13"
     private const val SEED = 7L
-    private const val NUDGE = 0.001
 
     /** Tre citta' pubbliche (coordinate del centro) con un id di luogo inventato: nessun posto della famiglia. */
     private val CITIES = listOf(Triple(43.7696, 11.2558, 3_000_101), Triple(43.3188, 11.3308, 3_000_102), Triple(41.9028, 12.4964, 3_000_103))

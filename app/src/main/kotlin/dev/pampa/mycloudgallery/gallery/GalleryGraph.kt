@@ -28,6 +28,7 @@ import dev.pampa.mycloudgallery.core.family.contract.FamilySetupRepository
 import dev.pampa.mycloudgallery.core.family.contract.SetupState
 import dev.pampa.mycloudgallery.albums.AlbumCoverCropStore
 import dev.pampa.mycloudgallery.core.imaging.ImagingPipeline
+import dev.pampa.mycloudgallery.core.imaging.cache.PhoneThumbDiskCache
 import dev.pampa.mycloudgallery.editor.AppViewerEditor
 import dev.pampa.mycloudgallery.imaging.FluidGraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.imaging.nas.NasThumbnailSource
@@ -47,6 +48,7 @@ import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.contract.LocalMediaActions
 import dev.pampa.mycloudgallery.core.library.contract.TimelineRepository
+import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.library.contract.ViewerItems
 import dev.pampa.mycloudgallery.core.library.contract.VisibleMedia
 import dev.pampa.mycloudgallery.core.library.contract.WidgetFeed
@@ -298,17 +300,31 @@ class GalleryGraph(
       citedTemps = CitedTemps { backup?.citedTemps().orEmpty() },
       aiHooks = parts.ai,
       graphicDecoder = graphicDecoder,
+      onRemoteHiding = { targets, write -> guardRemoteHide(targets, write) },
     )
   }
 
   // --- Miniature e viewer (P6) ------------------------------------------------------------------------------------
   val imagingBudget: ImagingBudget = AvvioTrace.section("MCG:galleria:budget") { ImagingBudget.of(context) }
+
+  /**
+   * WA-Fix-1 (B1): quando la cache su disco delle miniature puo' aprire (vedi [ThumbDiskGate]). Dichiarato prima di [phoneThumbDisk]: i suoi
+   * predicati lo leggono.
+   */
+  private val thumbDiskGate = ThumbDiskGate()
+
+  // Wave A2 (P0-1): cache disco LRU locale per miniature del telefono, fail-closed sui media Nascosti (solo i media presenti
+  // nella Libreria **visibile** possono stare su disco; svuotata su Nascondi e azzeramento, chiusa allo spegnimento).
+  val phoneThumbDisk = AvvioTrace.section("MCG:galleria:discoMiniature") {
+    ImagingPipeline.phoneThumbDiskCache(context, imagingBudget, allowDiskCache = ::isPublicMedia, authoritative = ::thumbDiskAuthoritative)
+  }
   val thumbnailSource: ThumbnailSource = AvvioTrace.section("MCG:galleria:sorgenteMiniature") {
     ImagingPipeline.thumbnailSource(
       context,
       parts.syntheticThumbnails,
       nas = nas?.thumbnails ?: parts.benchReplica?.let { NasThumbnailSource(it, NoProvisionalThumbnails) } ?: NoThumbnailSource,
       graphicDecoder = graphicDecoder,
+      diskCache = phoneThumbDisk,
     )
   }
   val thumbnails: PipelineThumbnailLoader = AvvioTrace.section("MCG:galleria:miniature") { ImagingPipeline.thumbnailLoader(thumbnailSource, imagingBudget, dispatchers) }
@@ -554,6 +570,28 @@ class GalleryGraph(
       publicationWindowMs = { if (foreground) 250L else 0L })
   }
 
+  /**
+   * WA-Fix-1 (B1): se le risposte di [isPublicMedia] fanno fede adesso. No prima della prima istantanea viva riconciliata col disco e
+   * durante un «Nascondi» ([ThumbDiskGate.open]), e quando il nastro dei Nascosti e' chiuso
+   * ([AnalysisVisibilityBoundary.canResolve]: galleria ritirata, accesso non completo o selezione parziale, un avviso di Android non ancora
+   * riletto, una transizione «Nascondi»/«Mostra» in corso). Finche' dice no la cache su disco non legge, non scrive e non cancella.
+   * Solo letture di variabili: la cache lo chiama anche sotto il suo lucchetto.
+   */
+  private fun thumbDiskAuthoritative(): Boolean = !retired && thumbDiskGate.open && analysisVisibility.canResolve()
+
+  /**
+   * Wave A2 (E-H1) + WA-Fix-1 (B1): solo i media della Libreria **visibile** (accesso parziale o revocato e selezione compresi, mai un
+   * Nascosto) possono lasciare miniature nella cache locale su disco. Si guarda anche l'istantanea del repository: «Nascondi» la aggiorna
+   * subito (`forget`, prima di scrivere il catalogo), quella visibile la segue con un giro di ritardo. Nel dubbio, no.
+   */
+  private fun isPublicMedia(id: MediaId): Boolean {
+    if (!thumbDiskAuthoritative()) return false
+    val visible = visibleTimeline.snapshot.value ?: return false
+    if (visible.indexOf(id) < 0) return false
+    val live = repository.snapshot.value ?: return false
+    return live === visible || live.indexOf(id) >= 0
+  }
+
   /** Preferiti e nascosti sul catalogo (nascondere toglie prima dall'indice e dall'istantanea, E-H1). */
   val actions: LocalMediaActions = GuardedMediaActions(
     object : LocalMediaActions {
@@ -568,23 +606,72 @@ class GalleryGraph(
         // XL-3: il nastro dell'analisi chiude **all'inizio** dell'azione (la foto esce dalla Libreria dentro `core.actions.setHidden`, prima di scrivere il catalogo) e
         // riapre alla sua fine, riuscita o fallita o annullata: una transizione in corso, non un avviso dato a cose fatte.
         analysisVisibility.transition {
-          val core = core()
-          writing {
-            hiddenWriteHook?.invoke()
-            core.actions.setHidden(ids, on)
+          var affected: Set<MediaId> = ids
+          var postExpandFailed = false
+          if (on) {
+            var expanded: Set<MediaId>? = null
+            // WA-Fix-1 + B1: la cache su disco chiude **prima** che la foto (e i compagni di gruppo) esca dalla Libreria e riapre solo
+            // dopo che tutti i file dell'insieme espanso sono spariti; se l'espansione dopo il commit fallisce, richiude il cancello fino al
+            // prossimo snapshot vivo (`rearm`), dimentica `all`, chiede rebuild e completa comunque ritagli e notifiche (fail-closed).
+            thumbDiskGate.hiding(evict = {
+              val toEvict = expanded
+              if (toEvict != null) toEvict.forEach(phoneThumbDisk::evict) else phoneThumbDisk.clear()
+            }) {
+              val core = core()
+              val all = core.timelineSource.withGroupMates(ids)
+              expanded = all
+              affected = all
+              writing {
+                hiddenWriteHook?.invoke()
+                core.actions.setHidden(ids, true)
+              }
+              // Se nel mezzo un giro di `apply()` ha ripubblicato lo stato pre-commit, toglie di nuovo l'insieme espanso prima di riaprire.
+              val after = try {
+                core.timelineSource.withGroupMates(all)
+              } catch (e: CancellationException) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                  thumbDiskGate.rearm(phoneThumbDisk)
+                  expanded = null
+                  repository.forget(all)
+                  repository.requestRebuild()
+                }
+                throw e
+              } catch (_: Exception) {
+                postExpandFailed = true
+                thumbDiskGate.rearm(phoneThumbDisk)
+                expanded = null
+                repository.forget(all)
+                repository.requestRebuild()
+                null
+              }
+              if (after != null) {
+                expanded = after
+                affected = after
+                repository.forget(after)
+              }
+            }
+          } else {
+            val core = core()
+            writing {
+              hiddenWriteHook?.invoke()
+              core.actions.setHidden(ids, false)
+            }
           }
           nas?.organizer?.personalChanged()
           // Fase 7 (P9, D22): il widget di prova (solo debug) si ridisegna subito; in release non fa niente.
           DeveloperTools.hiddenChanged(context)
           // Fase 7 (P13): copertine e conteggi degli album condivisi senza aspettare il giro dopo.
           onHiddenChanged()
-          // Fase 4 (M4 / E-H1): un media nascosto non deve lasciare copie in chiaro nei ritagli copertina album.
-          if (on) ids.forEach(albumCoverCrops::clearMedia)
+          // Fase 4 (M4 / E-H1): un media nascosto (e i suoi compagni) non deve lasciare copie in chiaro nei ritagli copertina album (la cache
+          // miniature locale l'ha gia' svuotata `thumbDiskGate.hiding` qui sopra, anche a scrittura fallita).
+          if (on) {
+            if (postExpandFailed) albumCoverCrops.clearAll() else affected.forEach(albumCoverCrops::clearMedia)
+          }
           // Fase 9 (P13): lo scaffale dei ricordi e la notifica in tendina (`prune`, `revalidate`), l'indice dei punti e la mini-mappa, subito.
           analysisVisibility.changed()
           for (listener in hiddenListeners) listener()
           // Fase 10 (P13, D5): chi deve sapere **quali** media (il widget li svuota subito dalla Home, poi ridisegna).
-          for (listener in hiddenIdListeners) listener(ids, on)
+          for (listener in hiddenIdListeners) listener(affected, on)
         }
       }
 
@@ -592,6 +679,61 @@ class GalleryGraph(
       override suspend fun familyStillSees(ids: Set<MediaId>): Int = core().actions.familyStillSees(ids)
     },
   )
+
+  /**
+   * B1 (E-H1): protegge un «Nascondi» arrivato da un altro dispositivo (`CatalogPersonalProjection`): chiude il cancello della cache
+   * miniature su disco e il nastro dell'analisi **prima** della scrittura in Room, espande l'insieme con i compagni di gruppo, toglie
+   * subito gli id da `repository` prima e dopo il commit (zero finestra di 250 ms) e cancella le miniature su disco dell'insieme espanso
+   * prima di riaprire (o svuota tutta la cache se l'espansione fallisce: fail-closed).
+   */
+  internal suspend fun guardRemoteHide(targets: Collection<MediaId>, write: suspend () -> Unit) {
+    if (targets.isEmpty()) return
+    analysisVisibility.transition {
+      var expanded: Set<MediaId>? = null
+      var affected: Set<MediaId> = targets.toSet()
+      var postExpandFailed = false
+      thumbDiskGate.hiding(evict = {
+        val toEvict = expanded
+        if (toEvict != null) toEvict.forEach(phoneThumbDisk::evict) else phoneThumbDisk.clear()
+      }) {
+        val source = coreIfReady()?.timelineSource
+        val all = if (source != null) source.withGroupMates(targets) else targets.toSet()
+        expanded = all
+        affected = all
+        repository.forget(all)
+        write()
+        val after = try {
+          if (source != null) source.withGroupMates(all) else all
+        } catch (e: CancellationException) {
+          kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            thumbDiskGate.rearm(phoneThumbDisk)
+            expanded = null
+            repository.forget(all)
+            repository.requestRebuild()
+          }
+          throw e
+        } catch (_: Exception) {
+          postExpandFailed = true
+          thumbDiskGate.rearm(phoneThumbDisk)
+          expanded = null
+          repository.forget(all)
+          repository.requestRebuild()
+          null
+        }
+        if (after != null) {
+          expanded = after
+          affected = after
+          repository.forget(after)
+        }
+      }
+      if (postExpandFailed) albumCoverCrops.clearAll() else affected.forEach(albumCoverCrops::clearMedia)
+      DeveloperTools.hiddenChanged(context)
+      onHiddenChanged()
+      analysisVisibility.changed()
+      for (listener in hiddenListeners) listener()
+      for (listener in hiddenIdListeners) listener(affected, true)
+    }
+  }
 
   /** Solo per le prove (XL-3): gira dentro "Nascondi"/"Mostra", dopo il lucchetto e prima di toccare Libreria e catalogo: una scrittura lenta. */
   @Volatile
@@ -933,6 +1075,10 @@ class GalleryGraph(
       try {
         AvvioTrace.asyncSection("MCG:galleria:catalogo") { core() }
         AvvioTrace.asyncSection("MCG:galleria:repository") { repository.start() }
+        // WA-Fix-1 (B1): la cache su disco delle miniature apre sulla prima istantanea viva, dopo aver tolto i media non piu' visibili.
+        galleryScope.launch(dispatchers.io) {
+          thumbDiskGate.follow(phoneThumbDisk, repository.reconciled, visibleTimeline.snapshot, live = { repository.snapshot.value }, stopped = { retired })
+        }
         startedFlow.value = true
         // Fase 4: pulizia all'avvio della cartella temporanea dedicata all'editor (`cacheDir/editor-tmp/`), separata da `ShareCache`.
         withContext(dispatchers.io) { AppViewerEditor.sweepTempDir(context.cacheDir) }
@@ -993,7 +1139,9 @@ class GalleryGraph(
   /** Ogni `onResume` e dopo ogni richiesta di permessi: l'accesso non si memorizza mai (E-P1, E-P15). */
   fun refreshAccess() {
     access.refresh()
-    coreFlow.value?.phone?.access?.refresh()
+    // Wave A3 (P0-5): la lettura del telefono usa lo stesso lettore (`PhoneInputs.access`): non lo si rilegge due volte. Un lettore suo (prove,
+    // varianti) si rilegge come prima.
+    coreFlow.value?.phone?.access?.takeIf { it !== access }?.refresh()
   }
 
   /** `onTrimMemory`: la cache delle miniature si riduce secondo il livello (nota di P6). */
@@ -1093,6 +1241,8 @@ class GalleryGraph(
       running.joinAll()
       startedFlow.value = false
       thumbnails.close()
+      // WA-Fix-1 (B1): svuotata e chiusa per sempre (anche le scritture gia' in coda si scartano, il sale non si ricrea).
+      phoneThumbDisk.close()
       withContext(dispatchers.io) {
         try {
           database.close()
@@ -1131,6 +1281,8 @@ class GalleryGraph(
       phone = parts.phone(PhoneInputs(context, database, catalog, extractor, clock, metaPriority,
         visibilityChanged = { analysisVisibility.changed() },
         contentChanged = { analysisVisibility.contentChanged() },
+        // Wave A3 (P0-5): un solo lettore dei permessi per processo.
+        access = access,
         // XL-1: la rilettura che copre l'avviso e' quella che riapre il nastro (non un'istantanea nuova qualunque).
         rereads = analysisVisibility)),
     )
@@ -1173,5 +1325,122 @@ class WindowMetaPriority : MetaPriority {
 
   fun show(ids: List<MediaId>) {
     if (flow.value != ids) flow.value = ids
+  }
+}
+
+/**
+ * WA-Fix-1 (B1): il cancello della cache su disco delle miniature del telefono ([PhoneThumbDiskCache]). La cache resta **chiusa** (non legge,
+ * non scrive e non cancella: vedi `authoritative`) finche' non e' arrivata la prima istantanea **viva** della Libreria visibile e
+ * [PhoneThumbDiskCache.reconcileAllowed] non ha tolto dal disco ogni media che non vi compare; e torna chiusa durante ogni «Nascondi»
+ * ([hiding]) finche' i file dei media nascosti non sono spariti.
+ *
+ * "Viva" vuol dire: il repository e' riconciliato col catalogo (`reconciled`), e l'istantanea visibile e' quella del repository di adesso
+ * (o "niente"). L'istantanea ricaricata dal disco all'avvio non fa fede: puo' contenere media nascosti, cestinati o tolti dalla selezione
+ * mentre l'app era chiusa; e la vista visibile (`stateIn`) puo' restare indietro di un giro.
+ */
+internal class ThumbDiskGate {
+
+  private val gateLock = Any()
+
+  @Volatile
+  private var ready = false
+  private var rearmEpoch = 0L
+  private val hidingCount = java.util.concurrent.atomic.AtomicInteger()
+  private val following = java.util.concurrent.atomic.AtomicBoolean()
+
+  /** Se la cache su disco puo' leggere e scrivere adesso (il resto, permessi e Nascosti, lo dice chi la monta). Solo letture di variabili. */
+  val open: Boolean get() = ready && hidingCount.get() == 0
+
+  /**
+   * B1: richiude atomicamente il cancello invalidando ogni riconciliazione gia' in corso ([rearmEpoch]), e svuota il disco
+   * (fail-closed dopo errore post-commit). Solo una riconciliazione iniziata **dopo** questo istante potra' riaprire.
+   */
+  fun rearm(disk: PhoneThumbDiskCache) {
+    synchronized(gateLock) {
+      rearmEpoch++
+      ready = false
+    }
+    disk.clear()
+  }
+
+  /**
+   * Un «Nascondi»: chiude il cancello **prima** di [block] (dove la foto esce dalla Libreria) e lo riapre solo dopo [evict] (i file dei media
+   * nascosti tolti dal disco), comunque finisca [block]: riuscito, fallito o annullato.
+   */
+  suspend fun <T> hiding(evict: () -> Unit, block: suspend () -> T): T {
+    hidingCount.incrementAndGet()
+    try {
+      return block()
+    } finally {
+      try {
+        evict()
+      } finally {
+        hidingCount.decrementAndGet()
+      }
+    }
+  }
+
+  /**
+   * Segue la Libreria [visible] per [disk] (una volta sola; sui fili di I/O). Aspetta [reconciled], poi sulla prima istantanea visibile che e'
+   * quella del repository di adesso ([live]) o "niente" toglie dal disco ogni media che non vi compare (con "niente" o vuota, tutto) e solo
+   * allora apre. Da li' in poi, a ogni istantanea, i media usciti perdono le loro miniature su disco; una Libreria visibile vuota (accesso
+   * parziale o revocato, selezione, galleria ferma) svuota tutto. Con [stopped] non fa piu' niente. Un errore richiude e svuota (fail-closed).
+   */
+  suspend fun follow(
+    disk: PhoneThumbDiskCache,
+    reconciled: StateFlow<Boolean>,
+    visible: StateFlow<TimelineSnapshot?>,
+    live: () -> TimelineSnapshot?,
+    stopped: () -> Boolean,
+  ) {
+    if (!following.compareAndSet(false, true)) return
+    try {
+      reconciled.first { it }
+      var previous: TimelineSnapshot? = null
+      visible.collect { next ->
+        if (stopped()) return@collect
+        if (!ready) {
+          val epochBefore = synchronized(gateLock) { rearmEpoch }
+          if (next != null && next !== live()) return@collect
+          if (next == null || next.size == 0) {
+            disk.clear()
+          } else {
+            val removed = disk.reconcileAllowed(sequence { for (i in 0 until next.size) yield(next.idAt(i)) })
+            if (removed > 0) GalleryLog.d(TAG) { "cache miniature su disco: tolti $removed media non piu' visibili" }
+          }
+          // B1: apre solo se nessun `rearm()` e' intervenuto mentre si riconciliava e l'istantanea e' ancora quella viva.
+          val opened = synchronized(gateLock) {
+            if (rearmEpoch == epochBefore && !stopped() && (next == null || next === live())) {
+              ready = true
+              true
+            } else {
+              false
+            }
+          }
+          if (opened) previous = next
+          return@collect
+        }
+        val before = previous
+        previous = next
+        if (next == null || next.size == 0) {
+          disk.clear()
+          return@collect
+        }
+        if (before == null || before === next) return@collect
+        for (i in 0 until before.size) {
+          val id = before.idAt(i)
+          if (next.indexOf(id) < 0) disk.evict(id)
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      rearm(disk)
+      GalleryLog.e(TAG, e) { "cache miniature su disco chiusa: la Libreria visibile non si segue piu'" }
+    }
+  }
+
+  private companion object {
+    const val TAG = "ThumbDiskGate"
   }
 }

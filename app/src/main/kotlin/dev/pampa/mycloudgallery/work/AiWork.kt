@@ -446,7 +446,8 @@ class ModelFetchWorker @AssistedInject constructor(
   private val faces: dev.pampa.mycloudgallery.faces.FacesGraph,
 ) : CoroutineWorker(appContext, params) {
 
-  override suspend fun doWork(): Result = graph.quietly { fetchModels() }
+  // Wave A3 (P1-5): come `BackupWorker` (A5), tutto su `Dispatchers.IO` (catalogo, MediaStore, NAS), mai sui thread di calcolo di `CoroutineWorker`.
+  override suspend fun doWork(): Result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.quietly { fetchModels() } }
 
   private suspend fun fetchModels(): Result {
     if (!gallery.backgroundWorkAllowed) return Result.success()

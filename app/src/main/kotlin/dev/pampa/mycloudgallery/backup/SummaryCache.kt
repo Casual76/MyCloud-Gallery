@@ -30,9 +30,22 @@ internal class SummaryCache(private val refreshMs: Long) {
     ): String = listOf(
       sourceIds.sorted().joinToString(","), similarSettled, counts.safe, counts.noNasCopy, counts.unverified, account.orEmpty(), share.orEmpty(), scanned,
     ).joinToString("|")
+
+    /**
+     * Wave A3 (P0-2): l'**identita'** di un riepilogo: la chiave senza i conteggi (sorgenti, confronto finito, account, area, scansione finita). Se cambia
+     * l'identita' il riepilogo si rifa' subito (BS-1, BF-3); se cambiano solo i conteggi (una foto arrivata, un media al sicuro) il ricalcolo automatico
+     * dello stato aspetta il passo minimo ([recent]).
+     */
+    fun identityOf(
+      sourceIds: Collection<String>,
+      similarSettled: Boolean,
+      account: String?,
+      share: String?,
+      scanned: Boolean,
+    ): String = listOf(sourceIds.sorted().joinToString(","), similarSettled, account.orEmpty(), share.orEmpty(), scanned).joinToString("|")
   }
 
-  private class Entry(val key: String, val at: Long, val summary: BackupSummary)
+  private class Entry(val key: String, val at: Long, val summary: BackupSummary, val identity: String? = null)
 
   private var entry: Entry? = null
 
@@ -49,20 +62,46 @@ internal class SummaryCache(private val refreshMs: Long) {
    * cache (il controllo e la scrittura sono una cosa sola, sotto il lucchetto di questo oggetto) e non si restituisce: null, chi chiama dice «sto contando»
    * e ricalcola al giro dopo. [stillCurrent] (le parti di adesso sono ancora quelle lette) si controlla prima di scrivere e prima di restituire.
    */
-  suspend fun summaryOf(key: String, now: Long, generation: Long, stillCurrent: () -> Boolean, compute: suspend () -> BackupSummary): BackupSummary? {
+  suspend fun summaryOf(
+    key: String,
+    now: Long,
+    generation: Long,
+    stillCurrent: () -> Boolean,
+    identity: String? = null,
+    compute: suspend () -> BackupSummary,
+  ): BackupSummary? {
     fresh(key, now)?.let { cached -> return cached.takeIf { current(generation) && stillCurrent() } }
     val computed = compute()
     if (!stillCurrent()) return null
-    return computed.takeIf { putIfCurrent(generation, key, now, computed) }
+    return computed.takeIf { putIfCurrent(generation, key, now, computed, identity) }
+  }
+
+  /**
+   * Wave A3 (P0-2): l'ultimo riepilogo se e' **della stessa generazione e della stessa [identity]** e se e' stato calcolato meno di [minGapMs] fa
+   * (anche se nel frattempo i conteggi sono cambiati), altrimenti null. Serve al solo ricalcolo automatico dello stato: il piano costa due query per
+   * candidato e un'onda di cambiamenti del catalogo lo rifaceva a ogni foto. Le domande esplicite (`BackupGraph.summary`) non passano da qui.
+   */
+  @Synchronized
+  fun recent(identity: String, now: Long, generation: Long, minGapMs: Long): BackupSummary? {
+    val cached = entry ?: return null
+    if (this.generation != generation || cached.identity != identity) return null
+    return cached.summary.takeIf { now - cached.at in 0 until minGapMs }
+  }
+
+  /** Fra quanti ms (almeno 1) il riepilogo in cache esce dal passo minimo [minGapMs]; null se non c'e'. */
+  @Synchronized
+  fun gapLeftMs(now: Long, minGapMs: Long): Long? {
+    val cached = entry ?: return null
+    return (minGapMs - (now - cached.at)).coerceAtLeast(1L)
   }
 
   @Synchronized
   private fun current(generation: Long): Boolean = this.generation == generation
 
   @Synchronized
-  private fun putIfCurrent(generation: Long, key: String, now: Long, summary: BackupSummary): Boolean {
+  private fun putIfCurrent(generation: Long, key: String, now: Long, summary: BackupSummary, identity: String? = null): Boolean {
     if (this.generation != generation) return false
-    entry = Entry(key, now, summary)
+    entry = Entry(key, now, summary, identity)
     return true
   }
 

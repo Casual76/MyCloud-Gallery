@@ -54,6 +54,40 @@ class RevisioneAPortsTest {
     assertThat(marks.classesOf(listOf(key(2)))).isEmpty()
   }
 
+  /**
+   * Wave A3 (T2.4): una pagina intera in una chiamata (un lock, un insieme dei segni validi): per ogni chiave le sue classi, i segni propri
+   * ovunque e quelli d'anteprima solo nella loro share, mai chiavi in piu', le ripetute una volta.
+   */
+  @Test
+  fun t24_leClassiDiUnaPaginaInteraInUnaChiamata() = runBlocking<Unit> {
+    var now = 1_000_000L
+    val marks = FileAiUnsupported(File(tmp.root, FileAiUnsupported.FILE)) { now }
+    // Niente segnato: niente, anche per mille chiavi.
+    assertThat(marks.classesOf((1..1_000).map(::key), "comune")).isEmpty()
+
+    marks.mark(key(1), AiClass.VEC, AiInputOrigin.Own)
+    marks.mark(key(1), AiClass.OCR, AiInputOrigin.Preview("Comune", "dev-b"))
+    marks.mark(key(2), AiClass.OCR, AiInputOrigin.Own)
+    marks.mark(key(3), AiClass.VEC, AiInputOrigin.Preview("Altra", "dev-c"))
+    marks.mark(key(900), AiClass.VEC, AiInputOrigin.Own)
+    val page = (1..500).map(::key) + key(2)
+
+    assertThat(marks.classesOf(page, "comune")).containsExactly(
+      key(1), setOf(AiClass.VEC, AiClass.OCR),
+      key(2), setOf(AiClass.OCR),
+    )
+    assertThat(marks.classesOf(page)).containsExactly(key(1), setOf(AiClass.VEC), key(2), setOf(AiClass.OCR))
+    assertThat(marks.classesOf(page, "altra")).containsExactly(
+      key(1), setOf(AiClass.VEC),
+      key(2), setOf(AiClass.OCR),
+      key(3), setOf(AiClass.VEC),
+    )
+    assertThat(marks.classesOf(emptyList(), "comune")).isEmpty()
+
+    now += FileAiUnsupported.EXPIRY_MILLIS
+    assertThat(marks.classesOf(page, "comune")).isEmpty()
+  }
+
   @Test
   fun ix7_iSegniDiPrimaSenzaProvenienzaNonValgonoPiu() {
     val file = File(tmp.root, FileAiUnsupported.FILE)

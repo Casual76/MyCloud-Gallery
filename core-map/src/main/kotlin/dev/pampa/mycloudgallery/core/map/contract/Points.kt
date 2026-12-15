@@ -43,6 +43,12 @@ interface GeoClusterIndex {
   fun members(key: CellKey, limit: Int): List<MediaId>
 
   fun boundsOfAll(): GeoBox?
+
+  /**
+   * Wave A4 (Audit P4 5.1): i luoghi dell'indice (quante foto e dove), come le celle del livello piu' fine di tutto il mondo raggruppate per luogo. Il default
+   * passa da [clusters]; l'indice vero (`GeoPointIndex`) li calcola in un passaggio solo sulle sue colonne, senza un oggetto per punto, e li ricorda.
+   */
+  fun placeSummaries(): PlaceSummaries = PlaceSummaries.fromClusters(this)
 }
 
 /** Perche' si rifa' l'indice. */

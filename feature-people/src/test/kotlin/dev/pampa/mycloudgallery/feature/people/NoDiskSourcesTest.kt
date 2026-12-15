@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * D25 (Fase 8, P9): **i ritagli e le copertine dei volti non toccano mai il disco**. Si fanno al momento dall'immagine che c'e' gia' sul dispositivo e
- * vivono in una cache in memoria (LRU da 8 MB, `GuardedPeopleCrops`). Questo test guarda i sorgenti di `src/main` di `:feature-people`: nessun file,
+ * vivono in una cache in memoria (LRU da 24 MB, 12 MB con poca memoria, `GuardedPeopleCrops`). Questo test guarda i sorgenti di `src/main` di `:feature-people`: nessun file,
  * nessuna cartella di cache, nessun database, nessuna preferenza, nessuna compressione di bitmap. Le righe di commento non contano.
  */
 class NoDiskSourcesTest {

@@ -103,7 +103,8 @@ class SearchExamplesTest {
     val engine = InMemorySearchEngine(data, embedder = null, parser = SimpleQueryParser(), today = FixedToday(), places = { places.dictionary(lib.snapshot) })
     val suggestions = LibrarySuggestions(data, places, history)
     val examples = SearchExamples(engine, data, null, backgroundScope, compute = StandardTestDispatcher(testScheduler), prepareDelayMillis = 10)
-    return SearchController(engine, suggestions, history, data, null, backgroundScope, 100, 200, examples)
+    // Wave A4: gli esempi si preparano dalla prima apertura vera di Cerca (mai all'avvio).
+    return SearchController(engine, suggestions, history, data, null, backgroundScope, 100, 200, examples).also { it.onOpened() }
   }
 
   @Test

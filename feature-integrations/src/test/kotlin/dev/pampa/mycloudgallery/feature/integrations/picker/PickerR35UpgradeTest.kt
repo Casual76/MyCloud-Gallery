@@ -168,6 +168,7 @@ class PickerR35UpgradeTest : PickerComposeBase() {
       library = nasHeavy,
       issuer = null,
       authority = "dev.pampa.mycloudgallery.test.integrations.documents",
+      compute = kotlin.coroutines.EmptyCoroutineContext,
     )
     vmNas.refreshGate()
     val items = vmNas.ui.value.items
@@ -208,6 +209,7 @@ class PickerR35UpgradeTest : PickerComposeBase() {
       library = phoneHeavy,
       issuer = null,
       authority = "dev.pampa.mycloudgallery.test.integrations.documents",
+      compute = kotlin.coroutines.EmptyCoroutineContext,
     )
     vmTotal.refreshGate()
     val allPhone = LinkedHashSet<MediaId>()

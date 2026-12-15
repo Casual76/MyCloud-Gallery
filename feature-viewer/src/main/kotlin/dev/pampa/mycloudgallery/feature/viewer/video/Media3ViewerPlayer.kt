@@ -24,6 +24,9 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import dev.pampa.mycloudgallery.feature.viewer.ViewerImageBudget
+import java.util.concurrent.Executor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,10 +48,15 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * **Partire subito (Cantiere 5A).** Il `LoadControl` e' quello del viewer ([ViewerBufferSpec]): parte con 0,4 s di video pronto invece di un secondo,
  * e tiene in memoria quanto il telefono regge. Le aperture del NAS che il `DataSource` parcheggia fra un salto e l'altro si chiudono quando il video
- * cambia, si ferma o il lettore si libera ([NasVideoSource.releaseIdle]).
+ * cambia, si ferma o il lettore si libera ([NasVideoSource.releaseIdle]). Wave A2 (P1-4): la chiusura vera (una `CLOSE` SMB per apertura) va su
+ * [closeOn], mai sul thread principale da cui arrivano `load`, `stop` e `release`.
  */
 @OptIn(UnstableApi::class)
-class Media3ViewerPlayer(context: Context, private val nasVideo: NasVideoSource? = null) : ViewerPlayer {
+class Media3ViewerPlayer(
+  context: Context,
+  private val nasVideo: NasVideoSource? = null,
+  private val closeOn: Executor = Dispatchers.IO.asExecutor(),
+) : ViewerPlayer {
 
   private val appContext = context.applicationContext
   private val handler = Handler(Looper.getMainLooper())
@@ -118,7 +126,7 @@ class Media3ViewerPlayer(context: Context, private val nasVideo: NasVideoSource?
   override fun load(source: PlaybackSource, autoplay: Boolean, muted: Boolean, startPositionMs: Long, clip: PlaybackClip?) {
     if (released) return
     // Un video nuovo (o lo stesso dopo "Riprova"): le aperture del NAS parcheggiate dal video di prima non servono piu'.
-    nasVideo?.releaseIdle()
+    nasVideo?.releaseIdle(closeOn)
     val factory = dataSourceFactoryFor(source)
     if (factory == null) {
       // Un video del NAS senza il collegamento al NAS: niente da riprodurre, e lo si dice invece di restare muti.
@@ -157,7 +165,7 @@ class Media3ViewerPlayer(context: Context, private val nasVideo: NasVideoSource?
     handler.removeCallbacks(ticker)
     player.stop()
     player.clearMediaItems()
-    nasVideo?.releaseIdle()
+    nasVideo?.releaseIdle(closeOn)
     mutableState.value = PlayerUiState()
   }
 
@@ -180,7 +188,7 @@ class Media3ViewerPlayer(context: Context, private val nasVideo: NasVideoSource?
     handler.removeCallbacksAndMessages(null)
     player.removeListener(listener)
     player.release()
-    nasVideo?.releaseIdle()
+    nasVideo?.releaseIdle(closeOn)
     mutableState.value = PlayerUiState()
   }
 

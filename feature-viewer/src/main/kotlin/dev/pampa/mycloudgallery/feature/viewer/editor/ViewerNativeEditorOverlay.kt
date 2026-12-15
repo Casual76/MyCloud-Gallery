@@ -155,13 +155,15 @@ internal fun ViewerNativeEditorOverlay(
           LaunchedEffect(target) { onFailed(true) }
           return@Box
         }
-        val initialEdit = remember(target) {
-          target.savedRecipe?.let(FluidImageEdit::decode) ?: FluidImageEdit.Original
-        }
+        // Wave A2 (R37, E-109): una foto gia' modificata si riapre **dalla ricetta salvata** (`resume`), ma la partenza resta la foto com'e'
+        // (`initial = Original`): `hasChanges` e' vero (la ricetta non e' l'originale), «Ripristina originale» riporta davvero all'originale e
+        // «Annulla» chiede conferma prima di buttare la ricetta ripresa. Prima la ricetta faceva da partenza: «Ripristina originale» tornava alla
+        // ricetta stessa e l'editor diceva "nessuna modifica".
+        val resumeEdit = remember(target) { target.savedRecipe?.let(FluidImageEdit::decode) }
         val editorState = if (activeMode == ViewerEditLaunchMode.CROP_ONLY) {
-          rememberFluidImageCropperState(source = source, initial = initialEdit)
+          rememberFluidImageCropperState(source = source, initial = FluidImageEdit.Original, resume = resumeEdit)
         } else {
-          rememberFluidImageEditorState(source = source, initial = initialEdit)
+          rememberFluidImageEditorState(source = source, initial = FluidImageEdit.Original, resume = resumeEdit)
         }
 
         val onMarkupAction: (() -> Unit)? = if (activeMode == ViewerEditLaunchMode.FULL) {

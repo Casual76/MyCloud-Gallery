@@ -63,13 +63,23 @@ class CatalogExistingCopyCensus(
   private val similar: SimilarCopyLookup = SimilarCopyLookup.NONE,
 ) : ExistingCopyCensus {
 
+  /**
+   * Wave A3 (5.1): le stesse regole, a lotti: le copie identiche di tutti i candidati in una domanda ogni 500 dimensioni
+   * ([BackupCatalog.privateCopiesAmong]) e lo stato di sicurezza dei soli candidati non identici in una ogni 500 media
+   * ([BackupCatalog.safetyStatusOf]): da circa 27.000 query su 13.500 candidati a qualche decina.
+   */
   override suspend fun classify(candidates: List<BackupCandidate>, privateShare: String): List<ExistingCopyClass> {
     if (candidates.isEmpty()) return emptyList()
     val similarIds = similar.withSimilarOnNas(candidates)
+    val wanted = candidates.mapNotNullTo(LinkedHashSet()) { c -> c.quickHash?.let { c.size to it } }
+    val identical = if (wanted.isEmpty()) emptySet() else catalog.privateCopiesAmong(privateShare, wanted)
+    fun isIdentical(c: BackupCandidate): Boolean = c.quickHash != null && (c.size to c.quickHash) in identical
+    val others = candidates.filterNot(::isIdentical).mapTo(LinkedHashSet()) { it.mediaId }
+    val safety = if (others.isEmpty()) emptyMap() else catalog.safetyStatusOf(others)
     return candidates.map { c ->
       when {
-        c.quickHash != null && catalog.privateCopies(privateShare, c.size, c.quickHash, 1).isNotEmpty() -> ExistingCopyClass.IDENTICAL
-        catalog.mediaSafety(c.mediaId)?.status == SafetyStatus.ONLY_COMMON_COPY -> ExistingCopyClass.COMMON_AREA
+        isIdentical(c) -> ExistingCopyClass.IDENTICAL
+        safety[c.mediaId] == SafetyStatus.ONLY_COMMON_COPY -> ExistingCopyClass.COMMON_AREA
         c.mediaId in similarIds -> ExistingCopyClass.SIMILAR
         else -> ExistingCopyClass.FRESH
       }

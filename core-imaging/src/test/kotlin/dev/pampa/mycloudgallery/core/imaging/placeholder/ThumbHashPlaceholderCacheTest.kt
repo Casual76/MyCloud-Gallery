@@ -5,12 +5,16 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.model.ThumbHash
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
-/** I segnaposto sfocati (D5): proporzione dal ThumbHash, cache a voci limitate, mai un'eccezione verso la cella. */
+/**
+ * I segnaposto sfocati (D5): proporzione dal ThumbHash, cache a voci limitate, mai un'eccezione verso la cella; e (Wave A1, 120 Hz)
+ * nessuna decodifica sul chiamante di `peek`/`state`, decodifiche richieste deduplicate su un lavoratore.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThumbHashPlaceholderCacheTest {
@@ -107,5 +111,100 @@ class ThumbHashPlaceholderCacheTest {
     val image = cache.image(hash(landscape = true, short = 4))
     assertThat(image.width).isEqualTo(32)
     assertThat(image.height).isEqualTo(32)
+  }
+
+  @Test
+  fun diSerieTieneDuemilaQuarantottoVoci() {
+    assertThat(ThumbHashPlaceholderCache(gray).capacity).isEqualTo(2048)
+    assertThat(ThumbHashPlaceholderCache(gray, maxEntries = 7).capacity).isEqualTo(7)
+  }
+
+  @Test
+  fun peekEStateLegganoSoloLaRamSenzaMaiDecodificare() {
+    val calls = AtomicInteger()
+    val worker = StandardTestDispatcher()
+    val cache = ThumbHashPlaceholderCache({ _, side -> calls.incrementAndGet(); IntArray(side * side) }, workDispatcher = worker)
+    val h = hash(landscape = true, short = 7)
+
+    assertThat(cache.peek(h)).isNull()
+    assertThat(cache.state(h).value).isNull()
+    worker.scheduler.advanceUntilIdle()
+    // Ne' peek ne' state chiedono una decodifica, nemmeno al lavoratore.
+    assertThat(calls.get()).isEqualTo(0)
+
+    val image = cache.image(h)
+    assertThat(cache.peek(h)).isSameInstanceAs(image)
+    assertThat(cache.state(h).value).isSameInstanceAs(image)
+    assertThat(calls.get()).isEqualTo(1)
+  }
+
+  @Test
+  fun leRichiesteSiDecodificanoUnaVoltaSolaFuoriDalChiamanteERiempionoLoStato() {
+    val calls = AtomicInteger()
+    val worker = StandardTestDispatcher()
+    val cache = ThumbHashPlaceholderCache({ _, side -> calls.incrementAndGet(); IntArray(side * side) }, workDispatcher = worker)
+    val h = hash(landscape = true, short = 7)
+    val state = cache.state(h)
+
+    repeat(5) { cache.request(h) }
+    // La richiesta torna subito: niente decodifica sul chiamante.
+    assertThat(calls.get()).isEqualTo(0)
+    assertThat(state.value).isNull()
+
+    worker.scheduler.advanceUntilIdle()
+    assertThat(calls.get()).isEqualTo(1)
+    assertThat(state.value).isNotNull()
+    assertThat(state.value).isSameInstanceAs(cache.peek(h))
+
+    // Gia' in RAM: un'altra richiesta non rifa' niente.
+    cache.request(h)
+    worker.scheduler.advanceUntilIdle()
+    assertThat(calls.get()).isEqualTo(1)
+  }
+
+  @Test
+  fun unaRichiestaGiaScaldataDaImageNonSiRidecodifica() {
+    val calls = AtomicInteger()
+    val worker = StandardTestDispatcher()
+    val cache = ThumbHashPlaceholderCache({ _, side -> calls.incrementAndGet(); IntArray(side * side) }, workDispatcher = worker)
+    val h = hash(landscape = false, short = 5)
+    val state = cache.state(h)
+    cache.request(h)
+    // Il riscaldamento della griglia arriva prima del lavoratore.
+    val warmed = cache.image(h)
+    assertThat(state.value).isSameInstanceAs(warmed)
+    worker.scheduler.advanceUntilIdle()
+    assertThat(calls.get()).isEqualTo(1)
+  }
+
+  @Test
+  fun laCodaELimitataEServePrimaLUltimaRichiesta() {
+    val order = mutableListOf<Int>()
+    val worker = StandardTestDispatcher()
+    val cache = ThumbHashPlaceholderCache(
+      { h, side -> order += h.bytes()[5].toInt(); IntArray(side * side) },
+      workDispatcher = worker,
+      maxQueued = 3,
+    )
+    val hashes = (0 until 6).map { hash(landscape = true, short = 7, filler = it) }
+    hashes.forEach(cache::request)
+    worker.scheduler.advanceUntilIdle()
+    // Restano le ultime 3, dalla piu' recente; le prime, ormai superate dalla griglia, si scartano.
+    assertThat(order).containsExactly(5, 4, 3).inOrder()
+    assertThat(cache.peek(hashes[0])).isNull()
+    // Una scartata si puo' richiedere di nuovo.
+    cache.request(hashes[0])
+    worker.scheduler.advanceUntilIdle()
+    assertThat(cache.peek(hashes[0])).isNotNull()
+  }
+
+  @Test
+  fun unaSolaBitmapAncheDaUnDecodificatoreQuadrato() {
+    // La geometria dell'hash e' 32 x 18, il decodificatore da' 32 x 32: si usa il quadrato, senza una bitmap 32 x 18 buttata via.
+    val cache = ThumbHashPlaceholderCache({ _, side -> IntArray(side * side) { 0xFF112233.toInt() } })
+    val image = cache.image(hash(landscape = true, short = 4))
+    assertThat(image.width).isEqualTo(32)
+    assertThat(image.height).isEqualTo(32)
+    assertThat(image.asAndroidBitmap().getPixel(31, 31)).isEqualTo(0xFF112233.toInt())
   }
 }

@@ -179,15 +179,32 @@ internal fun ViewerPage(
   val role = if (spec.ref is MediaRef.Nas && !loadPriority) ViewerPageRole.NEIGHBOR else ViewerPageRole.CURRENT
   val latestPriority by rememberUpdatedState(loadPriority)
 
-  LaunchedEffect(id, spec.ref, screen, loadActive, retry, role) {
+  // Formati grafici estesi (Fase 4 R35: TIFF multipagina, SVG/SVGZ vettoriale, PSD/PSB). Per i formati standard (JPEG, PNG, HEIC, AVIF,
+  // WebP, GIF, RAW, video) `isSpecialGraphic` e' falso e non si apre nulla.
+  val pageMime = when (val ref = spec.ref) {
+    is MediaRef.Phone -> ref.mime
+    is MediaRef.Nas -> ref.mime
+    else -> null
+  }
+  val phonePageUri = remember(spec.ref, services.intents) { (spec.ref as? MediaRef.Phone)?.let { services.intents?.uriOf(it) } }
+  // Wave A2 (P2-3): un TIFF, SVG o PSD del telefono lo disegna `:engine-viewer-graphics` (qui sotto, [rememberGraphicsDocument]); la nitida della
+  // pipeline sarebbe una seconda decodifica dello stesso file, buttata appena il documento si apre. Fino ad allora la pagina mostra la miniatura;
+  // se il documento non si apre, la pipeline riparte come per ogni altra foto.
+  var graphicsFailed by remember(spec.ref) { mutableStateOf(false) }
+  val graphicsOwnsPage = phonePageUri != null && SpecialGraphicFormats.isSpecialGraphic(pageMime) && !graphicsFailed
+
+  LaunchedEffect(id, spec.ref, screen, loadActive, retry, role, graphicsOwnsPage) {
     val ref = spec.ref
-    if (ref == null || !loadActive || screen.width <= 0 || screen.height <= 0) return@LaunchedEffect
+    if (ref == null || !loadActive || graphicsOwnsPage || screen.width <= 0 || screen.height <= 0) return@LaunchedEffect
     val key = PageLoadKey(screen, retry)
     // La nitida di questo stesso caricamento c'e' gia' (la pagina torna vicina, diventa la corrente): non si ridecodifica.
     if (state.images[id]?.isSharpFor(key) == true) return@LaunchedEffect
     state.loadGate.withPermit(urgent = { latestPriority }) {
       val images = services.images
-      val flow = (images as? ViewerPageImages)?.state(ref, screen, role) ?: images.state(ref, screen)
+      // Wave A2 (P0-3): la miniatura che la griglia ha gia' in memoria (la stessa bitmap della cella, o un'altra taglia dello stesso media) fa da
+      // anteprima: per un media del telefono niente seconda `loadThumbnail` al MediaProvider a ogni pagina sfogliata.
+      val hint = if (ref is MediaRef.Phone) services.thumbnails.peek(spec.thumbKey) ?: services.thumbnails.peekFallback(spec.thumbKey) else null
+      val flow = (images as? ViewerPageImages)?.state(ref, screen, role, hint) ?: images.state(ref, screen)
       flow.collect { next -> state.images.update(id) { it.reduce(next, key) } }
     }
   }
@@ -203,7 +220,9 @@ internal fun ViewerPage(
   val placeholder = remember(spec.thumbHash, services.placeholders) { spec.thumbHash?.let { services.placeholders.image(it) } }
   val best = image.best ?: peeked
   val facts = rememberPageFacts(spec, services, nasKey = if (nasRef != null) (if (image.sharp != null) 1 else 0) + 2 * originalReady else 0)
-  val zoomSpec = facts?.zoom
+  // Wave A2 (P2-1): per HEIC e AVIF la prova dei tasselli si fa quando lo zoom si arma (qui sotto); fino ad allora la nitida.
+  var resolvedZoom by remember(spec.ref, facts) { mutableStateOf<ZoomSpec?>(null) }
+  val zoomSpec = resolvedZoom ?: facts?.zoom
   val animated = facts?.animated
 
   // La dimensione dell'originale decide i limiti dello zoom; la proporzione e' una sola per tutte le bitmap della pagina.
@@ -270,6 +289,15 @@ internal fun ViewerPage(
       }
     }
   }
+  // Wave A2 (P2-1): la risposta vera dei tasselli di un HEIC/AVIF (`BitmapRegionDecoder` sul file intero) solo per la pagina che si guarda e solo
+  // quando lo zoom si arma: le vicine e le foto sfogliate di passaggio non la pagano piu'.
+  val pendingZoom = facts?.zoom
+  LaunchedEffect(isCurrent, tilesArmed, pendingZoom) {
+    val ref = spec.ref
+    val pageImages = services.images as? ViewerPageImages
+    if (!isCurrent || !tilesArmed || pendingZoom?.tilesPending != true || ref == null || pageImages == null) return@LaunchedEffect
+    withContext(services.dispatchers.io) { readOrNull { pageImages.resolveTiles(ref) } }?.let { resolvedZoom = it }
+  }
 
   // Una pagina che smette di essere la corrente torna interamente nello schermo, senza che si veda.
   LaunchedEffect(isCurrent) {
@@ -329,20 +357,12 @@ internal fun ViewerPage(
     textActive = liveText?.active == true,
     cutoutActive = cutout?.active == true,
   )
-  // Formati grafici estesi (Fase 4 R35: TIFF multipagina, SVG/SVGZ vettoriale, PSD/PSB, RAW CR2/CR3/NEF/ARW).
-  // Per i formati standard (JPEG, PNG, HEIC, AVIF, WebP, GIF, video) `isSpecialGraphic` e' falso e non si apre nulla.
-  val pageMime = when (val ref = spec.ref) {
-    is MediaRef.Phone -> ref.mime
-    is MediaRef.Nas -> ref.mime
-    else -> null
-  }
-  val localPageUri = remember(spec.ref, services.intents, facts?.originalUri) {
-    (spec.ref as? MediaRef.Phone)?.let { services.intents?.uriOf(it) } ?: facts?.originalUri
-  }
+  val localPageUri = phonePageUri ?: facts?.originalUri
   val graphicsDoc = rememberGraphicsDocument(
     uri = localPageUri,
     mime = pageMime,
     active = isCurrent && spec.kind != MediaKind.VIDEO,
+    onFailed = { if (phonePageUri != null) graphicsFailed = true },
   )
   val graphicsPages = (graphicsDoc?.content as? FluidViewerContent.Pages)?.source
   val graphicsImage = graphicsDoc?.content as? FluidViewerContent.Image

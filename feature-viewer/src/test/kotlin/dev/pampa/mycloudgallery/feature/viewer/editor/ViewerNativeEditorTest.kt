@@ -18,16 +18,21 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.editor.FluidImageEdit
 import dev.antigravity.fluidengine.editor.FluidImageEditorTags
 import dev.antigravity.fluidengine.ink.FluidInkEditorTags
 import dev.pampa.mycloudgallery.core.designsystem.testing.A11yAssertions
 import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.VersionId
+import dev.pampa.mycloudgallery.feature.viewer.ViewerTags
 import dev.pampa.mycloudgallery.feature.viewer.ViewerTestBase
 import dev.pampa.mycloudgallery.feature.viewer.menu.FakeBackupMediaActions
+import dev.pampa.mycloudgallery.feature.viewer.swipeToNext
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Test
 
 /**
@@ -41,6 +46,8 @@ class ViewerNativeEditorTest : ViewerTestBase() {
     private val ultraHdr: Boolean = false,
     private val savedRecipe: String? = null,
     private val baseIsOriginal: Boolean = true,
+    /** WA-Fix-1: la risposta di [canEdit] per media (puo' sospendere); null = [editable] per tutti. */
+    private val canEditWith: (suspend (MediaId) -> Boolean)? = null,
   ) : ViewerEditorPort {
     var prepareCalls = 0
     var lastPreferOriginal: Boolean? = null
@@ -48,7 +55,7 @@ class ViewerNativeEditorTest : ViewerTestBase() {
     var lastSavedRecipe: String? = null
     var lastSavedMime: String? = null
 
-    override suspend fun canEdit(id: MediaId): Boolean = editable
+    override suspend fun canEdit(id: MediaId): Boolean = canEditWith?.invoke(id) ?: editable
 
     override suspend fun prepare(
       id: MediaId,
@@ -137,6 +144,32 @@ class ViewerNativeEditorTest : ViewerTestBase() {
     composeRule.onNodeWithContentDescription("Modifica").assertExists()
     openMenu()
     composeRule.onNodeWithText("Annota").assertExists()
+  }
+
+  /**
+   * WA-Fix-1 (P2): passando a un'altra foto la risposta della foto di prima non vale. Finche' la verifica della foto nuova non risponde, "Modifica" non c'e'
+   * (prima restava la risposta della foto di prima, modificabile: una foto nascosta o di un altro account mostrava "Modifica" per tutta l'attesa).
+   */
+  @Test
+  fun passandoAUnAltraFotoModificaNonEreditaLaRispostaDellaFotoDiPrima() {
+    // Due foto di seguito (un video non ha "Modifica" comunque).
+    val photos = fixture.indicesOf(MediaKind.PHOTO).toSet()
+    val index = photos.sorted().first { it + 1 in photos }
+    val start = fixture.idAt(index)
+    val pending = CompletableDeferred<Boolean>()
+    val port = FakeViewerEditorPort(canEditWith = { id -> if (id == start) true else pending.await() })
+    show(request = fixture.request(startIndex = index), services = services(editor = port))
+    composeRule.onNodeWithContentDescription("Modifica").assertExists()
+
+    composeRule.onNodeWithTag(ViewerTags.Pager).performTouchInput { swipeToNext() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithContentDescription("${index + 2} di 50").assertExists()
+    // La verifica della foto nuova non ha ancora risposto: niente "Modifica".
+    assertThat(composeRule.onAllNodesWithContentDescription("Modifica").fetchSemanticsNodes()).isEmpty()
+
+    pending.complete(true)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithContentDescription("Modifica").assertExists()
   }
 
   @Test
@@ -277,6 +310,38 @@ class ViewerNativeEditorTest : ViewerTestBase() {
     // M3: non ricicla la bitmap condivisa con un export asincrono.
     assertThat(bmp.isRecycled).isFalse()
     bmp.recycle()
+  }
+
+  /**
+   * Wave A2 (R37, E-109): una foto gia' modificata si riapre dalla ricetta salvata (`resume`) con la foto com'e' come partenza: la ricetta ripresa
+   * e' una modifica, quindi «Annulla» chiede conferma invece di chiudere in silenzio (prima la ricetta era la partenza e l'editor diceva "nessuna
+   * modifica").
+   */
+  @Test
+  fun r37_unaModificaRipresaParteDallaFotoComEAnnullareChiedeConferma() {
+    val recipe = FluidImageEdit.Original.with(dev.antigravity.fluidengine.editor.FluidAdjustment.Exposure, 25f).encode()
+    val port = FakeViewerEditorPort(savedRecipe = recipe)
+    show(services = services(editor = port))
+
+    composeRule.onNodeWithContentDescription("Modifica").performClick()
+    composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithTag(FluidImageEditorTags.Done).fetchSemanticsNodes().isNotEmpty() }
+    composeRule.onNodeWithTag(FluidImageEditorTags.Cancel).performClick()
+    composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithText("Annullare le modifiche?").fetchSemanticsNodes().isNotEmpty() }
+    // L'editor e' ancora aperto e niente e' stato salvato.
+    composeRule.onNodeWithTag(ViewerEditorTags.Overlay).assertExists()
+    assertThat(port.savedFilesCount).isEqualTo(0)
+  }
+
+  @Test
+  fun senzaRicettaSalvataAnnullareChiudeSubito() {
+    val port = FakeViewerEditorPort()
+    show(services = services(editor = port))
+
+    composeRule.onNodeWithContentDescription("Modifica").performClick()
+    composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithTag(FluidImageEditorTags.Done).fetchSemanticsNodes().isNotEmpty() }
+    composeRule.onNodeWithTag(FluidImageEditorTags.Cancel).performClick()
+    composeRule.waitUntil(TIMEOUT) { composeRule.onAllNodesWithTag(ViewerEditorTags.Overlay).fetchSemanticsNodes().isEmpty() }
+    assertThat(composeRule.onAllNodesWithText("Annullare le modifiche?").fetchSemanticsNodes()).isEmpty()
   }
 
   private companion object {

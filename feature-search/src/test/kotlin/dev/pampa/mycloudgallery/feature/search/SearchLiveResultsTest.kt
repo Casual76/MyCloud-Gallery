@@ -40,7 +40,11 @@ class SearchLiveResultsTest {
     SearchController(
       engine, FakeSuggestions(), InMemorySearchHistory(), data, null, backgroundScope, completionDebounceMillis = COMPLETION, searchDebounceMillis = SEARCH,
       examples = examples, liveQuietMillis = LIVE, liveMaxWaitMillis = LIVE * 4,
-    ).also { runCurrent() }
+    ).also {
+      // Wave A4: gli esempi si preparano dalla prima apertura vera di Cerca (mai all'avvio).
+      if (examples != null) it.onOpened()
+      runCurrent()
+    }
 
   private val SearchController.results get() = state.value as SearchScreenState.Results
 

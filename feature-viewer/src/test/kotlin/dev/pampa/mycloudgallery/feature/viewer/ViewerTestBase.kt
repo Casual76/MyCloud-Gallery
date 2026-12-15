@@ -121,10 +121,11 @@ abstract class ViewerTestBase {
     detailsSource: dev.pampa.mycloudgallery.feature.viewer.details.MediaDetailsSource? = null,
     mediaAlbums: dev.pampa.mycloudgallery.feature.viewer.info.ViewerMediaAlbums? = null,
     editor: dev.pampa.mycloudgallery.feature.viewer.editor.ViewerEditorPort? = null,
+    thumbnails: dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailLoader = FakeThumbnailLoader(),
   ): ViewerServices = ViewerServices(
     animated = animatedLoader,
     images = imageSource,
-    thumbnails = FakeThumbnailLoader(),
+    thumbnails = thumbnails,
     placeholders = FakePlaceholderCache(),
     details = detailsSource ?: if (withDetails) {
       FakeMediaDetailsSource(
@@ -176,6 +177,12 @@ abstract class ViewerTestBase {
     composeRule.setContent {
       ViewerTestHost(dark = dark) { ViewerOverlay(request = request, onClosed = { closed++ }, services = services) }
     }
+    composeRule.waitForIdle()
+  }
+
+  /** Wave A2 (P1-3): la Libreria nascosta porta in vista la cella della foto dopo una sosta ([RevealSettleMillis]): si lascia passare. */
+  internal fun settleReveal() {
+    composeRule.mainClock.advanceTimeBy(RevealSettleMillis + 100)
     composeRule.waitForIdle()
   }
 }

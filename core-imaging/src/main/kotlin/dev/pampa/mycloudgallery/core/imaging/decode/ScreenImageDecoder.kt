@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import androidx.compose.ui.unit.IntSize
 import dev.pampa.mycloudgallery.core.imaging.budget.ImagingBudget
+import dev.pampa.mycloudgallery.core.imaging.contract.ImageFailure
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -104,6 +105,37 @@ object ScreenImageDecoder {
     return DecodedImage(upright, hdr = hasActiveGainmap(upright), colorSpace = upright.colorSpace)
   }
 
+  /**
+   * Wave A2 (P0-3): la decodifica che fa anche da sonda. Le misure (e quindi i fatti completi, [ImageFacts]) arrivano dall'ascoltatore della
+   * testa di `ImageDecoder` (`onHeaderDecoded`): [onFacts] le riceve **prima** di decodificare un pixel (il viewer le mette in cache e sveglia
+   * chi le aspettava, lo zoom), e la decodifica prosegue senza una seconda apertura del media. Una testa senza misure valide e'
+   * `DECODE_FAILED`, come in `ImageProbe.probe`.
+   */
+  fun decodeProbing(
+    bytes: ImageBytes,
+    head: HeadFacts,
+    screen: IntSize,
+    budget: ImagingBudget,
+    signal: CancellationSignal,
+    onFacts: (ImageFacts) -> Unit = {},
+  ): DecodedImage {
+    signal.throwIfCanceled()
+    val raw = ImageDecoder.decodeBitmap(bytes.decoderSource()) { decoder, info, _ ->
+      signal.throwIfCanceled()
+      val width = info.size.width
+      val height = info.size.height
+      if (width <= 0 || height <= 0) throw ImageFailureException(ImageFailure.DECODE_FAILED)
+      val facts = head.withDecoderSize(width, height)
+      onFacts(facts)
+      decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
+      val plan = DecodePlanner.plan(width, height, facts.manual, facts.format, screen, budget)
+      if (plan.resample) decoder.setTargetSize(plan.decoderWidth, plan.decoderHeight)
+    }
+    signal.throwIfCanceled()
+    val upright = head.manual.applyTo(raw, recycleSource = true)
+    return DecodedImage(upright, hdr = hasActiveGainmap(upright), colorSpace = upright.colorSpace)
+  }
+
   /** La gain map esiste dall'API 34. Si guarda la bitmap finale: se una rotazione a mano non la porta con se', `hdr` e' falso. */
   fun hasActiveGainmap(bitmap: Bitmap): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && bitmap.hasGainmap()
@@ -118,6 +150,13 @@ object ScreenImageDecoder {
 class TilePolicy(
   private val regionProbe: (ImageBytes) -> Boolean = Companion::platformRegionProbe,
 ) {
+
+  /**
+   * Wave A2 (P2-1): vero se per [facts] la risposta di [supportsTiles] chiede di leggere il media (HEIC e AVIF fermi): il viewer la
+   * rimanda a quando lo zoom serve davvero.
+   */
+  fun needsProbe(facts: ImageFacts): Boolean =
+    facts.animated == null && (facts.format == ImageFormat.HEIF || facts.format == ImageFormat.AVIF)
 
   /** [bytes] apre il media solo se serve (HEIC e AVIF): per gli altri formati la risposta viene dalla testa. */
   fun supportsTiles(facts: ImageFacts, bytes: () -> ImageBytes?): Boolean = when {

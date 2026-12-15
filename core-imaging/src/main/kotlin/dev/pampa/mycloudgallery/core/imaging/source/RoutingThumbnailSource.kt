@@ -3,6 +3,7 @@ package dev.pampa.mycloudgallery.core.imaging.source
 import android.graphics.Bitmap
 import android.os.CancellationSignal
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbContext
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbResult
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
 import dev.pampa.mycloudgallery.core.imaging.noop.NoThumbnailSource
@@ -24,7 +25,7 @@ class RoutingThumbnailSource(
   private val phone: ThumbnailSource,
   private val synthetic: ThumbnailSource = NoThumbnailSource,
   private val nas: ThumbnailSource = NoThumbnailSource,
-) : ThumbnailSource {
+) : ThumbnailSource, KeyedThumbnailSource {
 
   override suspend fun load(ref: MediaRef, px: Int, cancel: CancellationSignal): Bitmap? = when (ref) {
     is MediaRef.Phone -> phone.load(ref, px, cancel)
@@ -36,6 +37,29 @@ class RoutingThumbnailSource(
     is MediaRef.Phone -> phone.loadResult(ref, px, cancel, context)
     is MediaRef.Synthetic -> synthetic.loadResult(ref, px, cancel, context)
     is MediaRef.Nas -> nas.loadResult(ref, px, cancel, context)
+  }
+
+  /**
+   * Wave A2: la chiave arriva alla sorgente che la sa usare (il telefono, per la cache su disco); le altre ricevono il solito `loadResult`.
+   * Un null della sorgente con la chiave e' la risposta: non si ritenta senza.
+   */
+  override suspend fun loadKeyed(
+    key: ThumbKey,
+    ref: MediaRef,
+    cancel: CancellationSignal,
+    context: ThumbContext,
+    compact: Boolean,
+  ): ThumbResult? {
+    val target = when (ref) {
+      is MediaRef.Phone -> phone
+      is MediaRef.Synthetic -> synthetic
+      is MediaRef.Nas -> nas
+    }
+    return if (target is KeyedThumbnailSource) {
+      target.loadKeyed(key, ref, cancel, context, compact)
+    } else {
+      target.loadResult(ref, key.bucket.px, cancel, context)
+    }
   }
 
   override fun canUpgrade(ref: MediaRef, px: Int): Boolean = when (ref) {

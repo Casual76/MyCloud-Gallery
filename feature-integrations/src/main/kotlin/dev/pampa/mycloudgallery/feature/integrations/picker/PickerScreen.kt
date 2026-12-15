@@ -126,6 +126,11 @@ import dev.pampa.mycloudgallery.feature.integrations.query.IntegrationChipKind
 import dev.pampa.mycloudgallery.feature.integrations.share.ShareStop
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
 
 // Fase 5B (P10, docs/fase5-progetto.md §1.5 `PickerState`, §2.7, D23, D30; E-X1, E-X6, E-X7): la schermata del selettore. Funzionale, solo con
 // i componenti che il design system ha gia' (D30): la griglia di anteprime dell'engine (`FluidPreviewGrid`, Wave 3, MG-04), `GalleryChromeIconButton`, `GalleryIllustration`, i bottoni
@@ -682,9 +687,18 @@ private fun PickerGrid(ui: PickerUi, request: PickerRequest, env: PickerEnv, act
     LaunchedEffect(selection, ui.selected, echo) {
       val wanted = ui.selected.mapTo(LinkedHashSet()) { it.value }
       val shown = (selection.mode as? FluidSelectionMode.Explicit)?.keys.orEmpty()
-      if (shown.toList() != wanted.toList()) {
-        selection.clear()
-        for (key in wanted) selection.select(key)
+      when (val diff = selectionDiff(shown, wanted)) {
+        null -> Unit
+        // Wave A4: solo cio' che cambia (prima `clear()` e tutte le scelte di nuovo, una alla volta: un insieme nuovo per ognuna).
+        is SelectionDiff.Patch -> {
+          selection.forget(diff.removed)
+          for (key in diff.added) selection.select(key)
+        }
+        // L'ordine delle scelte rimaste e' cambiato (i numeri dei segni): si rifa' tutto, come prima.
+        SelectionDiff.Rebuild -> {
+          selection.clear()
+          for (key in wanted) selection.select(key)
+        }
       }
     }
     LaunchedEffect(selection) {
@@ -734,9 +748,8 @@ private fun PickerGrid(ui: PickerUi, request: PickerRequest, env: PickerEnv, act
 
   val activePreview = previewId
   if (activePreview != null) {
-    val previewPosition = remember(items, activePreview) {
-      (0 until items.size).firstOrNull { items.idAt(it) == activePreview }
-    }
+    // Wave A4: la posizione con l'indice inverso degli elementi, non una scansione di tutta la griglia.
+    val previewPosition = remember(items, activePreview) { items.positionOf(activePreview).takeIf { it >= 0 } }
     LaunchedEffect(activePreview, previewPosition) {
       if (previewPosition == null) previewId = null
     }
@@ -916,24 +929,66 @@ private fun thumbKey(items: PickerItems, position: Int, id: MediaId): ThumbKey {
 @Composable
 private fun ThumbnailWindow(state: LazyGridState, items: PickerItems, env: PickerEnv) {
   LaunchedEffect(state, items, env) {
-    snapshotFlow {
+    val rows = snapshotFlow {
       val visible = state.layoutInfo.visibleItemsInfo
       if (visible.isEmpty()) -1 to -1 else visible.first().index to visible.last().index
-    }.collect { (first, last) ->
-      if (first < 0) return@collect
-      fun request(position: Int): ThumbRequest? {
-        val id = items.idAt(position)
-        val ref = env.refOf(id) ?: return null
-        return ThumbRequest(thumbKey(items, position, id), ref)
-      }
-      val visible = (first..min(last, items.size - 1)).mapNotNull(::request)
-      val span = max(last - first + 1, 1)
-      val ahead = ((last + 1)..min(last + span, items.size - 1)).mapNotNull(::request) +
-        (max(first - span / 2, 0) until first).mapNotNull(::request)
-      env.loader.window(visible, ahead)
     }
+    followThumbnailWindow(rows, items, env.refOf, Dispatchers.Default, env.loader::window)
   }
   DisposableEffect(env) { onDispose { env.loader.window(emptyList(), emptyList()) } }
+}
+
+/**
+ * Wave A4: la finestra delle miniature segue solo i **cambi** della prima e dell'ultima cella visibili ([rows]: lo stesso paio non si ripete, prima arrivava a
+ * ogni fotogramma di scorrimento, ~120 volte al secondo), e prepara le richieste su [compute] (fuori dal thread principale); [window] riceve le richieste
+ * visibili e quelle in arrivo.
+ */
+internal suspend fun followThumbnailWindow(
+  rows: Flow<Pair<Int, Int>>,
+  items: PickerItems,
+  refOf: (MediaId) -> MediaRef?,
+  compute: CoroutineContext,
+  window: (List<ThumbRequest>, List<ThumbRequest>) -> Unit,
+) {
+  rows.distinctUntilChanged().collect { (first, last) ->
+    if (first < 0) return@collect
+    val (visible, ahead) = withContext(compute) { thumbnailWindowRequests(items, first, last, refOf) }
+    window(visible, ahead)
+  }
+}
+
+/** Le richieste per le celle da [first] a [last]: quelle visibili, poi una schermata in arrivo (dopo, e mezza prima). */
+internal fun thumbnailWindowRequests(items: PickerItems, first: Int, last: Int, refOf: (MediaId) -> MediaRef?): Pair<List<ThumbRequest>, List<ThumbRequest>> {
+  fun request(position: Int): ThumbRequest? {
+    val id = items.idAt(position)
+    val ref = refOf(id) ?: return null
+    return ThumbRequest(thumbKey(items, position, id), ref)
+  }
+  val visible = (first..min(last, items.size - 1)).mapNotNull(::request)
+  val span = max(last - first + 1, 1)
+  val ahead = ((last + 1)..min(last + span, items.size - 1)).mapNotNull(::request) +
+    (max(first - span / 2, 0) until min(first, items.size)).mapNotNull(::request)
+  return visible to ahead
+}
+
+/** Wave A4: come portare la selezione della griglia a quella del ViewModel. */
+internal sealed interface SelectionDiff {
+  /** Togliere [removed] e aggiungere [added] in quest'ordine basta: le scelte rimaste tengono il loro ordine (e il numero del segno). */
+  class Patch(val removed: Set<String>, val added: List<String>) : SelectionDiff
+
+  /** Le scelte rimaste hanno cambiato ordine: si rifa' la selezione da capo. */
+  data object Rebuild : SelectionDiff
+}
+
+/** Wave A4: la differenza fra la selezione mostrata [shown] e quella voluta [wanted] (entrambe nell'ordine delle scelte); null se sono gia' uguali. */
+internal fun selectionDiff(shown: Set<String>, wanted: Set<String>): SelectionDiff? {
+  if (shown.size == wanted.size && shown.asSequence().zip(wanted.asSequence()).all { (a, b) -> a == b }) return null
+  val kept = shown.filter { it in wanted }
+  val added = wanted.filter { it !in shown }
+  val order = wanted.iterator()
+  for (key in kept) if (!order.hasNext() || order.next() != key) return SelectionDiff.Rebuild
+  // Dopo le rimaste, nell'ordine voluto vengono proprio le nuove: si aggiungono in coda.
+  return SelectionDiff.Patch(removed = shown.filterTo(HashSet()) { it !in wanted }, added = added)
 }
 
 private fun duration(ms: Long): String {
@@ -1024,9 +1079,7 @@ private fun PickerBusy(ui: PickerUi, env: PickerEnv, onCancel: () -> Unit) {
     val list = ui.selected.toList()
     if (list.isEmpty()) null else list[(progress?.done ?: 0).coerceIn(0, list.lastIndex)]
   }
-  val activePosition = remember(ui.items, activeId) {
-    if (activeId == null) -1 else (0 until ui.items.size).firstOrNull { ui.items.idAt(it) == activeId } ?: -1
-  }
+  val activePosition = remember(ui.items, activeId) { if (activeId == null) -1 else ui.items.positionOf(activeId) }
   val previewPhoto: ImageBitmap? = if (activeId != null && activePosition >= 0) {
     val thumb = env.loader.peek(thumbKey(ui.items, activePosition, activeId))
     val placeholder = remember(ui.items, activePosition) {

@@ -124,7 +124,9 @@ class CatalogSimilarCopies(
       // 2. La copertina dei gruppi che ci sono, a giri, se il tempo avanza.
       if (finished && started.elapsedNow() < budget) maintainCovers(started, budget, shouldYield)
     } finally {
-      val pending = if (finished) counters.waiting.size else maxOf(1, estimatePending())
+      // Wave A3 (P1-4): il conteggio di cio' che aspetta una firma (un passaggio su tutta la libreria) solo alla fine di un giro intero; una
+      // fetta interrotta tiene la stima di prima (almeno 1: il giro non e' finito). Prima a ogni fetta, una al secondo durante l'uso.
+      val pending = if (finished) counters.waiting.size else maxOf(1, state.value.pending)
       if (finished) baselineUnsigned = estimatePending()
       state.value = SimilarCopiesProgress(pending = pending, running = false)
       if (finished) waiting.value = counters.waitingKeys

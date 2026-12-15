@@ -3,6 +3,7 @@ package dev.pampa.mycloudgallery.core.faces.people
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.faces.contract.PeopleCells
+import dev.pampa.mycloudgallery.core.faces.contract.PeopleWorld
 import dev.pampa.mycloudgallery.core.model.ContentKey
 import dev.pampa.mycloudgallery.core.model.MediaId
 import java.util.concurrent.CopyOnWriteArrayList
@@ -40,6 +41,8 @@ class PeopleOffMainTest {
           threads += threadName()
           return inner.keysOf(media)
         }
+
+        override suspend fun catalogVersion(): Long? = inner.catalogVersion()
       }
     }
     try {
@@ -68,6 +71,71 @@ class PeopleOffMainTest {
       }
     } finally {
       compute.close()
+    }
+  }
+}
+
+/**
+ * Wave A4 (Audit P4 3.1, 3.2): le proposte "E' la stessa persona?" (archivio e raggruppamento) si calcolano sul dispatcher di calcolo anche quando le
+ * chiede la schermata da un altro thread, e il dizionario della ricerca viene dall'elenco gia' calcolato (nessuna lettura delle celle, nessun archivio).
+ */
+@RunWith(AndroidJUnit4::class)
+class PeopleOffMainWaveA4Test {
+  @get:Rule
+  val folder = TemporaryFolder()
+
+  private fun recording(threads: MutableList<String>): (PeopleCells) -> PeopleCells = { inner ->
+    object : PeopleCells {
+      override suspend fun cellsWith(keys: Collection<ContentKey>): Map<ContentKey, Set<MediaId>> {
+        threads += threadName()
+        return inner.cellsWith(keys)
+      }
+
+      override suspend fun keysOf(media: MediaId): Set<ContentKey> {
+        threads += threadName()
+        return inner.keysOf(media)
+      }
+
+      override suspend fun catalogVersion(): Long? = inner.catalogVersion()
+    }
+  }
+
+  @Test
+  fun leProposteSiCalcolanoSulDispatcherDiCalcolo_ancheChiesteDaUnAltroThread() {
+    val threads = CopyOnWriteArrayList<String>()
+    val compute = Executors.newSingleThreadExecutor { Thread(it, "persone-calcolo") }.asCoroutineDispatcher()
+    val world = PeopleWorld()
+    try {
+      PeopleRig(folder.newFolder(), world, compute = compute, cellsOf = recording(threads), vectorOf = ArchivePeopleContractTest.nearerTo(world)).use { rig ->
+        val caller = threadName()
+        threads.clear()
+        val proposals = runBlocking { rig.people.proposals() }
+        assertThat(proposals).isNotEmpty()
+        assertThat(threads).isNotEmpty()
+        assertThat(threads).doesNotContain(caller)
+        assertThat(threads.toSet()).containsExactly("persone-calcolo")
+      }
+    } finally {
+      compute.close()
+    }
+  }
+
+  @Test
+  fun ilDizionarioVieneDallElencoGiaCalcolato_senzaLetture() {
+    val threads = CopyOnWriteArrayList<String>()
+    PeopleRig(folder.newFolder(), cellsOf = recording(threads)).use { rig ->
+      runBlocking { rig.people.rename(rig.world.a, "Marco") }
+      val named = rig.people.list.value.named
+      assertThat(named.map { it.id }).containsExactly(rig.world.a)
+      threads.clear()
+      val dictionary = runBlocking { rig.people.dictionary() }
+      assertThat(dictionary.map { it.id }).containsExactly(rig.world.a)
+      assertThat(dictionary.single().name).isEqualTo("Marco")
+      assertThat(dictionary.single().visibleMedia).isEqualTo(named.single().photos)
+      assertThat(threads).isEmpty()
+      // Persone non attiva qui: nessun nome.
+      rig.available.value = false
+      assertThat(runBlocking { rig.people.dictionary() }).isEmpty()
     }
   }
 }

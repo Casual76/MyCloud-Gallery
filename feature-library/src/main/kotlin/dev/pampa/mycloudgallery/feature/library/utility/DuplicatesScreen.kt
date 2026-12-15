@@ -49,6 +49,7 @@ import dev.pampa.mycloudgallery.core.library.duplicates.GroupKey
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.feature.library.R
+import dev.pampa.mycloudgallery.feature.library.grid.ProvideGridGlass
 import dev.pampa.mycloudgallery.feature.library.grid.ChromeLabelText
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopEdgeScrim
@@ -191,40 +192,44 @@ internal fun DuplicatesScreen(
   val requests = remember(state.tab, state.identical, state.similar) { windowRequests(state, refOf) }
   DuplicatesWindow(requests, listState, loader)
 
-  Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    Box(modifier = Modifier.fillMaxSize().glassBackdropSource(backdrop), contentAlignment = Alignment.TopCenter) {
-      LazyColumn(
-        modifier = Modifier.widthIn(max = UtilityDimens.ListMaxWidth).fillMaxHeight().fillMaxWidth(),
-        state = listState,
-        contentPadding = PaddingValues(top = barHeight, bottom = contentPadding.calculateBottomPadding() + UtilityDimens.ActionBarClearance),
-      ) {
-        item(key = "tabs") {
-          DuplicatesTabs(
-            selected = state.tab,
-            onSelect = actions.onTab,
-            modifier = Modifier.padding(horizontal = GalleryDimens.Gutter, vertical = UtilityDimens.RowGap),
-          )
+  // Wave A1 (120 Hz): il vetro della pagina segue la sua velocita' e il corpo non si ri-registra mentre un pannello e' davanti
+  // ([ProvideGridGlass]; la pagina non ha una griglia della Libreria, quindi niente scrubber ne' pinch da aspettare).
+  ProvideGridGlass(null) { glass ->
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+      Box(modifier = Modifier.fillMaxSize().then(glass.scrollModifier).glassBackdropSource(backdrop, frozen = glass.frozen), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+          modifier = Modifier.widthIn(max = UtilityDimens.ListMaxWidth).fillMaxHeight().fillMaxWidth(),
+          state = listState,
+          contentPadding = PaddingValues(top = barHeight, bottom = contentPadding.calculateBottomPadding() + UtilityDimens.ActionBarClearance),
+        ) {
+          item(key = "tabs") {
+            DuplicatesTabs(
+              selected = state.tab,
+              onSelect = actions.onTab,
+              modifier = Modifier.padding(horizontal = GalleryDimens.Gutter, vertical = UtilityDimens.RowGap),
+            )
+          }
+          when (state.tab) {
+            DuplicatesTab.IDENTICAL -> identicalItems(state.identical, expanded, state.busy, identicalActions, loader, refOf, familyName)
+            DuplicatesTab.SIMILAR -> similarItems(state.similar, state.busy, actions.similar, loader, refOf)
+          }
+          if (state.nightly.available) item(key = "nightly") { NightlyRow(state.nightly, actions.onNightly) }
         }
-        when (state.tab) {
-          DuplicatesTab.IDENTICAL -> identicalItems(state.identical, expanded, state.busy, identicalActions, loader, refOf, familyName)
-          DuplicatesTab.SIMILAR -> similarItems(state.similar, state.busy, actions.similar, loader, refOf)
+        GridTopEdgeScrim(barHeight, Modifier.align(Alignment.TopCenter))
+        state.notice?.let { notice ->
+          DuplicatesNoticeRow(notice, actions.onDismissNotice, Modifier.align(Alignment.TopCenter).padding(top = barHeight), started = state.noticeStarted, left = state.noticeLeft)
         }
-        if (state.nightly.available) item(key = "nightly") { NightlyRow(state.nightly, actions.onNightly) }
       }
-      GridTopEdgeScrim(barHeight, Modifier.align(Alignment.TopCenter))
-      state.notice?.let { notice ->
-        DuplicatesNoticeRow(notice, actions.onDismissNotice, Modifier.align(Alignment.TopCenter).padding(top = barHeight), started = state.noticeStarted, left = state.noticeLeft)
-      }
+      GridTopChrome(
+        grid = null,
+        backdrop = backdrop,
+        label = ChromeLabelText(stringResource(R.string.duplicates_title), null),
+        topChrome = barHeight,
+        modifier = Modifier.align(Alignment.TopStart),
+        onBack = onBack,
+        showCommands = false,
+      ) {}
     }
-    GridTopChrome(
-      grid = null,
-      backdrop = backdrop,
-      label = ChromeLabelText(stringResource(R.string.duplicates_title), null),
-      topChrome = barHeight,
-      modifier = Modifier.align(Alignment.TopStart),
-      onBack = onBack,
-      showCommands = false,
-    ) {}
   }
 }
 

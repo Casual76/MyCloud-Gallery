@@ -25,10 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -71,9 +73,8 @@ import dev.pampa.mycloudgallery.core.designsystem.media.GalleryTimelineHeader
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryTimelineHeaderAction
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryTimelineLevel
 import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryGridLevels
-import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
-import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
-import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailLoader
+import dev.pampa.mycloudgallery.core.imaging.placeholder.ThumbHashPlaceholderCache
+import dev.pampa.mycloudgallery.core.imaging.placeholder.ThumbHashTint
 import dev.pampa.mycloudgallery.core.library.contract.DragOrigin
 import dev.pampa.mycloudgallery.core.library.contract.GridLayout
 import dev.pampa.mycloudgallery.core.library.contract.GridLevel
@@ -90,6 +91,7 @@ import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -210,7 +212,8 @@ fun MediaGrid(
       if (renderLayout != null) state.onLayoutShown(renderLayout, renderView)
       if (renderLayout != null && state.reportsStartup) AvvioTrace.markOnce(AvvioTrace.GRID_SHOWN)
     }
-    LaunchedEffect(inputs) { state.layouts.compute(inputs, state.level) }
+    // Wave A1: il livello che si vede subito; gli altri tre (quelli di un pinch) a griglia ferma, o appena comincia un pinch.
+    LaunchedEffect(inputs) { state.layouts.compute(inputs, state.level) { state.awaitLayoutRest() } }
 
     GridEffects(state, reducedMotion)
 
@@ -287,7 +290,13 @@ fun MediaGrid(
       ) {
         val l = renderLayout
         if (l != null) {
-          items(count = l.rowCount, key = { rowKey(l, it) }, contentType = { l.rowKind(it) }) { row -> GridRow(context, l, row) }
+          // Wave A1: il tipo di una riga di celle e' il suo numero di celle: la lista riusa una riga solo per una con gli stessi figli (una
+          // riga corta, l'ultima di una sezione, non smonta e rimonta celle a ogni riuso). Le intestazioni hanno il loro.
+          items(
+            count = l.rowCount,
+            key = { rowKey(l, it) },
+            contentType = { if (l.rowKind(it) == RowKind.HEADER) HeaderContentType else l.itemCountIn(it) },
+          ) { row -> GridRow(context, l, row) }
           item(key = FooterKey, contentType = FooterKey) {
             Box(modifier = Modifier.fillMaxWidth().onSizeChanged { state.footerHeight = it.height }) { footer() }
           }
@@ -311,20 +320,53 @@ private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
   LifecycleEventEffect(Lifecycle.Event.ON_START) { state.refreshDay() }
 
   // Le miniature: una richiesta al caricatore per cambio di riga (non per fotogramma, non per cella).
+  // Wave A1: la sonda guarda la prima riga visibile, non la posizione al pixel (prima il flusso girava a ogni fotogramma di uno scorrimento per
+  // scoprire che le righe erano le stesse); il piano delle richieste si fa su `Dispatchers.Default`. La consegna al caricatore resta sul thread
+  // principale: e' il contratto di `ThumbnailLoader.window` per i caricatori che non sono sicuri fra thread (i finti dei test, quello a finestre).
+  // P1 (revisione Wave A): la sonda guarda anche la prima **e** l'ultima voce davvero in vista. Con la sola riga in cima alla posizione, una riga
+  // che entra dal fondo (o nella fascia sotto la barra in alto) mentre quella resta la stessa non chiedeva le sue miniature finche' non cambiava.
+  // La riga della posizione (`firstVisibleItemIndex`) resta nella sonda: `rows` legge la posizione, che puo' cambiare senza che cambino le voci in
+  // vista (all'avvio la lista salta al piede e la misura corregge la posizione sulle stesse voci: senza, la finestra restava vuota).
+  // Gli indici si leggono dalla lista gia' misurata (`firstOrNull`/`lastOrNull` di una `List` non allocano niente); `snapshotFlow` emette solo una
+  // sonda diversa dalla precedente (e `distinctUntilChanged` copre il ritorno della stessa dopo un layout assente), quindi il piano si rifa' a ogni
+  // cambio di riga, non a ogni fotogramma.
   LaunchedEffect(state) {
     val window = GridThumbWindow(state)
-    var lastTop = Int.MIN_VALUE
+    var lastAnchor = -1
+    var lastShown = -1
     var direction = 1
-    snapshotFlow { state.layout?.let { l -> WindowProbe(l, state.shownView, state.contentTop(l), state.transform(l), state.viewport) } }
+    snapshotFlow {
+      state.layout?.let { l ->
+        val shown = state.listState.layoutInfo.visibleItemsInfo
+        WindowProbe(
+          layout = l,
+          view = state.shownView,
+          anchorRow = state.listState.firstVisibleItemIndex,
+          firstShown = shown.firstOrNull()?.index ?: -1,
+          lastShown = shown.lastOrNull()?.index ?: -1,
+          transform = state.transform(l),
+          viewport = state.viewport,
+        )
+      }
+    }
       .filterNotNull()
+      .distinctUntilChanged()
       .map { probe ->
-        if (lastTop != Int.MIN_VALUE && probe.contentTop != lastTop) direction = if (probe.contentTop > lastTop) 1 else -1
-        lastTop = probe.contentTop
+        // La direzione la dice la riga della posizione; se quella non cambia, l'ultima voce in vista (una riga che entra dal fondo: si va giu').
+        val moved = when {
+          lastAnchor >= 0 && probe.anchorRow != lastAnchor -> probe.anchorRow - lastAnchor
+          lastShown >= 0 && probe.lastShown >= 0 && probe.lastShown != lastShown -> probe.lastShown - lastShown
+          else -> 0
+        }
+        if (moved != 0) direction = if (moved > 0) 1 else -1
+        lastAnchor = probe.anchorRow
+        if (probe.lastShown >= 0) lastShown = probe.lastShown
         GridThumbWindow.rows(state, probe.layout, probe.view, direction)
       }
       .distinctUntilChanged()
+      .conflate()
       .collect { rows ->
-        val plan = window.plan(rows)
+        val plan = withContext(Dispatchers.Default) { window.plan(rows) }
         state.loader.window(plan.visible, plan.ahead)
         state.updateVisibleIds(plan.visibleIds)
         if (state.watchingUseful) state.updateVisibleThumbs(plan.visible.map { it.key })
@@ -349,13 +391,15 @@ private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
 
   // I segnaposto delle celle attorno a dove si e', per tutti i livelli, decodificati su un thread di lavoro: la
   // composizione delle celle (un cambio di livello, una riga che entra) li trova gia' pronti (`PlaceholderWarmup`).
+  // Wave A1: la finestra e' misurata sulla cache (non ne scaccia le voci), segue la prima riga visibile e si ferma durante lo scorrimento
+  // rapido (null: `collectLatest` annulla il lavoro in corso); riparte dove la maniglia si ferma.
   LaunchedEffect(state) {
     val cache = state.placeholders
     if (!cache.threadSafe) return@LaunchedEffect
-    snapshotFlow { state.layout?.let { l -> PlaceholderWarmup.around(state, l) } }
-      .filterNotNull()
+    val capacity = (cache as? ThumbHashPlaceholderCache)?.capacity
+    snapshotFlow { if (state.fastScrolling) null else state.layout?.let { l -> PlaceholderWarmup.around(state, l, capacity) } }
       .distinctUntilChanged()
-      .collectLatest { target -> withContext(Dispatchers.Default) { target.warm(cache) } }
+      .collectLatest { target -> if (target != null) withContext(Dispatchers.Default) { target.warm(cache) } }
   }
 
   // La selezione arriva alle celle (che la leggono nel loro nodo, senza ricomporsi).
@@ -398,11 +442,16 @@ private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
   // MG-04 (Wave 3): lo scorrimento rapido (`MediaGridScrubber`, `FluidFastScroller`) compare e sparisce da se', con le regole dell'engine.
 }
 
-/** Cio' che la finestra delle miniature guarda, in un istante. */
+/**
+ * Cio' che la finestra delle miniature guarda, in un istante (Wave A1: le righe, non la posizione al pixel): la riga della posizione della lista
+ * ([anchorRow], `firstVisibleItemIndex`) e la prima e l'ultima voce in vista ([firstShown], [lastShown]; -1 prima della prima misura).
+ */
 private data class WindowProbe(
   val layout: GridLayout,
   val view: TimelineView,
-  val contentTop: Int,
+  val anchorRow: Int,
+  val firstShown: Int,
+  val lastShown: Int,
   val transform: GridTransform,
   val viewport: GridViewport,
 )
@@ -557,9 +606,10 @@ private fun CellsRow(context: GridRenderContext, layout: GridLayout, row: Int) {
       }
     }
     layout(constraints.maxWidth, rowHeight + context.gapPx) {
-      // Ogni cella sul suo layer: una cella che si ridisegna (una miniatura arrivata) non ridisegna le vicine.
+      // Wave A1: niente layer per cella (prima uno a testa: centinaia di `RenderNode` da aggiornare a ogni fotogramma di un pinch e di un
+      // lancio). Una cella che si ridisegna fa registrare di nuovo la sua riga, che e' il layer dell'elemento della lista: poche celle.
       placeables.forEachIndexed { i, placeable ->
-        if (i < count) placeable.placeWithLayer(layout.itemLeft(first + i), 0) else placeable.place(0, 0)
+        if (i < count) placeable.place(layout.itemLeft(first + i), 0) else placeable.place(0, 0)
       }
     }
   }
@@ -600,8 +650,19 @@ private fun GridCell(context: GridRenderContext, layout: GridLayout, position: I
   val ref = state.refAt(snapshot, index)
   // Senza una copia leggibile adesso (E-P22) niente richiesta: la cella resta sul segnaposto.
   val image = if (ref != null) loader.image(key, ref) else NoImage
-  val fallback = if (ref != null && loader.peek(key) == null) fallbackFor(loader, key) else null
-  val placeholder = snapshot.thumbHashAt(index)?.let { state.placeholders.image(it) }
+  // Wave A1 (120 Hz): niente decodifiche sincrone in composizione. Con la miniatura gia' in memoria non serve altro (ne' ripiego ne'
+  // segnaposto); se no un ripiego gia' in memoria; se no il segnaposto dalla RAM o, se manca, il suo stato (si riempie quando la decodifica
+  // finisce, fuori dal thread principale, e ridisegna solo la cella) con la tinta media del ThumbHash, istantanea, intanto. La decodifica si
+  // chiede solo fuori dallo scorrimento rapido (a maniglia ferma la scalda `PlaceholderWarmup`). Letture senza osservazione: l'arrivo della
+  // miniatura e la fine dello scorrimento rapido non ricompongono la cella.
+  val loaded = ref != null && Snapshot.withoutReadObservation { image.value } != null
+  val fallback = if (ref != null && !loaded) loader.peekFallback(key) else null
+  val hash = if (!loaded && fallback == null) snapshot.thumbHashAt(index) else null
+  val placeholders = state.placeholders
+  val placeholder = hash?.let { placeholders.peek(it) }
+  val pending = if (hash != null && placeholder == null) placeholders.state(hash) else null
+  if (hash != null && pending != null && !Snapshot.withoutReadObservation { state.fastScrolling }) placeholders.request(hash)
+  val tint = if (hash != null && placeholder == null) Color(ThumbHashTint.averageArgb(hash)) else Color.Unspecified
   GalleryGridCell(
     key = id,
     image = image,
@@ -612,18 +673,13 @@ private fun GridCell(context: GridRenderContext, layout: GridLayout, position: I
     actions = context.actions,
     fallback = fallback,
     placeholder = placeholder,
+    placeholderState = pending,
+    placeholderColor = tint,
   )
 }
 
-/** Una miniatura di un'altra taglia gia' in memoria: un cambio di livello mostra subito qualcosa, mai un segnaposto vuoto. */
-private fun fallbackFor(loader: ThumbnailLoader, key: ThumbKey): ImageBitmap? {
-  for (bucket in FallbackOrder.getValue(key.bucket)) loader.peek(key.copy(bucket = bucket))?.let { return it }
-  return null
-}
-
-// Cantiere 5B: l'ordine viene dal contratto (`ThumbBucket.fallbacksOf`), cosi' ogni taglia ha i suoi ripieghi, anche la 240 (SM): una mappa scritta
-// a mano faceva cadere `getValue` alla prima taglia nuova.
-private val FallbackOrder: Map<ThumbBucket, List<ThumbBucket>> = ThumbBucket.entries.associateWith { ThumbBucket.fallbacksOf(it) }
+// Il ripiego (una miniatura di un'altra taglia gia' in memoria: un cambio di livello mostra subito qualcosa) e' `ThumbnailLoader.peekFallback`,
+// nell'ordine del contratto (`ThumbBucket.fallbacksOf`, Cantiere 5B).
 
 /**
  * I segni di una cella: quelli della Fase 3 (D15: durata, preferito, modificata, non leggibile) e la presenza della
@@ -737,6 +793,9 @@ private val NoImage: State<ImageBitmap?> = mutableStateOf(null)
 private const val WarmDelayMs = 150L
 
 internal const val FooterKey = "footer"
+
+/** Wave A1: il tipo di contenuto delle intestazioni (quello di una riga di celle e' il suo numero di celle, da 1 in su). */
+private const val HeaderContentType = -1
 
 /** Oltre questo numero di elementi l'intestazione non verifica se la sezione e' tutta selezionata (sarebbe lento). */
 private const val SectionCheckLimit = 600

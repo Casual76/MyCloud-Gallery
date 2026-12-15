@@ -126,6 +126,9 @@ class LocalAiIndex(
   private val corrupt: MutableSet<ContentKey> = ConcurrentHashMap.newKeySet()
   private var coarseDirty = false
 
+  /** Wave A4: quanti slot sono cambiati (codificati o liberati) dall'ultimo salvataggio della prima passata. */
+  private var coarseChanges = 0
+
   private val changes = MutableStateFlow(0L)
 
   /**
@@ -305,12 +308,29 @@ class LocalAiIndex(
    * una share ([share] non null) anche quelle calcolate su un'anteprima attestata **in quella share**. Solo voci intere (sorgente dei
    * vettori nota, corpo `ocr` presente): una voce di prima della revisione A si ricalcola una volta.
    */
-  suspend fun savedFor(key: ContentKey, recipe: Int, share: String?): Set<AiClass> = writes.withLock {
-    syncTexts()
-    buildSet {
-      if (usable(ledger.vectors[key], share).any { it.recipe >= recipe && it.source != 0 }) add(AiClass.VEC)
-      if (usable(ledger.texts[key], share).any { it.recipe >= recipe && it.text?.hasBody == true }) add(AiClass.OCR)
+  suspend fun savedFor(key: ContentKey, recipe: Int, share: String?): Set<AiClass> = writes.withLock { savedLocked(key, recipe, share) }
+
+  /**
+   * Wave A4 (Audit P4 1.5, contratto con WA-3): [savedFor] per molte chiavi con **una sola** presa del lucchetto delle scritture. Nella mappa **solo** le
+   * chiavi con qualcosa di salvato (per le altre `savedFor` darebbe l'insieme vuoto). Come [savedFor], **non** allinea le righe SQL del testo: il registro e' la fonte durevole e decide da solo che cosa e'
+   * salvato; le righe le allineano le scritture, [reconcileTexts] e la manutenzione (prima ogni domanda poteva riscrivere migliaia di righe sotto il lucchetto).
+   */
+  suspend fun savedForBatch(keys: Collection<ContentKey>, recipe: Int, share: String?): Map<ContentKey, Set<AiClass>> = writes.withLock {
+    val out = HashMap<ContentKey, Set<AiClass>>(keys.size * 2)
+    for (key in keys) {
+      val saved = savedLocked(key, recipe, share)
+      if (saved.isNotEmpty()) out[key] = saved
     }
+    out
+  }
+
+  /**
+   * Le classi salvate di [key] dal registro, sotto [writes]. Wave A4: **niente** `syncTexts()` qui (prima ogni domanda del calcolo poteva riscrivere tutte le
+   * righe del testo in attesa, decine di migliaia all'avvio, tenendo fermo il lucchetto).
+   */
+  private fun savedLocked(key: ContentKey, recipe: Int, share: String?): Set<AiClass> = buildSet {
+    if (usable(ledger.vectors[key], share).any { it.recipe >= recipe && it.source != 0 }) add(AiClass.VEC)
+    if (usable(ledger.texts[key], share).any { it.recipe >= recipe && it.text?.hasBody == true }) add(AiClass.OCR)
   }
 
   /** Il corpo `vec` calcolato qui che vale per [share] (prima quello dai propri byte), ricostruito dai record: per ripubblicarlo. */
@@ -526,29 +546,74 @@ class LocalAiIndex(
     openLocked()
   }
 
-  /** R1: l'indice non si apre (file rovinato oltre ogni ripresa, memoria): si riparte vuoti e si chiede di riavere tutto. */
+  /**
+   * R1: l'indice non si apre (file rovinato oltre ogni ripresa, memoria): si riparte vuoti e si chiede di riavere tutto.
+   *
+   * WA-Fix-1 (B6): l'azzeramento **riprende** se si interrompe. Prima di togliere qualunque file si scrive (durevole) il segno [RESET_PENDING]; registro,
+   * file e righe SQL del testo si tolgono in [finishResetLocked], che [openLocked] chiama finche' il segno c'e', e il segno si toglie solo dopo che
+   * `texts.clear()` e' riuscito. Un guasto SQL a meta' (o il processo che muore) lascia il segno: la prossima apertura svuota le righe prima di tutto,
+   * cosi' le righe di un indice azzerato non restano mai cercabili accanto a un registro nuovo.
+   */
   private suspend fun resetLocked() {
     runCatching { vectorFile?.close() }
     vectorFile = null
     ledger.close()
+    // B6: scrive il segno durevole PRIMA di marcare `resetPending = true` e prima di toccare i file: se fallisce, anche una seconda `open()`
+    // sulla stessa istanza non entra in `finishResetLocked()` senza marker e non cancella il registro (fail-closed).
+    try {
+      StateFiles.writeText(File(dir, RESET_PENDING), "1", durable = true)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      throw TextRowsUnavailable(e)
+    }
+    resetPending = true
+    lastTextsStamp = null
+    lock.write { resetSlots() }
+    // Apre l'indice vuoto: vede il segno e finisce l'azzeramento (file, righe SQL, richiesta di riavere tutto) prima di aprire.
+    openLocked()
+    counters.rebuilt.incrementAndGet()
+    counters.resets.incrementAndGet()
+  }
+
+  /**
+   * WA-Fix-1 (B6): finisce un azzeramento ([resetLocked]) cominciato in questo processo o in uno di prima: toglie i file dell'indice, svuota le righe SQL
+   * del testo e **solo allora** toglie il segno [RESET_PENDING]. Se le righe non si svuotano lancia [TextRowsUnavailable] (il segno resta: si riprova
+   * alla prossima apertura). Vero se ha finito, cosi' chi apre chiede di riavere tutto.
+   */
+  private suspend fun finishResetLocked() {
+    runCatching { vectorFile?.close() }
+    vectorFile = null
     dir.listFiles()?.forEach { f ->
-      if (f.name == LEDGER || f.name == "$LEDGER.tmp" || f.name.startsWith("vectors-") || f.name.startsWith("coarse-")) {
+      if (f.name == LEDGER || f.name == "$LEDGER.tmp" || f.name.startsWith("vectors-") || f.name.startsWith("coarse-") || f.name == TEXTS_SYNCED) {
         // Un file dell'indice che non si toglie riaprirebbe lo stesso indice rovinato: lo dice il log di `StateFiles`.
         if (f.isDirectory) f.deleteRecursively() else StateFiles.delete(f)
       }
     }
-    runCatching { texts.clear() }
-    lock.write { resetSlots() }
-    openLocked()
-    counters.rebuilt.incrementAndGet()
-    counters.resets.incrementAndGet()
-    repair.redeliverAll()
+    try {
+      texts.clear()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      throw TextRowsUnavailable(e)
+    }
+    lastTextsStamp = null
+    StateFiles.delete(File(dir, RESET_PENDING))
+    resetPending = false
   }
 
   // ---- Interni: apertura e scritture ----
 
   private suspend fun openLocked(deferTexts: Boolean = false) {
     dir.mkdirs()
+    // WA-Fix-1 (B6): un azzeramento rimasto a meta' (righe SQL non svuotate, processo morto) si finisce prima di aprire.
+    val finishedReset = if (resetPending || File(dir, RESET_PENDING).exists()) {
+      ledger.close()
+      finishResetLocked()
+      true
+    } else {
+      false
+    }
     val report = ledger.open()
     val coarse = CoarseFile.read(coarseFile(), ledger.generation)
     val byOffset = HashMap<Long, Int>((coarse?.size ?: 0) * 2)
@@ -581,14 +646,17 @@ class LocalAiIndex(
     // Il registro e' la fonte durevole: ripara righe mancanti, obsolete e rimozioni interrotte.
     // Vale anche per l'incidente delle versioni precedenti (DELETE riuscito, INSERT fallito).
     pendingTexts.clear()
-    pendingTexts.addAll(ledger.texts.keys)
+    // Wave A4 (Audit P4 1.5): se le righe SQL erano gia' allineate a **questo** registro (il segno scritto all'ultimo allineamento completo coincide con
+    // generazione e lunghezza del registro, e il catalogo ha tante righe quante il registro ne sceglie) non si riscrivono tutte a ogni avvio: restano solo
+    // le rimozioni interrotte. Al minimo dubbio (segno assente o diverso, conteggio diverso o non noto) si riallinea tutto, come prima.
+    if (!textsAlreadyInSync()) pendingTexts.addAll(ledger.texts.keys)
     pendingTexts.addAll(ledger.dropped)
     // Wave 2C: con l'apertura differita le righe si allineano dopo ([reconcileTexts]); le ricerche non aspettano.
     reconciling = pendingTexts.isNotEmpty()
     if (!deferTexts) syncTexts()
     val rebuilt = coarseDirty && (coarse == null || coarse.size < slotCount / 2)
     if (coarseDirty) writeCoarse()
-    if (report.lost) repair.redeliverAll()
+    if (report.lost || finishedReset) repair.redeliverAll()
     if (lostKeys.isNotEmpty()) {
       counters.corruptRecords.addAndGet(lostKeys.size)
       repair.redeliver(lostKeys)
@@ -629,8 +697,14 @@ class LocalAiIndex(
       searchable.update { it + 1 }
     }
     syncTexts()
+    // Wave A4: la prima passata si salva a passi (non solo alla manutenzione o alla chiusura): dopo un'uccisione del processo da parte di Android la
+    // riapertura ricodifica al piu' gli ultimi slot cambiati, non tutto il file dei vettori sotto il lucchetto.
+    if (coarseDirty && coarseChanges >= coarseSaveEvery()) runCatching { writeCoarse() }
     compactIfNeededLocked()
   }
+
+  /** Wave A4: ogni quanti slot cambiati si salva la prima passata: almeno [COARSE_SAVE_EVERY], e un quarto degli slot (i salvataggi restano pochi). */
+  private fun coarseSaveEvery(): Int = maxOf(COARSE_SAVE_EVERY, slotCount / 4)
 
   /**
    * Proiezione idempotente del registro in SQL. Le chiavi restano pendenti fino alla conferma di tutte le scritture del lotto;
@@ -647,6 +721,7 @@ class LocalAiIndex(
   private suspend fun syncTextsChunk(): Boolean {
     if (pendingTexts.isEmpty()) {
       reconciling = false
+      markTextsInSync()
       return false
     }
     try {
@@ -670,9 +745,55 @@ class LocalAiIndex(
       throw TextRowsUnavailable(e)
     }
     val more = pendingTexts.isNotEmpty()
-    if (!more) reconciling = false
+    if (!more) {
+      reconciling = false
+      markTextsInSync()
+    }
     return more
   }
+
+  /**
+   * Wave A4: il segno "righe SQL allineate a questo registro" (generazione e lunghezza del registro, e quante righe ci sono), scritto quando non resta niente
+   * in attesa. Ogni scrittura nel registro ne cambia la lunghezza, quindi un segno vecchio non coincide mai; un guasto nel segno vale "non allineato".
+   */
+  private fun markTextsInSync() {
+    val stamp = textsStamp()
+    if (stamp == lastTextsStamp) return
+    lastTextsStamp = stamp
+    // Non durevole (niente fsync a ogni lotto): un segno perso o vecchio vale solo un riallineamento completo in piu' al prossimo avvio.
+    runCatching { StateFiles.writeText(File(dir, TEXTS_SYNCED), stamp, durable = false) }
+  }
+
+  /** Il segno durevole scritto da [markTextsInSync] coincide con il registro di adesso, e il catalogo ha tante righe quante ne sceglie il registro. */
+  private suspend fun textsAlreadyInSync(): Boolean {
+    val stored = runCatching { StateFiles.readText(File(dir, TEXTS_SYNCED)) }.getOrNull() ?: return false
+    if (stored != textsStamp()) return false
+    val rows = try {
+      texts.count()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      null
+    } ?: return false
+    val expected = ledger.texts.values.count { holders -> best(holders, AiClass.OCR)?.second?.text != null }
+    if (rows != expected) return false
+    lastTextsStamp = stored
+    return true
+  }
+
+  /**
+   * WA-Fix-1 (B6): il segno dice anche **come** si sceglie il testo da proiettare: la versione della regola ([TEXTS_POLICY]) e la ricetta OCR piu' alta che
+   * quest'app conosce ([knownRecipe]). Un aggiornamento dell'app che conosce una ricetta nuova sceglie altri vincitori con lo stesso registro e lo stesso
+   * numero di righe: il segno vecchio non coincide e le righe si riallineano.
+   */
+  private fun textsStamp(): String =
+    "v$TEXTS_POLICY:${knownRecipe(AiClass.OCR)}:${ledger.generation}:${ledger.length}:${ledger.texts.size}"
+
+  /** WA-Fix-1 (B6): un azzeramento cominciato e non ancora finito in questo processo (il segno durevole e' [RESET_PENDING]). */
+  private var resetPending = false
+
+  /** L'ultimo segno scritto (per non riscriverlo uguale). */
+  private var lastTextsStamp: String? = null
 
   /** Distinta dal registro illeggibile: `open` non deve cancellare i corpi durevoli per un errore SQL. */
   private class TextRowsUnavailable(cause: Exception) : IOException("Riconciliazione del testo non riuscita.", cause)
@@ -715,6 +836,7 @@ class LocalAiIndex(
       scales[slot] = CoarseCodes.encodeHalves(halves, codes, slot * CoarseCodes.DIMS)
       verified[slot] = 1
       coarseDirty = true
+      coarseChanges++
     }
     return slots
   }
@@ -739,6 +861,7 @@ class LocalAiIndex(
       freeSlots.addLast(s)
     }
     coarseDirty = true
+    coarseChanges += slots.size
   }
 
   private fun resetSlots() {
@@ -752,6 +875,7 @@ class LocalAiIndex(
     slotKeys = arrayOfNulls(0)
     verified = ByteArray(0)
     coarseDirty = false
+    coarseChanges = 0
   }
 
   private fun writeCoarse() {
@@ -760,6 +884,7 @@ class LocalAiIndex(
       CoarseFile.write(coarseFile(), ledger.generation, entries(slots) { offsets[it] })
     }
     coarseDirty = false
+    coarseChanges = 0
   }
 
   private fun entries(slots: List<Int>, offsetOf: (Int) -> Long): CoarseEntries {
@@ -870,6 +995,18 @@ class LocalAiIndex(
 
   private companion object {
     private const val TEXT_BATCH = 500
+
+    /** Wave A4: la prima passata si salva al piu' ogni tanti slot cambiati (o un quarto degli slot, se di piu'). */
+    const val COARSE_SAVE_EVERY = 256
+
+    /** Wave A4: il segno "righe SQL del testo allineate a questo registro". */
+    const val TEXTS_SYNCED = "texts-synced"
+
+    /** WA-Fix-1 (B6): il segno durevole "azzeramento in corso" ([resetLocked]): finche' c'e', l'apertura svuota le righe SQL del testo prima di tutto. */
+    const val RESET_PENDING = "reset-pending"
+
+    /** WA-Fix-1 (B6): la versione della regola di proiezione del testo nel segno di allineamento (cambia se cambia come si sceglie il vincitore). */
+    private const val TEXTS_POLICY = 2
 
     const val LEDGER = "ledger.log"
 

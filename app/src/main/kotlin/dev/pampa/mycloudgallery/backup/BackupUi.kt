@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,13 +88,18 @@ class CatalogPhoneFolders(
   private val account: () -> String?,
 ) : PhoneFolders {
 
+  /**
+   * Wave A3 (P0-1): niente `media_store_cursor` (le riletture del telefono lo riscrivono anche senza cambiamenti) e una raffica di cambiamenti
+   * (una lettura del telefono scrive migliaia di righe) conta una volta, a cambiamenti fermi da [CHANGES_DEBOUNCE_MS].
+   */
+  @OptIn(kotlinx.coroutines.FlowPreview::class)
   override val changes: kotlinx.coroutines.flow.Flow<Unit> get() = kotlinx.coroutines.flow.callbackFlow {
-    val observer = object : androidx.room.InvalidationTracker.Observer("media", "media_location", "media_store_cursor") {
+    val observer = object : androidx.room.InvalidationTracker.Observer("media", "media_location") {
       override fun onInvalidated(tables: Set<String>) { trySend(Unit) }
     }
     database.invalidationTracker.addObserver(observer)
     awaitClose { database.invalidationTracker.removeObserver(observer) }
-  }.flowOn(Dispatchers.IO)
+  }.debounce(CHANGES_DEBOUNCE_MS).flowOn(Dispatchers.IO)
 
   override suspend fun folders(): List<PhoneFolder> = withContext(Dispatchers.IO) {
     val me = account()
@@ -118,6 +124,10 @@ class CatalogPhoneFolders(
     out
   }
 
+  private companion object {
+    /** Wave A3: le cartelle si rileggono a cambiamenti fermi da un secondo. */
+    const val CHANGES_DEBOUNCE_MS: Long = 1_000L
+  }
 }
 
 /** "Proteggi subito le foto nuove" (D34, Q7 (a)): l'impostazione del dispositivo, nelle regole. */

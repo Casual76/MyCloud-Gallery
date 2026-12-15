@@ -53,7 +53,9 @@ class HiddenMaskWiringTest {
         assertWithMessage("${file.name}: un legame opzionale della maschera").that(Regex("""@BindsOptionalOf\s+abstract\s+fun\s+\w+\(\)\s*:\s*HiddenMask""").containsMatchIn(text)).isFalse()
       }
       val filter = sources.single { it.name == "FinalFilter.kt" }.readText()
-      assertWithMessage("$module: FinalFilter con la maschera non nulla").that(filter).contains("class FinalFilter(private val mask: HiddenMask)")
+      assertWithMessage("$module: FinalFilter con la maschera non nulla")
+        .that(Regex("""class FinalFilter\(\s*private val mask: HiddenMask\b""").containsMatchIn(filter))
+        .isTrue()
       assertThat(filter).doesNotContain("HiddenMask?")
     }
   }

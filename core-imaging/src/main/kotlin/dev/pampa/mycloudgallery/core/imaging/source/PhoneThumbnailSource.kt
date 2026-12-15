@@ -10,6 +10,10 @@ import android.provider.MediaStore
 import android.util.Size
 import androidx.core.graphics.scale
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
+import dev.pampa.mycloudgallery.core.imaging.cache.PhoneThumbDiskCache
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbContext
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbResult
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailSource
 import dev.pampa.mycloudgallery.core.imaging.decode.GraphicFormatDecoder
 import dev.pampa.mycloudgallery.core.imaging.decode.NoGraphicFormatDecoder
@@ -49,37 +53,67 @@ fun interface ContentThumbnails {
  * - **Riferimenti.** Solo [MediaRef.Phone]; ogni altro riferimento da' null (la sorgente non lo conosce).
  * - **URI.** Dal `mime`: un `mime` di tipo video sul catalogo dei video, uno di tipo immagine su quello delle immagini; senza `mime` si prova
  *   prima come immagine e poi come video.
- * - **Taglia.** Il MediaProvider restituisce miniature da 96 o 512 px, a prescindere da cio' che si chiede: se il lato
- *   lungo supera di piu' del 25% quello della taglia ([tolerance]) la bitmap si riduce (la 160 non deve costare le
- *   spalle di una 512: 77 KB contro 786 KB). La bitmap del provider si libera subito, e' nostra.
- * - **Annullamento.** Lo fa il `CancellationSignal` ricevuto: ferma la lettura nel provider. Il lavoro gira su
- *   [dispatcher] (I/O), mai sul thread principale.
+ * - **Taglia.** Il MediaProvider restituisce miniature da 96 o 512 px (campionate per potenze intere), a prescindere da cio' che si chiede:
+ *   se il lato lungo supera di piu' del 65% quello della taglia ([tolerance], Wave A2: era il 25%) la bitmap si riduce. Con 1,65 una 512 per
+ *   la M (320) o la L (400) e una 256 per la S (160) restano come arrivano: niente riduzione sulla CPU per quasi ogni cella (P0-1); si riduce
+ *   la SM (240) e cio' che arriva molto piu' grande. La bitmap del provider si libera subito, e' nostra.
+ * - **Cache su disco (Wave A2).** Con [diskCache] e la chiave ([loadKeyed], il percorso del caricatore) la miniatura si cerca prima su disco;
+ *   se manca si chiede al MediaProvider e si salva su disco **in coda**, mai per un media che `PhoneThumbDiskCache` non puo' tenere (i
+ *   Nascosti: fail-closed). Senza chiave ([load], gli altri usi) la cache su disco non si tocca.
+ * - **Annullamento.** Lo fa il `CancellationSignal` ricevuto: ferma la lettura nel provider. [load] gira su [dispatcher] (I/O), mai sul
+ *   thread principale; [loadKeyed] gira sul filo del caricatore, che e' gia' di I/O (niente secondo `withContext`).
  * - **Errori.** File mancante, illeggibile o corrotto, permesso ritirato: null (la cella resta sul segnaposto, E-M10).
  *   Nessun log contiene nomi, percorsi o id (solo il tipo d'errore).
  */
 class PhoneThumbnailSource(
   private val content: ContentThumbnails,
   private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-  private val tolerance: Float = 1.25f,
+  private val tolerance: Float = DEFAULT_TOLERANCE,
   private val graphicFallback: GraphicFormatDecoder = NoGraphicFormatDecoder,
-) : ThumbnailSource {
+  private val diskCache: PhoneThumbDiskCache? = null,
+) : ThumbnailSource, KeyedThumbnailSource {
 
   constructor(
     resolver: ContentResolver,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     graphicFallback: GraphicFormatDecoder = NoGraphicFormatDecoder,
-  ) : this(ContentThumbnails.platform(resolver), dispatcher, graphicFallback = graphicFallback)
+    diskCache: PhoneThumbDiskCache? = null,
+  ) : this(ContentThumbnails.platform(resolver), dispatcher, graphicFallback = graphicFallback, diskCache = diskCache)
 
   override suspend fun load(ref: MediaRef, px: Int, cancel: CancellationSignal): Bitmap? {
     val phone = ref as? MediaRef.Phone ?: return null
-    val side = max(px, 1)
-    return withContext(dispatcher) {
-      try {
-        loadBlocking(phone, side, cancel) ?: loadGraphicFallback(phone, side, cancel)
-      } catch (e: OperationCanceledException) {
-        throw CancellationException("Miniatura annullata.").also { it.initCause(e) }
-      }
+    return withContext(dispatcher) { loadFromProvider(phone, max(px, 1), cancel) }
+  }
+
+  override suspend fun loadKeyed(
+    key: ThumbKey,
+    ref: MediaRef,
+    cancel: CancellationSignal,
+    context: ThumbContext,
+    compact: Boolean,
+  ): ThumbResult? {
+    val phone = ref as? MediaRef.Phone ?: return null
+    val side = max(key.bucket.px, 1)
+    val disk = diskCache
+    if (disk != null) {
+      cancel.throwIfCanceledAsCancellation()
+      disk.get(key, phone, compact)?.let { return ThumbResult.Loaded(it) }
     }
+    val loaded = loadFromProvider(phone, side, cancel) ?: return null
+    // In coda, sul filo della cache su disco: la cella non aspetta la codifica. Il permesso (mai i Nascosti) lo chiede la cache.
+    disk?.put(key, phone, loaded)
+    return ThumbResult.Loaded(loaded)
+  }
+
+  private suspend fun loadFromProvider(phone: MediaRef.Phone, side: Int, cancel: CancellationSignal): Bitmap? =
+    try {
+      loadBlocking(phone, side, cancel) ?: loadGraphicFallback(phone, side, cancel)
+    } catch (e: OperationCanceledException) {
+      throw CancellationException("Miniatura annullata.").also { it.initCause(e) }
+    }
+
+  private fun CancellationSignal.throwIfCanceledAsCancellation() {
+    if (isCanceled) throw CancellationException("Miniatura annullata.")
   }
 
   /** Ripiego per formati grafici estesi (RAW, TIFF, PSD, SVG) quando MediaProvider non produce una miniatura. */
@@ -159,7 +193,10 @@ class PhoneThumbnailSource(
     GalleryLog.d(TAG) { "miniatura del telefono non disponibile: $kind" }
   }
 
-  private companion object {
-    const val TAG = "PhoneThumbnails"
+  companion object {
+    private const val TAG = "PhoneThumbnails"
+
+    /** Wave A2 (P0-1): fino al 65% in piu' della taglia la miniatura del provider si tiene com'e' (era il 25%). */
+    const val DEFAULT_TOLERANCE: Float = 1.65f
   }
 }

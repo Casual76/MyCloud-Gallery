@@ -21,6 +21,7 @@ import dev.pampa.mycloudgallery.core.albums.contract.TripReport
 import dev.pampa.mycloudgallery.core.albums.contract.Trips
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
+import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.library.contract.VisibleMedia
 import dev.pampa.mycloudgallery.core.model.AlbumKind
 import dev.pampa.mycloudgallery.core.model.GeoPoint
@@ -117,9 +118,10 @@ class CatalogTrips internal constructor(
     scope.launch { dismissals.dismissed.collect { publish() } }
     scope.launch {
       // Si nasconde o si aggiunge qualcosa: conteggi e copertine si ricontrollano (D22). Un attimo di calma per i gesti a raffica.
+      // Wave A4 (Audit P4 4.5): solo se l'istantanea e' cambiata nei giorni delle proposte attive, o se una copertina mostrata e' stata nascosta.
       visibility.snapshot.collectLatest {
         delay(refreshDelayMs)
-        refreshQuietly()
+        refreshQuietly(onlyIfTouched = true)
       }
     }
   }
@@ -270,7 +272,61 @@ class CatalogTrips internal constructor(
 
   // --- cio' che si mostra -------------------------------------------------------------------------------------------------------------
 
+  /**
+   * Wave A4 (Audit P4 4.5): l'impronta dell'istantanea nei giorni delle proposte attive (gli id, i gruppi e i segni delle celle di quei giorni, e i
+   * giorni stessi), calcolata in memoria; null senza istantanea. Sotto [lock].
+   */
+  private fun printOf(snapshot: TimelineSnapshot?): Long? {
+    snapshot ?: return null
+    val active = rows.filter { it.album == null }
+    var h = PRINT_SEED
+    fun mix(x: Long) {
+      h = (h xor x) * PRINT_PRIME
+    }
+    if (active.isEmpty()) return h
+    val from = IntArray(active.size) { dayInt(active[it].days.from) }
+    val to = IntArray(active.size) { dayInt(active[it].days.to) }
+    for (i in from.indices) {
+      mix(from[i].toLong())
+      mix(to[i].toLong())
+    }
+    val low = from.min()
+    val high = to.max()
+    for (i in 0 until snapshot.size) {
+      val day = snapshot.localDayAt(i)
+      if (day < low || day > high) continue
+      var inside = false
+      for (r in from.indices) if (day >= from[r] && day <= to[r]) {
+        inside = true
+        break
+      }
+      if (!inside) continue
+      mix(snapshot.idAt(i).value.hashCode().toLong())
+      mix(day.toLong())
+      mix(snapshot.groupSizeAt(i).toLong())
+      mix(snapshot.flagsAt(i).toLong())
+    }
+    return h
+  }
+
+  /** L'impronta dell'ultimo [recheck] (null: rifarlo al prossimo cambio). */
+  @Volatile private var lastPrint: Long? = null
+
+  /** Le copertine mostrate adesso sono ancora fuori dai Nascosti (filtro finale: una sola lettura)? Un errore vale "no" (si ricontrolla tutto). */
+  private suspend fun coversStillShown(): Boolean {
+    val covers = checked.map { it.cover }
+    if (covers.isEmpty()) return true
+    return try {
+      visibility.withoutHidden(covers).size == covers.distinct().size
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      false
+    }
+  }
+
   private suspend fun recheck() {
+    val print = printOf(visibility.snapshot.value)
     val shown = ArrayList<TripProposal>()
     for (row in rows) {
       if (row.album != null) continue
@@ -281,6 +337,7 @@ class CatalogTrips internal constructor(
       shown += TripProposal(row.id, row.kind, row.days, view.label, pool.size, cover.media, view.placeIds)
     }
     checked = shown
+    lastPrint = print
     publish()
     TripLog.shown(shown.size)
   }
@@ -299,9 +356,18 @@ class CatalogTrips internal constructor(
     }
   }
 
-  private suspend fun refreshQuietly() {
+  private suspend fun refreshQuietly(onlyIfTouched: Boolean = false) {
     try {
-      refresh()
+      if (!onlyIfTouched) {
+        refresh()
+      } else {
+        lock.withLock {
+          val print = printOf(visibility.snapshot.value)
+          // Niente di cambiato nei giorni delle proposte e nessuna copertina nascosta: nessuna lettura per proposta.
+          if (print != null && print == lastPrint && coversStillShown()) return@withLock
+          recheck()
+        }
+      }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -335,4 +401,11 @@ class CatalogTrips internal constructor(
 
 /** Un attimo di calma prima di ricontrollare le proposte dopo un cambiamento della Libreria (i gesti a raffica), e il nome di un luogo che non c'e'. */
 private const val REFRESH_DELAY_MS = 1_000L
+
+/** Wave A4: FNV-1a a 64 bit per l'impronta dei giorni delle proposte. */
+private const val PRINT_SEED: Long = -0x340d631b7bdddcdbL
+private const val PRINT_PRIME: Long = 0x100000001b3L
+
+/** Il giorno come `aaaammgg` (lo stesso di `TimelineSnapshot.localDayAt`). */
+private fun dayInt(day: LocalDate): Int = day.year * 10_000 + day.monthValue * 100 + day.dayOfMonth
 private const val VIAGGIO = "Viaggio"

@@ -1,11 +1,11 @@
 package dev.pampa.mycloudgallery.core.library.data
 
-import androidx.room.withTransaction
 import dev.pampa.mycloudgallery.core.database.CatalogChange
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.database.MediaCatalog
 import dev.pampa.mycloudgallery.core.database.dao.TimelineIndexDao
 import dev.pampa.mycloudgallery.core.database.entity.IndexRow
+import dev.pampa.mycloudgallery.core.database.entity.PhoneRefRow
 import dev.pampa.mycloudgallery.core.library.index.ColumnarTimelineSnapshot
 import dev.pampa.mycloudgallery.core.library.index.TimelineIndexReader
 import dev.pampa.mycloudgallery.core.library.index.TimelinePatcher
@@ -14,7 +14,9 @@ import dev.pampa.mycloudgallery.core.model.CellFlags
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /**
  * Da dove il repository della timeline legge: il catalogo (`MediaCatalog` + `TimelineIndexDao`) in produzione, un
@@ -58,8 +60,9 @@ interface TimelineSource {
 /**
  * Il catalogo vero. La lettura completa sta in **una transazione**: il `Cursor` di 100 mila righe si riempie a
  * finestre, e senza transazione una scrittura fra una finestra e l'altra sposterebbe le righe (una saltata, una
- * doppia). La transazione tiene ferme le scritture del catalogo per la durata della lettura (meno di un secondo, solo
- * al primo avvio o dopo un salto di `seq`). I riferimenti ai byte si leggono dopo, a blocchi: un cambiamento nel
+ * doppia). Wave A3 (P1-5): una transazione **di sola lettura** (`beginTransactionReadOnly`, differita su una connessione di lettura): con
+ * il WAL vede una fotografia coerente di righe e `seq` senza fermare le scritture del catalogo (prima `withTransaction` le teneva ferme per
+ * tutta la lettura, al primo avvio e dopo ogni salto di `seq`). I riferimenti ai byte si leggono dopo, a blocchi: un cambiamento nel
  * frattempo ha un `seq` piu' alto e il repository lo riapplica.
  */
 class CatalogTimelineSource(
@@ -81,11 +84,7 @@ class CatalogTimelineSource(
   override suspend fun changeSeq(): Long = catalog.changeSeq()
 
   override suspend fun buildIndex(): ColumnarTimelineSnapshot {
-    val base = database.withTransaction {
-      val seq = dao.changeSeq()
-      val sizes = dao.groupSizes().associate { it.groupId to it.size }
-      dao.indexCursor().use { TimelineIndexReader.read(it, seq, sizes) }
-    }
+    val base = withContext(Dispatchers.IO) { readIndexSnapshot() }
     if (base.size == 0) return base
     val refs = HashMap<Int, MediaRef.Phone>(base.size * 2)
     val ids = ArrayList<String>(TimelineIndexDao.MAX_IDS)
@@ -95,11 +94,8 @@ class CatalogTimelineSource(
       val to = minOf(base.size, from + TimelineIndexDao.MAX_IDS)
       ids.clear()
       for (i in from until to) ids += UUID(base.idMsb[i], base.idLsb[i]).toString()
-      var last: String? = null
-      // Per ogni media prima la copia della versione corrente: vale la prima riga.
-      for (row in dao.phoneRefs(ids)) {
-        if (row.mediaId == last) continue
-        last = row.mediaId
+      // Per ogni media prima la copia della versione corrente, poi la posizione piu' vecchia (la query non ordina piu').
+      for (row in PhoneRefRow.preferred(dao.phoneRefs(ids)).values) {
         val index = if (Uuids.parse(row.mediaId, key)) base.indexOf(key[0], key[1]) else -1
         if (index >= 0 && row.mediaStoreId > 0) {
           runCatching { MediaRef.Phone(row.volume, row.mediaStoreId, row.mimeType) }.getOrNull()?.let { refs[index] = it }
@@ -108,6 +104,30 @@ class CatalogTimelineSource(
       from = to
     }
     return TimelinePatcher.withRefs(base, refs, nasRefsFor(base, refs))
+  }
+
+  /**
+   * Wave A3 (P1-5): `seq`, numeri dei gruppi e righe dell'indice nella stessa transazione di sola lettura, tutto su questo thread (la
+   * transazione di Android e' legata al thread: niente funzioni `suspend` dentro). Dove la sola lettura non c'e', `androidx.sqlite` ripiega
+   * su una transazione normale: stessa coerenza di prima.
+   */
+  private fun readIndexSnapshot(): ColumnarTimelineSnapshot {
+    val db = database.openHelper.writableDatabase
+    db.beginTransactionReadOnly()
+    try {
+      val seq = db.query(TimelineIndexDao.CHANGE_SEQ_SQL).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+      val sizes = HashMap<String, Int>()
+      db.query(TimelineIndexDao.GROUP_SIZES_SQL).use { c ->
+        val group = c.getColumnIndexOrThrow("group_id")
+        val size = c.getColumnIndexOrThrow("size")
+        while (c.moveToNext()) sizes[c.getString(group)] = c.getInt(size)
+      }
+      val snapshot = db.query(TimelineIndexDao.INDEX_SQL).use { TimelineIndexReader.read(it, seq, sizes) }
+      db.setTransactionSuccessful()
+      return snapshot
+    } finally {
+      db.endTransaction()
+    }
   }
 
   /**
@@ -147,6 +167,7 @@ class CatalogTimelineSource(
     val seenGroups = HashSet<String>()
     for (id in ids) {
       val current = catalog.resolve(id) ?: continue
+      out += current
       val group = mediaDao.get(current.value)?.groupId ?: continue
       if (seenGroups.add(group)) mediaDao.groupMembers(group).forEach { out += MediaId(it.mediaId) }
     }

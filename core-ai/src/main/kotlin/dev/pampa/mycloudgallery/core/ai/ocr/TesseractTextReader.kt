@@ -55,6 +55,11 @@ class TesseractTextReader internal constructor(
   private val diag: (DiagCode) -> Unit = {},
   private val findSheet: Boolean = true,
   private val recognizeBlock: (suspend (Bitmap) -> FluidRecognizedText?)? = null,
+  /**
+   * Wave A3 (R36 MG-08): chi chiude il Tesseract nativo del processo (`FluidTesseractRecognizer.release()`: modello, tabelle e immagini di
+   * Leptonica, decine di MB fuori dallo heap). Null = quello vero; le prove lo contano.
+   */
+  private val releaseEngine: (() -> Unit)? = null,
 ) : ReleasableTextReader {
 
   constructor(
@@ -65,6 +70,21 @@ class TesseractTextReader internal constructor(
   private val appContext: Context = context.applicationContext ?: context
   private val lock = Any()
   private var released = false
+
+  /**
+   * Wave A3 (R36 MG-08): chiude il Tesseract nativo. Thread-safe e senza attese: la chiusura va in coda sul filo di Tesseract e arriva dopo la
+   * lettura in corso (mai a meta'); chiamarla piu' volte e' come chiamarla una. La lettura dopo lo ricarica da se'.
+   */
+  private fun releaseNativeEngine() {
+    try {
+      val hook = releaseEngine
+      if (hook != null) hook() else FluidTesseractRecognizer(appContext).release()
+    } catch (e: RuntimeException) {
+      // Solo memoria: il motore resta caricato fino al prossimo `onTrimMemory`.
+    } catch (e: LinkageError) {
+      // Librerie native assenti (prove su JVM senza JavaCPP): niente da chiudere.
+    }
+  }
 
   override suspend fun read(image: OcrImage): OcrResult {
     ensureNotReleased()
@@ -84,12 +104,18 @@ class TesseractTextReader internal constructor(
         }
       } else if (!findSheet) {
         // Senza raddrizzamento foglio possiamo chiamare direttamente il riconoscitore senza toccare la cache di FluidLiveText.
+        // Wave A3 (R36 MG-08): il riconoscitore diretto si chiude sempre (anche se fallisce o la lettura si annulla): niente Tesseract ne'
+        // immagini di Leptonica lasciati caricati in memoria nativa dopo la lettura.
         val recognizer = FluidTesseractRecognizer(appContext, languages = resolveLanguages(appContext))
-        if (!recognizer.available) {
-          diag(AiDiag.OCR_FAILED)
-          throw AiEngineException(AiEngineError.INIT_FAILED)
+        try {
+          if (!recognizer.available) {
+            diag(AiDiag.OCR_FAILED)
+            throw AiEngineException(AiEngineError.INIT_FAILED)
+          }
+          recognizer.recognize(bitmap)
+        } finally {
+          releaseNativeEngine()
         }
-        recognizer.recognize(bitmap)
       } else {
         ensureLiveTextConfigured(appContext)
         // Chiave opaca irripetibile + mutex di processo + clearCache NonCancellable in finally: anche se release()
@@ -131,8 +157,14 @@ class TesseractTextReader internal constructor(
   }
 
   override fun release() {
-    synchronized(lock) { released = true }
+    val first = synchronized(lock) {
+      val was = released
+      released = true
+      !was
+    }
     FluidLiveText.clearCache()
+    // Wave A3 (R36 MG-08): spenta la lettura, anche il Tesseract nativo si chiude (prima restava caricato fino a `onTrimMemory`). Una volta sola.
+    if (first) releaseNativeEngine()
   }
 
   private fun ensureNotReleased() {

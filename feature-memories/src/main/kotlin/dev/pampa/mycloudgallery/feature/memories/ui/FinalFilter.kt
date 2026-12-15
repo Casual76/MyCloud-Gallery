@@ -6,7 +6,18 @@ import dev.pampa.mycloudgallery.core.memories.contract.Memories
 import dev.pampa.mycloudgallery.core.memories.contract.Memory
 import dev.pampa.mycloudgallery.core.memories.contract.MemoryCard
 import dev.pampa.mycloudgallery.core.model.MediaId
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.withContext
 
 /**
  * **Il filtro finale dei Nascosti** delle superfici dei ricordi (docs/fase9-progetto.md D31, E-H8, §2.11): subito prima di mostrare, ogni
@@ -20,7 +31,14 @@ import kotlinx.coroutines.flow.firstOrNull
  *
  * E' **l'unico file** di questo modulo che nomina il contratto dei nascosti: le superfici passano tutte da qui (`HiddenSurfaces`, riga `MEMORIES`).
  */
-class FinalFilter(private val mask: HiddenMask) {
+class FinalFilter(
+  private val mask: HiddenMask,
+  /**
+   * Wave A4: dove gira [refine] (le viste di tutte le voci e l'unione dei loro media): `Dispatchers.Default` nelle superfici vere, mai il thread principale.
+   * Vuoto (di serie, i test): il dispatcher di chi chiama.
+   */
+  private val compute: CoroutineContext = EmptyCoroutineContext,
+) {
 
   /** Quali di [ids] sono nascosti adesso. */
   suspend fun hiddenAmong(ids: Collection<MediaId>): Set<MediaId> {
@@ -54,23 +72,98 @@ class FinalFilter(private val mask: HiddenMask) {
    * (un media che sta in tre ricordi si chiede una volta), invece di una domanda per voce. Le regole restano quelle di sempre (D31, E-H8): la domanda e'
    * fatta dopo aver letto tutte le viste (quindi non e' piu' vecchia di prima per nessuna voce), un media nascosto esce da ogni voce che lo contiene, e
    * il filtro **fallisce chiuso** come prima (un guasto della maschera vale "tutti nascosti": nessuna voce, mai una foto nascosta).
+   *
+   * WA-Fix-1 (B3): due superfici che filtrano lo stesso scaffale insieme condividono solo la lettura delle viste ([sharedViews]); la domanda ai nascosti la fa
+   * ciascuna per se', dopo, e ciascuna costruisce le sue voci.
    */
   suspend fun refine(memories: Memories, cards: List<MemoryCard>): List<MemoryCard> {
-    val views = ArrayList<Pair<MemoryCard, List<MediaId>>>(cards.size)
+    if (cards.isEmpty()) return emptyList()
+    val views = sharedViews(memories, cards)
+    if (views.entries.isEmpty()) return emptyList()
+    // WA-Fix-1 (B3): la domanda ai nascosti e' **di ciascuno** e fatta adesso, dopo aver avuto le viste: mai un esito condiviso con un altro
+    // chiamante, mai uno nato prima che questo chiamante arrivasse (un media nascosto mentre l'altro filtrava non passa da qui).
+    return withContext(compute) { cardsOf(views) }
+  }
+
+  /**
+   * Wave A4 + WA-Fix-1 (B3), **le viste condivise fra le superfici**: la sezione delle Raccolte e "Tutti i ricordi" rifiltrano lo stesso scaffale nello stesso
+   * istante (la stessa emissione di `Memories.shelf`); chi arriva mentre l'altro sta gia' leggendo le viste delle stesse voci aspetta quella lettura invece di
+   * rifarla. Si condividono **solo** le viste e l'unione dei loro media (mai la risposta dei nascosti, che ciascuno chiede per se' dopo) e solo una lettura **in
+   * corso**: finita (bene, male o annullata) esce subito dall'elenco, cosi' chi arriva dopo rilegge tutto.
+   */
+  private suspend fun sharedViews(memories: Memories, cards: List<MemoryCard>): Views {
+    val key = RefineKey(mask, memories, cards)
+    val dispatcher = compute[ContinuationInterceptor] ?: currentCoroutineContext()[ContinuationInterceptor] ?: Dispatchers.Default
+    val flight = synchronized(flights) {
+      val running = flights[key]?.takeIf { !it.job.isCompleted && !it.job.isCancelled }
+      val chosen = running ?: Flight(shared.async(dispatcher, start = CoroutineStart.LAZY) { readViews(memories, cards) }).also { created ->
+        flights[key] = created
+        // Finita, fallita o annullata: fuori subito (per identita': un volo nuovo con la stessa chiave non si tocca).
+        created.job.invokeOnCompletion { synchronized(flights) { if (flights[key] === created) flights.remove(key) } }
+      }
+      chosen.waiters++
+      chosen
+    }
+    try {
+      return flight.job.await()
+    } finally {
+      synchronized(flights) {
+        flight.waiters--
+        if (flight.waiters == 0) {
+          if (flights[key] === flight) flights.remove(key)
+          // L'ultimo che aspettava se n'e' andato (lo scaffale e' cambiato di nuovo): la lettura a meta' non serve a nessuno.
+          if (!flight.job.isCompleted) flight.job.cancel()
+        }
+      }
+    }
+  }
+
+  private suspend fun readViews(memories: Memories, cards: List<MemoryCard>): Views {
+    val entries = ArrayList<Pair<MemoryCard, List<MediaId>>>(cards.size)
     for (card in cards) {
       val view = memories.memory(card.id).firstOrNull()?.view ?: continue
-      views += card to idsOf(view)
+      entries += card to idsOf(view)
     }
-    if (views.isEmpty()) return emptyList()
     val union = LinkedHashSet<MediaId>()
-    for ((_, ids) in views) union.addAll(ids)
-    val hidden = hiddenAmong(union)
-    val out = ArrayList<MemoryCard>(views.size)
-    for ((card, ids) in views) {
+    for ((_, ids) in entries) union.addAll(ids)
+    return Views(entries, union)
+  }
+
+  /** Le voci di questo chiamante: **una** domanda ai nascosti adesso, con l'unione dei media di tutte le viste. */
+  private suspend fun cardsOf(views: Views): List<MemoryCard> {
+    val hidden = hiddenAmong(views.union)
+    val out = ArrayList<MemoryCard>(views.entries.size)
+    for ((card, ids) in views.entries) {
       val shown = if (hidden.isEmpty()) ids else ids.filter { it !in hidden }
       if (shown.size < Memory.MIN_MEMBERS) continue
       out += card.copy(cover = if (card.cover in shown) card.cover else shown.first(), count = shown.size)
     }
     return out
+  }
+
+  /** Le viste lette delle voci (nell'ordine dello scaffale) e l'unione dei loro media: dati della Libreria, mai la risposta dei nascosti. */
+  private class Views(val entries: List<Pair<MemoryCard, List<MediaId>>>, val union: Set<MediaId>)
+
+  /** Lo stesso filtro: stessa maschera e stesso servizio (per identita'), stesse voci (per valore). */
+  private class RefineKey(val mask: HiddenMask, val memories: Memories, val cards: List<MemoryCard>) {
+    override fun equals(other: Any?): Boolean = other is RefineKey && other.mask === mask && other.memories === memories && other.cards == cards
+
+    override fun hashCode(): Int = (System.identityHashCode(mask) * 31 + System.identityHashCode(memories)) * 31 + cards.hashCode()
+  }
+
+  /** Una lettura delle viste in corso e quanti la aspettano. */
+  private class Flight(val job: Deferred<Views>) {
+    var waiters: Int = 0
+  }
+
+  private companion object {
+    /**
+     * Le letture delle viste in corso, condivise fra le istanze (la sezione delle Raccolte ne ha una sua, le schermate dei ricordi un'altra). Mai una lettura
+     * finita, mai una risposta dei nascosti.
+     */
+    val flights = HashMap<RefineKey, Flight>()
+
+    /** Lo scope dei filtri condivisi: un guasto resta nel suo `Deferred` (lo rilancia a chi aspetta), non tocca gli altri. */
+    val shared = CoroutineScope(SupervisorJob())
   }
 }

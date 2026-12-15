@@ -209,6 +209,11 @@ class AiGraph(
   val search: SearchGraph,
   val parts: AiGraphParts,
   val recipe: AiRecipe = AiRecipe.CURRENT,
+  /**
+   * Wave A3 (P0-1, T2.4): l'utente sta interagendo adesso (tocchi, scorrimento, inerzia: `UiWorkActivity.budget.busy`). Il riconteggio del lavoro
+   * che resta ([backlog]) aspetta che la mano si fermi: non legge la libreria intera mentre la griglia scorre. Di serie il segnale del processo.
+   */
+  private val uiBusy: () -> Boolean = { dev.pampa.mycloudgallery.work.UiWorkActivity.budget.busy },
 ) {
   private val job = SupervisorJob(scope.coroutineContext[Job])
   private val graphScope = CoroutineScope(scope.coroutineContext + job)
@@ -258,6 +263,20 @@ class AiGraph(
   /** Dove la preparazione (del NAS e del backup) consegna `analysis` e `frames` sugli indicizzatori (D10, P5). */
   val analysisSink = BufferAnalysisSink(buffer) { indexer.value }
 
+  init {
+    // Wave A3 (P0-5, avvio freddo): il buffer non rilegge piu' la cartella nel costruttore (il grafo nasce sul thread principale); la rilettura
+    // si fa qui, una volta, su IO. Chi lo usa prima la fa da se' sotto il lock del buffer.
+    graphScope.launch(Dispatchers.IO) {
+      try {
+        buffer.ensureScanned()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // Si rifa' al primo accesso vero.
+      }
+    }
+  }
+
   val unsupported = FileAiUnsupported(File(noBackup, FileAiUnsupported.FILE))
 
   /** Pacchetto X: i media chiesti adesso dall'utente ("Analizza adesso"), in un file locale: passano davanti nella coda del calcolo. */
@@ -285,7 +304,10 @@ class AiGraph(
 
   /** Il telefono per il calcolo (P11b): i media del solo telefono da fare e l'apertura dei byte; null senza `parts.phoneBytes`. */
   val phone: AppAiPhone? = parts.phoneBytes?.let { bytes ->
-    AppAiPhone(parts.catalog, bytes, results, unsupported, parts.facts, recipe, parts.fence, parts.account)
+    // Wave A3 (P0.3B): "gia' fatto" si chiede all'indice una volta per pagina (un solo lock), non per ogni media del telefono.
+    AppAiPhone(parts.catalog, bytes, results, unsupported, parts.facts, recipe, parts.fence, parts.account) { keys, version ->
+      results.savedForBatch(keys, version, null)
+    }
   }
 
   /** Le porte che il grafo del NAS usa per le teste `ai` (P2). */
@@ -371,13 +393,17 @@ class AiGraph(
   /** L'ultimo stato visto, anche da un altro processo (IX-2): la pagina non parte piu' da "non analizza le foto". */
   val statusMemory = AiStatusMemory(File(noBackup, AiStatusMemory.FILE))
 
-  private val statusFlow = MutableStateFlow<AiStatus>(statusMemory.load() ?: AiStatus.Idle(null))
+  /**
+   * Wave A3 (P0-5, avvio freddo): l'ultimo stato ricordato si legge al **primo uso** del flusso (la pagina, il motore, il riassunto dell'analisi,
+   * che lo chiede sul thread del grafo), non nel costruttore del grafo, che nasce sul thread principale dell'avvio.
+   */
+  private val statusFlow: MutableStateFlow<AiStatus> by lazy { MutableStateFlow(statusMemory.load() ?: AiStatus.Idle(null)) }
 
   /**
    * Lo stato del calcolo per la pagina Ricerca e modelli (§1.5). Parte dall'ultimo stato ricordato, o da "fermo, niente da fare": il ruolo
    * spento lo dice `AppIndexerControl` (`Off`), non questo flusso.
    */
-  val status: StateFlow<AiStatus> = statusFlow.asStateFlow()
+  val status: StateFlow<AiStatus> by lazy { statusFlow.asStateFlow() }
 
   private val liveFlow = MutableStateFlow(AiLive.EMPTY)
 
@@ -423,13 +449,14 @@ class AiGraph(
    * Si aggiorna dagli eventi del motore; il lavoro che resta si rilegge a ogni tappa finita, come la pagina (IX-3).
    */
   val analysis: StateFlow<LibraryAnalysisStatus> = WatchedStateFlow(
-    combine(indexer, statusFlow, remaining.state, search.engine.coverage, decisionFlow) { on, status, left, coverage, decision ->
+    // Wave A3: lo stato ricordato si legge alla raccolta (sul thread del grafo), non qui; fino ad allora il riassunto parte da "fermo".
+    combine(indexer, flow { emitAll(statusFlow) }, remaining.state, search.engine.coverage, decisionFlow) { on, status, left, coverage, decision ->
       AnalysisStatusReducers.reduce(AnalysisStatusReducers.Facts(on, status, left, coverage, decision))
     }.combine(requestPending) { status, pending ->
       if (status is LibraryAnalysisStatus.Queued) status.copy(requested = pending) else status
     }.stateIn(
       graphScope, SharingStarted.Eagerly,
-      AnalysisStatusReducers.reduce(AnalysisStatusReducers.Facts(indexer.value, statusFlow.value, null, search.engine.coverage.value, null)),
+      AnalysisStatusReducers.reduce(AnalysisStatusReducers.Facts(indexer.value, AiStatus.Idle(null), null, search.engine.coverage.value, null)),
     ),
     watchers,
   )
@@ -437,14 +464,23 @@ class AiGraph(
   init {
     graphScope.launch {
       factRefreshes.receiveAsFlow().collect {
+        // Wave A3 (P0-1, T2.4): mai un riconteggio mentre l'utente tocca o scorre (al piu' [UI_BUSY_MAX_WAIT_MILLIS] di attesa), e poi una pausa
+        // di [BACKLOG_COOLDOWN_MILLIS]: le raffiche di cambi del catalogo contano una volta. Il conteggio si salta se catalogo e indice non sono
+        // cambiati dall'ultimo ([backlogIfChanged]).
+        var waited = 0L
+        while (uiBusy() && waited < UI_BUSY_MAX_WAIT_MILLIS) {
+          delay(UI_BUSY_POLL_MILLIS)
+          waited += UI_BUSY_POLL_MILLIS
+        }
         refreshAnalysisFacts()
-        delay(500L)
+        delay(BACKLOG_COOLDOWN_MILLIS)
       }
     }
     // Room sincronizza i trigger anche alla registrazione: il grafo nasce sul Main, il flusso vive su IO.
-    // createFlow gestisce anche la rimozione dell'observer quando il grafo viene fermato.
+    // createFlow gestisce anche la rimozione dell'observer quando il grafo viene fermato. Wave A3 (P0-1): niente `media_store_cursor`: le
+    // scritture senza cambiamenti del cursore (`lastReconcileAt`) non devono far ricontare il lavoro che resta.
     graphScope.launch(Dispatchers.IO) {
-      database.invalidationTracker.createFlow("media", "media_version", "media_location", "media_store_cursor", emitInitialState = false)
+      database.invalidationTracker.createFlow("media", "media_version", "media_location", emitInitialState = false)
         .collect { if (watchers.value > 0 && !stageRunning) factRefreshes.trySend(Unit) }
     }
     graphScope.launch {
@@ -454,7 +490,10 @@ class AiGraph(
       search.index.version.collect { if (watchers.value > 0 && !stageRunning) factRefreshes.trySend(Unit) }
     }
     graphScope.launch {
-      indexer.collect { refreshAnalysisFacts() }
+      // P2 (revisione di Wave A): il ruolo (anche la sua prima emissione) passa dallo stesso canale accorpato degli altri eventi: attesa della
+      // mano ferma, pausa di [BACKLOG_COOLDOWN_MILLIS] e conteggio solo se gli ingressi sono cambiati ([backlogIfChanged], che comprende il
+      // ruolo). Prima ricontava la libreria subito, sotto il dito e fuori dalla pausa.
+      indexer.collect { factRefreshes.trySend(Unit) }
     }
     // XS-7: il motivo di una pausa si aggiorna quando cambiano ambiente o impostazioni (caldo, rete, carica, fascia): una rivalutazione del
     // verdetto per evento (con un attimo di calma per le raffiche), mai il database e mai a ogni fotogramma. X-R1: solo **mentre qualcuno guarda**
@@ -499,9 +538,41 @@ class AiGraph(
     }
   }
 
+  /** Dal canale accorpato [factRefreshes]: il lavoro che resta (solo se gli ingressi sono cambiati, [backlogIfChanged]) e il verdetto delle regole. */
   private suspend fun refreshAnalysisFacts() {
-    if (!stageRunning) quiet { backlog() }
+    if (!stageRunning) quiet { backlogIfChanged() }
     refreshDecision()
+  }
+
+  /**
+   * Wave A3 (P0-1): gli ingressi dell'ultimo conteggio del lavoro che resta. Se catalogo (`changeSeq`), indice locale (`version`), ruolo e
+   * lettura del testo sono gli stessi, il conteggio di prima vale ancora e non si rilegge la libreria. Al piu' ogni [BACKLOG_MAX_AGE_MILLIS] si
+   * riconta comunque (cio' che arriva dalla replica o dall'outbox senza toccare ne' catalogo ne' indice).
+   */
+  private data class BacklogInputs(val catalogSeq: Long?, val indexVersion: Long, val indexer: Boolean, val reading: Boolean)
+
+  @Volatile private var lastBacklog: Pair<BacklogInputs, Long>? = null
+
+  private suspend fun backlogInputs(): BacklogInputs = BacklogInputs(
+    catalogSeq = try {
+      parts.catalog()?.changeSeq()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      null
+    },
+    indexVersion = search.index.version.value,
+    indexer = indexer.value,
+    reading = textReadingHere.value,
+  )
+
+  /** [backlog] solo se gli ingressi sono cambiati dall'ultimo conteggio (o il conteggio e' vecchio). */
+  internal suspend fun backlogIfChanged() {
+    val inputs = backlogInputs()
+    val now = (System.nanoTime() / 1_000_000L)
+    val last = lastBacklog
+    if (last != null && last.first == inputs && inputs.catalogSeq != null && now - last.second in 0 until BACKLOG_MAX_AGE_MILLIS) return
+    backlog()
   }
 
   /**
@@ -737,22 +808,34 @@ class AiGraph(
 
   /** Il lavoro che resta su questo dispositivo (§2.8, `AiBacklog`): null senza NAS. */
   suspend fun backlog(): dev.pampa.mycloudgallery.core.rules.estimate.AiWork? = backlogLock.withLock {
-    val rt = parts.nas() ?: run { remaining.set(null); return@withLock null }
-    val candidates = CatalogAiCandidates(rt.work, { textReadingHere.value }, phone, savedFor = { key, share ->
-      val vec = results.savedFor(key, recipe.version, share)
-      val ocr = if (recipe.version == recipe.ocrVersion) vec else results.savedFor(key, recipe.ocrVersion, share)
-      buildSet {
-        if (AiClass.VEC in vec) add(AiClass.VEC)
-        if (AiClass.OCR in ocr) add(AiClass.OCR)
-      }
-    })
+    val rt = parts.nas() ?: run { remaining.set(null); lastBacklog = null; return@withLock null }
+    val inputs = backlogInputs()
+    // Wave A3 (P0.3B, T2.4): "gia' salvato qui" per tutto il mese in una lettura dell'indice (un lock), non 13.500 `savedFor`.
+    val candidates = CatalogAiCandidates(rt.work, { textReadingHere.value }, phone, savedForBatch = { keys, share -> savedHere(keys, share) })
     val work = dev.pampa.mycloudgallery.core.ai.compute.AiBacklog(roles, candidates, buffer, recipe).count()
+    lastBacklog = inputs to (System.nanoTime() / 1_000_000L)
     // Pacchetto X: chiunque rilegga il lavoro che resta alimenta lo stato ridotto (niente seconda lettura per la pagina).
     if (!stageRunning) {
       remaining.set(work.items.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
       remaining.observed(engine?.second?.live?.value?.analyzed ?: 0L)
     }
     work
+  }
+
+  /** Le classi gia' salvate qui per [keys] che valgono per [share], ognuna con la sua ricetta corrente: due letture dell'indice al piu'. */
+  private suspend fun savedHere(keys: Collection<ContentKey>, share: String?): Map<ContentKey, Set<AiClass>> {
+    if (keys.isEmpty()) return emptyMap()
+    val vec = results.savedForBatch(keys, recipe.version, share)
+    val ocr = if (recipe.version == recipe.ocrVersion) vec else results.savedForBatch(keys, recipe.ocrVersion, share)
+    val out = HashMap<ContentKey, Set<AiClass>>()
+    for (key in keys) {
+      val classes = buildSet {
+        if (AiClass.VEC in vec[key].orEmpty()) add(AiClass.VEC)
+        if (AiClass.OCR in ocr[key].orEmpty()) add(AiClass.OCR)
+      }
+      if (classes.isNotEmpty()) out[key] = classes
+    }
+    return out
   }
 
   /** Il contatore dei contatori del calcolo di adesso (Diagnostica). */
@@ -791,5 +874,17 @@ class AiGraph(
 
     /** XS-5: l'indice fermo da un attimo prima di controllare se un altro dispositivo ha finito una richiesta. */
     const val INDEX_CALM_MILLIS: Long = 3_000L
+
+    /** Wave A3 (P0-1): la pausa minima fra due riconteggi del lavoro che resta (prima 500 ms: una tempesta di letture della libreria). */
+    const val BACKLOG_COOLDOWN_MILLIS: Long = 5_000L
+
+    /** Wave A3: ogni quanto si riguarda se l'utente ha smesso di interagire prima di ricontare. */
+    const val UI_BUSY_POLL_MILLIS: Long = 250L
+
+    /** Wave A3: l'attesa massima della mano ferma (un dito sempre appoggiato non tiene fermo lo stato per sempre). */
+    const val UI_BUSY_MAX_WAIT_MILLIS: Long = 30_000L
+
+    /** Wave A3: oltre questo un conteggio con gli stessi ingressi si rifa' comunque (replica e outbox non toccano catalogo ne' indice). */
+    const val BACKLOG_MAX_AGE_MILLIS: Long = 5L * 60_000L
   }
 }

@@ -107,15 +107,26 @@ class NasActionsController(
   /**
    * Il viewer e' passato a [ref] (null = un media senza copia leggibile): si risolve il file e cosa ci si puo' fare. Un media mostrato
    * dalla copia del telefono ([MediaRef.Phone]) con copie anche sul NAS ([id]) ha "Elimina…" con la scelta del luogo (E-D1).
+   *
+   * Wave A2 (P1-3): con [delayMillis] la risoluzione (letture del catalogo e del NAS) parte dopo quella pausa, e un nuovo [bind] la annulla: il
+   * viewer sfogliato in fretta non risolve ogni pagina di passaggio. Nell'attesa il menu non ha voci del NAS: il bersaglio di prima si toglie
+   * subito, cosi' nessuna voce agisce mai sul file della foto precedente.
    */
-  fun bind(ref: MediaRef?, id: MediaId? = null) {
+  fun bind(ref: MediaRef?, id: MediaId? = null, delayMillis: Long = 0L) {
     bindJob?.cancel()
     dismiss()
+    if (delayMillis > 0L) targetFlow.value = null
     when {
-      ref is MediaRef.Nas -> bindJob = scope.launch { targetFlow.value = actions.target(ref) }
+      ref is MediaRef.Nas -> bindJob = scope.launch {
+        if (delayMillis > 0L) delay(delayMillis)
+        targetFlow.value = actions.target(ref)
+      }
       ref is MediaRef.Phone && id != null -> {
         targetFlow.value = null
-        bindJob = scope.launch { targetFlow.value = actions.targetForPhoneCopy(id) }
+        bindJob = scope.launch {
+          if (delayMillis > 0L) delay(delayMillis)
+          targetFlow.value = actions.targetForPhoneCopy(id)
+        }
       }
       else -> targetFlow.value = null
     }

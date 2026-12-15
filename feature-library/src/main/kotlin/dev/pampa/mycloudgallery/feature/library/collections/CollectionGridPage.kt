@@ -21,6 +21,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,11 +60,14 @@ import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopEdgeScrim
 import dev.pampa.mycloudgallery.feature.library.grid.gridTopChromeHeight
 import dev.pampa.mycloudgallery.feature.library.grid.MediaGrid
+import dev.pampa.mycloudgallery.feature.library.grid.ProvideGridGlass
 import dev.pampa.mycloudgallery.feature.library.grid.rememberMediaGridSection
 import dev.pampa.mycloudgallery.feature.library.library.SelectionKeeper
 import dev.pampa.mycloudgallery.feature.library.library.selectionSaver
 import dev.pampa.mycloudgallery.feature.library.photoVideoSummary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 
@@ -153,8 +157,8 @@ internal fun CollectionGridPage(
   // Lo spazio in fondo e' lo stesso dentro e fuori dalla selezione: la griglia non si sposta quando arriva la barra (G2: nel pannello del
   // tablet la barra prende il posto della pillola, quindi basta lo spazio di una delle due).
   val gridBottom = collectionGridBottom(contentPadding)
-  // Una raccolta-filtro ha al piu' qualche decina di migliaia di elementi: il conteggio costa meno di un fotogramma.
-  val summary = remember(view) { photoAndVideoCounts(view) }
+  // Wave A1: il riepilogo conta tutta la vista; una raccolta grande si conta fuori dal thread principale ([rememberPhotoVideoCounts]).
+  val summary = rememberPhotoVideoCounts(view)
   val section = rememberMediaGridSection(grid, topChrome)
   val label = when {
     selecting && selected.isEmpty -> ChromeLabelText(stringResource(R.string.collection_select_items), null)
@@ -164,91 +168,95 @@ internal fun CollectionGridPage(
     else -> ChromeLabelText(title, countText(R.plurals.collection_count, view.size))
   }
 
-  Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).semantics { testTagsAsResourceId = true }) {
-    Box(modifier = Modifier.fillMaxSize().glassBackdropSource(backdrop)) {
-      if (view.size == 0) {
-        Column(
-          modifier = Modifier.fillMaxSize().padding(top = topChrome, bottom = contentPadding.calculateBottomPadding()),
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          empty()
-          GridFootnote(summary = null, footnote = footnote)
+  // Wave A1 (120 Hz): il vetro della pagina segue la sua velocita' e il corpo non si ri-registra durante lo scorrimento rapido, il pinch o
+  // un pannello davanti ([ProvideGridGlass]).
+  ProvideGridGlass(grid) { glass ->
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).semantics { testTagsAsResourceId = true }) {
+      Box(modifier = Modifier.fillMaxSize().then(glass.scrollModifier).glassBackdropSource(backdrop, frozen = glass.frozen)) {
+        if (view.size == 0) {
+          Column(
+            modifier = Modifier.fillMaxSize().padding(top = topChrome, bottom = contentPadding.calculateBottomPadding()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            empty()
+            GridFootnote(summary = null, footnote = footnote)
+          }
+        } else {
+          MediaGrid(
+            state = grid,
+            contentPadding = PaddingValues(top = topChrome, bottom = gridBottom),
+            onOpen = { id -> onOpenViewer(ViewerRequest(items = items, start = id, anchor = grid.viewerAnchor, secure = secure)) },
+            footer = { GridFootnote(summary = summary, footnote = footnote) },
+            stickyTop = topChrome,
+            // Il livello scelto con il pinch vale per tutta la galleria: come nella Libreria, si ricorda.
+            onLevelChanged = { level -> scope.launch { environment.preferences.setLevel(level) } },
+          )
         }
-      } else {
-        MediaGrid(
-          state = grid,
-          contentPadding = PaddingValues(top = topChrome, bottom = gridBottom),
-          onOpen = { id -> onOpenViewer(ViewerRequest(items = items, start = id, anchor = grid.viewerAnchor, secure = secure)) },
-          footer = { GridFootnote(summary = summary, footnote = footnote) },
-          stickyTop = topChrome,
-          // Il livello scelto con il pinch vale per tutta la galleria: come nella Libreria, si ricorda.
-          onLevelChanged = { level -> scope.launch { environment.preferences.setLevel(level) } },
-        )
+        GridTopEdgeScrim(topChrome, Modifier.align(Alignment.TopCenter))
       }
-      GridTopEdgeScrim(topChrome, Modifier.align(Alignment.TopCenter))
-    }
 
-    GridTopChrome(
-      grid = grid,
-      backdrop = backdrop,
-      label = label,
-      topChrome = topChrome,
-      modifier = Modifier.align(Alignment.TopStart),
-      // In selezione si esce con "Fine" (o con Indietro): la freccia porterebbe via dalla pagina con la selezione aperta.
-      onBack = if (selecting) null else onBack,
-      showCommands = selecting || view.size > 0,
-    ) {
-      if (selecting) {
-        GalleryChromeTextButton(label = stringResource(R.string.library_done), onClick = { grid.stopSelecting() }, modifier = Modifier.galleryChromeTag("fine"))
-      } else {
-        GalleryChromeIconButton(
-          icon = FluidIcons.CheckCircle,
-          contentDescription = stringResource(R.string.collection_select),
-          onClick = { grid.startSelecting() },
-          modifier = Modifier.galleryChromeTag("seleziona"),
-        )
-      }
-    }
-
-    if (notice != null) {
-      ActionNoticeCard(
-        notice = notice,
-        backdrop = backdrop,
-        onDismiss = onDismissNotice,
-        modifier = Modifier
-          .align(Alignment.TopCenter)
-          .padding(top = topChrome + GalleryChromeDefaults.Gap, start = GalleryDimens.Gutter, end = GalleryDimens.Gutter),
-      )
-    }
-
-    if (view.size > 0) {
-      GridScrubber(
+      GridTopChrome(
         grid = grid,
         backdrop = backdrop,
-        modifier = Modifier.align(Alignment.TopEnd).padding(top = topChrome + GalleryChromeDefaults.Gap, bottom = gridBottom),
-      )
-    }
+        label = label,
+        topChrome = topChrome,
+        modifier = Modifier.align(Alignment.TopStart),
+        // In selezione si esce con "Fine" (o con Indietro): la freccia porterebbe via dalla pagina con la selezione aperta.
+        onBack = if (selecting) null else onBack,
+        showCommands = selecting || view.size > 0,
+      ) {
+        if (selecting) {
+          GalleryChromeTextButton(label = stringResource(R.string.library_done), onClick = { grid.stopSelecting() }, modifier = Modifier.galleryChromeTag("fine"))
+        } else {
+          GalleryChromeIconButton(
+            icon = FluidIcons.CheckCircle,
+            contentDescription = stringResource(R.string.collection_select),
+            onClick = { grid.startSelecting() },
+            modifier = Modifier.galleryChromeTag("seleziona"),
+          )
+        }
+      }
 
-    val specs = if (selecting && !selected.isEmpty) actionsFor(view, selected.ids) else emptyList()
-    // Mentre la barra sfuma via restano le azioni di prima: una capsula che si svuota uscendo sarebbe un salto.
-    val shown = remember { mutableStateOf(specs) }
-    if (specs.isNotEmpty()) shown.value = specs
-    GridSelectionBar(
-      visible = specs.isNotEmpty(),
-      grid = grid,
-      backdrop = backdrop,
-      modifier = Modifier.align(Alignment.BottomCenter),
-    ) {
-      shown.value.map { spec ->
-        GalleryBarAction(
-          icon = spec.icon,
-          contentDescription = stringResource(spec.labelRes),
-          onClick = {
-            spec.run(selected.ids)
-            // Nel selettore la scelta la chiude chi l'ha aperto (oltre il massimo la selezione resta, con l'avviso).
-            if (!pickMode) grid.stopSelecting()
-          },
+      if (notice != null) {
+        ActionNoticeCard(
+          notice = notice,
+          backdrop = backdrop,
+          onDismiss = onDismissNotice,
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = topChrome + GalleryChromeDefaults.Gap, start = GalleryDimens.Gutter, end = GalleryDimens.Gutter),
         )
+      }
+
+      if (view.size > 0) {
+        GridScrubber(
+          grid = grid,
+          backdrop = backdrop,
+          modifier = Modifier.align(Alignment.TopEnd).padding(top = topChrome + GalleryChromeDefaults.Gap, bottom = gridBottom),
+        )
+      }
+
+      val specs = if (selecting && !selected.isEmpty) actionsFor(view, selected.ids) else emptyList()
+      // Mentre la barra sfuma via restano le azioni di prima: una capsula che si svuota uscendo sarebbe un salto.
+      val shown = remember { mutableStateOf(specs) }
+      if (specs.isNotEmpty()) shown.value = specs
+      GridSelectionBar(
+        visible = specs.isNotEmpty(),
+        grid = grid,
+        backdrop = backdrop,
+        modifier = Modifier.align(Alignment.BottomCenter),
+      ) {
+        shown.value.map { spec ->
+          GalleryBarAction(
+            icon = spec.icon,
+            contentDescription = stringResource(spec.labelRes),
+            onClick = {
+              spec.run(selected.ids)
+              // Nel selettore la scelta la chiude chi l'ha aperto (oltre il massimo la selezione resta, con l'avviso).
+              if (!pickMode) grid.stopSelecting()
+            },
+          )
+        }
       }
     }
   }
@@ -272,6 +280,23 @@ internal fun collectionGridBottom(contentPadding: PaddingValues): Dp {
   val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   return maxOf(collectionActionSlot() + ActionBarHeight, navigation + contentPadding.calculateBottomPadding()) + GalleryChromeDefaults.Gap
 }
+
+/**
+ * Wave A1: il riepilogo «N foto, M video» di [view]. Fino a [SyncCountLimit] elementi si conta subito, nello stesso fotogramma (costa meno di un
+ * decimo di millisecondo); oltre si conta su `Dispatchers.Default` e intanto resta il conteggio di prima (all'apertura nessun riepilogo, che arriva
+ * appena pronto): una raccolta-filtro da decine di migliaia di elementi non allunga piu' il fotogramma in cui cambia la vista.
+ */
+@Composable
+internal fun rememberPhotoVideoCounts(view: TimelineView): Pair<Int, Int>? {
+  val now = remember(view) { if (view.size <= SyncCountLimit) photoAndVideoCounts(view) else null }
+  val counted by produceState(initialValue = now, view) {
+    value = now ?: withContext(Dispatchers.Default) { photoAndVideoCounts(view) }
+  }
+  return now ?: counted
+}
+
+/** Fin qui il riepilogo si conta nel fotogramma; oltre, fuori dal thread principale. */
+internal const val SyncCountLimit = 4_096
 
 /** Il riepilogo "N foto, M video" e, se c'e', la nota in fondo alla griglia (o allo stato vuoto). */
 @Composable

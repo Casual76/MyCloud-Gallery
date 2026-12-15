@@ -34,6 +34,8 @@ class PhoneInputs(
   val contentChanged: () -> Unit = {},
   /** Chi aspetta che la rilettura copra un avviso di Android (il nastro dell'analisi): la sincronizzazione gli dichiara i giri finiti bene. */
   val rereads: RereadLedger? = null,
+  /** Wave A3 (P0-5): il lettore dei permessi della galleria, condiviso con la lettura del telefono (una rilettura per `onResume`). */
+  val access: PhoneAccessReader? = null,
 )
 
 /**
@@ -81,6 +83,9 @@ class PhoneLibrary(
         visibilityChanged = inputs.visibilityChanged,
         contentChanged = inputs.contentChanged,
         rereads = inputs.rereads,
+        // Wave A3 (P1-2): niente decodifiche META sotto il dito.
+        uiBusy = { dev.pampa.mycloudgallery.work.UiWorkActivity.budget.busy },
+        sharedAccess = inputs.access as? dev.pampa.mycloudgallery.core.mediastore.android.AndroidPhoneAccessReader,
       )
       return PhoneLibrary(
         sync = graph.sync,

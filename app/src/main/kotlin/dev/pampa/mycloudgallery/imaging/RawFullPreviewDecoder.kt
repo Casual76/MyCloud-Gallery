@@ -50,21 +50,60 @@ internal object RawFullPreviewDecoder {
       readTiffPreviews(bytes, previews, cancel)
     }
 
+    val orientation = orientationOf(exifs)
     // 1. Anteprime dichiarate nelle IFD / box `PRVW`, dalla piu' grande alla piu' piccola.
     for (range in previews.distinct().sortedByDescending { it.length }) {
       checkCancelled(cancel)
-      decodeRange(bytes, range.start, range.length, maxSidePx, maxPixels, exifs)?.let { return it }
+      decodeRange(bytes, range.start, range.length, maxSidePx, maxPixels, orientation)?.let { return it }
     }
     // 2. Ripiego per NEF / ARW che salvano l'anteprima nei MakerNote: scansione marcatori JPEG 8-bit.
     for (range in scanEmbeddedJpegs(bytes, cancel).sortedByDescending { it.length }) {
       checkCancelled(cancel)
-      decodeRange(bytes, range.start, range.length, maxSidePx, maxPixels, exifs)?.let { return it }
+      decodeRange(bytes, range.start, range.length, maxSidePx, maxPixels, orientation)?.let { return it }
     }
     // 3. Ultimo ripiego: miniatura EXIF.
     for (exif in exifs) {
       checkCancelled(cancel)
       val thumb = exif.thumbnailBytes ?: continue
-      decodeRange(thumb, 0, thumb.size, maxSidePx, maxPixels, exifs)?.let { return it }
+      decodeRange(thumb, 0, thumb.size, maxSidePx, maxPixels, orientation)?.let { return it }
+    }
+    return null
+  }
+
+  /**
+   * Variante per un RAW **seekable** (file locale o `ParcelFileDescriptor` di un file vero): legge soltanto la struttura
+   * (IFD TIFF di CR2/NEF/ARW, box ISO-BMFF di CR3, blocchi `CMT1..4`) e poi la sola anteprima scelta, invece di copiare
+   * fino a 128 MiB in memoria. Stesso ordine del percorso a byte: anteprime dichiarate dalla piu' grande alla piu' piccola.
+   *
+   * Restituisce `null` se nessuna anteprima dichiarata si decodifica: il chiamante ripiega allora su [decode] con il file
+   * intero (scansione dei marcatori JPEG nei MakerNote, miniatura EXIF), come prima.
+   */
+  suspend fun decodeSeekable(
+    access: RawRandomAccess,
+    isCr3: Boolean,
+    maxSidePx: Int,
+    maxPixels: Long,
+    cancel: CancellationSignal,
+  ): Bitmap? {
+    checkCancelled(cancel)
+    val size = access.size
+    if (size < 16L) return null
+    val head = access.readExactly(0L, 16) ?: return null
+    val previews = ArrayList<LongRange>()
+    val orientation: Int
+    if (isCr3 || looksLikeCr3(head)) {
+      val exifs = ArrayList<ExifInterface>()
+      scanCr3BoxesSeekable(access, 0L, size, previews, exifs, depth = 0, cancel = cancel)
+      orientation = orientationOf(exifs)
+    } else {
+      orientation = readTiffPreviewsSeekable(access, previews, cancel)
+    }
+    for (range in previews.distinct().sortedByDescending { it.last - it.first }) {
+      checkCancelled(cancel)
+      val length = range.last - range.first + 1L
+      if (length > MAX_SEEKABLE_PREVIEW_BYTES) continue
+      val jpeg = access.readExactly(range.first, length.toInt()) ?: continue
+      decodeRange(jpeg, 0, jpeg.size, maxSidePx, maxPixels, orientation)?.let { return it }
     }
     return null
   }
@@ -98,7 +137,7 @@ internal object RawFullPreviewDecoder {
     length: Int,
     maxSidePx: Int,
     maxPixels: Long,
-    exifs: List<ExifInterface>,
+    orientation: Int,
   ): Bitmap? {
     if (start < 0 || length <= 4 || start.toLong() + length > input.size) return null
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -129,14 +168,15 @@ internal object RawFullPreviewDecoder {
     } else {
       decoded
     }
-    return applyOrientation(scaled, exifs)
+    return applyOrientation(scaled, orientation)
   }
 
-  private fun applyOrientation(bitmap: Bitmap, exifs: List<ExifInterface>): Bitmap {
-    val orientation = exifs.firstNotNullOfOrNull { exif ->
-      val raw = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
-      raw.takeIf { it != ExifInterface.ORIENTATION_UNDEFINED }
-    } ?: return bitmap
+  private fun orientationOf(exifs: List<ExifInterface>): Int = exifs.firstNotNullOfOrNull { exif ->
+    val raw = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
+    raw.takeIf { it != ExifInterface.ORIENTATION_UNDEFINED }
+  } ?: ExifInterface.ORIENTATION_UNDEFINED
+
+  private fun applyOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
     val (rotationDegrees, flipped) = when (orientation) {
       ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> 0 to true
       ExifInterface.ORIENTATION_ROTATE_180 -> 180 to false
@@ -316,6 +356,170 @@ internal object RawFullPreviewDecoder {
     }
   }
 
+  /** Come [readTiffPreviews] ma a letture posizionali; restituisce l'orientamento EXIF dell'IFD0 (tag 274). */
+  private suspend fun readTiffPreviewsSeekable(
+    access: RawRandomAccess,
+    previews: MutableList<LongRange>,
+    cancel: CancellationSignal,
+  ): Int {
+    val size = access.size
+    val header = access.readExactly(0L, 8) ?: return ExifInterface.ORIENTATION_UNDEFINED
+    val le = when {
+      header[0] == 'I'.code.toByte() && header[1] == 'I'.code.toByte() -> true
+      header[0] == 'M'.code.toByte() && header[1] == 'M'.code.toByte() -> false
+      else -> return ExifInterface.ORIENTATION_UNDEFINED
+    }
+    if (u16(header, 2, le) != 42) return ExifInterface.ORIENTATION_UNDEFINED
+    val first = u32(header, 4, le)
+    var orientation = ExifInterface.ORIENTATION_UNDEFINED
+    val pending = ArrayDeque<Long>().apply { add(first) }
+    val seen = HashSet<Long>()
+    while (pending.isNotEmpty() && seen.size < MAX_IFDS) {
+      checkCancelled(cancel)
+      val offset = pending.removeFirst()
+      if (offset <= 0L || offset + 2L > size || !seen.add(offset)) continue
+      val countBytes = access.readExactly(offset, 2) ?: continue
+      val count = u16(countBytes, 0, le)
+      val tableLength = count.toLong() * 12L + 4L
+      if (offset + 2L + tableLength > size) continue
+      // La tabella dell'IFD (voci da 12 byte + offset dell'IFD seguente): pochi KiB al massimo.
+      val table = access.readExactly(offset + 2L, tableLength.toInt()) ?: continue
+
+      var jpegStart = LongArray(0)
+      var jpegLen = LongArray(0)
+      var stripStarts = LongArray(0)
+      var stripLens = LongArray(0)
+      for (i in 0 until count) {
+        val pos = i * 12
+        val tag = u16(table, pos, le)
+        val type = u16(table, pos + 2, le)
+        val num = u32(table, pos + 4, le)
+        when (tag) {
+          330 -> readTiffValuesSeekable(access, table, pos, type, num, le, 64).forEach(pending::addLast)
+          513 -> jpegStart = readTiffValuesSeekable(access, table, pos, type, num, le, 16)
+          514 -> jpegLen = readTiffValuesSeekable(access, table, pos, type, num, le, 16)
+          273 -> stripStarts = readTiffValuesSeekable(access, table, pos, type, num, le, 256)
+          279 -> stripLens = readTiffValuesSeekable(access, table, pos, type, num, le, 256)
+          274 -> if (seen.size == 1 && type == 3 && num == 1L) orientation = u16(table, pos + 8, le)
+        }
+      }
+      for (i in 0 until min(jpegStart.size, jpegLen.size)) {
+        addJpegIfValidSeekable(access, jpegStart[i], jpegLen[i], previews)
+      }
+      for (i in 0 until min(stripStarts.size, stripLens.size)) {
+        addJpegIfValidSeekable(access, stripStarts[i], stripLens[i], previews)
+      }
+      val nextOffset = u32(table, count * 12, le)
+      if (nextOffset > 0L) pending.addLast(nextOffset)
+    }
+    return orientation
+  }
+
+  private fun readTiffValuesSeekable(
+    access: RawRandomAccess,
+    table: ByteArray,
+    entryPos: Int,
+    type: Int,
+    count: Long,
+    le: Boolean,
+    limit: Int,
+  ): LongArray {
+    val elemSize = when (type) {
+      1, 2, 6, 7 -> 1
+      3, 8 -> 2
+      4, 9, 13 -> 4
+      else -> return LongArray(0)
+    }
+    if (count <= 0L || count > limit) return LongArray(0)
+    val n = count.toInt()
+    val total = n * elemSize
+    val (values, base) = if (total <= 4) {
+      table to entryPos + 8
+    } else {
+      val off = u32(table, entryPos + 8, le)
+      if (off < 0L || off + total > access.size) return LongArray(0)
+      (access.readExactly(off, total) ?: return LongArray(0)) to 0
+    }
+    return LongArray(n) { idx ->
+      val p = base + idx * elemSize
+      when (elemSize) {
+        1 -> (values[p].toInt() and 0xFF).toLong()
+        2 -> u16(values, p, le).toLong()
+        else -> u32(values, p, le)
+      }
+    }
+  }
+
+  /** Come [scanCr3Boxes] ma a letture posizionali: si leggono solo intestazioni dei box, `CMT1..4` e `PRVW`. */
+  private suspend fun scanCr3BoxesSeekable(
+    access: RawRandomAccess,
+    start: Long,
+    end: Long,
+    previews: MutableList<LongRange>,
+    exifs: MutableList<ExifInterface>,
+    depth: Int,
+    cancel: CancellationSignal,
+  ) {
+    if (depth > 8) return
+    var offset = start
+    var count = 0
+    while (offset + 8L <= end && count++ < 4096) {
+      checkCancelled(cancel)
+      val headerBytes = access.readExactly(offset, if (offset + 16L <= end) 16 else 8) ?: return
+      val size = u32(headerBytes, 0, le = false)
+      val type = ascii(headerBytes, 4, 4)
+      val header = if (size == 1L) 16 else 8
+      val length = when {
+        size == 0L -> end - offset
+        size == 1L && headerBytes.size >= 16 -> i64be(headerBytes, 8)
+        else -> size
+      }
+      if (length < header || length > end - offset) return
+      val body = offset + header
+      val next = offset + length
+      when (type) {
+        "moov", "trak", "mdia", "minf", "stbl" ->
+          scanCr3BoxesSeekable(access, body, next, previews, exifs, depth + 1, cancel)
+        "uuid" -> if (next - body >= 16L) {
+          val id = access.readExactly(body, 16) ?: return
+          val high = i64be(id, 0)
+          val low = i64be(id, 8)
+          when {
+            high == CANON_PREVIEW_UUID_HIGH && low == CANON_PREVIEW_UUID_LOW && body + 24L <= next ->
+              scanCr3BoxesSeekable(access, body + 24L, next, previews, exifs, depth + 1, cancel)
+            high == CANON_META_UUID_HIGH && low == CANON_META_UUID_LOW ->
+              scanCr3BoxesSeekable(access, body + 16L, next, previews, exifs, depth + 1, cancel)
+          }
+        }
+        "CMT1", "CMT2", "CMT4" -> if (next - body in 8L..MAX_CR3_META_BYTES.toLong()) {
+          val content = access.readExactly(body, (next - body).toInt())
+          val wrapped = when {
+            content == null -> null
+            type == "CMT1" -> content
+            type == "CMT2" -> wrapSubIfdAsTiff(content, 34665)
+            else -> wrapSubIfdAsTiff(content, 34853)
+          }
+          wrapped?.let(::readExif)?.let(exifs::add)
+        }
+        "PRVW" -> if (next - body >= 16L) {
+          val prvw = access.readExactly(body, 16) ?: return
+          val n = u32(prvw, 12, le = false)
+          if (n <= next - body - 16L) addJpegIfValidSeekable(access, body + 16L, n, previews)
+        }
+      }
+      offset = next
+    }
+  }
+
+  private fun addJpegIfValidSeekable(access: RawRandomAccess, at: Long, length: Long, previews: MutableList<LongRange>) {
+    if (previews.size >= MAX_PREVIEWS) return
+    if (at < 0L || length < 4L || at + length > access.size) return
+    val soi = access.readExactly(at, 2) ?: return
+    if ((soi[0].toInt() and 0xFF) == 0xFF && (soi[1].toInt() and 0xFF) == 0xD8) {
+      previews += at until at + length
+    }
+  }
+
   private fun scanCr3ExifOnly(
     bytes: ByteArray,
     start: Int,
@@ -467,6 +671,9 @@ internal object RawFullPreviewDecoder {
   private const val MAX_IFDS = 96
   private const val MAX_PREVIEWS = 96
   private const val MAX_CR3_META_BYTES = 1_048_576
+
+  /** Un'anteprima incorporata piu' grande di cosi' non e' un'anteprima: si lascia al percorso completo (che ha il suo tetto). */
+  private const val MAX_SEEKABLE_PREVIEW_BYTES = 64L * 1024 * 1024
   private val CANON_PREVIEW_UUID_HIGH = 0xeaf42b5e1c984b88UL.toLong()
   private val CANON_PREVIEW_UUID_LOW = 0xb9fbb7dc406e4d16UL.toLong()
   private val CANON_META_UUID_HIGH = 0x85c0b687820f11e0UL.toLong()

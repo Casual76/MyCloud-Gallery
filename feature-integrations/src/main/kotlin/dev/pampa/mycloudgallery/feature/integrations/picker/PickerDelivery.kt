@@ -53,6 +53,30 @@ class PickerItems internal constructor(val snapshot: TimelineSnapshot, private v
   /** La posizione dell'elemento [position] nell'indice (per la chiave della miniatura e il riferimento). */
   fun snapshotIndex(position: Int): Int = positions[position]
 
+  /** Wave A4: per ogni posizione dell'indice, la prima posizione fra gli elementi (o -1); fatto una volta, al primo [positionOf]. */
+  @Volatile
+  private var reverse: IntArray? = null
+
+  /**
+   * Wave A4: la posizione di [id] fra gli elementi, o -1 se non c'e'. Prima era una scansione di tutti gli elementi a ogni chiamata (l'anteprima, l'elemento in
+   * consegna, a ogni ricomposizione); ora la posizione nell'indice ([TimelineSnapshot.indexOf]) e un indice inverso fatto una volta per questi elementi.
+   */
+  fun positionOf(id: MediaId): Int {
+    val i = snapshot.indexOf(id)
+    if (i < 0) return -1
+    val map = reverse ?: buildReverse().also { reverse = it }
+    return if (i < map.size) map[i] else -1
+  }
+
+  private fun buildReverse(): IntArray {
+    val map = IntArray(snapshot.size) { -1 }
+    for (p in positions.indices) {
+      val i = positions[p]
+      if (i in map.indices && map[i] < 0) map[i] = p
+    }
+    return map
+  }
+
   companion object {
     val Empty: PickerItems by lazy { PickerItems(EmptyTimelineSnapshot, IntArray(0)) }
 

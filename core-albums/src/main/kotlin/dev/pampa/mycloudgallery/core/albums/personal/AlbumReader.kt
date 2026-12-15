@@ -18,6 +18,8 @@ import dev.pampa.mycloudgallery.core.model.AlbumSort
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.personal.settings.PersonalAlbumState
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -79,7 +81,7 @@ internal class AlbumReader(
     state: PersonalAlbumState?,
     me: AccountId?,
   ): Album {
-    val cover = if (count == 0) CoverRef.None else cover(row, kind)
+    val cover = if (count == 0) CoverRef.None else cover(row, kind, count)
     val sort = AlbumSort.fromCode(row.sort) ?: AlbumSort.defaultFor(kind)
     val day = dayOf(newestDay)
     return when (kind) {
@@ -97,14 +99,53 @@ internal class AlbumReader(
   }
 
   /** D21: la scelta se questo dispositivo la puo' mostrare e se e' ancora un elemento; altrimenti l'automatica. */
-  private suspend fun cover(row: AlbumEntity, kind: AlbumKind): CoverRef {
+  private suspend fun cover(row: AlbumEntity, kind: AlbumKind, count: Int): CoverRef {
     val chosen = row.coverMediaId?.let(::MediaId)
     if (chosen != null && isItem(row.albumId, chosen) && chosen in shown(listOf(chosen))) return CoverRef.Chosen(chosen)
     val auto = when (kind) {
       AlbumKind.MANUAL -> lastShown(row.albumId)
-      AlbumKind.SMART -> bestOfBusiestDay(row.albumId)
+      AlbumKind.SMART -> rememberedBestOfBusiestDay(row.albumId, count)
     }
     return auto?.let { CoverRef.Auto(it) } ?: CoverRef.None
+  }
+
+  /** Wave A4: la copertina automatica di uno smart com'era l'ultima volta, e con quali elementi. */
+  private class SmartCover(val count: Int, val items: ItemsPrint, val cover: MediaId)
+
+  /** L'impronta leggera degli elementi di un album (una query di aggregati): cambia quando cambia l'insieme degli elementi. */
+  private data class ItemsPrint(val size: Int, val min: String?, val max: String?, val lastPosition: Long)
+
+  private val smartCovers = ConcurrentHashMap<String, SmartCover>()
+
+  /** Quante volte la copertina di uno smart si e' calcolata davvero (per le prove). */
+  internal val smartCoverComputations = AtomicInteger()
+
+  /**
+   * Wave A4 (Audit P4 4.3): ogni giro dell'elenco (a ogni cambio della Libreria) ricalcolava la copertina di ogni smart (tutti gli elementi, il filtro
+   * dei nascosti, i giorni e i pixel: quattro letture per album). Qui si ricorda per (album, conteggio mostrabile, impronta degli elementi) e si
+   * rifa' solo se uno dei tre cambia. La copertina ricordata passa **sempre** di nuovo da [shown] (filtro finale compreso): un media nascosto un attimo
+   * fa non resta copertina, si ricalcola.
+   */
+  private suspend fun rememberedBestOfBusiestDay(albumId: String, count: Int): MediaId? {
+    val items = itemsPrint(albumId)
+    val memo = smartCovers[albumId]
+    if (memo != null && memo.count == count && memo.items == items && memo.cover in shown(listOf(memo.cover))) return memo.cover
+    smartCoverComputations.incrementAndGet()
+    val best = bestOfBusiestDay(albumId)
+    if (best != null) smartCovers[albumId] = SmartCover(count, items, best) else smartCovers.remove(albumId)
+    return best
+  }
+
+  private suspend fun itemsPrint(albumId: String): ItemsPrint = withContext(Dispatchers.IO) {
+    database.openHelper.readableDatabase.query(ITEMS_PRINT_SQL, arrayOf<Any?>(albumId)).use { cursor ->
+      if (!cursor.moveToFirst()) return@use ItemsPrint(0, null, null, 0L)
+      ItemsPrint(
+        size = cursor.getInt(0),
+        min = if (cursor.isNull(1)) null else cursor.getString(1),
+        max = if (cursor.isNull(2)) null else cursor.getString(2),
+        lastPosition = if (cursor.isNull(3)) 0L else cursor.getLong(3),
+      )
+    }
   }
 
   private suspend fun isItem(albumId: String, media: MediaId): Boolean = database.albumDao().itemsOfMedia(media.value).any { it.albumId == albumId }
@@ -170,5 +211,8 @@ internal class AlbumReader(
   private companion object {
     const val COVER_CHUNK = 64
     const val LAST_ITEMS_SQL: String = "SELECT media_id FROM album_item WHERE album_id = ? ORDER BY position DESC, COALESCE(fp, '') DESC, media_id DESC LIMIT ? OFFSET ?"
+
+    /** Wave A4: l'impronta degli elementi di un album in una lettura sola. */
+    const val ITEMS_PRINT_SQL: String = "SELECT COUNT(*), MIN(media_id), MAX(media_id), MAX(position) FROM album_item WHERE album_id = ?"
   }
 }

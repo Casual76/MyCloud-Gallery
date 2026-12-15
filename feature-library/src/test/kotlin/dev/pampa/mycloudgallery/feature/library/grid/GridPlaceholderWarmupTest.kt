@@ -70,8 +70,7 @@ class GridPlaceholderWarmupTest {
 
     val target = composeRule.runOnIdle { PlaceholderWarmup.around(state, state.layout!!) }!!
     val view = target.view
-    val window = (target.center - PlaceholderWarmup.Before).coerceAtLeast(0)..(target.center + PlaceholderWarmup.After).coerceAtMost(view.size - 1)
-    val expected = window.mapNotNull { view.snapshot.thumbHashAt(view.snapshotIndex(it)) }.toSet()
+    val expected = target.window.mapNotNull { view.snapshot.thumbHashAt(view.snapshotIndex(it)) }.toSet()
     assertThat(expected.size).isGreaterThan(100)
     composeRule.waitUntil(timeoutMillis = 10_000) { cache.fromWorker.containsAll(expected) }
     // Le celle sullo schermo sono dentro la finestra scaldata.
@@ -87,5 +86,32 @@ class GridPlaceholderWarmupTest {
     composeRule.waitForIdle()
     assertThat(cache.fromMain).isNotEmpty()
     assertThat(cache.fromWorker).isEmpty()
+  }
+
+  /** Wave A1: la finestra si misura sulla cache (non ne scaccia le voci) e sta quasi tutta dopo la prima cella sullo schermo. */
+  @Test
+  fun laFinestraSiMisuraSullaCache() {
+    assertThat(PlaceholderWarmup.windowFor(null)).isEqualTo(PlaceholderWarmup.Before + PlaceholderWarmup.After)
+    assertThat(PlaceholderWarmup.windowFor(512)).isEqualTo(320)
+    assertThat(PlaceholderWarmup.windowFor(2048)).isEqualTo(PlaceholderWarmup.MaxWindow)
+    assertThat(PlaceholderWarmup.windowFor(16)).isEqualTo(PlaceholderWarmup.MinWindow)
+    for (capacity in listOf(256, 512, 1024, 2048)) assertThat(PlaceholderWarmup.windowFor(capacity)).isLessThan(capacity)
+  }
+
+  /** Wave A1: durante lo scorrimento rapido la griglia non scalda niente (la maniglia attraversa migliaia di celle); riparte dove si ferma. */
+  @Test
+  fun duranteLoScorrimentoRapidoNonSiScaldaNiente() {
+    val library = SyntheticLibrary(seed = 1L, count = 2_000, placeIds = FakePlaceData.IDS)
+    val cache = CountingCache(threadSafe = true)
+    val state = grid(cache, library)
+    composeRule.runOnIdle { state.fastScrolling = true }
+    composeRule.showThemed { MediaGrid(state = state) }
+    composeRule.waitForIdle()
+    Thread.sleep(200)
+    composeRule.waitForIdle()
+    assertThat(cache.fromWorker).isEmpty()
+
+    composeRule.runOnIdle { state.fastScrolling = false }
+    composeRule.waitUntil(timeoutMillis = 10_000) { cache.fromWorker.isNotEmpty() }
   }
 }

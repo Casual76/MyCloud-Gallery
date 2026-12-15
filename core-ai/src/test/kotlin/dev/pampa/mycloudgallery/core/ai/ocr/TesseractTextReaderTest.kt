@@ -109,6 +109,40 @@ class TesseractTextReaderTest {
     assertThat(result.lines.any { it.angle != 0 }).isTrue()
   }
 
+  /** Wave A3 (R36 MG-08): spenta la lettura, anche il Tesseract nativo si chiude; una volta sola, anche se `release` arriva piu' volte. */
+  @Test
+  fun ilRilascioChiudeIlTesseractNativoUnaVoltaSola() {
+    var closed = 0
+    val reader = TesseractTextReader(context, releaseEngine = { closed++ })
+    reader.release()
+    reader.release()
+    assertThat(closed).isEqualTo(1)
+  }
+
+  /** Wave A3 (R36 MG-08): la lettura diretta (senza raddrizzamento) chiude il riconoscitore nativo appena ha finito. */
+  @Test
+  fun laLetturaDirettaChiudeIlRiconoscitoreDopoOgniLettura() = runBlocking {
+    val bmp = Bitmap.createBitmap(900, 240, Bitmap.Config.ARGB_8888)
+    bmp.eraseColor(Color.WHITE)
+    Canvas(bmp).drawText("Ricevuta numero sette", 60f, 150f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.BLACK
+      textSize = 54f
+      typeface = Typeface.SANS_SERIF
+    })
+    val jpeg = ByteArrayOutputStream().apply { bmp.compress(Bitmap.CompressFormat.JPEG, 95, this) }.toByteArray()
+    bmp.recycle()
+
+    var closed = 0
+    val reader = TesseractTextReader(context, findSheet = false, releaseEngine = { closed++ })
+    val result = reader.read(OcrImage(jpeg, 900, 240, OcrSource.ANALYSIS))
+    assertThat(result.lines).isNotEmpty()
+    assertThat(closed).isEqualTo(1)
+
+    // Un ingresso che non si decodifica non arriva al motore: niente da chiudere.
+    runCatching { reader.read(OcrImage(byteArrayOf(1, 2, 3), 100, 100, OcrSource.ANALYSIS)) }
+    assertThat(closed).isEqualTo(1)
+  }
+
   @Test
   fun ingressoCorrottoERilascioFallisconoConICodiciAttesi() = runBlocking {
     val diags = mutableListOf<DiagCode>()

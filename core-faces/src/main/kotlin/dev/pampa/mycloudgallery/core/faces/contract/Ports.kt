@@ -55,6 +55,23 @@ interface FacesCatalog {
   suspend fun cellKeys(media: Collection<MediaId>): Map<MediaId, Set<ContentKey>>
 
   suspend fun mediaWith(keys: Collection<ContentKey>): Map<ContentKey, Set<MediaId>>
+
+  /**
+   * B4: quali fra [cells] contengono **adesso** [key] leggendo direttamente dal catalogo vivo (mai una mappa in cache a tempo dopo
+   * uno split/nascosto, e fail-closed su errore). Di serie ricade su [mediaWith] (finti e test in memoria).
+   */
+  suspend fun cellsOwning(key: ContentKey, cells: Collection<MediaId>): Set<MediaId> =
+    if (cells.isEmpty()) emptySet() else mediaWith(listOf(key))[key]?.filterTo(HashSet()) { it in cells }.orEmpty()
+
+  /**
+   * B4: per ogni cella in [cells], le chiavi di contenuto che contiene **adesso** dal catalogo vivo (`cellContentKeysOf`, lettura a lotti
+   * senza la cache di 30 s, fail-closed vuoto su errore/assenza). Di serie usa [cellKeys] (finti e test in memoria).
+   */
+  suspend fun liveCellKeys(cells: Collection<MediaId>): Map<MediaId, Set<ContentKey>> =
+    if (cells.isEmpty()) emptyMap() else cellKeys(cells)
+
+  /** B4: versione corrente del catalogo (`changeSeq`), oppure null se non disponibile/in errore (forza rilettura dal vivo). */
+  suspend fun catalogVersion(): Long? = null
 }
 
 /** Perche' un ingresso non c'e' adesso (D17). */

@@ -32,6 +32,7 @@ import dev.pampa.mycloudgallery.core.faces.noop.NoSearchHistoryPurge
 import dev.pampa.mycloudgallery.core.faces.people.PeopleCore.Loaded
 import dev.pampa.mycloudgallery.core.faces.people.PeopleCore.Shown
 import dev.pampa.mycloudgallery.core.library.index.IndexOrderedTimelineView
+import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.model.ContentKey
 import dev.pampa.mycloudgallery.core.model.FaceLocator
 import dev.pampa.mycloudgallery.core.model.FaceTier
@@ -51,10 +52,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -80,6 +84,14 @@ import kotlinx.coroutines.withContext
  * giro vecchio si annulla appena ne arriva uno nuovo) e cosi' l'elenco ([refresh], anche quello dopo un'azione chiamata dalla schermata). Chi le
  * raccoglie sul thread principale riceve solo il risultato. Di serie [compute] e' il dispatcher di `scope` (in produzione quello del grafo, fuori dal
  * thread principale; nei test quello di prova, deterministico), o `Dispatchers.Default` se lo scope non ne ha uno.
+ *
+ * Wave A4 (Audit P4 3.1-3.3):
+ *  - le proposte ([proposals]: archivio cifrato, raggruppamento O(P^2)) si calcolano su [compute] anche quando le chiede la schermata;
+ *  - il dizionario per la ricerca ([dictionary], chiesto a ogni tasto in Cerca) viene dall'elenco gia' calcolato ([list]), senza rileggere le celle, se archivio e
+ *    Libreria sono ancora quelli dell'elenco (WA-Fix-1: altrimenti si rifa'; il filtro finale dei Nascosti si chiede sempre);
+ *  - un cambio della sola Libreria (una foto nuova, un preferito, un nascosto) rifa' le viste **senza rileggere l'archivio** cifrato; lo rileggono solo
+ *    l'opzione di Q2, la disponibilita' e i [triggers] (un dato nuovo davvero);
+ *  - la pagina di una persona arriva subito ([person]); "Forse e' anche…" si aggiunge appena le proposte sono pronte.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ArchivePeople(
@@ -107,7 +119,34 @@ class ArchivePeople(
   private val listState = MutableStateFlow(PeopleList.EMPTY)
   private val editor = PeopleEditor(core, publisher, clock, author, ids, changed = { refresh(reload = false) }, forgetInHistory = { names, persons -> history.purge(names, persons) })
   private val proposalLock = Mutex()
-  @Volatile private var proposalMemo: Triple<Loaded, Long, List<MergeProposal>>? = null
+
+  /**
+   * B4: le proposte in memoria valgono solo per lo stesso archivio ([loaded]), la stessa istantanea ([basis]), la stessa versione del catalogo
+   * ([catalogVersion]) e finche' tutte le celle citate ([cells]) passano ancora il filtro finale dei Nascosti.
+   */
+  private class ProposalMemo(
+    val loaded: Loaded,
+    val basis: TimelineSnapshot?,
+    val catalogVersion: Long,
+    val cells: Set<MediaId>,
+    val proposals: List<MergeProposal>,
+  )
+
+  @Volatile private var proposalMemo: ProposalMemo? = null
+
+  /**
+   * WA-Fix-1 + B4: le persone del dizionario come le ha calcolate l'ultimo elenco, con l'archivio ([loaded]), l'istantanea della Libreria
+   * ([basis]) e la versione del catalogo ([catalogVersion]) lette **prima** del calcolo. Il dizionario le riusa solo se archivio, istantanea
+   * e versione del catalogo coincidono (uno split + «Nascondi» in Room prima del nuovo snapshot invalida subito la cache).
+   */
+  private class DictionaryMemo(
+    val loaded: Loaded,
+    val basis: TimelineSnapshot?,
+    val catalogVersion: Long,
+    val entries: List<Shown>,
+  )
+
+  @Volatile private var dictionaryMemo: DictionaryMemo? = null
 
   /**
    * Dal piu' fotografato; a pari foto, per id. **Prima del blocco `init`**: il primo `refresh` parte sul dispositivo di `scope` (un altro thread) e usa questo ordine; una proprieta'
@@ -122,8 +161,18 @@ class ArchivePeople(
   init {
     // La prima volta subito; poi, quando la Libreria cambia (un nascosto, una foto nuova), l'opzione di Q2 o la disponibilita', poco alla volta.
     scope.launch { refresh(reload = true) }
+    // Wave A4 (Audit P4 3.1): la sola Libreria cambiata (una foto nuova, un preferito, un nascosto) non cambia l'archivio dei volti: le viste si rifanno con
+    // l'archivio gia' letto (il filtro dei nascosti e' quello di adesso), senza rileggere e decifrare tutto il database dei volti.
     scope.launch {
-      combine(visibility.snapshot, variant, availability) { snapshot, v, a -> Triple(snapshot?.seq, v, a) }
+      visibility.snapshot.map { it?.seq }
+        .distinctUntilChanged()
+        .drop(1)
+        .debounce(REFRESH_DEBOUNCE_MS)
+        .collectLatest { refresh(reload = false) }
+    }
+    // L'opzione di Q2 o la disponibilita': si rilegge l'archivio (spenta e riaccesa, la memoria era stata svuotata).
+    scope.launch {
+      combine(variant, availability) { v, a -> v to a }
         .drop(1)
         .debounce(REFRESH_DEBOUNCE_MS)
         .collectLatest { refresh(reload = true) }
@@ -166,10 +215,11 @@ class ArchivePeople(
   private fun forget() {
     core.release()
     proposalMemo = null
+    dictionaryMemo = null
   }
 
-  /** Per le prove (R11): nella memoria di queste persone c'e' ancora qualcosa letto dall'archivio (voci con i nomi, raggruppamento, proposte). */
-  internal val holdsArchiveData: Boolean get() = core.peek() != null || proposalMemo != null
+  /** Per le prove (R11): nella memoria di queste persone c'e' ancora qualcosa letto dall'archivio (voci con i nomi, raggruppamento, proposte, dizionario). */
+  internal val holdsArchiveData: Boolean get() = core.peek() != null || proposalMemo != null || dictionaryMemo != null
 
   // --- Viste ------------------------------------------------------------------------------------------------------------------------
 
@@ -178,8 +228,18 @@ class ArchivePeople(
 
 
   private suspend fun computeList(): PeopleList {
-    val l = core.current() ?: return PeopleList.EMPTY
+    val l = core.current() ?: return PeopleList.EMPTY.also { dictionaryMemo = null }
+    // WA-Fix-1 + B4: istantanea e versione del catalogo si leggono **prima** di calcolare e si ricontrollano **dopo**: uno split o «Nascondi»
+    // avvenuto nel frattempo non lascia mai una voce stantia in `dictionaryMemo`.
+    val basis = visibility.snapshot.value
+    val versionBefore = cells.catalogVersion()
     val all = core.shownFor(l, l.lens.persons).values.filter { showable(it) }
+    val versionAfter = cells.catalogVersion()
+    dictionaryMemo = if (versionBefore != null && versionBefore == versionAfter && visibility.snapshot.value === basis) {
+      DictionaryMemo(l, basis, versionBefore, all.filter { !it.hidden && it.name != null && it.cells.isNotEmpty() }.sortedWith(byPhotos))
+    } else {
+      null
+    }
     val (hiddenPeople, rest) = all.partition { it.hidden }
     val named = rest.filter { it.name != null }.sortedWith(byPhotos).map { it.card() }
     val unnamed = rest.filter { it.name == null }.sortedWith(byPhotos).map { it.card() }
@@ -190,9 +250,20 @@ class ArchivePeople(
     }
   }
 
-  override fun person(id: PersonId): Flow<PersonView?> = tick.mapLatest { personNow(id) }.flowOn(compute)
+  /**
+   * La pagina di una persona. Wave A4 (Audit P4 3.3): la pagina **non aspetta** le proposte (il raggruppamento costa secondi su un archivio grande): se le
+   * proposte di adesso sono gia' in memoria la pagina le ha subito; altrimenti esce senza "Forse e' anche…" e una seconda versione le aggiunge appena pronte.
+   */
+  override fun person(id: PersonId): Flow<PersonView?> = tick.transformLatest {
+    val quick = personNow(id, proposals = ProposalMode.MEMO_ONLY)
+    emit(quick?.first)
+    if (quick != null && !quick.second) emit(personNow(id, proposals = ProposalMode.COMPUTE)?.first)
+  }.flowOn(compute)
 
-  private suspend fun personNow(id: PersonId): PersonView? {
+  private enum class ProposalMode { MEMO_ONLY, COMPUTE }
+
+  /** La pagina di [id] e se ha gia' le proposte di adesso. Con [ProposalMode.MEMO_ONLY] le proposte vengono solo dalla memoria (nessun calcolo). */
+  private suspend fun personNow(id: PersonId, proposals: ProposalMode): Pair<PersonView, Boolean>? {
     if (!availability.value) return null
     val l = core.current() ?: return null
     val root = l.lens.resolve(id) ?: return null
@@ -201,8 +272,19 @@ class ArchivePeople(
     if (s.cells.isEmpty() && !(s.name != null && !s.anyFace)) return null
     val snapshot = visibility.snapshot.value ?: return null
     val positions = s.cells.map { snapshot.indexOf(it) }.filter { it >= 0 }.sorted().toIntArray()
-    val maybe = proposalsFor(l).filter { root == it.first.id || root == it.second.id }.map { if (it.first.id == root) it.second else it.first }
-    return PersonView(s.card(), IndexOrderedTimelineView(snapshot, positions), s.hidden, maybe)
+    val all = if (proposals == ProposalMode.COMPUTE) proposalsFor(l) else freshProposals(l)
+    val maybe = all.orEmpty().filter { root == it.first.id || root == it.second.id }.map { if (it.first.id == root) it.second else it.first }
+    return PersonView(s.card(), IndexOrderedTimelineView(snapshot, positions), s.hidden, maybe) to (all != null)
+  }
+
+  /** Le proposte in memoria se archivio, istantanea, versione del catalogo e filtro finale dei Nascosti coincidono; altrimenti null (da calcolare). */
+  private suspend fun freshProposals(l: Loaded): List<MergeProposal>? {
+    val memo = proposalMemo ?: return null
+    val basis = visibility.snapshot.value
+    val versionNow = cells.catalogVersion() ?: return null
+    if (memo.loaded !== l || memo.basis !== basis || memo.catalogVersion != versionNow) return null
+    if (memo.cells.isNotEmpty() && visibility.stillShown(memo.cells).size != memo.cells.size) return null
+    return memo.proposals
   }
 
   override fun others(): Flow<OthersView> = tick.mapLatest {
@@ -281,27 +363,49 @@ class ArchivePeople(
 
   override suspend fun mayShow(face: FaceLocator): Boolean = shownCellsOf(face).isNotEmpty()
 
+  override suspend fun shownCells(face: FaceLocator): Set<MediaId> = shownCellsOf(face)
+
   /**
-   * CU-19 (fase H, giro 3): le celle della Libreria visibile che contengono [face] e che si possono mostrare adesso (vuoto = il cancello rifiuta, come
-   * [mayShow]). Le Raccolte le tengono accanto al ritaglio: a una vista nuova del catalogo tolgono subito solo i volti la cui foto d'origine non c'e' piu'.
-   * I6 (review CG-I1): con Persone non attiva qui il cancello rifiuta tutto, anche per un volto chiesto con un indirizzo tenuto da prima.
+   * Wave A4 (Audit P4 2.4) + B4: un ritaglio gia' in memoria verifica dal vivo ([PeopleCells.cellsOwning], mai una cache scaduta dopo uno
+   * split/nascosto) che almeno una di [cells] contenga ancora [face], poi applica l'istantanea e il filtro finale dei Nascosti
+   * ([PeopleVisibility.stillShown], mai saltato). Con Persone non attiva qui: vuoto.
+   */
+  override suspend fun stillShown(face: FaceLocator, cells: Set<MediaId>): Set<MediaId> {
+    if (!availability.value || cells.isEmpty()) return emptySet()
+    val claimed = this.cells.cellsOwning(face.contentKey, cells)
+    if (claimed.isEmpty()) return emptySet()
+    return visibility.stillShown(claimed)
+  }
+
+  /**
+   * CU-19 (fase H, giro 3) + B4: le celle della Libreria visibile che contengono [face] e che si possono mostrare adesso (vuoto = il cancello
+   * rifiuta, come [mayShow]). Le celle candidate vengono ricontrollate dal vivo con [PeopleCells.cellsOwning], cosi' uno split seguito da
+   * «Nascondi» non passa mai dalla mappa in cache di 30 s.
    */
   suspend fun shownCellsOf(face: FaceLocator): Set<MediaId> {
     if (!availability.value) return emptySet()
-    return visibility.shown(cells.cellsWith(listOf(face.contentKey))[face.contentKey].orEmpty())
+    val candidates = cells.cellsWith(listOf(face.contentKey))[face.contentKey].orEmpty()
+    if (candidates.isEmpty()) return emptySet()
+    val owned = cells.cellsOwning(face.contentKey, candidates)
+    if (owned.isEmpty()) return emptySet()
+    return visibility.shown(owned)
   }
 
   // --- Proposte "E' la stessa persona?" ---------------------------------------------------------------------------------------------
 
-  override suspend fun proposals(): List<MergeProposal> {
-    if (!availability.value) return emptyList()
-    val l = core.current() ?: return emptyList()
-    return proposalsFor(l)
+  /** Wave A4 (Audit P4 3.1): sempre su [compute] (archivio cifrato e raggruppamento O(P^2)), anche quando le chiede la schermata dal thread principale. */
+  override suspend fun proposals(): List<MergeProposal> = withContext(compute) {
+    if (!availability.value) return@withContext emptyList()
+    val l = core.current() ?: return@withContext emptyList()
+    proposalsFor(l)
   }
 
-  private suspend fun proposalsFor(l: Loaded): List<MergeProposal> = proposalLock.withLock {
-    val seq = visibility.snapshot.value?.seq ?: -1L
-    proposalMemo?.let { (loaded, at, memo) -> if (loaded === l && at == seq) return@withLock memo }
+  private suspend fun proposalsFor(l: Loaded): List<MergeProposal> = withContext(compute) { proposalsLocked(l) }
+
+  private suspend fun proposalsLocked(l: Loaded): List<MergeProposal> = proposalLock.withLock {
+    freshProposals(l)?.let { return@withLock it }
+    val basis = visibility.snapshot.value
+    val versionBefore = cells.catalogVersion()
     val lens = l.lens
     val suggestions = GroupingProposals.of(GroupingInput(l.grouping, l.archive.groupFaces(), lens.people.corrections()))
     val pairs = LinkedHashMap<PersonPair, Float>()
@@ -313,11 +417,25 @@ class ArchivePeople(
       if (pair !in lens.people.apart) pairs.putIfAbsent(pair, s.link)
     }
     val shown = core.shownFor(l, pairs.keys.flatMap { listOf(it.first, it.second) }.distinct())
-    pairs.keys.mapNotNull { pair ->
+    val keptCells = HashSet<MediaId>()
+    val result = pairs.keys.mapNotNull { pair ->
       val first = shown[pair.first]
       val second = shown[pair.second]
-      if (first == null || second == null || first.cells.isEmpty() || second.cells.isEmpty()) null else MergeProposal(first.card(), second.card())
-    }.take(MAX_PROPOSALS).also { proposalMemo = Triple(l, seq, it) }
+      if (first == null || second == null || first.cells.isEmpty() || second.cells.isEmpty()) {
+        null
+      } else {
+        keptCells += first.cells
+        keptCells += second.cells
+        MergeProposal(first.card(), second.card())
+      }
+    }.take(MAX_PROPOSALS)
+    val versionAfter = cells.catalogVersion()
+    proposalMemo = if (versionBefore != null && versionBefore == versionAfter && visibility.snapshot.value === basis) {
+      ProposalMemo(l, basis, versionBefore, keptCells, result)
+    } else {
+      null
+    }
+    result
   }
 
   // --- Azioni (voci `people`) ---------------------------------------------------------------------------------------------------------
@@ -356,11 +474,36 @@ class ArchivePeople(
 
   // --- Indice per la ricerca e gli album ---------------------------------------------------------------------------------------------
 
+  /**
+   * Wave A4 (Audit P4 3.2): il dizionario viene dall'elenco gia' calcolato (con un nome, non nascoste, dal piu' fotografato, conteggi delle sole foto
+   * mostrabili), senza rileggere le celle a ogni tasto scritto in Cerca. Le regole sono le stesse (D28: una persona con sole foto nascoste ha zero foto
+   * mostrabili e non c'e').
+   *
+   * WA-Fix-1 (B4): l'elenco si usa **solo** se e' stato calcolato sull'archivio e sull'istantanea della Libreria di adesso; altrimenti (un «Nascondi»
+   * nei 250 ms prima che l'elenco si rifaccia, un'azione, un dato nuovo) il dizionario si rifa' sulla visibilita' di adesso. E anche dall'elenco il filtro
+   * finale dei Nascosti si chiede sempre (una domanda sola per tutte le celle): una persona la cui ultima foto e' stata nascosta un attimo fa non c'e'.
+   */
   override suspend fun dictionary(): List<PersonName> {
     if (!availability.value) return emptyList()
     val l = core.current() ?: return emptyList()
-    val named = l.lens.persons.filter { it !in l.lens.people.hidden && l.lens.people.names[it] != null }
-    return core.shownFor(l, named).values.filter { it.cells.isNotEmpty() }.sortedWith(byPhotos).map { PersonName(it.id, it.name!!, it.cells.size) }
+    val memo = dictionaryMemo
+    val basisNow = visibility.snapshot.value
+    val versionNow = cells.catalogVersion()
+    if (memo == null || memo.loaded !== l || memo.basis !== basisNow || versionNow == null || memo.catalogVersion != versionNow) {
+      val named = l.lens.persons.filter { it !in l.lens.people.hidden && l.lens.people.names[it] != null }
+      return core.shownFor(l, named).values
+        .filter { it.cells.isNotEmpty() }
+        .sortedWith(byPhotos)
+        .map { PersonName(it.id, checkNotNull(it.name), it.cells.size) }
+    }
+    val union = memo.entries.flatMapTo(HashSet()) { it.cells }
+    val still = visibility.stillShown(union)
+    val out = ArrayList<PersonName>(memo.entries.size)
+    for (entry in memo.entries) {
+      val count = if (still.size == union.size) entry.cells.size else entry.cells.count { it in still }
+      if (count > 0) out += PersonName(entry.id, checkNotNull(entry.name), count)
+    }
+    return out.sortedWith(compareByDescending<PersonName> { it.visibleMedia }.thenBy { it.id })
   }
 
   override suspend fun contentWith(persons: Set<PersonId>, mode: PeopleMode, level: MatchLevel): Map<ContentKey, MatchLevel> {

@@ -94,10 +94,31 @@ data class NasRefRow(
   @ColumnInfo(name = "state") val state: String,
 )
 
-/** Una copia sul telefono leggibile adesso: l'`_ID` in cache vale per la versione attuale del MediaStore. */
+/**
+ * Una copia sul telefono leggibile adesso: l'`_ID` in cache vale per la versione attuale del MediaStore. Wave A3 (P1-5): la query non ordina
+ * piu' (un ordinamento in memoria per ogni blocco di 500 identita'); la copia da usare per media la sceglie [preferred] con [isCurrent] e
+ * [locationId], come `NasRefRow`.
+ */
 data class PhoneRefRow(
   @ColumnInfo(name = "media_id") val mediaId: String,
   @ColumnInfo(name = "volume") val volume: String,
   @ColumnInfo(name = "media_store_id") val mediaStoreId: Long,
   @ColumnInfo(name = "mime_type") val mimeType: String?,
-)
+  @ColumnInfo(name = "location_id") val locationId: Long = 0,
+  @ColumnInfo(name = "is_current") val isCurrent: Boolean = true,
+) {
+  companion object {
+    /** Per ogni media la copia da usare: prima della versione corrente, poi la posizione piu' vecchia (l'ordine che dava la query). */
+    fun preferred(rows: Iterable<PhoneRefRow>): Map<String, PhoneRefRow> {
+      val out = HashMap<String, PhoneRefRow>()
+      for (row in rows) {
+        val best = out[row.mediaId]
+        if (best == null || row.isBetterThan(best)) out[row.mediaId] = row
+      }
+      return out
+    }
+
+    private fun PhoneRefRow.isBetterThan(other: PhoneRefRow): Boolean =
+      if (isCurrent != other.isCurrent) isCurrent else locationId < other.locationId
+  }
+}

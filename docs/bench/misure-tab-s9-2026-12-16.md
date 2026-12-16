@@ -74,7 +74,10 @@ griglia non tornava del tutto ai più recenti. Per rifarla servono più memoria 
 
 ## 6. Da fare
 
-- L'engine misura la sua parte da solo, con l'app di esempio in release (R36.1, R38, R39) sullo stesso tablet: lì il nostro
-  codice non c'è. Fino a quel risultato non si fanno build apposta per separare engine e Wave A.
+- **La parte dell'engine ha già risposta** (misura del thread dell'engine, 16/12 22:18–22:33, app di esempio ottimizzata sullo
+  stesso tablet, criterio scritto prima, 30 corse valide su 30): la R38 non costa più della R36.1. Scorrimento di foto,
+  R36.1 → R38: «Slow UI thread» 2,40% → 2,46%, fotogrammi 894 → 893. Le sue scene non sono la nostra griglia e il nostro
+  riferimento A usa la R36, non la R36.1.
+- Restano quindi due spiegazioni: la build **debug** oppure la **nostra Wave A**.
 - Dopo l'adozione della R39, misurare A e la build corrente in `benchmarkRelease` con Macrobenchmark: dice se il costo del
-  thread dell'interfaccia resta nell'app vera.
+  thread dell'interfaccia resta nell'app vera. Se resta, si guarda prima la Wave A.

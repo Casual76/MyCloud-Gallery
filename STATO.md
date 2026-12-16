@@ -381,6 +381,6 @@
 - **Maniglia dello scorrimento rapido:** nessuna conclusione, giri non validi per memoria.
 - **Prossimi passi:**
   - revisione di `0eb2925f3..b6a6b1e03` con le regole nuove: le correzioni fatte dopo la prima revisione non le ha ancora viste nessuno;
-  - costo sul thread dell'interfaccia: l'engine misura la sua parte con l'app di esempio in release (R36.1, R38, R39) prima di pubblicare la R39. Fino al suo risultato **nessuna build apposta** per separare engine e Wave A;
+  - costo sul thread dell'interfaccia: **l'engine è escluso** nelle sue scene (app di esempio ottimizzata, la R38 vale la R36.1). Resta la build debug oppure la nostra Wave A;
   - misura nostra in `benchmarkRelease`, A contro la build corrente, **dopo** l'adozione della R39;
   - adozione della R39 quando esce.

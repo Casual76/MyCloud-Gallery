@@ -46,7 +46,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
@@ -239,7 +238,7 @@ internal fun SecurityScreen(state: SecurityUiState, actions: SecurityActions) {
   FluidScreen(
     title = stringResource(R.string.security_title),
     onBack = actions.onBack,
-    ambient = FluidAmbient(tone = if (noScreenLock) FluidHeroTone.Alert else FluidHeroTone.Secondary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = if (noScreenLock) FluidHeroTone.Alert else FluidHeroTone.Secondary),
   ) {
     // Giro 1 della fase I (CU-5): in cima acceso o spento con il segno; il tempo lo dice la capsula scelta qui sotto, il come la «i».
     item {
@@ -287,7 +286,7 @@ internal fun SecurityScreen(state: SecurityUiState, actions: SecurityActions) {
 
     item { GallerySectionHeader(title = stringResource(R.string.security_section_lock)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         FluidListRow(
           title = stringResource(R.string.security_lock_row),
           subtitle = "",
@@ -331,7 +330,7 @@ internal fun SecurityScreen(state: SecurityUiState, actions: SecurityActions) {
 
     item { GallerySectionHeader(title = stringResource(R.string.security_section_backup)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         FluidListRow(
           title = stringResource(R.string.settings_backup_notice),
           subtitle = "",

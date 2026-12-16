@@ -12,12 +12,19 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.editor.FluidAdjustment
 import dev.antigravity.fluidengine.editor.FluidImageEdit
+import dev.pampa.mycloudgallery.ai.bridge.snapshotOf
+import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
+import dev.pampa.mycloudgallery.ai.bridge.BridgeRig
+import dev.pampa.mycloudgallery.ai.bridge.Cell
+import dev.pampa.mycloudgallery.ai.bridge.GalleryAiBridgePorts
 import dev.pampa.mycloudgallery.albums.AlbumCoverCropStore
 import dev.pampa.mycloudgallery.core.common.coroutines.DefaultDispatcherProvider
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.database.MediaCatalog
 import dev.pampa.mycloudgallery.core.imaging.decode.ImageFormat
 import dev.pampa.mycloudgallery.core.imaging.decode.NoGraphicFormatDecoder
+import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
+import dev.pampa.mycloudgallery.core.mediastore.contract.PhonePublication
 import dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaIntents
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaWriter
@@ -37,6 +44,7 @@ import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.MediaMetadata
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.model.MediaSource
+import dev.pampa.mycloudgallery.core.model.PersonalFlags
 import dev.pampa.mycloudgallery.core.model.QuickHashAlgorithm
 import dev.pampa.mycloudgallery.core.model.Sha256
 import dev.pampa.mycloudgallery.core.model.VersionKind
@@ -44,6 +52,8 @@ import dev.pampa.mycloudgallery.core.model.domain.Observation
 import dev.pampa.mycloudgallery.feature.viewer.editor.PrepareEditResult
 import dev.pampa.mycloudgallery.feature.viewer.editor.PreparedEditTarget
 import dev.pampa.mycloudgallery.feature.viewer.editor.SaveEditResult
+import dev.pampa.mycloudgallery.gallery.allowsLocalPublication
+import dev.pampa.mycloudgallery.gallery.AnalysisVisibilityBoundary
 import dev.pampa.mycloudgallery.graph.AppLocalDataEraser
 import dev.pampa.mycloudgallery.imaging.FluidGraphicFormatDecoder
 import java.io.ByteArrayOutputStream
@@ -106,10 +116,12 @@ class AppViewerEditorTest {
     Sha256(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
 
   private class RecordingPhoneWriter(
-    private val outDir: File,
+    val outDir: File,
     private val filesById: MutableMap<Long, File>,
     var failAfterBeforePublish: Boolean = false,
   ) : PhoneMediaWriter {
+    var afterCopy: suspend () -> Unit = {}
+    var afterLink: suspend () -> Unit = {}
     var savedCount = 0
     var lastWrittenFile: File? = null
     private var nextId = 500L
@@ -139,11 +151,23 @@ class AppViewerEditorTest {
         file.delete()
         return SaveResult.Failed("errore simulato MediaStore")
       }
-      beforePublish(pending)
-      filesById[id] = file
-      lastWrittenFile = file
-      savedCount++
-      return SaveResult.Saved(pending)
+      try {
+        afterCopy()
+        beforePublish(pending)
+        afterLink()
+        val published = request.publish(pending, PhonePublication({
+          filesById[id] = file
+          lastWrittenFile = file
+          savedCount++
+          true
+        }) {
+          if (filesById.remove(id) != null) savedCount--
+          file.delete()
+        })
+        return if (published) SaveResult.Saved(pending) else SaveResult.Failed("revocata")
+      } finally {
+        if (id !in filesById) file.delete()
+      }
     }
   }
 
@@ -270,6 +294,224 @@ class AppViewerEditorTest {
     }
   }
 
+  private fun conFoto(
+    parziale: Boolean = false,
+    selezione: MutableSet<MediaId> = mutableSetOf(),
+    prova: suspend (AppViewerEditor, RecordingPhoneWriter, MediaCatalog, MediaId, BridgeRig, AnalysisVisibilityBoundary) -> Unit,
+  ) = runBlocking<Unit> {
+    val db = GalleryDatabase.build(app, name = null)
+    try {
+      val me = AccountId.of("alessio")
+      val catalog = MediaCatalog(db, me)
+      val original = writeJpeg("iniziale.jpg", Color.RED)
+      val bytes = original.readBytes()
+      val id = catalog.record(
+        Observation(
+          location = Location.Phone("external_primary", "DCIM/", "iniziale.jpg", mediaStoreId = 10L),
+          stamp = FileStamp(bytes.size.toLong(), 1_700_000_000_000L),
+          fingerprint = Fingerprint(bytes.size.toLong(), QuickHashAlgorithm.ofContent(bytes), sha256Of(bytes)),
+          kind = MediaKind.PHOTO, source = MediaSource.CAMERA,
+        ),
+      ).mediaId!!
+      lateinit var rig: BridgeRig
+      val chosen = if (parziale) selezione.apply { add(id) } else null
+      val access = if (parziale) MediaAccess.PARTIAL else MediaAccess.FULL
+      val boundary = AnalysisVisibilityBoundary(
+        authorized = { access == MediaAccess.FULL && chosen == null }, snapshot = { rig.timeline.value },
+        publicationAccess = { media -> allowsLocalPublication(media, access, access, chosen) },
+      )
+      rig = BridgeRig(listOf(Cell(id)), boundary = boundary)
+      if (parziale) rig.timeline.value = null
+      GalleryAiBridgePorts.install(app, rig.host)
+      val dir = tmp.newFolder("copie")
+      val writer = RecordingPhoneWriter(dir, mutableMapOf())
+      val editor = AppViewerEditor(
+        app, { catalog }, object : PhoneMediaIntents by FakePhoneMediaIntents() {
+          override fun uriOf(ref: MediaRef.Phone): Uri = Uri.fromFile(original)
+        }, writer, { NoMetadataExtractor }, NoGraphicFormatDecoder, { null }, { null }, { me }, DefaultDispatcherProvider,
+      )
+      prova(editor, writer, catalog, id, rig, boundary)
+    } finally {
+      GalleryAiBridgePorts.reset()
+      db.close()
+    }
+  }
+
+  @Test
+  fun accessoParziale_senzaLaFotoNellaSelezioneNonSiPubblica() {
+    val selezione = mutableSetOf<MediaId>()
+    conFoto(parziale = true, selezione = selezione) { editor, writer, _, id, rig, boundary ->
+      val target = (editor.prepare(id, true, false) as PrepareEditResult.Ready).target
+      assertThat(boundary.canPublish(id)).isTrue()
+      selezione.remove(id)
+      boundary.changed()
+      assertThat(target.canPublish()).isTrue()
+      assertThat(boundary.canPublish(id)).isFalse()
+      assertThat(rig.live.value!!.indexOf(id)).isAtLeast(0)
+      assertThat(editor.saveEdited(target, writeJpeg("esclusa.jpg", Color.BLUE), "image/jpeg", null, 32, 24))
+        .isEqualTo(SaveEditResult.Failed)
+      assertThat(writer.savedCount).isEqualTo(0)
+    }
+  }
+
+  @Test
+  fun unArrivoInTestaDuranteFine_nonRitiraLaModifica() = conFoto { editor, writer, _, id, rig, _ ->
+    val target = (editor.prepare(id, true, false) as PrepareEditResult.Ready).target
+    val nuova = snapshotOf(Cell(MediaId.random()), Cell(id))
+    writer.afterLink = {
+      // Cambio reale tra la risoluzione e la verifica della posizione.
+      rig.live.value = object : TimelineSnapshot by rig.snapshot {
+        override fun indexOf(id: MediaId): Int = rig.snapshot.indexOf(id).also { rig.live.value = nuova }
+        override fun idAt(i: Int): MediaId = rig.snapshot.idAt(i).also { rig.live.value = nuova }
+      }
+    }
+    val result = editor.saveEdited(target, writeJpeg("spostata.jpg", Color.BLUE), "image/jpeg", null, 32, 24)
+    assertThat(rig.live.value).isSameInstanceAs(nuova)
+    assertThat(result).isInstanceOf(SaveEditResult.Saved::class.java)
+    assertThat(writer.savedCount).isEqualTo(1)
+  }
+
+  @Test
+  fun seLaFotoSiSpostaDuranteLaRegistrazioneSiRiprovaFuoriDaRoom() = conFoto { editor, writer, catalog, id, rig, _ ->
+    val target = (editor.prepare(id, true, false) as PrepareEditResult.Ready).target
+    val nuova = snapshotOf(Cell(MediaId.random()), Cell(id))
+    writer.afterCopy = {
+      rig.live.value = object : TimelineSnapshot by rig.snapshot {
+        private var letture = 0
+        override fun kindAt(i: Int): MediaKind {
+          // Il primo controllo e' quello prima della transazione. Il secondo
+          // precede il controllo finale di Room, che deve annullare e ritentare.
+          if (++letture == 2) rig.live.value = nuova
+          return rig.snapshot.kindAt(i)
+        }
+      }
+    }
+    val result = editor.saveEdited(target, writeJpeg("durante.jpg", Color.BLUE), "image/jpeg", null, 32, 24)
+    assertThat(rig.live.value).isSameInstanceAs(nuova)
+    assertThat(result).isInstanceOf(SaveEditResult.Saved::class.java)
+    assertThat(writer.savedCount).isEqualTo(1)
+    assertThat(catalog.media(id)!!.versions).hasSize(2)
+  }
+
+  @Test
+  fun unaPrenotazioneOccupataRitiraSoloIlTentativo_eFineRiprova() = conFoto { editor, writer, catalog, id, _, boundary ->
+    val target = (editor.prepare(id, true, false) as PrepareEditResult.Ready).target
+    var result: SaveEditResult? = null
+    boundary.publish(id) {
+      result = runBlocking { editor.saveEdited(target, writeJpeg("occupata.jpg", Color.BLUE), "image/jpeg", null, 32, 24) }
+      true
+    }
+    assertThat(result).isEqualTo(SaveEditResult.Withdrawn)
+    assertThat(writer.savedCount).isEqualTo(0)
+    assertThat(catalog.media(id)!!.versions).hasSize(1)
+    assertThat(editor.saveEdited(target, writeJpeg("ritenta.jpg", Color.BLUE), "image/jpeg", null, 32, 24))
+      .isInstanceOf(SaveEditResult.Saved::class.java)
+  }
+
+  @Test
+  fun nascondiSuUnAltraFoto_ritiraSoloLaPubblicazioneEPermetteDiRiprovare() = conFoto { editor, writer, _, id, _, boundary ->
+    val target = (editor.prepare(id, true, false) as PrepareEditResult.Ready).target
+    writer.afterLink = { boundary.transitionFor(setOf(MediaId.random())) {} }
+    assertThat(editor.saveEdited(target, writeJpeg("altra.jpg", Color.BLUE), "image/jpeg", null, 32, 24))
+      .isEqualTo(SaveEditResult.Withdrawn)
+    assertThat(writer.savedCount).isEqualTo(0)
+    writer.afterLink = {}
+    assertThat(editor.saveEdited(target, writeJpeg("ancora.jpg", Color.BLUE), "image/jpeg", null, 32, 24))
+      .isInstanceOf(SaveEditResult.Saved::class.java)
+  }
+
+  @Test
+  fun avvisoMediaStoreDellaPropriaCopia_nonRevocaFine() = conFoto { editor, writer, _, id, _, boundary ->
+    val target = (editor.prepare(id, true, false) as PrepareEditResult.Ready).target
+    writer.afterCopy = { boundary.contentChanged() }
+    val saved = editor.saveEdited(target, writeJpeg("avviso.jpg", Color.BLUE), "image/jpeg", null, 32, 24)
+    assertThat(boundary.canResolve()).isFalse()
+    assertThat(saved).isInstanceOf(SaveEditResult.Saved::class.java)
+    assertThat(writer.savedCount).isEqualTo(1)
+    assertThat(boundary.listenerCount).isEqualTo(0)
+  }
+
+  @Test
+  fun avvisoDiUnAltraAppPrimaDiFine_nonRevocaLaFoto() = conFoto { editor, writer, _, id, _, boundary ->
+    val target = (editor.prepare(id, true, false) as PrepareEditResult.Ready).target
+    boundary.contentChanged()
+    assertThat(editor.saveEdited(target, writeJpeg("avviso-esterno.jpg", Color.BLUE), "image/jpeg", "v1", 32, 24))
+      .isInstanceOf(SaveEditResult.Saved::class.java)
+    assertThat(writer.savedCount).isEqualTo(1)
+  }
+
+  @Test
+  fun accessoParziale_laFotoSceltaSiSalvaAncheSenzaIstantaneaCompleta() =
+    conFoto(parziale = true) { editor, writer, _, id, rig, boundary ->
+      val target = (editor.prepare(id, false, false) as PrepareEditResult.Ready).target
+      assertThat(rig.timeline.value).isNull()
+      assertThat(boundary.canResolve()).isFalse()
+      assertThat(editor.saveEdited(target, writeJpeg("annota.jpg", Color.BLUE), "image/jpeg", null, 32, 24))
+        .isInstanceOf(SaveEditResult.Saved::class.java)
+      assertThat(writer.savedCount).isEqualTo(1)
+    }
+
+  @Test
+  fun nascondiDuranteLaCopia_bloccaQuelTentativoEMostraConsenteUnNuovoFine() =
+    conFoto { editor, writer, catalog, id, rig, boundary ->
+      val target = (editor.prepare(id, true, false) as PrepareEditResult.Ready).target
+      writer.afterCopy = {
+        boundary.transition {
+          rig.forgetLive(id)
+          catalog.setPersonalFlags(id, PersonalFlags(hidden = true))
+        }
+      }
+      val out = writeJpeg("ritirata.jpg", Color.BLUE)
+      assertThat(editor.saveEdited(target, out, "image/jpeg", null, 32, 24)).isEqualTo(SaveEditResult.Failed)
+      assertThat(writer.savedCount).isEqualTo(0)
+      assertThat(catalog.media(id)!!.versions).hasSize(1)
+      assertThat(out.exists()).isFalse()
+      boundary.transition {
+        catalog.setPersonalFlags(id, PersonalFlags(hidden = false))
+        rig.live.value = rig.snapshot
+      }
+      writer.afterCopy = {}
+      assertThat(editor.saveEdited(target, writeJpeg("ripresa.jpg", Color.GREEN), "image/jpeg", null, 32, 24))
+        .isInstanceOf(SaveEditResult.Saved::class.java)
+      assertThat(writer.savedCount).isEqualTo(1)
+    }
+
+  @Test
+  fun nascondiDuranteLaCopiaODopoIlCommit_nonPubblicaModificaAriaOAnnota() =
+    conFoto { editor, writer, catalog, id, rig, _ ->
+      val parent = catalog.media(id)!!.currentVersionId
+      for (mode in listOf("modifica", "aria", "annota")) {
+        for (whenHidden in listOf("copia", "commit", "istantanea", "blocco")) {
+          val target = (editor.prepare(id, mode != "annota", false) as PrepareEditResult.Ready).target
+          val out = writeJpeg("$mode-$whenHidden.jpg", Color.BLUE)
+          var registered = false
+          writer.afterCopy = {
+            if (whenHidden == "copia") catalog.setPersonalFlags(id, PersonalFlags(hidden = true))
+          }
+          writer.afterLink = {
+            registered = catalog.media(id)!!.currentVersionId != parent
+            when (whenHidden) {
+              "commit" -> catalog.setPersonalFlags(id, PersonalFlags(hidden = true))
+              "istantanea" -> rig.forgetLive(id)
+              "blocco" -> GalleryAiBridgePorts.onLocked()
+            }
+          }
+          val recipe = if (mode == "modifica") "v1" else null
+          assertThat(editor.saveEdited(target, out, "image/jpeg", recipe, 32, 24)).isEqualTo(SaveEditResult.Failed)
+          assertThat(registered).isEqualTo(whenHidden != "copia")
+          assertThat(out.exists()).isFalse()
+          assertThat(writer.outDir.listFiles().orEmpty()).isEmpty()
+          assertThat(writer.savedCount).isEqualTo(0)
+          assertThat(catalog.media(id)!!.versions).hasSize(1)
+          assertThat(catalog.media(id)!!.currentVersionId).isEqualTo(parent)
+          assertThat(catalog.media(id)!!.locations).hasSize(1)
+          target.cleanup()
+          rig.live.value = rig.snapshot
+          catalog.setPersonalFlags(id, PersonalFlags(hidden = false))
+        }
+      }
+    }
+
   @Test
   fun a1_a2_a3_b1_cicloCompletoConUriDistintiAnnotaPoiModificaRollbackAtomicoEGpsOscurato() = runBlocking {
     val db = GalleryDatabase.build(app, name = null)
@@ -300,6 +542,7 @@ class AppViewerEditorTest {
           source = MediaSource.CAMERA,
         ),
       ).mediaId!!
+      GalleryAiBridgePorts.install(app, BridgeRig(listOf(Cell(visibleId))).host)
       val origVersionId = catalog.media(visibleId)!!.currentVersionId
       catalog.updateMetadata(
         origVersionId,
@@ -461,6 +704,7 @@ class AppViewerEditorTest {
       assertThat(prepAfterV3.target.sourceUri).isEqualTo(Uri.fromFile(v3File))
       assertThat(prepAfterV3.target.baseIsOriginal).isFalse()
     } finally {
+      GalleryAiBridgePorts.reset()
       db.close()
     }
   }

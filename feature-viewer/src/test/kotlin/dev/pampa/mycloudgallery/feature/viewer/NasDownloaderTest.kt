@@ -47,6 +47,7 @@ class NasDownloaderTest {
   private val writer = FakePhoneMediaWriter()
   private val locations = HashMap<Long, NasMediaLocation?>()
   private val linked = CopyOnWriteArrayList<Triple<Long, PendingCopy, Set<String>>>()
+  private var ritira = false
   private var linkFails = false
   private var metered = false
   private val consent = MobileDataConsent()
@@ -66,10 +67,12 @@ class NasDownloaderTest {
     reader = reader,
     locator = { locations[it.locationId] },
     writer = writer,
-    linker = CopyLinker { ref, copy ->
-      // Il file non e' ancora visibile al momento del collegamento (D20).
-      linked += Triple(ref.locationId, copy, writer.visible.keys.toSet())
-      if (linkFails) error("catalogo non scrive")
+    linker = CopyLinker { ref ->
+      { copy, commit ->
+        linked += Triple(ref.locationId, copy, writer.visible.keys.toSet())
+        if (linkFails) error("catalogo non scrive")
+        commit() && !ritira
+      }
     },
     link = network,
     consent = consent,
@@ -86,6 +89,18 @@ class NasDownloaderTest {
   private fun contentOf(id: Long): ByteArray = nas.bytes("test", locations.getValue(id)!!.path.value)!!
 
   // --- La strada normale ---------------------------------------------------------------------------------------------
+
+  @Test
+  fun unRitiroDopoIlCollegamentoLasciaIlTelefonoSenzaCopia() = runTest {
+    val downloader = downloader()
+    ritira = true
+    downloader.start(add(1))
+    advanceUntilIdle()
+    assertThat(linked).hasSize(1)
+    assertThat(downloader.states.value[1L]).isInstanceOf(DownloadState.Failed::class.java)
+    assertThat(writer.visible).isEmpty()
+    assertThat(writer.pendingLeft).isEqualTo(0)
+  }
 
   @Test
   fun scaricaIlFileLoCollegaPrimaDiRenderloVisibileEDiceFatto() = runTest {

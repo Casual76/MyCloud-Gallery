@@ -18,6 +18,7 @@ import dev.pampa.mycloudgallery.core.model.LocationState
 import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.model.NasPath
+import dev.pampa.mycloudgallery.core.model.PersonalFlags
 import dev.pampa.mycloudgallery.core.model.domain.Observation
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -106,6 +107,48 @@ class PhoneSaveLinkingTest : PhoneSyncTestBase() {
     val locations = catalog.media(mediaId)!!.locations
     assertThat(locations.map { it.location.type.code }).containsExactly("nas", "phone")
     assertThat(locations.all { it.isPresent }).isTrue()
+  }
+
+  @Test
+  fun laRiletturaDuranteIlRitiroNonVedeMaiUnaRigaPubblicaSenzaLegame() = ritiro(fallisce = false)
+
+  @Test
+  fun seIlProviderRifiutaSiaAttesaSiaCancellazioneIlLegameResta() = ritiro(fallisce = true)
+
+  private fun ritiro(fallisce: Boolean) = runBlocking<Unit> {
+    val id = recordNasMedia()
+    val version = catalog.media(id)!!.currentVersionId
+    val writer = MediaStorePhoneMediaWriter(context, versionOf = { "v1" })
+    var riconosciuta = false
+    var visibile = false
+    val request = SaveRequest("vecchia.jpg", "image/jpeg", bytes.size.toLong()) { copy, commit ->
+      val published = catalog.publishDownloadedCopy(id, version, copy.location, { true }, commit::withdraw) {
+        check(commit())
+        provider.failUpdates = fallisce
+        provider.failDeletes = fallisce
+        runBlocking { catalog.setPersonalFlags(id, PersonalFlags(hidden = true)) }
+        true
+      }
+      // La rilettura dell'avviso Android parte prima del finally del writer.
+      val row = rowOf(copy)
+      visibile = provider.visibleRows().isNotEmpty()
+      riconosciuta = !visibile || mediaAt(row) == id
+      if (visibile) {
+        store.put(row, bytes)
+        newSync().syncNow(SyncReason.APP_START)
+      }
+      published
+    }
+    val result = writer.saveToPictures(request, source) { copy ->
+      catalog.attachCopy(id, version, copy.location, FileStamp(copy.size, T0 + MINUTE), verifiedAtMillis = null)
+    }
+    assertThat(result).isInstanceOf(SaveResult.Failed::class.java)
+    assertThat(riconosciuta).isTrue()
+    assertThat(catalog.hiddenAmong(listOf(id))).containsExactly(id)
+    assertThat(visibile).isEqualTo(fallisce)
+    assertThat(provider.allRows()).hasSize(if (fallisce) 1 else 0)
+    assertThat(catalog.media(id)!!.locations).hasSize(if (fallisce) 2 else 1)
+    assertThat(mediaCount()).isEqualTo(1)
   }
 
   @Test

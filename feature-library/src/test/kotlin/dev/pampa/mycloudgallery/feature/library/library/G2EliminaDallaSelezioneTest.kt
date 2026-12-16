@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,10 +23,14 @@ import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
+import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
+import dev.pampa.mycloudgallery.core.library.testing.InMemoryTimelineView
 import dev.pampa.mycloudgallery.core.library.testing.InMemoryTimelineSnapshot
 import dev.pampa.mycloudgallery.core.model.CellFlags
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaKind
+import dev.pampa.mycloudgallery.feature.library.collections.testing.subsetOf
+import dev.pampa.mycloudgallery.feature.library.grid.CommandGate
 import dev.pampa.mycloudgallery.feature.library.grid.RegisterComponentActivity
 import dev.pampa.mycloudgallery.feature.library.library.testing.syntheticLibraryState
 import kotlinx.coroutines.flow.Flow
@@ -141,6 +146,63 @@ class G2EliminaDallaSelezioneTest {
   }
 
   private fun assertNotShown(text: String) = composeRule.onAllNodesWithText(text, substring = true).assertCountEquals(0)
+
+  @Test
+  fun b8r5_p2_laConfermaRivalidaGliIdDelTelefonoAnchePrimaDiRetain() {
+    val commands = Commands(safeSheet = false)
+    val state = state(safe = 3, commands = commands)
+    val ids = idsOf(state, 2)
+    selectAndDelete(state, ids)
+    val confirm = composeRule.onAllNodesWithText("Elimina dal telefono").onFirst()
+      .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+    composeRule.runOnIdle {
+      val gate = CommandGate(state.grid.view)
+      state.grid.view = gate
+      gate.denied = ids.first()
+      assertThat(state.grid.selection.selected.value.ids).containsExactlyElementsIn(ids)
+      confirm()
+    }
+    assertThat(commands.trashed).containsExactly(setOf(ids.last()))
+  }
+
+  @Test
+  fun b8r5_p2_laRevocaTotaleChiudeIlFoglioESpegneLaConfermaSenzaErrore() {
+    val commands = Commands(safeSheet = false)
+    val state = state(safe = 3, commands = commands)
+    val ids = idsOf(state, 2)
+    selectAndDelete(state, ids)
+    val confirm = composeRule.onAllNodesWithText("Elimina dal telefono").onFirst()
+      .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+    val snapshot = state.grid.view.snapshot
+    val kept = (0 until snapshot.size).filter { snapshot.idAt(it) !in ids }
+    composeRule.runOnIdle {
+      state.grid.view = InMemoryTimelineView(snapshot.subsetOf(kept, snapshot.seq + 1), LibraryFilter.ALL)
+    }
+    composeRule.waitForIdle()
+    assertNotShown("Eliminare ")
+    composeRule.runOnIdle {
+      confirm()
+      assertThat(state.notice).isNull()
+    }
+    assertThat(commands.trashed).isEmpty()
+  }
+
+  @Test
+  fun b8r5_laConfermaGiaApertaRicontrollaGliIdPrimaDiEliminare() {
+    val commands = Commands(safeSheet = false)
+    val state = state(safe = 3, commands = commands)
+    val ids = idsOf(state, 2)
+    selectAndDelete(state, ids)
+    val confirm = composeRule.onAllNodesWithText("Elimina dal telefono").onFirst()
+      .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+    val snapshot = state.grid.view.snapshot
+    val kept = (0 until snapshot.size).filter { snapshot.idAt(it) != ids.first() }
+    composeRule.runOnIdle {
+      state.grid.view = InMemoryTimelineView(snapshot.subsetOf(kept, snapshot.seq + 1), LibraryFilter.ALL)
+      confirm()
+    }
+    assertThat(commands.trashed).containsExactly(setOf(ids.last()))
+  }
 
   @Test
   fun uscireDallaSelezioneChiudeIlFoglioSenzaEliminare() {

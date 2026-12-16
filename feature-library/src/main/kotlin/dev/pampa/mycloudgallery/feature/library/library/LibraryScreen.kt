@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,6 +54,7 @@ import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.SwapVert
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.DropTarget
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.mediaDropTarget
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
@@ -100,6 +102,8 @@ import dev.pampa.mycloudgallery.feature.library.grid.MediaGridSection
 import dev.pampa.mycloudgallery.feature.library.grid.rememberMediaGridSection
 import dev.pampa.mycloudgallery.feature.library.photoVideoSummary
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
 import dev.antigravity.fluidengine.ui.fluid.icons.MoreHoriz
@@ -151,6 +155,7 @@ internal fun LibraryScreen(
   var hidingGroups by remember(grid, grid.selectionDismissals) { mutableStateOf(false) }
   val cellLabels = rememberLibraryCellLabels()
   var noticesHeightPx by remember { mutableIntStateOf(0) }
+  var chipsHeightPx by remember { mutableIntStateOf(0) }
 
   val keeper = rememberSaveable(saver = positionSaver(grid)) { PositionKeeper(null) }
   SideEffect { keeper.restoreOnce(grid) }
@@ -168,7 +173,15 @@ internal fun LibraryScreen(
   val noticesShown = !showPermission && (phoneNotices || state.notice != null || share is LibraryShare.Preparing)
   if (!noticesShown && noticesHeightPx != 0) SideEffect { noticesHeightPx = 0 }
   val noticesHeight = with(density) { noticesHeightPx.toDp() }
-  val topPadding = if (noticesHeightPx > 0) topChrome + GalleryChromeDefaults.Gap + noticesHeight + GalleryChromeDefaults.Gap else topChrome
+  val chipsHeight = with(density) { chipsHeightPx.toDp() }
+  // Wave B1 (F6B): sotto la riga in alto, a filtro attivo, la barra dei filtri; poi gli avvisi. La griglia comincia sotto tutti e due.
+  val chipsBlock = if (chipsHeightPx > 0) GalleryChromeDefaults.Gap + chipsHeight else 0.dp
+  val noticesTop = topChrome + chipsBlock + GalleryChromeDefaults.Gap
+  val topPadding = when {
+    noticesHeightPx > 0 -> noticesTop + noticesHeight + GalleryChromeDefaults.Gap
+    chipsHeightPx > 0 -> topChrome + chipsBlock + GalleryChromeDefaults.Gap
+    else -> topChrome
+  }
 
   // Il posto della pillola (e della barra delle azioni, che lo prende in selezione): lo stesso nei due casi.
   val slotBottom = navBottom + FluidFloatingTabBarDefaults.BottomMargin
@@ -182,6 +195,15 @@ internal fun LibraryScreen(
   // composizione cambia due volte per dissolvenza (quando un pezzo entra e quando l'altro esce), mai a ogni fotogramma.
   val reduced = LocalFluidMotionPolicy.current.reducedMotion
   val searching = search?.active == true
+  val chipsShown = libraryFilterChipsShown(
+    filter = state.filter,
+    hasTimeline = state.timeline != null,
+    permission = showPermission,
+    empty = empty,
+    searching = searching,
+    selecting = grid.selecting,
+  )
+  if (!chipsShown && chipsHeightPx != 0) SideEffect { chipsHeightPx = 0 }
   val searchTop = animateFloatAsState(
     targetValue = if (searching && !grid.selecting) 1f else 0f,
     animationSpec = if (reduced) snap() else FluidMotion.crossFade(),
@@ -286,6 +308,8 @@ internal fun LibraryScreen(
                   cellActions = { id -> libraryCellActions(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
                   // Il tiro (dai due bordi) e' del contenitore qui sopra ([GridPullRefreshBox]): la griglia non ne ha uno suo.
                   onPullRefresh = null,
+                  // Wave B1 (R38): la pressione lunga ferma (fuori dalla selezione) apre il menu rapido della cella; quella che si muove seleziona.
+                  contextActions = { id -> libraryCellMenu(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
                 )
               }
             }
@@ -311,11 +335,26 @@ internal fun LibraryScreen(
           backdrop = backdrop,
           modifier = Modifier
             .align(Alignment.TopCenter)
-            .padding(top = topChrome + GalleryChromeDefaults.Gap, start = GalleryDimens.Gutter, end = GalleryDimens.Gutter)
+            .padding(top = noticesTop, start = GalleryDimens.Gutter, end = GalleryDimens.Gutter)
             .onSizeChanged { noticesHeightPx = it.height }
             // Fase 10 P8 (D23 (3)): gli avvisi si leggono dopo la barra di vetro e prima della griglia.
             .semantics { traversalIndex = -1f }
             .galleryChromeTag("avvisi"),
+        )
+      }
+
+      if (chipsShown) {
+        LibraryFilterChips(
+          active = state.filter,
+          onChoose = { filter -> scope.launch { state.chooseFilter(filter) } },
+          backdrop = backdrop,
+          modifier = Modifier
+            .align(Alignment.TopStart)
+            .fillMaxWidth()
+            .padding(top = topChrome + GalleryChromeDefaults.Gap, start = GalleryDimens.Gutter, end = GalleryDimens.Gutter)
+            .onSizeChanged { chipsHeightPx = it.height }
+            // Si legge dopo la barra di vetro in alto e prima degli avvisi e della griglia (D23 (3)).
+            .semantics { traversalIndex = -1.5f },
         )
       }
 
@@ -502,7 +541,11 @@ private fun rememberDateJump(state: LibraryTabState, topChrome: Dp): GalleryChro
   val linePx = with(LocalDensity.current) { handOverLine(topChrome).roundToPx() }
   val label = stringResource(R.string.library_date_jump)
   // H3, giro 1 (CU-10): i giorni con foto pronti prima del tocco, a griglia ferma da un po' e a priorita' minima; mai all'avvio ne' scorrendo.
-  LaunchedEffect(grid) { grid.days.keepWarm(grid) }
+  // Wave B1: solo con la Libreria davanti (`FluidTabPages` la tiene viva anche nascosta: li' non prepara niente).
+  val front = LocalFluidRouteFront.current
+  LaunchedEffect(grid, front) {
+    snapshotFlow { front.value }.distinctUntilChanged().collectLatest { shown -> if (shown) grid.days.keepWarm(grid) }
+  }
   return remember(state, linePx, label) {
     GalleryChromeTitleAction(label = label, paneTitle = label) { close ->
       val shown = remember { grid.shownDateUnder(linePx) }

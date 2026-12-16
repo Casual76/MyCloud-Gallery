@@ -18,21 +18,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -42,25 +36,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
-import dev.antigravity.fluidengine.ui.fluid.FluidCompactAdaptation
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPortal
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPresentation
+import dev.antigravity.fluidengine.ui.fluid.FluidBarAction
 import dev.antigravity.fluidengine.ui.fluid.FluidHairline
-import dev.antigravity.fluidengine.ui.fluid.FluidPresentationMode
+import dev.antigravity.fluidengine.ui.fluid.FluidMenuOpensOn
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
-import dev.antigravity.fluidengine.ui.fluid.FluidTransitionSource
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.GlassRole
+import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidRowPressable
-import dev.antigravity.fluidengine.ui.fluid.fluidTransitionSource
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.MoreHoriz
-import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.pampa.mycloudgallery.core.designsystem.a11y.galleryGlass
-import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidFill
 import dev.pampa.mycloudgallery.core.designsystem.R
 import dev.pampa.mycloudgallery.core.designsystem.design.ContentRange
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeDefaults
@@ -76,6 +65,10 @@ sealed interface GalleryMenuEntry {
   /**
    * Un'azione. [destructive] la disegna col colore di errore, e vale al massimo una per menu: e' la
    * voce che cancella, e sta in fondo, dopo un'interruzione di gruppo.
+   *
+   * [selected] (Wave B1, R38): la voce e' la scelta attiva di un gruppo (il filtro, lo stile, il livello). Nel menu
+   * dell'engine e' la spunta che l'engine stesso disegna (`FluidContextAction.selected`); nel [GalleryMenuPanel], senza
+   * un'icona sua, una spunta a destra.
    */
   data class Item(
     val label: String,
@@ -83,6 +76,7 @@ sealed interface GalleryMenuEntry {
     val icon: ImageVector? = null,
     val destructive: Boolean = false,
     val enabled: Boolean = true,
+    val selected: Boolean = false,
   ) : GalleryMenuEntry
 
   /** L'interruzione fra due gruppi: una banda piena, piu' marcata del filo fra due voci. */
@@ -155,7 +149,7 @@ private fun GalleryMenuRow(item: GalleryMenuEntry.Item, onSelected: () -> Unit, 
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
     )
-    item.icon?.let {
+    (item.icon ?: if (item.selected) FluidIcons.Check else null)?.let {
       Icon(
         imageVector = it,
         contentDescription = null,
@@ -200,13 +194,17 @@ fun GalleryMenuSurface(
 }
 
 /**
- * Il tasto ⋮: una lente di vetro nella barra che, toccata, apre il menu **sul tasto stesso** (il
- * pop-up dell'engine cresce dal rettangolo del tasto, e il tasto gli cede il posto).
+ * Il tasto ⋮: una lente di vetro nella barra che, toccata, **diventa il suo menu** (Wave B1, Fluid Engine 4.0 R38).
  *
- * Il pop-up vive alla radice dell'app (`FluidGlassModalHost`): senza un host nello scope il tocco non
- * apre niente, ed e' la degradazione giusta, non un crash. Per il menu in un tasto che si trasforma
- * al *tenere premuto*, e senza separatori, c'e' `FluidBarAction(actions = ...)`. Il ⋮ del viewer, sopra una
- * foto, e' [GalleryViewerMenuButton]: lo stesso pop-up, con il velo e il tasto di vetro tondo.
+ * E' l'azione di barra dell'engine (`FluidBarAction(actions = …, opensOn = Tap)`): la lente cede il posto al pannello di
+ * vetro liquido che cresce dalla sua sagoma, con le voci di [entries] nel menu dell'engine (le bande fra i gruppi, la spunta
+ * sulle scelte, lo scorrimento se il menu e' piu' alto dello schermo, la scelta col dito trascinato). Prima era un pop-up
+ * con una superficie piena sotto le voci: niente vetro.
+ *
+ * Il pannello vive alla radice dell'app (`FluidGlassModalHost`): senza un host nello scope il tocco non apre niente, ed e'
+ * la degradazione giusta, non un crash. Il ⋮ del viewer, sopra una foto, e' [GalleryViewerMenuButton].
+ *
+ * @param backdrop il fondale che la lente rifrange: di serie quello della barra ([currentGlassBackdrop]).
  */
 @Composable
 fun GalleryMenuButton(
@@ -215,31 +213,17 @@ fun GalleryMenuButton(
   contentDescription: String = stringResource(R.string.topbar_more),
   backdrop: GlassBackdropState = currentGlassBackdrop(),
 ) {
-  var open by remember { mutableStateOf(false) }
-  var bounds by remember { mutableStateOf<Rect?>(null) }
-  val namespace = rememberFluidGlassNamespace()
-  val source = remember(namespace) { FluidTransitionSource(MenuSourceId, namespace) }
-  // CS-5 (fase H): i tre puntini orizzontali, gli stessi del menu della Libreria: un solo segno per "altro" nelle pagine dell'app.
-  GalleryBarButton(
-    icon = FluidIcons.MoreHoriz,
-    contentDescription = contentDescription,
-    onClick = { open = true },
-    modifier = modifier
-      .fluidTransitionSource(MenuSourceId, namespace, FluidCapsuleShape)
-      .onGloballyPositioned { bounds = it.boundsInRoot() },
-    backdrop = backdrop,
-  )
-  FluidGlassModalPortal(
-    visible = open,
-    onDismissRequest = { open = false },
-    origin = { bounds },
-    presentation = FluidGlassModalPresentation.Popover,
-    paneTitle = contentDescription,
-    source = source,
-    compactAdaptation = FluidCompactAdaptation.Popover,
-    mode = FluidPresentationMode.Modal,
-  ) {
-    Box(modifier = Modifier.gallerySolidFill()) { GalleryMenuPanel(entries = entries, onItemSelected = { open = false }) }
+  // L'azione di barra rifrange il fondale d'ambiente (`currentGlassBackdrop()`): quello scelto da chi posa il tasto passa di qui.
+  CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+    // CS-5 (fase H): i tre puntini orizzontali, gli stessi del menu della Libreria: un solo segno per "altro" nelle pagine dell'app.
+    FluidBarAction(
+      icon = FluidIcons.MoreHoriz,
+      contentDescription = contentDescription,
+      onClick = {},
+      modifier = modifier,
+      actions = { entries.toContextActions() },
+      opensOn = FluidMenuOpensOn.Tap,
+    )
   }
 }
 
@@ -330,4 +314,3 @@ private val MenuGlyph = 20.dp
 private val GroupBandHeight = 8.dp
 private const val GroupBandAlpha = 0.07f
 private const val DisabledAlpha = 0.38f
-private const val MenuSourceId = "gallery-menu-button"

@@ -38,13 +38,31 @@ class FakeViewerTextSource(val layouts: MutableMap<MediaId, ViewerTextLayout> = 
  * La lettura al volo finta: con [available] falso **fallisce se chiamata** (`AssertionError`, D41, §4.3): il viewer non deve mai
  * chiederla dove la lettura del testo e' spenta.
  */
-class FakeViewerTextReader(override var available: Boolean = false, var result: ViewerTextLayout? = null) : ViewerTextReader {
+class FakeViewerTextReader(
+  override var available: Boolean = false,
+  var result: ViewerTextLayout? = null,
+  /** Wave B (WB-2): sa leggere solo in memoria (per i Nascosti). Falso = come una porta che non lo offre. */
+  var inMemory: Boolean = false,
+) : ViewerTextReader {
+  /** Le letture che salvano e pubblicano ([readNow]). */
   var reads: Int = 0
     private set
+
+  /** Le letture solo in memoria ([readInMemory]). */
+  var memoryReads: Int = 0
+    private set
+
+  override val readsInMemory: Boolean get() = inMemory
 
   override suspend fun readNow(id: MediaId, ref: MediaRef): ViewerTextLayout? {
     if (!available) throw AssertionError("Lettura al volo chiesta con la lettura del testo spenta (D41)")
     reads++
+    return result
+  }
+
+  override suspend fun readInMemory(id: MediaId, ref: MediaRef): ViewerTextLayout? {
+    if (!available || !inMemory) throw AssertionError("Lettura in memoria chiesta senza che la porta la offra (WB-2)")
+    memoryReads++
     return result
   }
 }

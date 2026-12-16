@@ -13,6 +13,7 @@ import android.system.OsConstants
 import dev.pampa.mycloudgallery.core.common.coroutines.DefaultDispatcherProvider
 import dev.pampa.mycloudgallery.core.common.coroutines.DispatcherProvider
 import dev.pampa.mycloudgallery.core.common.log.GalleryLog
+import dev.pampa.mycloudgallery.core.mediastore.contract.PhonePublication
 import dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaWriter
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneSaveSource
@@ -50,8 +51,7 @@ import kotlinx.coroutines.withContext
  * nuova trova una posizione gia' nota con gli stessi byte, `SameFile`, e non nasce un secondo media (E-L2). Per questo
  * la posizione e' quella che il MediaStore ha davvero scritto (nome compreso: se il provider ha rinominato un conflitto
  * si legge la riga e non si fidano le intenzioni). Se il collegamento non riesce il file non si pubblica
- * (`LINK_FAILED`): visibile implica collegato. Dal collegamento in poi la pubblicazione non e' piu' annullabile: una
- * posizione nota nel catalogo senza il file sarebbe peggio di un file in piu'.
+ * (`LINK_FAILED`). L'editor puo' ancora ritirare la copia in [SaveRequest.publish] e annullare il suo collegamento.
  *
  * **Nomi.** `Pictures/MyCloud Gallery/`, nome del NAS; se esiste gia' (anche in attesa o nel cestino, senza distinguere
  * maiuscole) diventa "nome (2).ext", "nome (3).ext"... Nessun permesso nuovo: sono file creati dall'app.
@@ -113,6 +113,15 @@ class MediaStorePhoneMediaWriter(
     } ?: return SaveResult.Failed(MEDIASTORE_ERROR)
 
     var published = false
+    var deleted = false
+    val publication = PhonePublication({ publish(pending) }) {
+      // Si prova prima a richiudere. Se non riesce, solo una cancellazione
+      // confermata permette al catalogo di dimenticare la riga.
+      val pendingAgain = runCatching {
+        resolver.update(pending.uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 1) }, null, null) > 0
+      }.getOrDefault(false)
+      pendingAgain || deleteRow(pending.uri).also { deleted = it }
+    }
     try {
       val written = writeBytes(pending, source, progress)
       if (written is Written.Failed) return SaveResult.Failed(written.code)
@@ -139,14 +148,29 @@ class MediaStorePhoneMediaWriter(
         GalleryLog.d(TAG) { "collegamento della copia non riuscito: ${e.javaClass.simpleName}" }
         return SaveResult.Failed(LINK_FAILED)
       }
-      // Collegata: da qui la pubblicazione non si annulla (vedi la classe).
-      val visible = withContext(NonCancellable + dispatchers.io) { publish(pending) }
+      // Il controllo finale comprende l'update vero, dopo il passaggio a IO.
+      val visible = try {
+        withContext(NonCancellable + dispatchers.io) {
+          // Registrare il consenso prima di riprendere il chiamante, che potrebbe
+          // essere stato annullato mentre il catalogo confermava la pubblicazione.
+          published = request.publish(copy, publication) && publication.visible
+          published
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        GalleryLog.d(TAG) { "pubblicazione ritirata: ${e.javaClass.simpleName}" }
+        false
+      }
       if (!visible) return SaveResult.Failed(MEDIASTORE_ERROR)
-      published = true
       return SaveResult.Saved(copy)
     } finally {
       withContext(NonCancellable + dispatchers.io) {
-        if (!published) discard(pending)
+        if (!published) {
+          // Anche un chiamante che lancia o rinuncia dopo il commit ritira la riga.
+          publication.withdraw()
+          if (!deleted) deleteRow(pending.uri)
+        }
         gate.withLock { active -= pending.id }
       }
     }
@@ -250,11 +274,6 @@ class MediaStorePhoneMediaWriter(
   } catch (e: Exception) {
     GalleryLog.d(TAG) { "pubblicazione non riuscita: ${e.javaClass.simpleName}" }
     false
-  }
-
-  /** Toglie la riga (e con lei il file). Un errore la lascia in attesa: invisibile, la tolgono i giri dopo. */
-  private fun discard(pending: Pending) {
-    deleteRow(pending.uri)
   }
 
   private fun deleteRow(uri: Uri): Boolean = try {

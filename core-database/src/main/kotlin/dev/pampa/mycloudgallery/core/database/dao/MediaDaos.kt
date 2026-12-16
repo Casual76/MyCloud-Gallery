@@ -150,6 +150,11 @@ interface MediaDao {
   suspend fun insertAlias(alias: MediaAliasEntity)
 }
 
+class VersionOwner(
+  @ColumnInfo(name = "version_id") val versionId: String,
+  @ColumnInfo(name = "media_id") val mediaId: String,
+)
+
 @Dao
 interface VersionDao {
 
@@ -158,6 +163,34 @@ interface VersionDao {
 
   @Update
   suspend fun update(version: MediaVersionEntity)
+
+  // Righe che altri scrittori possono avere gia' pianificato per la sola copia in attesa.
+  @Query("DELETE FROM backup_item WHERE version_id = :versionId")
+  suspend fun discardBackup(versionId: String)
+
+  @Query("DELETE FROM pending_task WHERE version_id = :versionId")
+  suspend fun discardTasks(versionId: String)
+
+  @Query("DELETE FROM edit_session WHERE version_id = :versionId")
+  suspend fun discardSessions(versionId: String)
+
+  // La conferma dell'utente valeva per il piano intero, con la posizione ora ritirata.
+  @Query(
+    "UPDATE free_space_run SET state = 'expired', updated_at = :now WHERE state IN ('guarding', 'verifying', 'ready') " +
+      "AND run_id IN (SELECT run_id FROM free_space_item WHERE version_id = :versionId)",
+  )
+  suspend fun expireFreeSpacePlans(versionId: String, now: Long)
+
+  @Query("DELETE FROM free_space_item WHERE version_id = :versionId")
+  suspend fun discardFreeSpaceItems(versionId: String)
+
+  /** La sola versione EDITED rimasta senza copia perche' la pubblicazione e' stata ritirata. */
+  @Query("DELETE FROM media_version WHERE version_id = :versionId AND kind = 'edited'")
+  suspend fun deleteUnpublishedEdit(versionId: String)
+
+  /** Una pagina del piano di backup, senza caricare le ricette delle modifiche. */
+  @Query("SELECT version_id, media_id FROM media_version WHERE version_id IN (:ids)")
+  suspend fun owners(ids: List<String>): List<VersionOwner>
 
   @Query("SELECT * FROM media_version WHERE version_id = :versionId")
   suspend fun get(versionId: String): MediaVersionEntity?

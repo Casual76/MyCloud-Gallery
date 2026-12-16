@@ -176,7 +176,7 @@ class MemoriesGraphCorrectionsTest {
     // La lettura del telefono porta le foto: un anniversario che ieri non c'era.
     rig.lib.photos(rig.today.minusYears(1), 9, place = 3_100_001)
     withTimeout(Attese.TETTO) { rig.graph.memories.shelf.first { it.items.isNotEmpty() } }
-    assertThat(rig.counters.rounds).isGreaterThan(rounds)
+    until("fine del giro che ha riempito lo scaffale") { rig.counters.rounds > rounds }
   }
 
   /** Raccolte aperta prima del montaggio (la famiglia non era pronta): il suo giro non si perde, parte al montaggio. */

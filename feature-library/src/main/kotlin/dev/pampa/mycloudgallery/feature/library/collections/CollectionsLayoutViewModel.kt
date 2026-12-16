@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Cio' che serve a comporre lo stato della scheda: le sezioni che la scheda e i fornitori hanno adesso (senza ordine), le scelte
@@ -33,7 +35,24 @@ internal data class CollectionsInputs(
   val hidden: Set<String>,
   val editing: Boolean,
   val saveFailed: Boolean,
+  /** M6 (revisione Wave B): quante scelte il deposito ha rifiutato finora ([CollectionsLayoutState.saveFailures]). */
+  val saveFailures: Int = 0,
 )
+
+/**
+ * L'esito dei salvataggi: [failed] se l'ultima scelta non e' stata salvata, [failures] quante scelte il deposito ha rifiutato finora. M6 (revisione
+ * Wave B): il contatore cambia a **ogni** rifiuto, anche quando l'ordine riportato indietro e' identico a quello che la schermata aveva gia' visto (il
+ * ritorno arrivato prima che la composizione vedesse l'ordine nuovo) e anche quando [failed] era gia' vero: cosi' "Modifica Raccolte" non resta mai su
+ * un ordine rifiutato.
+ */
+private data class SaveOutcome(val failed: Boolean = false, val failures: Int = 0) {
+  fun saved(): SaveOutcome = if (failed) copy(failed = false) else this
+
+  fun refused(): SaveOutcome = SaveOutcome(failed = true, failures = failures + 1)
+}
+
+/** Le scelte dell'utente e la modalita', insieme. */
+private data class Choices(val order: List<String>, val hidden: Set<String>, val editing: Boolean, val outcome: SaveOutcome)
 
 /** Una sezione di un fornitore: [section] null = il fornitore ha consegnato un gruppo senza voci. */
 private data class Provided(val code: String, val section: CollectionsSection?)
@@ -63,25 +82,45 @@ class CollectionsLayoutController(
     providers.filter { CollectionSections.isValidCode(it.code) && it.code !in CollectionSections.inAlbumsTab }.distinctBy { it.code }
 
   private val editing = MutableStateFlow(false)
-  private val failed = MutableStateFlow(false)
+  private val outcome = MutableStateFlow(SaveOutcome())
 
   // Una copia locale delle scelte: la modifica si vede prima che il deposito la salvi, e le modifiche rapide (due "Sposta su" di
   // TalkBack di fila) partono ognuna da quella precedente. Il deposito la riallinea a ogni suo cambiamento (un altro dispositivo).
   private val savedOrder = MutableStateFlow(store.order.value)
   private val hiddenCodes = MutableStateFlow(store.hidden.value)
+  // M6 (revisione Wave B): l'ultimo stato davvero confermato dal deposito e un lock per serializzare le scritture:
+  // due salvataggi sovrapposti entrambi falliti (A -> B -> C) tornano ad A, mai al B mai confermato.
+  private val orderMutex = Mutex()
+  private val hiddenMutex = Mutex()
+  private var committedOrder: List<String> = store.order.value
+  private var committedHidden: Set<String> = store.hidden.value
+  private var orderSeq: Long = 0L
+  private var hiddenSeq: Long = 0L
+  // Un salvataggio della visibilita' rifiutato dall'ultima volta che la scheda si e' riallineata (letto e scritto solo sotto `hiddenMutex`).
+  private var hiddenRefused: Boolean = false
 
   init {
-    scope.launch { store.order.collect { savedOrder.value = it } }
-    scope.launch { store.hidden.collect { hiddenCodes.value = it } }
+    scope.launch {
+      store.order.collect {
+        committedOrder = it
+        savedOrder.value = it
+      }
+    }
+    scope.launch {
+      store.hidden.collect {
+        committedHidden = it
+        hiddenCodes.value = it
+      }
+    }
   }
 
   private val presentFlow: Flow<List<CollectionsSection>> = providedSections().map { provided -> merged(collectionsUiState(canTrash), provided) }
 
-  private val choices: Flow<Triple<List<String>, Set<String>, Pair<Boolean, Boolean>>> =
-    combine(savedOrder, hiddenCodes, editing, failed) { order, hidden, edit, fail -> Triple(order, hidden, edit to fail) }
+  private val choices: Flow<Choices> =
+    combine(savedOrder, hiddenCodes, editing, outcome) { order, hidden, edit, result -> Choices(order, hidden, edit, result) }
 
-  internal val inputs: StateFlow<CollectionsInputs> = combine(presentFlow, choices) { present, (order, hidden, mode) ->
-    CollectionsInputs(present, order, hidden, editing = mode.first, saveFailed = mode.second)
+  internal val inputs: StateFlow<CollectionsInputs> = combine(presentFlow, choices) { present, c ->
+    CollectionsInputs(present, c.order, c.hidden, editing = c.editing, saveFailed = c.outcome.failed, saveFailures = c.outcome.failures)
   }.stateIn(scope, sharing, initialInputs())
 
   /** Cio' che dicono i fornitori: per ognuno il suo codice e la sezione, o null se dice "e' mia e non ha voci"; chi non fornisce niente (null) non c'e'. */
@@ -113,6 +152,7 @@ class CollectionsLayoutController(
     val provided = providers.mapNotNull { p -> provided(p.code, p.group.value) }
     return CollectionsInputs(
       merged(collectionsUiState(canTrash), provided), savedOrder.value, hiddenCodes.value, editing = false, saveFailed = false,
+      saveFailures = outcome.value.failures,
     )
   }
 
@@ -124,7 +164,7 @@ class CollectionsLayoutController(
   /** "Fine". */
   fun stopEditing() {
     editing.value = false
-    failed.value = false
+    outcome.update { it.saved() }
   }
 
   /**
@@ -136,14 +176,19 @@ class CollectionsLayoutController(
     if (clean.isEmpty()) return
     val toSave = CollectionsLayout.toSave(clean, savedOrder.value)
     if (toSave == savedOrder.value) return
-    val before = savedOrder.value
+    val seq = ++orderSeq
     savedOrder.value = toSave
     scope.launch {
-      if (attempt { store.setOrder(toSave) }) {
-        failed.value = false
-      } else {
-        savedOrder.compareAndSet(toSave, before)
-        failed.value = true
+      orderMutex.withLock {
+        if (attempt { store.setOrder(toSave) }) {
+          committedOrder = toSave
+          if (seq == orderSeq) outcome.update { it.saved() }
+        } else {
+          if (seq == orderSeq) {
+            savedOrder.value = committedOrder
+            outcome.update { it.refused() }
+          }
+        }
       }
     }
   }
@@ -154,13 +199,26 @@ class CollectionsLayoutController(
     val hidden = !shown
     val before = hiddenCodes.value
     if ((code in before) == hidden) return
-    hiddenCodes.update { if (hidden) it + code else it - code }
+    val next = if (hidden) before + code else before - code
+    val seq = ++hiddenSeq
+    hiddenCodes.value = next
     scope.launch {
-      if (attempt { store.setHidden(code, hidden) }) {
-        failed.value = false
-      } else {
-        hiddenCodes.value = before
-        failed.value = true
+      hiddenMutex.withLock {
+        if (attempt { store.setHidden(code, hidden) }) {
+          // M6 (sign-off Wave B, round 3): si conferma solo il codice salvato davvero. `next` puo' contenere una modifica ottimistica di
+          // un'altra sezione ancora in volo o gia' fallita, che il deposito non ha mai scritto.
+          committedHidden = if (hidden) committedHidden + code else committedHidden - code
+        } else {
+          hiddenRefused = true
+        }
+        if (seq == hiddenSeq) {
+          // L'ultima modifica chiesta: quelle prima sono gia' finite (il lock le mette in fila). La scheda mostra cio' che e' salvato davvero,
+          // e un rifiuto di una qualunque di loro si dice una volta.
+          hiddenCodes.value = committedHidden
+          val refused = hiddenRefused
+          hiddenRefused = false
+          outcome.update { if (refused) it.refused() else it.saved() }
+        }
       }
     }
   }

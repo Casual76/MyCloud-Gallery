@@ -258,6 +258,10 @@ ext.releaseManifestPolicy = [
     // Entrambi **non esportati**; il secondo e' spento di serie (`disabledByDefault`) e lo accende solo un promemoria (la galleria non ne ha).
     'dev.antigravity.fluidengine.notify.FluidNotifyReceiver',
     'dev.antigravity.fluidengine.notify.FluidNotifyRestoreReceiver',
+    // Wave B (Fluid Engine 4.0 R38, MG-01 + P-32): provider **non esportato** di `engine-ai-bridge` (`${applicationId}.ai.attach`,
+    // `android:exported="false"`, `android:grantUriPermissions="true"`), per consegnare a PampAI su pipe in memoria una sola lettura di
+    // foto senza EXIF (e maschera in «Modifica con Aria»), solo al suo UID verificato per firma, mai Nascosti (docs/sicurezza.md 4-bis).
+    'dev.antigravity.fluidengine.ai.bridge.assist.AiAssistAttachmentProvider',
   ],
   // Fase 10 (P3, D10, D40; docs/sicurezza.md 4-bis): i componenti che una libreria dichiara e che l'app NON vuole, tolti dal manifest fuso di ogni variante da
   // `filter<Variante>NativeLibraries` (sotto) prima di `verifyReleaseManifest`. Glance 1.1.1 dichiara **un** componente esportato, `GlanceRemoteViewsService` (con
@@ -796,6 +800,18 @@ abstract class VerifyReleaseManifest extends DefaultTask {
 
       // Migrazione R35, Fase 6 (D-R35-4): il ricevitore dell'avviso di Pampa Store, per nome e per forma.
       problems.addAll(verifyPampaAccountReceiver(application, pampaAccountReceiverPolicy.get()))
+
+      // 15/12 (engine, `moduli/ai-bridge.md`): PampAI e i clienti dell'engine (3.x e 4.0) trovano gli strumenti con
+      // `metaData.getInt(TOOL_HOST, 0) == 1`. Il valore deve essere l'intero "1": con "true" aapt scrive un booleano e nessun assistente
+      // trova gli strumenti della galleria (PampAI 1.4: «expected Integer but value was a java.lang.Boolean»).
+      def toolHostKey = 'dev.antigravity.fluidengine.ai.TOOL_HOST'
+      def toolHost = application.provider.find { attr(it, 'name') == 'dev.pampa.mycloudgallery.ai.bridge.GalleryAiToolHostProvider' }
+      def toolHostMeta = toolHost == null ? [] : toolHost.'meta-data'.findAll { attr(it, 'name') == toolHostKey }
+      if (toolHostMeta.size() != 1) {
+        problems << "GalleryAiToolHostProvider deve dichiarare una volta il meta-data ${toolHostKey}".toString()
+      } else if (attr(toolHostMeta[0], 'value') != '1') {
+        problems << "il meta-data ${toolHostKey} deve valere l'intero \"1\" (non \"${attr(toolHostMeta[0], 'value')}\"): PampAI legge getInt(..., 0) == 1".toString()
+      }
 
       // Fase 10 (P3, D6, D8, D10): il widget, solo Home, e il suo ricevitore non esportato.
       problems.addAll(verifyWidget(application, widgetPolicy.get(), widgetProviderFiles.files.collect { it.getText('UTF-8') }))

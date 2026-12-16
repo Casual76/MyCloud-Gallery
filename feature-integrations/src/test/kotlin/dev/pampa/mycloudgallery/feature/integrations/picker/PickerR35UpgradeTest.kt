@@ -128,6 +128,21 @@ class PickerR35UpgradeTest : PickerComposeBase() {
     assertThat(composeRule.onAllNodes(hasContentDescription("Selezionato, numero 1")).fetchSemanticsNodes()).hasSize(1)
   }
 
+  /**
+   * Wave B (R38): il riquadro dell'anteprima e' una card dell'engine in evidenza (`FluidCard`), non piu' una `Surface` opaca di M3; e non anima la sua
+   * misura, perche' dentro una finestra che lo insegue l'animazione non si ferma mai (la prova qui sopra non tornerebbe mai ferma).
+   */
+  @Test
+  fun ilRiquadroDellAnteprimaEUnaCardDellEngine() {
+    val source = java.io.File("src/main/kotlin/dev/pampa/mycloudgallery/feature/integrations/picker/PickerScreen.kt").readLines()
+      .map { it.substringBefore("//") }
+      .filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("/**") }
+      .joinToString("\n")
+    assertThat(Regex("""\bSurface\s*\(""").containsMatchIn(source)).isFalse()
+    val card = source.substringAfter("FluidCard(", missingDelimiterValue = "").substringBefore(") {")
+    assertThat(card).contains("animateContent = false")
+  }
+
   @Test
   fun pickerBusyConSceltaAttivaMostraAnteprimaEAvanzamentoConAnnulla() {
     val items = PickerItems.of(library.items.view.value.snapshot, multi)

@@ -92,6 +92,8 @@ import dev.pampa.mycloudgallery.core.model.domain.WorkRules
 import dev.pampa.mycloudgallery.core.model.enumByCode
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -844,6 +846,17 @@ class MediaCatalog(
     stamp: FileStamp,
     verifiedAtMillis: Long?,
   ): LocationId = write { tx -> attachInTransaction(tx, mediaId, versionId, location, stamp, verifiedAtMillis) }
+
+  /** La riga in attesa di uno scaricamento NAS non puo' riportare in Libreria un nascosto. */
+  suspend fun attachDownload(
+    mediaId: MediaId, versionId: VersionId, source: LocationId, location: Location.Phone, stamp: FileStamp,
+  ): Boolean = write { tx ->
+    val media = mediaDao.graph(mediaId.value)?.toDomain() ?: return@write false
+    if (media.currentVersionId != versionId || indexDao.indexRows(listOf(mediaId.value)).isEmpty()) return@write false
+    if (media.locations.none { it.id == source && it.isNas && it.versionId == versionId && it.state == LocationState.PRESENT }) return@write false
+    attachInTransaction(tx, mediaId, versionId, location, stamp, verifiedAtMillis = null)
+    true
+  }
 
   /**
    * [attachCopy] per un lotto, **in una sola transazione e con un solo cambiamento dell'indice** (Fase 5A, §5.5: durante il primo
@@ -1812,10 +1825,15 @@ class MediaCatalog(
     metadata: MediaMetadata? = null,
     kind: MediaKind? = null,
     editRecipe: String? = null,
+    stillAllowed: () -> Boolean = { true },
   ): VersionId? = write { tx ->
     val id = resolve(into) ?: return@write null
+    // La stessa query della Libreria, compresi Nascosti e presenza, PRIMA di aggiungere
+    // la copia che altrimenti farebbe tornare presente anche una foto sparita.
+    if (indexDao.indexRows(listOf(id.value)).isEmpty()) return@write null
     val media = mediaDao.graph(id.value)?.toDomain() ?: return@write null
-    if (media.versions.none { it.id == parent }) return@write null
+    if (media.kind == MediaKind.VIDEO || kind == MediaKind.VIDEO || media.currentVersionId != parent || !stillAllowed()) return@write null
+    tx.beforeCommit = { check(stillAllowed()) { "Modifica revocata" } }
     if (media.versions.any { it.fingerprint.fullHash == sha256 }) return@write null
     val plan = VersionRules.edited(media, parent, Fingerprint(size, quickHash, sha256), clock())
     persist(tx, media, plan)
@@ -1835,6 +1853,98 @@ class MediaCatalog(
       }
     }
     newId
+  }
+
+  /**
+   * La copia e' collegata ma ancora privata. Le due letture coerenti di Room circondano la
+   * pubblicazione. Il Binder di MediaStore non occupa mai ne' la transazione ne' writeLock.
+   * In caso di ritiro anche dopo l'update il writer deve rimettere in attesa o eliminare la riga.
+   */
+  suspend fun publishEditedCopy(
+    into: MediaId,
+    version: VersionId,
+    location: Location.Phone,
+    previousKind: MediaKind,
+    stillAllowed: () -> Boolean,
+    withdraw: () -> Boolean,
+    publish: () -> Boolean,
+  ): Boolean = publishPhoneCopy(into, version, location, previousKind, stillAllowed, withdraw, publish)
+
+  /** Lo stesso ritiro per un download. La versione e' preesistente, si toglie solo la nuova copia. */
+  suspend fun publishDownloadedCopy(
+    into: MediaId, version: VersionId, location: Location.Phone,
+    stillAllowed: () -> Boolean, withdraw: () -> Boolean, publish: () -> Boolean,
+  ): Boolean = publishPhoneCopy(into, version, location, null, stillAllowed, withdraw, publish)
+
+  private suspend fun publishPhoneCopy(
+    into: MediaId, version: VersionId, location: Location.Phone, previousKind: MediaKind?,
+    stillAllowed: () -> Boolean, withdraw: () -> Boolean, publish: () -> Boolean,
+  ): Boolean {
+    val edited = previousKind != null
+    var published = false
+    try {
+      published = canPublishCopy(into, version, location, edited) && stillAllowed() &&
+        publish() && stillAllowed() && canPublishCopy(into, version, location, edited) && stillAllowed()
+      return published
+    } finally {
+      if (!published) withContext(NonCancellable) {
+        // Prima rendiamo privata la riga. Anche se il provider non risponde, una
+        // rilettura di una riga ancora pubblica deve ritrovare il media originario.
+        if (withdraw()) discardPhoneCopy(into, version, location, previousKind)
+      }
+    }
+  }
+
+  private suspend fun canPublishCopy(
+    into: MediaId,
+    version: VersionId,
+    location: Location.Phone,
+    edited: Boolean,
+  ): Boolean = database.withTransaction {
+    val id = resolve(into) ?: return@withTransaction false
+    val media = mediaDao.graph(id.value)?.toDomain() ?: return@withTransaction false
+    if (media.currentVersionId != version || indexDao.indexRows(listOf(id.value)).isEmpty()) return@withTransaction false
+    if (edited && (media.kind == MediaKind.VIDEO || media.currentVersion.kind != VersionKind.EDITED)) return@withTransaction false
+    // La copia stessa conta come presenza: deve esserci anche la sorgente.
+    media.locations.any { it.versionId == version && it.location == location && it.state == LocationState.PRESENT } &&
+      media.locations.any {
+        it.state == LocationState.PRESENT && (if (edited) it.versionId != version else it.isNas && it.versionId == version)
+      }
+  }
+
+  /** Rimuove esclusivamente la posizione della riga ritirata. Le altre copie e i figli concorrenti restano. */
+  private suspend fun discardPhoneCopy(
+    into: MediaId,
+    version: VersionId,
+    location: Location.Phone,
+    previousKind: MediaKind?,
+  ) = write { tx ->
+    val id = resolve(into) ?: return@write
+    val media = mediaDao.graph(id.value)?.toDomain() ?: return@write
+    val copies = media.locationsOf(version)
+    val pending = copies.singleOrNull { it.location == location } ?: return@write
+    locationDao.delete(pending.id.value)
+    val edit = media.versions.singleOrNull { it.id == version && it.kind == VersionKind.EDITED }
+    val parent = edit?.parentId
+    if (previousKind != null && parent != null && copies.size == 1 && media.versions.none { it.parentId == version }) {
+      if (media.currentVersionId == version) {
+        val now = clock()
+        mediaDao.setCurrentVersion(id.value, parent.value, now)
+        if (media.kind != MediaKind.VIDEO && media.kind != previousKind) mediaDao.setKind(id.value, previousKind.code, now)
+        val redo = VersionRules.stagesToRedo(media, version, parent)
+        val states = workDao.forMedia(id.value).map { it.toDomain() }.filter { it.versionId == version && it.stage in redo }
+        workDao.upsert(WorkRules.invalidate(states, redo, parent, now).map { it.toEntity(id) })
+      }
+      // Le quattro FK NO ACTION vanno risolte nella stessa transazione prima di cancellare la versione.
+      versionDao.expireFreeSpacePlans(version.value, clock())
+      versionDao.discardFreeSpaceItems(version.value)
+      versionDao.discardSessions(version.value)
+      versionDao.discardTasks(version.value)
+      versionDao.discardBackup(version.value)
+      versionDao.deleteUnpublishedEdit(version.value)
+    }
+    tx.touch(id)
+    tx.refChanged(id)
   }
 
   /**
@@ -2466,6 +2576,7 @@ class MediaCatalog(
     var structural = false
     var areas: NasAreaLookup? = null
     var seq: Long? = null
+    var beforeCommit: (() -> Unit)? = null
 
     /** I tipi dei gruppi letti in questa transazione (codice, o null se il gruppo non c'e' piu'). */
     val groupKinds = HashMap<String, String?>()
@@ -2498,6 +2609,7 @@ class MediaCatalog(
         metaDao.add(TimelineIndexDao.CHANGE_SEQ, 1)
         tx.seq = checkNotNull(metaDao.get(TimelineIndexDao.CHANGE_SEQ))
       }
+      tx.beforeCommit?.invoke()
       value
     }
     // Dopo il commit: chi riceve il cambiamento e rilegge vede gia' i dati nuovi.

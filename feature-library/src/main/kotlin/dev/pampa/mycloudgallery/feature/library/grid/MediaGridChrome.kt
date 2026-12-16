@@ -22,6 +22,7 @@ import dev.pampa.mycloudgallery.core.designsystem.design.ContentRange
 import dev.pampa.mycloudgallery.core.library.contract.GridLayout
 import dev.pampa.mycloudgallery.core.library.contract.GridLevel
 import dev.pampa.mycloudgallery.core.library.contract.RowKind
+import dev.pampa.mycloudgallery.core.library.contract.TimelineView
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.max
@@ -61,20 +62,23 @@ fun rememberMediaGridSection(state: MediaGridState, line: Dp): MediaGridSection?
   // FAB-1: lo stesso "oggi" delle intestazioni (uno stato della griglia): l'etichetta di vetro in alto passa a "Ieri" insieme a loro.
   val today = state.currentDay
   val section by remember(state, linePx, strings, today) {
-    val key = derivedStateOf { sectionKeyAt(state, linePx) }
+    val key = derivedStateOf(structuralEqualityPolicy()) { sectionKeyAt(state, linePx) }
     derivedStateOf(structuralEqualityPolicy()) { key.value?.let { sectionOf(state, it, strings, today) } }
   }
   return section
 }
 
 /** Il testo della sezione [k] (calcolato solo quando la chiave cambia, non a ogni fotogramma di scorrimento). */
-private fun sectionOf(state: MediaGridState, k: SectionKey, strings: GridStrings, today: LocalDate): MediaGridSection {
+private fun sectionOf(state: MediaGridState, k: SectionKey, strings: GridStrings, today: LocalDate): MediaGridSection? {
   val l = k.layout
-  return if (k.section >= 0) {
+  val access = state.sectionAccess(l, state.shownView, k.section, checkPlace = k.month == null)
+  if (access == SectionAccess.Empty) return null
+  return if (k.month == null) {
     val section = l.sections[k.section]
-    MediaGridSection(GridText.sectionTitle(section, today, strings), GridText.sectionPlace(section, state.placeNames), GridText.sectionShorterTitles(section, today))
+    val place = if (access == SectionAccess.Complete) GridText.sectionPlace(section, state.placeNames) else null
+    MediaGridSection(GridText.sectionTitle(section, today, strings), place, GridText.sectionShorterTitles(section, today))
   } else {
-    val month = checkNotNull(k.month)
+    val month = k.month
     MediaGridSection(GridText.month(month), null, GridText.shorterMonths(month))
   }
 }
@@ -89,11 +93,47 @@ data class ShownDate(val date: LocalDate, val exactDay: Boolean)
 /** La data sotto la linea [linePx] (vedi [rememberMediaGridSection]): si legge **una volta**, quando il calendario si apre, non scorrendo. */
 internal fun MediaGridState.shownDateUnder(linePx: Int): ShownDate? {
   val k = sectionKeyAt(this, linePx) ?: return null
-  if (k.section < 0) return k.month?.let { ShownDate(it.atDay(1), exactDay = false) }
+  if (sectionAccess(k.layout, shownView, k.section) == SectionAccess.Empty) return null
+  if (k.month != null) return ShownDate(k.month.atDay(1), exactDay = false)
   val section = k.layout.sections[k.section]
   val day = section.firstDay
   val date = runCatching { LocalDate.of(day / 10_000, (day / 100) % 100, day % 100) }.getOrNull() ?: return null
   return ShownDate(date, exactDay = section.level == GridLevel.DAYS)
+}
+
+/** Un titolo richiede almeno una cella visibile. Il luogo aggregato richiede l'intera sezione. */
+internal enum class SectionAccess { Empty, Visible, Complete }
+
+/**
+ * La barra verifica al cambio della sezione, fuori dal calcolo della riga. In assenza di revoche basta un confronto.
+ * Durante un ritardo si ispezionano al massimo [SectionCheckLimit] celle, nel dubbio senza esporre luoghi o date.
+ */
+internal fun MediaGridState.sectionAccess(
+  layout: GridLayout,
+  view: TimelineView,
+  section: Int,
+  checkPlace: Boolean = false,
+): SectionAccess {
+  if (covers(view)) return SectionAccess.Complete
+  if (authorizedView.size == 0 || section !in layout.sections.indices) return SectionAccess.Empty
+  var lo = 0
+  var hi = layout.rowCount - 1
+  while (lo < hi) {
+    val mid = (lo + hi) ushr 1
+    if (layout.sectionOfRow(mid) < section) lo = mid + 1 else hi = mid
+  }
+  val row = if (layout.rowKind(lo) == RowKind.HEADER) lo + 1 else lo
+  if (row >= layout.rowCount) return SectionAccess.Empty
+  val first = layout.firstItemIn(row)
+  val count = layout.sections[section].count
+  var visible = false
+  var complete = checkPlace && count <= SectionCheckLimit
+  for (p in first until first + minOf(count, SectionCheckLimit)) {
+    val index = view.snapshotIndex(layout.viewIndexAt(p))
+    if (authorizes(view.snapshot.idAt(index))) visible = true else complete = false
+    if (visible && !complete) return SectionAccess.Visible
+  }
+  return if (visible) SectionAccess.Complete else SectionAccess.Empty
 }
 
 /** Cio' che decide la sezione mostrata: il layout, la sezione (o, a "Tutte", il mese). */
@@ -107,7 +147,7 @@ private fun sectionKeyAt(state: MediaGridState, linePx: Int): SectionKey? {
   if (y < 0f) return null
   val row = l.rowAtOffset(y.toInt().coerceAtMost(max(0, l.totalHeight - 1)))
   // A "Tutte" (senza intestazioni) conta il mese: righe dello stesso mese danno la stessa chiave.
-  if (!l.spec.level.hasHeaders) return SectionKey(l, -1, state.scrubber.label(l, row))
+  if (!l.spec.level.hasHeaders) return SectionKey(l, l.sectionOfRow(row), state.scrubber.label(l, row))
   // Un'intestazione che comincia proprio sulla linea si vede ancora nella lista: la chrome mostra la sezione prima (nessun
   // doppione), e in cima alla Libreria nessuna.
   val section = l.sectionOfRow(row)
@@ -199,7 +239,12 @@ fun MediaGridScrubber(
   val target = rememberMediaGridFastScrollTarget(state)
   // Il mese di una riga, per la bolla e per TalkBack: letto dal layout di adesso, solo quando l'engine lo chiede.
   val label = remember(state) {
-    { row: Int -> state.layout?.takeIf { it.rowCount > 0 }?.let { l -> GridText.month(state.scrubber.label(l, row.coerceIn(0, l.rowCount - 1))) } }
+    { row: Int ->
+      state.layout?.takeIf { it.rowCount > 0 }?.let { l ->
+        val r = row.coerceIn(0, l.rowCount - 1)
+        if (state.sectionAccess(l, state.shownView, l.sectionOfRow(r)) != SectionAccess.Empty) GridText.month(state.scrubber.label(l, r)) else null
+      }
+    }
   }
   FluidFastScroller(
     target = target,
@@ -287,6 +332,7 @@ fun MediaGridState.contentUnder(rect: Rect, page: Color, text: Color): ContentRa
   if (y1 > 0f && y0 < l.totalHeight) {
     var row = l.rowAtOffset(y0.coerceAtLeast(0f).toInt().coerceAtMost(max(0, l.totalHeight - 1)))
     val snapshot = shownView.snapshot
+    val excluded = interaction.excluded
     while (row < l.rowCount && l.rowTop(row) < y1) {
       if (l.rowKind(row) == RowKind.HEADER) {
         samples += page
@@ -298,7 +344,12 @@ fun MediaGridState.contentUnder(rect: Rect, page: Color, text: Color): ContentRa
         for (position in first until first + l.itemCountIn(row)) {
           val left = l.itemLeft(position).toFloat()
           if (left + l.itemWidth(position) < rect.left || left > rect.right) continue
-          val header = snapshot.thumbHashAt(snapshotIndexAt(l, position))?.let(::thumbHashToneHeader) ?: -1
+          val index = snapshotIndexAt(l, position)
+          if (excluded?.invoke(snapshot.idAt(index)) == true) {
+            samples += page
+            continue
+          }
+          val header = snapshot.thumbHashAt(index)?.let(::thumbHashToneHeader) ?: -1
           if (header < 0) {
             samples += UnknownDark
             samples += UnknownLight

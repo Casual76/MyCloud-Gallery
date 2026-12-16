@@ -16,12 +16,13 @@ internal fun gridDragSubject(state: MediaGridState, touch: DragTouch): DragSubje
   if (state.pinching) return null
   val hit = state.positionAt(touch.position)
   if (hit < 0) return null
-  val id = state.idAt(hit) ?: return null
+  // Wave B (B8): la cella di un media revocato (disegnata vuota finche' il layout nuovo non entra) non si trascina verso un'altra app.
+  val id = state.positionIds.idAt(hit) ?: return null
   val selected = state.selection.selected.value.ids
   val ids = when {
     id in selected -> {
       // L'ordine della vista (dal piu' recente), non quello in cui si e' selezionato: il trascinamento e' lo stesso ogni volta.
-      val view = state.view
+      val view = state.authorizedView
       selected.map { it to view.viewIndexOf(it) }.filter { it.second >= 0 }.sortedBy { it.second }.map { it.first.value }
     }
     touch.pointer == DragPointer.MOUSE && !state.selecting -> listOf(id.value)

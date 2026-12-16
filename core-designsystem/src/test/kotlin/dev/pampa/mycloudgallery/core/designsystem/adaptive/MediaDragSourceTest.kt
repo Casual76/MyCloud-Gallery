@@ -99,6 +99,34 @@ class MediaDragSourceTest {
   private fun longPressMs(): Long = 500L
 
   @Test
+  fun b8r5_revocaDuranteLaPressioneLungaNonPreparaNeAvvia() {
+    show()
+    compose.onNodeWithTag("cella").performTouchInput { down(center) }
+    subject = { null }
+    compose.mainClock.advanceTimeBy(longPressMs())
+    compose.waitForIdle()
+    compose.onNodeWithTag("cella").performTouchInput { up() }
+    assertThat(port.requests).isEmpty()
+    assertThat(starter.started).isEmpty()
+  }
+
+  @Test
+  fun b8r5_revocaParzialeDuranteLaPreparazioneScartaLeCopieESpegneLOmbra() {
+    port.wait = CompletableDeferred()
+    show()
+    compose.onNodeWithTag("cella").performTouchInput { down(center) }
+    compose.mainClock.advanceTimeBy(longPressMs())
+    compose.waitForIdle()
+    assertThat(port.requests).hasSize(1)
+    subject = { DragSubject(listOf("m-2")) }
+    port.wait!!.complete(Unit)
+    compose.waitForIdle()
+    compose.onNodeWithTag("cella").performTouchInput { up() }
+    assertThat(starter.started).isEmpty()
+    assertThat(port.discards).isEqualTo(1)
+  }
+
+  @Test
   fun colTocco_laPressioneLungaPreparaEFaPartireIlTrascinamento() {
     show()
 

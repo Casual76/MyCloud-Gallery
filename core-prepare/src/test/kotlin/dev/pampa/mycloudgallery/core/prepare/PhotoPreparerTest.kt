@@ -334,6 +334,29 @@ class PhotoPreparerTest {
   }
 
   @Test
+  fun senzaDiscoUnaFotoOltreIlTettoInMemoriaEsceTooLarge_SenzaCreareNessunFile() = runTest(timeout = 120.seconds) {
+    // Wave B (B4): la lettura al volo dei Nascosti vieta il disco. Oltre il tetto in memoria niente temporaneo in `cacheDir/prep/`.
+    val original = TestMedia.jpeg(TestMedia.noisy(1500, 1000), quality = 90)
+    val budget = PrepBudget(256, 8, inMemoryMaxBytes = 100_000, maxTempBytes = 50_000_000)
+    assertThat(original.size).isGreaterThan(100_000)
+    val counting = CountingBytes(original)
+    val spec = PrepSpec(classes = setOf(SegmentClass.ANALYSIS), allowDiskSpill = false)
+    val result = preparer(budget).prepare(PrepareSource.Bytes(counting, MediaKind.PHOTO, null), spec)
+    assertThat(result).isEqualTo(PrepResult.Failed(PrepFailCode.TOO_LARGE, retryable = false))
+    // Zero chiamate a `TempSpill.create()`: la cartella dei temporanei non e' nemmeno nata, e l'originale non si e' letto.
+    assertThat(tempDir.exists()).isFalse()
+    assertThat(counting.bytesRead).isEqualTo(0L)
+    assertThat(tmp.root.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+    // Sotto il tetto la stessa specifica lavora tutta in memoria, come sempre.
+    val small = TestMedia.jpeg(TestMedia.quadrants(200, 100))
+    val done = preparer(budget).prepare(bytesSource(small), spec).done()
+    assertThat(done.image(SegmentClass.ANALYSIS).bytes).isNotEmpty()
+    assertThat(tempDir.exists()).isFalse()
+    // La specifica di serie lascia il temporaneo (la preparazione di sempre).
+    assertThat(PrepSpec().allowDiskSpill).isTrue()
+  }
+
+  @Test
   fun oltreIlTettoDeiTemporaneiELaFotoESegnaposto_TooLarge() = runTest {
     val original = TestMedia.jpeg(TestMedia.noisy(800, 600))
     val budget = PrepBudget(256, 8, inMemoryMaxBytes = 10_000, maxTempBytes = 20_000)

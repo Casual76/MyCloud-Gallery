@@ -24,17 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -63,6 +58,9 @@ import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassQuality
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassQuality
+import dev.antigravity.fluidengine.ui.page.FluidTabPages
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
+import dev.antigravity.fluidengine.ui.theme.LocalRouteMotionSignals
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.Settings
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -72,7 +70,6 @@ import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GallerySearchBar
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GallerySearchCircle
 import dev.pampa.mycloudgallery.core.designsystem.chrome.gallerySearchPillAlpha
-import dev.pampa.mycloudgallery.core.designsystem.chrome.gallerySearchPillScale
 import dev.pampa.mycloudgallery.core.designsystem.chrome.rememberGallerySearchBarState
 import dev.pampa.mycloudgallery.core.designsystem.chrome.rememberGallerySearchLift
 import dev.pampa.mycloudgallery.core.designsystem.instant.onFirstDraw
@@ -172,7 +169,9 @@ fun MainScaffold(
   }
   LaunchedEffect(selectedTab, searchOpen) { dev.pampa.mycloudgallery.work.UiWorkActivity.budget.interacted() }
   DisposableEffect(workLease) { onDispose { workLease.close() } }
-  var backdrop by remember { mutableStateOf<GlassBackdropState?>(null) }
+  // Wave B1 (R38): ogni scheda consegna il suo fondale nel **suo** posto ([TabBackdrops]); la pillola, la barra di ricerca, Aria e le notifiche della radice
+  // rifrangono solo quello della scheda in vista. Le schede restano vive dentro `FluidTabPages`: una nascosta e' composta ma non contende il fondale.
+  val tabBackdrops = remember { TabBackdrops() }
   val rootViewer = LocalViewerHost.current
   val ownViewer = if (rootViewer == null) remember { ViewerHostState(null) } else null
   val viewer = rootViewer ?: checkNotNull(ownViewer)
@@ -196,11 +195,14 @@ fun MainScaffold(
   // Prova sull'S25 (12/11): con la ricerca aperta la finestra non scorre per la tastiera (la barra sale gia' da sola con gli inset).
   SearchKeepsWindowStill(enabled = searchOpen)
 
-  // Il posto della pillola (B3): lo prende chi, dentro una scheda, mostra la barra delle azioni di una selezione.
-  val tabBarSlot = remember { GalleryTabBarSlot() }
+  // Il posto della pillola (B3): lo prende chi, dentro una scheda, mostra la barra delle azioni di una selezione. Wave B1: un posto per scheda, e conta solo
+  // quello della scheda in vista: una scheda nascosta (viva in `FluidTabPages`) con una selezione aperta non toglie la pillola alle altre.
+  val tabBarSlots = remember { GalleryTab.entries.associateWith { GalleryTabBarSlot() } }
   val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   // H4: con la ricerca aperta dietro c'e' sempre la Libreria, da qualunque scheda si sia partiti.
   val shownTab = if (searchOpen) GalleryTab.Library else selectedTab
+  val tabBarSlot = tabBarSlots.getValue(shownTab)
+  val backdrop = tabBackdrops[shownTab]
   val selecting = shownTab == GalleryTab.Library && libraryState.selectionActive
   // Lo spazio della pillola, che sta sopra la barra di navigazione; in selezione la pillola non c'e' e la barra delle
   // azioni prende il suo posto.
@@ -224,24 +226,19 @@ fun MainScaffold(
       places = libraryState.grid.placeNames,
     )
   }
-  // Ricordato: lo scaffold si ricompone quando entra o esce una selezione (la pillola), e le schede non devono ricomporsi con lui.
-  val pageSlot = remember(status, onStatusClick) {
-    CollectionsSlot(
-      contentPadding = PaddingValues(bottom = GalleryTabBarDefaults.ContentInset),
-      backdropOut = { backdrop = it },
-      // Lo stesso stato della rete, nello stesso linguaggio, come prima riga dell'elenco (G2). I1 (fase I): un segno solo, la capsula; il resto della
-      // frase lo dice TalkBack e lo mostra la pagina che si apre toccandola.
-      statusHeader = { NetworkStatusEntry(status = status, onClick = onStatusClick, alignment = Alignment.Start, compact = true) },
-    )
+  // Ricordato: lo scaffold si ricompone quando entra o esce una selezione (la pillola), e le schede non devono ricomporsi con lui. Uno per scheda: Album e
+  // Raccolte consegnano il fondale ciascuna nel suo posto.
+  val statusHeader: @Composable () -> Unit = remember(status, onStatusClick) {
+    // Lo stesso stato della rete, nello stesso linguaggio, come prima riga dell'elenco (G2). I1 (fase I): un segno solo, la capsula; il resto della
+    // frase lo dice TalkBack e lo mostra la pagina che si apre toccandola.
+    { NetworkStatusEntry(status = status, onClick = onStatusClick, alignment = Alignment.Start, compact = true) }
   }
-
-  // GF-7 (K3a): ogni scheda tiene cio' che ricorda mentre e' coperta (da un'altra scheda, o dalla Libreria che fa da base alla ricerca). Senza, la scheda
-  // che usciva dalla composizione ripartiva da capo: aprire Cerca o passare a un'altra scheda riportava Album e Raccolte in cima e il pannello del tablet
-  // alla prima scelta.
-  // La Libreria ricorda gia' la sua griglia (lo stato e' fuori, nel ViewModel) e qui ritrova anche la posizione ancorata a un media, che serve
-  // solo a una griglia nuova (il processo ripartito): la griglia viva che torna e' gia' dove era e non si sposta (K6, GS-10).
-  val pageStates = rememberSaveableStateHolder()
-  val pageKey = shownTab.route
+  val albumsSlot = remember(statusHeader) {
+    CollectionsSlot(PaddingValues(bottom = GalleryTabBarDefaults.ContentInset), tabBackdrops.out(GalleryTab.Albums), statusHeader)
+  }
+  val collectionsSlot = remember(statusHeader) {
+    CollectionsSlot(PaddingValues(bottom = GalleryTabBarDefaults.ContentInset), tabBackdrops.out(GalleryTab.Collections), statusHeader)
+  }
 
   // H4: la barra di ricerca. E' composta mentre la ricerca e' aperta e mentre torna cerchio; la pillola esce mentre la barra si apre e se ne va del tutto a
   // barra aperta (non resta sotto a prendere i tocchi), e rientra mentre la barra si richiude. Lo stesso passo per tutte e due (`FluidMotion.standard`).
@@ -257,7 +254,6 @@ fun MainScaffold(
     label = "pillola e ricerca",
   )
   val pillGone by remember { derivedStateOf { pillProgress.value >= 1f } }
-  val pillOrigin = remember { PillOrigin() }
   val focusManager = LocalFocusManager.current
   var searchFocused by remember { mutableStateOf(false) }
   // Il campo lascia il fuoco (e la tastiera scende) quando si entra in selezione e quando si apre il viewer: non resta sopra la barra delle azioni o la foto.
@@ -286,16 +282,28 @@ fun MainScaffold(
     }
   }
 
-  // Wave A1 (P0.1): qualita' dinamica del vetro condivisa fra le schede (LibraryTab/Albums/Collections) e la GalleryTabBar flottante.
-  val glassQuality = LocalFluidGlassQuality.current ?: rememberFluidGlassQuality()
+  // Wave A1 (P0.1): qualita' dinamica del vetro condivisa fra le schede (LibraryTab/Albums/Collections) e la GalleryTabBar flottante. Wave B1: quella della radice
+  // se c'e', altrimenti una dello scaffold, sempre ricordata (la struttura della composizione non cambia se la radice cambia idea) e col tetto del movimento fra
+  // pagine, come in `FluidScreen` e nelle griglie (`ProvideGridGlass`).
+  val routeSignals by rememberUpdatedState(LocalRouteMotionSignals.current)
+  val ownGlassQuality = rememberFluidGlassQuality { routeSignals.glassQuality }
+  val glassQuality = LocalFluidGlassQuality.current ?: ownGlassQuality
+  // Wave B1: il fondale della scheda in vista va anche alle notifiche della radice (`GalleryRoot`), solo mentre lo scaffold e' davanti.
+  PublishChromeBackdrop(backdrop)
   CompositionLocalProvider(LocalFluidGlassQuality provides glassQuality) {
   Box(modifier = Modifier.fillMaxSize()) {
-    CompositionLocalProvider(LocalGalleryTabBarSlot provides tabBarSlot) {
-      pageStates.SaveableStateProvider(pageKey) {
+    // GF-7 (K3a) e Wave B1 (R38, «Spazialita' e schede senza fermo»): le schede restano **vive** in `FluidTabPages`. Prima ogni cambio di scheda
+    // ricomponeva la pagina da zero (`SaveableStateProvider` + `when`): 100-190 ms senza disegnare. Ora una scheda visitata resta composta con il suo
+    // stato, le sue liste e la posizione: tornarci non la ricostruisce, e la pagina cambia in un fotogramma insieme al vetro che la rifrange. Una scheda
+    // nascosta e' misurata ma non posata (non disegna, non prende tocchi, e' fuori da TalkBack, il suo ciclo di vita resta a `CREATED`, non e' davanti:
+    // `LocalFluidRouteFront`), non consegna il fondale alla pillola ([TabBackdrops]) e la sua griglia non tiene la finestra delle miniature (`MediaGrid`).
+    // Lo stato salvabile di ogni scheda sopravvive anche alla ricreazione dell'attivita' (la chiave enum si salva per nome, R10-A).
+    FluidTabPages(selected = shownTab, modifier = Modifier.fillMaxSize()) { tab ->
+      CompositionLocalProvider(LocalGalleryTabBarSlot provides tabBarSlots.getValue(tab)) {
         when {
-          shownTab == GalleryTab.Library -> LibraryTab(
+          tab == GalleryTab.Library -> LibraryTab(
             contentPadding = pillPadding,
-            backdropOut = { backdrop = it },
+            backdropOut = tabBackdrops.out(GalleryTab.Library),
             onOpenViewer = { viewer.open(it, services, fromLibrary = true) },
             onOpenSettings = onOpenSettings,
             onOpenTransfers = onOpenTransfers,
@@ -313,21 +321,22 @@ fun MainScaffold(
             // H4: la ricerca dentro la Libreria (i suggerimenti in alto, i risultati al posto della griglia).
             search = libraryLayer,
           )
-          selectedTab == GalleryTab.Albums && albums != null -> albums(pageSlot)
-          selectedTab == GalleryTab.Collections && collections != null -> collections(pageSlot)
+          tab == GalleryTab.Albums && albums != null -> albums(albumsSlot)
+          tab == GalleryTab.Collections && collections != null -> collections(collectionsSlot)
           else -> EmptyTab(
-            title = stringResource(selectedTab.label),
+            title = stringResource(tab.label),
             status = status,
             onStatusClick = onStatusClick,
             onOpenSettings = onOpenSettings,
-            backdropOut = { backdrop = it },
+            backdropOut = tabBackdrops.out(tab),
           )
         }
       }
     }
 
     // La pillola e il cerchio di Cerca; in selezione escono e la barra delle azioni entra nello stesso posto (stessa animazione, quella della
-    // capsula `ReplacingTabBar` dell'engine). H4: mentre la barra di ricerca si apre la pillola si raccoglie verso il cerchio e sparisce.
+    // capsula `ReplacingTabBar` dell'engine). H4: mentre la barra di ricerca si apre la pillola sfuma e sparisce. Wave B1: solo l'alfa, mai una scala
+    // sull'antenato del vetro (`regole.md`: un layer scalato sopra un vetro ne scala anche il fondale campionato, e la rifrazione «scivola»).
     if (!searchOpen || !pillGone) {
       GalleryTabBarSlotVisibility(visible = !selecting && !tabBarSlot.taken, modifier = Modifier.align(Alignment.BottomCenter)) {
         GalleryTabBar(
@@ -338,18 +347,10 @@ fun MainScaffold(
           scrollConnection = tabBarScroll,
           onOpenSearch = onOpenSearch,
           searchCircle = searchCircle,
-          modifier = Modifier
-            .onPlaced { pillOrigin.coordinates = it }
-            .graphicsLayer {
-              val p = pillProgress.value
-              if (p > 0f) {
-                alpha = gallerySearchPillAlpha(p)
-                val scale = gallerySearchPillScale(p)
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = pillOrigin.toward(searchCircle)
-              }
-            },
+          modifier = Modifier.graphicsLayer {
+            val p = pillProgress.value
+            if (p > 0f) alpha = gallerySearchPillAlpha(p)
+          },
         )
       }
     }
@@ -501,24 +502,17 @@ private fun EmptyTab(
 private const val StatusSeparator = " · "
 
 /**
- * Dove sta la pillola, per raccoglierla verso il cerchio di Cerca mentre la barra di ricerca si apre (H4): l'origine della scala e' il centro del cerchio,
- * nelle coordinate della pillola. Letta nel disegno, solo mentre l'apertura e' in corso.
+ * Wave B1: pubblica il fondale della scheda in vista per le notifiche della radice ([LocalGalleryChromeBackdrop]), solo mentre lo scaffold e' davanti
+ * (`LocalFluidRouteFront`): coperto da un'altra rotta, la notifica torna alla superficie dipinta invece di campionare un fondale che non si disegna.
  */
-private class PillOrigin {
-  var coordinates: LayoutCoordinates? = null
-
-  fun toward(circle: GallerySearchCircle): TransformOrigin {
-    val pill = coordinates?.takeIf { it.isAttached } ?: return TransformOrigin.Center
-    val center = circle.centerXInWindow() ?: return TransformOrigin.Center
-    val left = pill.positionInWindow().x
-    val width = pill.size.width.toFloat()
-    if (width <= 0f) return TransformOrigin.Center
-    return TransformOrigin(((center - left) / width).coerceIn(0f, 1f), PillPivotY)
-  }
+@Composable
+private fun PublishChromeBackdrop(backdrop: GlassBackdropState?) {
+  val slot = LocalGalleryChromeBackdrop.current ?: return
+  val front by LocalFluidRouteFront.current
+  val published = if (front) backdrop else null
+  SideEffect { slot.offer(published) }
+  DisposableEffect(slot) { onDispose { slot.offer(null) } }
 }
-
-/** La pillola si raccoglie verso il centro della sua altezza (dove sta il centro del cerchio). */
-private const val PillPivotY = 0.5f
 
 /** Fase 5B (R35): la goccia di Aria nella ricerca sta a 16 dp dal bordo e 8 dp sopra la riga della barra. */
 private val AskAriaSideMargin = 16.dp

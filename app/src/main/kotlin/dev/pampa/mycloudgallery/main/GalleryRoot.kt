@@ -23,8 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHost
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.FluidSelectHost
+import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityHost
@@ -191,6 +194,8 @@ fun GalleryRoot(content: @Composable () -> Unit) {
   val activities = rememberFluidActivityHostState()
   val selectHost = rememberFluidSelectHostState()
   val backdrop = rememberGlassBackdrop()
+  // Wave B1: il fondale della scheda in vista, che lo scaffold principale offre alle notifiche (lo stesso che la pillola rifrange gia').
+  val chromeBackdrop = remember { GalleryChromeBackdrop() }
   // Fase 10 (P5, D13 (5)): da finestra ampia, con "Affianca" scelto, la Libreria sta a sinistra (40%) e il viewer a destra (60%): ogni pannello e' una finestra piu' stretta
   // per le schermate dentro. Il posto di `content` e del viewer nell'albero e' sempre lo stesso: cambiare pannelli non ricrea niente (E-T2).
   val window = rememberGalleryWindow()
@@ -205,6 +210,7 @@ fun GalleryRoot(content: @Composable () -> Unit) {
     LocalViewerDock provides viewer,
     LocalViewerActive provides (viewer.request != null),
     LocalConfirmSheetShield provides ConfirmSheetShield,
+    LocalGalleryChromeBackdrop provides chromeBackdrop,
   ) {
     FluidActivityHost(state = activities) {
       FluidSelectHost(modifier = Modifier.fillMaxSize(), state = selectHost) {
@@ -215,9 +221,9 @@ fun GalleryRoot(content: @Composable () -> Unit) {
           // dentro), in un RenderThread gia' oltre il budget di memoria: sull'S25 le miniature si ricaricavano a ogni
           // fotogramma. Il pop-up si compone un fotogramma dopo l'apertura (il portale scrive `visible` in un SideEffect):
           // nello stesso fotogramma questa radice si ricompone con il fondale, che si registra prima che il vetro lo legga.
-          // TODO(engine, dopo R36): esporre `isOnScreen` su `FluidNotificationHostState` per estendere `rootSource` anche alle notifiche
-          // senza modale aperto mantenendo zero layer a riposo; finche' `modal.isOnScreen` e' falso, `backdrop = null` usa
-          // la superficie dipinta senza campionare un fondale non registrato.
+          // Wave B1: senza un pop-up aperto le notifiche rifrangono il fondale della scheda in vista che lo scaffold offre ([GalleryChromeBackdrop]):
+          // e' gia' registrato per la pillola, quindi nessun layer in piu' a riposo. Fuori dallo scaffold (o coperto da un'altra rotta) resta la
+          // superficie dipinta, senza campionare un fondale non registrato.
           // Fase 5B (R35): «Chiedi ad Aria» (sopra la galleria e il viewer) usa lo stesso fondale mentre la sua superficie e' aperta.
           val aria = GalleryAiBridgePorts.askAria
           val rootSource = if (modal.isOnScreen || aria?.surface?.isOpen == true) Modifier.glassBackdropSource(backdrop) else Modifier
@@ -227,15 +233,30 @@ fun GalleryRoot(content: @Composable () -> Unit) {
           // La superficie di Aria: sotto il blocco dell'app (questa radice esiste solo ad app sbloccata) e solo nella finestra principale (una sola Perla).
           if (aria != null) ServesEntryRequests { GalleryAskAriaLayer(aria, backdrop) }
           FluidGlassModalHost(state = modal, backdrop = backdrop)
-          FluidNotificationHost(
-            state = notifications,
-            modifier = Modifier.align(Alignment.TopCenter),
-            backdrop = if (modal.isOnScreen) backdrop else null,
-          )
+          RootNotifications(notifications, modal, backdrop, chromeBackdrop, Modifier.align(Alignment.TopCenter))
         }
       }
     }
   }
+}
+
+/**
+ * Le notifiche in-app della radice. Con un pop-up sullo schermo rifrangono il fondale della radice (registrato solo allora); altrimenti quello della
+ * scheda in vista offerto dallo scaffold (Wave B1), o nessuno. Una funzione a se': la lettura di [chrome] ricompone solo lei.
+ */
+@Composable
+private fun RootNotifications(
+  notifications: FluidNotificationHostState,
+  modal: FluidGlassModalHostState,
+  root: GlassBackdropState,
+  chrome: GalleryChromeBackdrop,
+  modifier: Modifier,
+) {
+  FluidNotificationHost(
+    state = notifications,
+    modifier = modifier,
+    backdrop = if (modal.isOnScreen) root else chrome.current,
+  )
 }
 
 /**

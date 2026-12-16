@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.longClick
@@ -18,9 +19,11 @@ import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.contract.ViewerItems
 import dev.pampa.mycloudgallery.core.library.contract.ViewerRequest
 import dev.pampa.mycloudgallery.core.library.noop.EmptyViewerItems
+import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.library.collections.testing.FakeCollectionsWorld
 import dev.pampa.mycloudgallery.feature.library.collections.testing.fakeGridEnvironment
 import dev.pampa.mycloudgallery.feature.library.collections.testing.fakeThumbnailLoader
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -242,6 +245,45 @@ class CollectionGridScreenTest : ComposeScreenTest() {
       composeRule.waitForIdle()
       composeRule.onNodeWithText(title).assertExists()
     }
+  }
+
+  @Test
+  fun b8r5_p2_leRaccolteRivalidanoPrimaDelDispatchDellaVistaNuova() {
+    val base = world.source.items(LibraryFilter.FAVORITES)
+    val views = MutableStateFlow(base.view.value)
+    val items = object : ViewerItems by base { override val view = views }
+    val sent = mutableListOf<Set<MediaId>>()
+    show {
+      CollectionGridScreen(CollectionKind.FAVORITES, items, environment, { _, _ -> }, { sent += it }, {})
+    }
+    visibleCell().performTouchInput { longClick() }
+    composeRule.waitForIdle()
+    val hide = composeRule.onNodeWithContentDescription("Nascondi")
+      .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+    composeRule.runOnIdle {
+      views.value = EmptyViewerItems.view.value
+      hide()
+    }
+    assertThat(sent).isEmpty()
+  }
+
+  @Test
+  fun b8r5_p2_leRaccolteNonUsanoLaSelezioneRimastaInComposizioneDopoFine() {
+    val base = world.source.items(LibraryFilter.FAVORITES)
+    val sent = mutableListOf<Set<MediaId>>()
+    show {
+      CollectionGridScreen(CollectionKind.FAVORITES, base, environment, { _, _ -> }, { sent += it }, {})
+    }
+    visibleCell().performTouchInput { longClick() }
+    composeRule.waitForIdle()
+    val hide = composeRule.onNodeWithContentDescription("Nascondi")
+      .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+    val done = composeRule.onNodeWithText("Fine").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+    composeRule.runOnIdle {
+      done()
+      hide()
+    }
+    assertThat(sent).isEmpty()
   }
 
   @Test

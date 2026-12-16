@@ -24,14 +24,21 @@ fun interface AiBridgeUriGate {
  * `AiToolHostProvider.export()`, nessun chiamante puo' mai leggere o interrogare un URI di una sessione revocata o bloccata; al rifiuto
  * il grant viene revocato subito e [onAiBridgeDenied] elimina l'eventuale file orfano.
  */
-class IntegrationFileProvider : FileProvider() {
+open class IntegrationFileProvider : FileProvider() {
 
-  override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+  // Isoliamo le due chiamate ad AndroidX per osservare la chiusura nelle prove.
+  protected open fun openBackingFile(uri: Uri, mode: String): ParcelFileDescriptor? = super.openFile(uri, mode)
+
+  protected open fun queryBackingFile(
+    uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?,
+  ): Cursor = super.query(uri, projection, selection, selectionArgs, sortOrder)
+
+  final override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
     enforceAiBridgeGate(uri)
-    return super.openFile(uri, mode)
+    return openBackingFile(uri, mode).also { descriptor -> enforceAiBridgeGate(uri, descriptor) }
   }
 
-  override fun query(
+  final override fun query(
     uri: Uri,
     projection: Array<out String>?,
     selection: String?,
@@ -39,22 +46,25 @@ class IntegrationFileProvider : FileProvider() {
     sortOrder: String?,
   ): Cursor {
     enforceAiBridgeGate(uri)
-    return super.query(uri, projection, selection, selectionArgs, sortOrder)
+    return queryBackingFile(uri, projection, selection, selectionArgs, sortOrder).also { cursor -> enforceAiBridgeGate(uri, cursor) }
   }
 
-  override fun getType(uri: Uri): String? {
-    if (isAiBridgeUri(uri) && !aiBridgeGate.allow(uri)) {
-      denyAiBridge(uri)
-      return null
-    }
-    return super.getType(uri)
+  final override fun getType(uri: Uri): String? {
+    if (!allowed(uri)) return null
+    val type = super.getType(uri)
+    return if (allowed(uri)) type else null
   }
 
-  private fun enforceAiBridgeGate(uri: Uri) {
-    if (!isAiBridgeUri(uri)) return
-    if (aiBridgeGate.allow(uri)) return
+  private fun allowed(uri: Uri, opened: AutoCloseable? = null): Boolean {
+    if (!isAiBridgeUri(uri) || runCatching { aiBridgeGate.allow(uri) }.getOrDefault(false)) return true
+    // Nascondi puo' arrivare dentro FileProvider. Chiudere prima di revocare ed eliminare la copia.
+    runCatching { opened?.close() }
     denyAiBridge(uri)
-    throw SecurityException("ai-bridge non disponibile")
+    return false
+  }
+
+  private fun enforceAiBridgeGate(uri: Uri, opened: AutoCloseable? = null) {
+    if (!allowed(uri, opened)) throw SecurityException("ai-bridge non disponibile")
   }
 
   private fun denyAiBridge(uri: Uri) {

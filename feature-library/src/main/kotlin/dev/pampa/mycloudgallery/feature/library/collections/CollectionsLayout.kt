@@ -61,12 +61,15 @@ data class CollectionsSection(
  * quelle nascoste, con [CollectionsSection.shown] falso) e se si sta modificando l'elenco. Solo dati.
  *
  * @property saveFailed l'ultima scelta (ordine o visibilita') non e' stata salvata: la schermata "Modifica Raccolte" lo dice.
+ * @property saveFailures M6 (revisione Wave B): quante scelte il deposito ha rifiutato finora. Cambia a ogni rifiuto, anche se l'ordine riportato
+ *   indietro e' quello di prima: "Modifica Raccolte" lascia l'ordine che aspettava e torna a quello salvato.
  */
 @Immutable
 data class CollectionsLayoutState(
   val sections: List<CollectionsSection>,
   val editing: Boolean = false,
   val saveFailed: Boolean = false,
+  val saveFailures: Int = 0,
 ) {
   /** Le sezioni che si vedono nell'elenco, nell'ordine. */
   val visible: List<CollectionsSection> get() = sections.filter { it.shown }
@@ -196,8 +199,9 @@ object CollectionsLayout {
     hidden: Set<String>,
     editing: Boolean,
     saveFailed: Boolean,
+    saveFailures: Int = 0,
   ): CollectionsLayoutState {
     val all = present + legacySections(legacy, present.mapTo(HashSet()) { it.code })
-    return CollectionsLayoutState(arrange(all, saved, hidden), editing, saveFailed)
+    return CollectionsLayoutState(arrange(all, saved, hidden), editing, saveFailed, saveFailures)
   }
 }

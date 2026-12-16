@@ -32,6 +32,17 @@ class NoHandWrittenStyleTest {
     assertWithMessage("src/main/kotlin non trovato dalla cartella ${File(".").absolutePath}").that(sources).isNotEmpty()
   }
 
+  /** Wave B (R38): le barre in basso dell'editor smart e delle proposte sono card dell'engine (`FluidCard`), non piu' `Surface` opache di M3. */
+  @Test
+  fun leBarreInBassoSonoCardDellEngine_NessunaSurfaceOpaca() {
+    val bars = setOf("SmartEditorScreen.kt", "SuggestionsScreen.kt")
+    val files = sources.filter { it.name in bars }
+    assertWithMessage("file delle barre in basso").that(files.map { it.name }).containsExactlyElementsIn(bars)
+    val found = violations(Regex("""\bSurface\s*\("""), allowedFiles = sources.map { it.name }.toSet() - bars)
+    assertWithMessage("Surface di M3 nelle barre in basso (usa FluidCard):\n" + found.joinToString("\n")).that(found).isEmpty()
+    files.forEach { assertWithMessage("${it.name} usa FluidCard").that(it.readText()).contains("FluidCard(") }
+  }
+
   @Test
   fun nessunColoreEsadecimale() {
     val found = violations(Regex("""Color\(\s*0x"""))

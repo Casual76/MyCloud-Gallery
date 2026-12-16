@@ -248,6 +248,15 @@ class GalleryGridInteractionState {
    */
   var hiddenKey: Any? by mutableStateOf(null)
 
+  /**
+   * Wave B (B8) · Le celle **escluse**, o null: media revocati (nascosti, tolti, usciti dal filtro) che la griglia disegna ancora perche' il
+   * layout della vista nuova non e' pronto. Una cella esclusa si disegna vuota, col solo segnaposto della palette (niente miniatura, ripiego,
+   * ThumbHash, segni ne' disco di presenza) e senza voce per l'accessibilita'. Separata da [hiddenKey], che e' la chiave temporanea del viewer e
+   * del menu: chi la sposta su un'altra cella non rende visibile una cella esclusa. Il predicato non deve leggere stati; la griglia lo imposta
+   * solo mentre e' in ritardo sulla vista autorizzata, e lo cambia (o lo toglie) assegnandone un altro: le celle lo leggono nel nodo.
+   */
+  var excluded: ((Any) -> Boolean)? by mutableStateOf(null)
+
   /** Solo per i test di budget: chiamata a ogni disegno di una cella, con la sua chiave. Mai in produzione. */
   var drawProbe: ((Any) -> Unit)? = null
 
@@ -795,6 +804,9 @@ private class GalleryGridCellNode(
   }
 
   override fun SemanticsPropertyReceiver.applySemantics() {
+    // Wave B (B8) · la cella esclusa e' un posto vuoto: niente descrizione (data, luogo) e niente tocco, pressione lunga o azioni sul media revocato.
+    val target = key
+    if (interaction.excluded?.invoke(target) == true) return
     val s = style
     contentDescription = actions.describe(key)
     val chosen = isSelected
@@ -807,12 +819,15 @@ private class GalleryGridCellNode(
       role = Role.Button
       if (bitmap == null && fallback == null && !badges.unreadable) stateDescription = s.loadingText
     }
+    // Un servizio può conservare il callback oltre il riuso della riga. Non indirizzarlo mai alla nuova cella.
     onClick(label = actions.clickLabel) {
-      actions.click(key)
+      if (key != target || interaction.excluded?.invoke(target) == true) return@onClick false
+      actions.click(target)
       true
     }
     onLongClick(label = actions.longClickLabel) {
-      actions.longClick(key)
+      if (key != target || interaction.excluded?.invoke(target) == true) return@onLongClick false
+      actions.longClick(target)
       true
     }
     // Fase 10 P8: il posto nella raccolta e le azioni al posto dei gesti. Si costruiscono qui, cioe' solo quando il lettore di
@@ -834,6 +849,12 @@ private class GalleryGridCellNode(
     return onDrawBehind {
       // CU-1: la cella da cui esce o in cui rientra la foto del viewer resta vuota.
       if (isHidden) return@onDrawBehind
+      // Wave B (B8) · la cella esclusa: il solo segnaposto della palette (non la tinta del ThumbHash, che viene dalla foto), nessun altro pixel.
+      // Leggere qui evita di attendere la notifica di observeReads per il primo disegno dopo una revoca.
+      if (interaction.excluded?.invoke(key) == true) {
+        drawOutline(outline, s.placeholderTint)
+        return@onDrawBehind
+      }
       interaction.drawProbe?.invoke(key)
       val pressAmount = if (isPressed) interaction.pressProgress.value.coerceIn(0f, 1f) else 0f
       val pressScale = lerpFloat(1f, GalleryCellDefaults.PressedScale, pressAmount)

@@ -66,15 +66,34 @@ object GalleryAiBridgeWiring {
         people = FacesDescribePeople(people, gallery.visibleMedia, gallery.hiddenMask),
         texts = MediaTexts { ids -> if (!ai.ai.textReadingHere.value) emptyMap() else ai.search.mediaText.texts(ids) },
         frames = MediaFrames { id, px -> frameOf(items, gallery.thumbnailSource, id, px) },
+        // Wave B (B2): «Nascondi» toglie subito la foto dall'istantanea viva e avvisa il confine prima di tornare: la foto allegata ad Aria o in
+        // modifica con Aria si ferma in quell'istante (non al prossimo giro della Libreria visibile, ne' al prossimo controllo periodico).
+        liveTimeline = gallery.repository.snapshot,
+        visibility = gallery.analysisVisibility,
+        publications = gallery.analysisVisibility,
       ),
     )
-    val aria = GalleryAskAria(ClientAskAriaPampai(AiAssistClient(app)), describe = { ids, chars -> host.describe(ids, chars) })
+    // R38 · MG-01: la foto aperta si allega (in memoria, senza EXIF, mai dai Nascosti) solo se il provider dei file dell'engine e' dichiarato.
+    val attachDeclared by lazy { ClientAskAriaPampai.attachDeclaredIn(app) }
+    val aria = GalleryAskAria(
+      ClientAskAriaPampai(AiAssistClient(app), attachDeclared = { attachDeclared }),
+      describe = { ids, chars -> host.describe(ids, chars) },
+      photos = HostAskAriaPhotos(host),
+      // Wave B (M2): viewer chiuso, «Ferma», la X o Aria chiusa: solo le consegne scadute. Quelle fresche di altre domande restano; il blocco,
+      // la revoca e l'avvio le spazzano tutte (`GalleryAiBridgePorts.onLocked`/`revoke`/`install`).
+      onRelease = ::releaseAskAria,
+    )
     GalleryAiBridgePorts.install(app, host, aria)
     // «Chiedi ad Aria» dal viewer (mai dai Nascosti: la voce non c'e' con `request.secure`).
     gallery.askAria = { id -> GalleryAiBridgePorts.askAria?.askAboutMedia(id) }
     scope.launch(Dispatchers.IO) {
       lock.state.collect { if (it == AppLockState.LOCKED) GalleryAiBridgePorts.onLocked() }
     }
+  }
+
+  /** Wave B (M2) · Il rilascio di «Chiedi ad Aria» nell'app: [GalleryAiBridgePorts.releaseExpiredParts]. Mai un'eccezione. */
+  internal fun releaseAskAria() {
+    GalleryAiBridgePorts.releaseExpiredParts()
   }
 
   /**

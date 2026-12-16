@@ -4,6 +4,7 @@ import android.app.Application
 import dev.pampa.mycloudgallery.gallery.AnalysisVisibilityBoundary
 import dev.pampa.mycloudgallery.core.mediastore.android.AndroidPhoneAccessReader
 import dev.pampa.mycloudgallery.integration.Attese
+import dev.pampa.mycloudgallery.integration.until
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -341,13 +342,18 @@ class AnalysisVisibilityIntegrationTest {
     try {
       val log = java.util.concurrent.CopyOnWriteArrayList<Any>()
       val collector = scope.launch { rig.page.live.collect { log += it } }
-      val start = rig.next { f -> rig.target in rig.shown(f) }
+      suspend fun recordedAfter(marker: Any?, predicate: (AnalysisFlow) -> Boolean): AnalysisFlow {
+        fun find() = log.asSequence().dropWhile { marker != null && it !== marker }.filterIsInstance<AnalysisFlow>().firstOrNull(predicate)
+        until("il raccoglitore del log registra lo stato") { find() != null }
+        return checkNotNull(find())
+      }
+      val start = recordedAfter(null) { f -> rig.target in rig.shown(f) }
 
       // Il motore avanza (un media finito): stessa generazione e nessun fotogramma neutro in mezzo.
       log += ENGINE
       val ahead = AiLive(current = rig.keyOf.getValue(rig.others.first()), recent = listOf(rig.keyOf.getValue(rig.target)), next = emptyList(), finished = 7)
       rig.engine.value = ahead
-      val advanced = rig.next { f -> rig.shown(f).isNotEmpty() && f.recent.size == 1 }
+      val advanced = recordedAfter(ENGINE) { f -> rig.shown(f).isNotEmpty() && f.recent.size == 1 }
       assertThat(advanced.visibilityGeneration).isEqualTo(start.visibilityGeneration)
       // XU-9: il contatore del motore arriva a chi disegna.
       assertThat(advanced.finished).isEqualTo(7)
@@ -357,7 +363,7 @@ class AnalysisVisibilityIntegrationTest {
       // Un "Nascondi" appena fatto: la generazione sale e il primo stato dopo e' tutto neutro.
       log += CHANGED
       rig.changes.fire()
-      val afterChange = rig.next { f -> f.visibilityGeneration > advanced.visibilityGeneration }
+      val afterChange = recordedAfter(CHANGED) { f -> f.visibilityGeneration > advanced.visibilityGeneration }
       assertThat(afterChange.visibilityGeneration).isGreaterThan(advanced.visibilityGeneration)
       val firstAfter = log.dropWhile { it !== CHANGED }.drop(1).filterIsInstance<AnalysisFlow>().first()
       assertThat(firstAfter.visibilityGeneration).isGreaterThan(advanced.visibilityGeneration)

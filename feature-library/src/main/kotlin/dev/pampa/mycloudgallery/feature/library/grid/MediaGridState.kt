@@ -9,10 +9,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridInteractionState
@@ -101,6 +104,7 @@ data class SavedSelection(val ids: List<String>, val all: Boolean) {
  * @param anchors l'ancoraggio del pinch e del ritorno dal viewer: `TimelineGridAnchors` di P5.
  * @param scrubber la mappa dello scrubber: `TimelineScrubber` di P5.
  * @param layoutDispatcher dove si impaginano le viste grandi.
+ * @param planDispatcher Wave B (B7): dove si calcola il piano della finestra delle miniature (`followThumbWindow`); di serie `Dispatchers.Default`.
  * @param today il giorno di oggi, per "Oggi" e "Ieri" nelle intestazioni.
  */
 @Stable
@@ -120,11 +124,16 @@ class MediaGridState(
   },
   val versionKeyAt: (TimelineSnapshot, Int) -> Long = ::defaultVersionKeyAt,
   layoutDispatcher: CoroutineDispatcher = Dispatchers.Default,
+  internal val planDispatcher: CoroutineDispatcher = Dispatchers.Default,
   val today: () -> LocalDate = { LocalDate.now() },
 ) {
 
   private val viewFlow = MutableStateFlow(view)
-  private var viewState: TimelineView by mutableStateOf(view)
+  private var viewState: TimelineView by mutableStateOf(view, referentialEqualityPolicy())
+
+  /** Ultima vista ricevuta, anche durante il dosaggio di [view]. I comandi e il viewer seguono sempre questa. */
+  internal var authorizedView: TimelineView by mutableStateOf(view, referentialEqualityPolicy())
+    private set
 
   /**
    * Il giorno di oggi come lo vede la griglia (FAB-1): da qui le intestazioni e l'etichetta in alto scelgono "Oggi" e "Ieri". E' uno stato, non
@@ -146,8 +155,8 @@ class MediaGridState(
   var view: TimelineView
     get() = viewState
     set(value) {
+      authorize(value)
       viewState = value
-      viewFlow.value = value
       // Wave 3 (Cantiere 8): con un filtro attivo le celle dicono se un media e' solo sul telefono o solo sul NAS (GalleryPresence.shownIn).
       interaction.filterActive = value.filtered
       // Una vista nuova e' un buon momento per rileggere il giorno: costa una lettura dell'orologio.
@@ -169,8 +178,13 @@ class MediaGridState(
       pinch = GalleryGridPinchState(pinch.levels, value.ordinal)
     }
 
-  /** La selezione a trascinamento. */
-  val selection: SelectionModel = SelectionModel()
+  private var draggingSelection by mutableStateOf(false)
+
+  /** Il modello segnala l'inizio e la fine del gesto anche se la selezione non cambia al rilascio. */
+  val selection: SelectionModel = SelectionModel({ authorizedView }) { draggingSelection = it }
+
+  /** Preparazione degli indici indipendente dal filo dei layout, che può essere occupato dal catalogo precedente. */
+  internal var intakeDispatcher: CoroutineDispatcher = Dispatchers.Default
 
   /** Vero in modalita' selezione ("Seleziona", o una pressione lunga): ogni cella mostra il cerchio. */
   var selecting: Boolean by mutableStateOf(false)
@@ -187,8 +201,61 @@ class MediaGridState(
     internal set
 
   /** La vista da cui e' fatto [layout] (puo' restare indietro di [view] mentre il layout nuovo si impagina). */
-  internal var shownView: TimelineView by mutableStateOf(view)
+  internal var shownView: TimelineView by mutableStateOf(view, referentialEqualityPolicy())
     private set
+
+  /** Il puntatore va dimenticato alla revoca, anche se il mouse resta fermo fino al riallineamento. */
+  internal var hovered: MediaId? = null
+
+  /** La vista intera è autorizzata solo se è quella corrente o è già stata verificata sul thread di lavoro. */
+  internal fun covers(source: TimelineView): Boolean =
+    source === authorizedView || (source === shownView && interaction.excluded == null)
+
+  internal fun authorizes(id: MediaId): Boolean = authorizedView.viewIndexOf(id) >= 0
+
+  /** Ultimo controllo sul comando, incluse le conferme che conservano la selezione di un istante precedente. */
+  internal fun authorizedIds(ids: Set<MediaId>): Set<MediaId> =
+    if (ids.all { authorizes(it) }) ids else ids.filterTo(LinkedHashSet()) { authorizes(it) }
+
+  /** La revoca precede il dosaggio del layout. Disegno ed esclusione cambiano nello stesso snapshot Compose. */
+  internal fun authorize(next: TimelineView, covered: TimelineView? = null) {
+    val previous = authorizedView
+    if (next === previous) return
+    Snapshot.withMutableSnapshot {
+      authorizedView = next
+      syncExclusion(covered)
+      if (hovered?.let { !authorizes(it) } == true) hovered = null
+      val pressed = interaction.pressedKey
+      if (pressed is MediaId && !authorizes(pressed)) interaction.cancelPress()
+    }
+    if (previous !== covered && (selection.isActive || selection.isDragging)) selection.retain(::authorizes)
+    val visible = visibleIdsFlow.value
+    if (previous !== covered && visible.any { !authorizes(it) }) updateVisibleIds(visible.filter(::authorizes))
+    viewFlow.value = next
+  }
+
+  /** Il predicato immutabile accompagna anche il piano fuori dal thread principale. A viste allineate basta null. */
+  private fun syncExclusion(covered: TimelineView? = null) {
+    val authorized = authorizedView
+    val current = interaction.excluded
+    if (shownView === authorized || shownView === covered) {
+      if (current != null) interaction.excluded = null
+    } else if (current !is RevokedCells || current.authorized !== authorized) {
+      interaction.excluded = RevokedCells(authorized)
+    }
+  }
+
+  private fun showLayout(next: GridLayout, nextView: TimelineView) {
+    if (shownView === nextView) {
+      if (layout !== next) layout = next
+      return
+    }
+    Snapshot.withMutableSnapshot {
+      layout = next
+      shownView = nextView
+      syncExclusion()
+    }
+  }
 
   internal val interaction = GalleryGridInteractionState().apply {
     filterActive = view.filtered
@@ -360,10 +427,15 @@ class MediaGridState(
     return shownView.snapshot.idAt(index).also { noteIndex(it, index) }
   }
 
-  internal val positionIds: PositionIds = PositionIds { position -> idAt(position) ?: MediaId(NoId) }
+  internal val positionIds: PositionIds = PositionIds { position -> idAt(position)?.takeIf { authorizes(it) } }
 
-  /** La posizione nell'indice di un media visto di recente (le celle composte), senza cercare nell'indice intero. */
-  internal fun indexOf(id: MediaId): Int = synchronized(recentIndex) { recentIndex[id] } ?: shownView.snapshot.indexOf(id)
+  /** Anche un piano della vista precedente può scrivere nella cache. Il suggerimento vale solo per lo stesso id. */
+  internal fun indexOf(id: MediaId): Int {
+    val snapshot = shownView.snapshot
+    val index = synchronized(recentIndex) { recentIndex[id] }
+    if (index != null && index in 0 until snapshot.size && snapshot.idAt(index) == id) return index
+    return snapshot.indexOf(id)
+  }
 
   /** Wave A1: sincronizzata, perche' la finestra delle miniature ([GridThumbWindow.plan]) la scrive da `Dispatchers.Default`. */
   internal fun noteIndex(id: MediaId, index: Int) {
@@ -401,7 +473,7 @@ class MediaGridState(
     if (previous === next) {
       // Cantiere 5B: lo stesso layout con una vista nuova che cambia solo i flag delle celle (`GridLayoutStore` lo tiene): le celle sono le
       // stesse nelle stesse posizioni, quindi la vista entra senza ancorare niente (nessuno scorrimento interrotto).
-      if (nextView !== shownView) shownView = nextView
+      showLayout(next, nextView)
       return
     }
     val previousView = shownView
@@ -414,14 +486,13 @@ class MediaGridState(
       else -> centerTarget(previous, previousView, next, nextView)
     }
     if (next.rowCount > 0) pendingRestore = null
-    layout = next
-    shownView = nextView
+    showLayout(next, nextView)
     target?.let { (row, offset) -> listState.requestScrollToItem(row, offset) }
   }
 
   /**
    * Fase H (D3): il layout [next], fatto da [nextView], **aspetta la griglia ferma** prima di entrare. Vero solo per un cambio dei **dati** (una
-   * vista nuova del catalogo allo stesso livello e alla stessa larghezza) mentre la lista scorre per il dito o per uno slancio.
+   * vista nuova del catalogo) durante un trascinamento di selezione, oppure a parità di livello e larghezza durante lo scorrimento.
    *
    * La causa del difetto del primo avvio (l'utente sull'S25, 11/11: «blocca lo scorrimento non appena lascio il dito»): ogni vista nuova entrava
    * con l'ancora di [onLayoutShown], cioe' con un `requestScrollToItem`, e in foundation 1.10.5 `requestScrollToItem` **ferma lo scorrimento in
@@ -436,6 +507,8 @@ class MediaGridState(
   internal fun holdsDataChange(next: GridLayout, nextView: TimelineView): Boolean {
     val shown = layout ?: return false
     if (shown.rowCount == 0 || next === shown || nextView === shownView) return false
+    // Le posizioni dell'intervallo appartengono alla vista iniziale. Il rilascio risveglia la composizione.
+    if (draggingSelection) return true
     if (next.spec.level != shown.spec.level || next.spec.widthPx != shown.spec.widthPx) return false
     // Wave A1: anche lo scorrimento rapido (i suoi salti non sono uno scorrimento in corso per la lista) e il pinch: l'ancora del layout nuovo
     // combatterebbe con loro. Niente letture della scala del pinch, che cambia a ogni fotogramma della molla.
@@ -514,16 +587,33 @@ class MediaGridState(
     if (l.itemCount == 0) return null
     val v = viewport
     if (stickToBottom()) {
-      val last = shownView.snapshot.idAt(snapshotIndexAt(l, l.itemCount - 1))
+      val view = authorizedView
+      if (view.size == 0) return null
+      val last = view.snapshot.idAt(view.snapshotIndex(if (l.spec.newestAtBottom) 0 else view.size - 1))
       return SavedGridPosition(last.value, 0f, 0f, atNewest = true)
     }
     val centerY = v.padTop + v.contentHeight / 2f
     val contentY = GridGeometry.contentY(centerY, contentTop(l), v)
     val row = l.rowAtOffset(contentY.toInt().coerceIn(0, max(0, l.totalHeight - 1)))
     val anchor = anchors.anchorAt(l, row, v.width / 2f, contentY - l.rowTop(row), centerY - v.padTop)
-    val id = shownView.snapshot.idAt(snapshotIndexAt(l, anchor.position.coerceIn(0, l.itemCount - 1)))
+    val index = snapshotIndexAt(l, anchor.position.coerceIn(0, l.itemCount - 1))
+    val original = shownView.snapshot.idAt(index)
+    val id = if (authorizes(original)) original else nearestAuthorized(shownView.snapshot.sortTimeAt(index)) ?: return null
     val fraction = if (v.contentHeight > 0) anchor.screenY / v.contentHeight else Half
     return SavedGridPosition(id.value, anchor.fy, fraction, atNewest = false)
+  }
+
+  /** In ordine cronologico bastano i due vicini del punto di inserimento, anche dopo molte revoche consecutive. */
+  private fun nearestAuthorized(time: Long): MediaId? {
+    val view = authorizedView
+    val older = nearestByTime(view, time)
+    if (older < 0) return null
+    val snapshot = view.snapshot
+    val after = view.snapshotIndex(older)
+    if (older == 0) return snapshot.idAt(after)
+    val before = view.snapshotIndex(older - 1)
+    val nearest = if (snapshot.sortTimeAt(before) - time < time - snapshot.sortTimeAt(after)) before else after
+    return snapshot.idAt(nearest)
   }
 
   /**
@@ -555,35 +645,31 @@ class MediaGridState(
    */
   fun saveSelection(): SavedSelection? {
     if (!selecting) return null
-    val ids = selection.selected.value.ids
+    val ids = authorizedIds(selection.selected.value.ids)
     // La selezione e' sempre dentro la vista (`retain` toglie chi esce): se ha la stessa misura della vista, ci sono tutti.
-    val all = ids.isNotEmpty() && ids.size == view.size
+    val all = ids.isNotEmpty() && ids.size == authorizedView.size
     if (all || ids.size > SavedSelection.MAX_IDS) return SavedSelection(emptyList(), all = all)
     return SavedSelection(ids.map { it.value }, all = false)
   }
 
-  /** Ctrl+A (Fase 10, P4, D15): modalita' selezione con **tutta la vista** (con il suo filtro). La selezione resta dentro la vista: `GridEffects` toglie chi esce. */
+  /** Ctrl+A seleziona tutta la vista autorizzata, anche se la vista del layout è ancora quella precedente. */
   internal fun selectAllInView() {
     startSelecting()
-    val v = view
-    val all = LinkedHashSet<MediaId>(v.size)
-    for (i in 0 until v.size) all += v.snapshot.idAt(v.snapshotIndex(i))
-    selection.selectAll(all)
+    selection.selectAllInView()
   }
 
   /**
    * Rimette una selezione salvata (dopo una ricreazione): accende la modalita' selezione e sceglie gli elementi che sono ancora nella vista. Va chiamata quando la vista
-   * ha degli elementi (`GridEffects` toglie dalla selezione chi non e' nella vista, quindi con la vista ancora vuota non resterebbe niente).
+   * ha degli elementi, altrimenti non resterebbe niente.
    */
   fun restoreSelection(saved: SavedSelection) {
     startSelecting()
-    val v = view
-    val ids: Collection<MediaId> = if (saved.all) {
-      (0 until v.size).mapTo(LinkedHashSet()) { v.snapshot.idAt(v.snapshotIndex(it)) }
+    if (saved.all) {
+      selection.selectAllInView()
     } else {
-      saved.ids.mapNotNullTo(LinkedHashSet()) { raw -> runCatching { MediaId(raw) }.getOrNull()?.takeIf { v.viewIndexOf(it) >= 0 } }
+      // La sola validazione di appartenenza è quella del modello, anche per dati salvati vecchi o corrotti.
+      selection.selectAll(saved.ids.mapNotNull { raw -> runCatching { MediaId(raw) }.getOrNull() })
     }
-    selection.selectAll(ids)
   }
 
   // ------------------------------------------------------------------------------------------
@@ -652,30 +738,42 @@ class MediaGridState(
   }
 
   /**
+   * I bordi della cella di [id] nello spazio della griglia (il nodo di [MediaGrid]), trasformazione del pinch inclusa e tiro oltre il fondo tolto
+   * (e' sotto questo nodo), o null se la cella non e' sullo schermo. Aritmetica sul layout: l'ancora del viewer e quella del menu rapido
+   * (Wave B1, `GridCellMenu`).
+   */
+  internal fun cellBoundsInGrid(id: MediaId): Rect? {
+    if (!authorizes(id)) return null
+    val l = layout ?: return null
+    val viewIndex = shownView.viewIndexOf(id)
+    if (viewIndex < 0) return null
+    val position = l.positionOfViewIndex(viewIndex)
+    val row = l.rowOfItem(position)
+    val v = viewport
+    val top = GridGeometry.rowScreenTop(l, row, contentTop(l), v).toFloat()
+    val bottom = top + l.rowHeight(row)
+    if (bottom <= 0f || top >= v.height) return null
+    val t = transform(l)
+    val a = t.toScreen(l.itemLeft(position).toFloat(), top)
+    val b = t.toScreen((l.itemLeft(position) + l.itemWidth(position)).toFloat(), bottom)
+    val lift = pullOffset()
+    return Rect(a.x, a.y - lift, b.x, b.y - lift)
+  }
+
+  /**
    * L'ancora per il viewer (D12): i bordi delle celle nella finestra e il "porta in vista" per il ritorno. Tutto
    * aritmetica sul layout, niente `onGloballyPositioned` per cella.
    */
   val viewerAnchor: ViewerAnchor = object : ViewerAnchor {
     override fun boundsOf(id: MediaId): PixelRect? {
-      val l = layout ?: return null
-      val viewIndex = shownView.viewIndexOf(id)
-      if (viewIndex < 0) return null
-      val position = l.positionOfViewIndex(viewIndex)
-      val row = l.rowOfItem(position)
-      val v = viewport
-      val top = GridGeometry.rowScreenTop(l, row, contentTop(l), v).toFloat()
-      val bottom = top + l.rowHeight(row)
-      if (bottom <= 0f || top >= v.height) return null
-      val t = transform(l)
-      val a = t.toScreen(l.itemLeft(position).toFloat(), top)
-      val b = t.toScreen((l.itemLeft(position) + l.itemWidth(position)).toFloat(), bottom)
-      // L'origine letta adesso (CS-21: con la Libreria sollevata dalla tastiera); il tiro oltre il fondo e' sotto questo nodo, si toglie qui.
+      val r = cellBoundsInGrid(id) ?: return null
+      // L'origine letta adesso (CS-21: con la Libreria sollevata dalla tastiera).
       val o = originInWindow
-      val lift = pullOffset()
-      return PixelRect(o.x + a.x, o.y + a.y - lift, o.x + b.x, o.y + b.y - lift)
+      return PixelRect(o.x + r.left, o.y + r.top, o.x + r.right, o.y + r.bottom)
     }
 
     override suspend fun reveal(id: MediaId) {
+      if (!authorizes(id)) return
       val l = layout ?: return
       val viewIndex = shownView.viewIndexOf(id)
       if (viewIndex < 0) return
@@ -689,7 +787,8 @@ class MediaGridState(
       withFrameNanos { }
     }
 
-    override fun thumbKey(id: MediaId): ThumbKey = this@MediaGridState.thumbKey(id)
+    override fun thumbKey(id: MediaId): ThumbKey =
+      if (authorizes(id)) this@MediaGridState.thumbKey(id) else UnavailableThumb
 
     // CU-1: la cella d'origine resta vuota mentre la foto del viewer ne esce o ci rientra (letta nel disegno della cella).
     override fun hide(id: MediaId?) {
@@ -701,12 +800,9 @@ class MediaGridState(
   val viewerItems: ViewerItems = object : ViewerItems {
     override val view: StateFlow<TimelineView> = viewFlow.asStateFlow()
 
-    override fun ref(id: MediaId): MediaRef = refOf(id)
-
-    override fun refOrNull(id: MediaId): MediaRef? = try {
-      refOf(id)
-    } catch (e: NoSuchElementException) {
-      null
+    override fun ref(id: MediaId): MediaRef {
+      if (!authorizes(id)) throw NoSuchElementException("Media fuori dalla vista")
+      return refOf(id)
     }
   }
 
@@ -729,15 +825,22 @@ class MediaGridState(
   /** Seleziona o deseleziona una sezione intera (l'azione "Seleziona"/"Deseleziona" dell'intestazione). */
   internal fun toggleSection(first: Int, count: Int) {
     if (count <= 0) return
-    val ids = (first until first + count).mapNotNullTo(LinkedHashSet()) { idAt(it) }
-    if (sectionFullySelected(first, count)) selection.retain { it !in ids } else selection.selectAll(ids)
+    val ids = (first until first + count).mapNotNullTo(LinkedHashSet()) { positionIds.idAt(it) }
+    if (ids.isEmpty()) return
+    val selected = selection.selected.value
+    if (ids.all { it in selected }) selection.retain { it !in ids && authorizes(it) } else selection.selectAll(ids)
   }
 
   internal fun sectionFullySelected(first: Int, count: Int): Boolean {
     val selected = selection.selected.value
-    if (selected.size < count) return false
-    for (p in first until first + count) if (idAt(p)?.let { it in selected } != true) return false
-    return true
+    if (selected.isEmpty || (interaction.excluded == null && selected.size < count)) return false
+    var any = false
+    for (p in first until first + count) {
+      val id = positionIds.idAt(p) ?: continue
+      if (id !in selected) return false
+      any = true
+    }
+    return any
   }
 
   internal fun updateVisibleIds(ids: List<MediaId>) {
@@ -767,10 +870,18 @@ class MediaGridState(
     val l = layout ?: return
     if (l.rowCount == 0 || viewport.height <= 0) return
     firstWindowSent = true
-    val plan = GridThumbWindow(this).plan(GridThumbWindow.rows(this, l, shownView, 1))
+    // Wave B (B8): niente richieste per le celle escluse (la vista disegnata in ritardo su quella autorizzata).
+    val rows = GridThumbWindow.rows(this, l, shownView, 1)
+    publishWindow(rows, GridThumbWindow(this).plan(rows))
+  }
+
+  /** La conflazione lascia terminare il piano corrente. Solo la vista che l'ha prodotto può ancora consegnarlo. */
+  internal fun publishWindow(rows: ThumbWindowRows, plan: ThumbWindowPlan) {
+    if (rows.authorized !== authorizedView || rows.excluded !== interaction.excluded) return
+    if (rows.view !== shownView || rows.layout !== layout) return
     loader.window(plan.visible, plan.ahead)
     updateVisibleIds(plan.visibleIds)
-    updateVisibleThumbs(plan.visible.map { it.key })
+    if (watchingUseful) updateVisibleThumbs(plan.visible.map { it.key })
   }
 
   /** Le chiavi delle miniature in vista (dalla finestra del caricatore): servono al segno del primo disegno utile. */
@@ -795,6 +906,9 @@ class MediaGridState(
   }
 
   internal companion object {
+    // ViewerAnchor richiede una chiave non nulla. Questa non viene mai richiesta al caricatore né associata a una foto.
+    private val UnavailableThumb = ThumbKey(MediaId("00000000-0000-0000-0000-000000000000"), Long.MIN_VALUE, ThumbBucket.L)
+
     /** La chiave di versione quando chi usa la griglia non ne fornisce una (la miniatura non cambia mai chiave). */
     const val DefaultVersionKey: Long = 1L
 
@@ -806,8 +920,15 @@ class MediaGridState(
     /** Un filo di tolleranza sul confronto delle misure delle celle (arrotondamenti dei pixel). */
     private const val LevelTolerance = 0.0005f
     private const val Half = 0.5f
-    private const val NoId: String = "00000000-0000-0000-0000-000000000000"
   }
+}
+
+/**
+ * Wave B (B8) · Il predicato dell'esclusione ([MediaGridState.syncExclusion]): escluso ogni media che la vista autorizzata [authorized] non
+ * contiene. Non legge stati (la vista e' immutabile): sicuro anche dal piano della finestra delle miniature, fuori dal thread principale.
+ */
+private class RevokedCells(val authorized: TimelineView) : (Any) -> Boolean {
+  override fun invoke(key: Any): Boolean = key is MediaId && authorized.viewIndexOf(key) < 0
 }
 
 private fun defaultVersionKeyAt(snapshot: TimelineSnapshot, index: Int): Long =

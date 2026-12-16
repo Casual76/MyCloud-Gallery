@@ -47,9 +47,25 @@ class PreparedEditTarget(
   val preferPng: Boolean,
   /** File temporaneo privato creato per la sessione (es. copia scaricata dal NAS) da rimuovere alla chiusura. */
   val tempFileToDelete: File? = null,
+  /** Sessione di apertura e visibilita' viva. Senza autorizzazione esplicita non si pubblica. */
+  private val publicationAllowed: () -> Boolean = { false },
 ) {
   @Volatile
   private var cleaned = false
+
+  @Volatile
+  private var revoked = false
+
+  fun revokePublication() {
+    revoked = true
+  }
+
+  /** La revoca esplicita riguarda l'export in corso. Ogni altro «Fine» riapre tutti i controlli in :app. */
+  fun finishPublication() {
+    revoked = false
+  }
+
+  fun canPublish(): Boolean = runCatching(publicationAllowed).getOrDefault(false) && !cleaned && !revoked
 
   fun cleanup() {
     if (cleaned) return
@@ -73,6 +89,9 @@ sealed interface PrepareEditResult {
 @Immutable
 sealed interface SaveEditResult {
   data class Saved(val versionId: VersionId) : SaveEditResult
+
+  /** La foto resta disponibile, ma questo tentativo e' stato ritirato. Tenere l'editor aperto. */
+  data object Withdrawn : SaveEditResult
 
   data object Failed : SaveEditResult
 }
@@ -111,4 +130,10 @@ interface ViewerEditorPort {
     widthPx: Int,
     heightPx: Int,
   ): SaveEditResult
+
+  /**
+   * R38 · P-32 · «Modifica con Aria» nella scheda «Seleziona» dell'editor completo (P-34), o null: nessun tasto. Di serie null (le porte di
+   * prova e quelle senza Aria non cambiano). `:app` lo lega a PampAI (`assist_image_edit`), mai per un media nascosto.
+   */
+  fun aiEdit(): ViewerAiEditPort? = null
 }

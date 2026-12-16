@@ -111,6 +111,8 @@ internal class PhotoPreparer(
         if (large) gate.large.release()
       }
     }
+    // Wave B (B4): chi vieta il disco (la lettura al volo dei Nascosti) non ottiene un temporaneo: TOO_LARGE subito, zero file creati.
+    if (!spec.allowDiskSpill) throw abort(PrepFailCode.TOO_LARGE)
     // Oltre 64 MiB: un temporaneo, con l'hash calcolato durante la copia (DNG, 200 MP, panorami).
     if (spill.usableBytes() < size + MIN_FREE_MARGIN_BYTES) throw abort(PrepFailCode.INTERRUPTED, retryable = true)
     val file = try {

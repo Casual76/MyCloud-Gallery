@@ -10,6 +10,9 @@
   <string name="about_section_app">L’app</string>
   <string name="about_app_name">MyCloud Gallery</string>
   <string name="about_app_detail">Le foto e i video della famiglia, sul telefono e sul NAS di casa.</string>
+  <!-- Wave B (R38): «Segnala un problema» da Informazioni. Il flusso di engine-feedback vive nella Diagnostica (D-R35-5): la riga la apre. -->
+  <string name="about_report_row">Segnala un problema</string>
+  <string name="about_report_row_detail">Uno screenshot e due righe: si preparano nella Diagnostica e arrivano allo sviluppatore</string>
   <string name="about_app_version">Versione %1$s</string>
   <!-- Adozione del Fluid Engine 3.0 (03/11): l'app e' GPL-3.0 (l'engine porta codice GPL-3.0 di LibrePods). Le "informazioni legali" che la GPL chiede a
        un'interfaccia: la licenza, che si puo' ridistribuire alle sue condizioni, che non c'e' garanzia e dove si legge il testo. -->

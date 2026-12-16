@@ -43,8 +43,14 @@ class RoomBackupStore(private val database: GalleryDatabase, private val clock: 
   private val dao get() = database.backupDiaryDao()
 
   override suspend fun create(items: List<NewBackupItem>): List<BackupItem> = database.transaction {
-    items.map { new ->
+    // Il ritiro puo' precedere il diario anche dopo la lettura del piano. Si verificano
+    // le versioni per pagina nella stessa transazione degli inserimenti.
+    val copies = items.filter { it.kind == UploadKind.NEW_COPY }.map { it.versionId.value }
+    val owners = copies.chunked(BackupQueries.MAX_IDS).flatMap { database.versionDao().owners(it) }
+      .associate { it.versionId to it.mediaId }
+    items.mapNotNull { new ->
       require(!new.kind.phase5B) { "Un elemento della 5B (${new.kind.code}) non si crea nella 5A." }
+      if (new.kind == UploadKind.NEW_COPY && owners[new.versionId.value] != new.mediaId.value) return@mapNotNull null
       dao.openForVersion(new.versionId.value).map { it.toItem() }.firstOrNull { it.kind == new.kind } ?: run {
         val entity = new.toEntity(clock.nasNowMs() ?: 0L)
         val id = dao.insert(entity)

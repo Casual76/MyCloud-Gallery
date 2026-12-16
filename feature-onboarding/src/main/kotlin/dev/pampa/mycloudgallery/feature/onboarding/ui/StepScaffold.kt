@@ -32,7 +32,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
@@ -73,25 +72,28 @@ internal data class StepChrome(
   val onDismissWarning: (OnboardingWarning) -> Unit = {},
 )
 
-/** Il fondale di ogni passo: un tono e un motivo, scelti dal tema del passo (sempre dalla palette). */
+/**
+ * Il fondale di ogni passo: un tono dell'anello, scelto dal tema del passo (sempre dalla palette). Wave B (R38): niente piu' motivo
+ * decorativo (deprecato dalla 4.0 R5 C9 e ignorato dall'engine): due passi vicini si distinguono dal tono.
+ */
 internal fun stepAmbient(step: OnboardingStep?, urgent: Boolean = false): FluidAmbient {
-  val (tone, motif) = when (step) {
-    null, OnboardingStep.WELCOME -> FluidHeroTone.Primary to FluidHeroMotif.Glow
-    OnboardingStep.NAS_ADDRESS -> FluidHeroTone.PrimaryToSecondary to FluidHeroMotif.Ripples
-    OnboardingStep.ACCOUNT -> FluidHeroTone.Primary to FluidHeroMotif.Dots
-    OnboardingStep.AREAS -> FluidHeroTone.Secondary to FluidHeroMotif.Cards
-    OnboardingStep.FOLDERS -> FluidHeroTone.SecondaryToTertiary to FluidHeroMotif.Bars
-    OnboardingStep.BACKUP_SOURCES -> FluidHeroTone.Secondary to FluidHeroMotif.Ticks
-    OnboardingStep.ROLES -> FluidHeroTone.TertiaryToPrimary to FluidHeroMotif.Figures
-    OnboardingStep.PRESET -> FluidHeroTone.PrimaryToSecondary to FluidHeroMotif.Bars
-    OnboardingStep.PERMISSIONS -> FluidHeroTone.Secondary to FluidHeroMotif.Dots
-    OnboardingStep.BATTERY -> FluidHeroTone.Tertiary to FluidHeroMotif.Ticks
-    OnboardingStep.VPN -> FluidHeroTone.SecondaryToTertiary to FluidHeroMotif.Ripples
-    OnboardingStep.FAMILY_KEY -> FluidHeroTone.Tertiary to FluidHeroMotif.Glow
-    OnboardingStep.SECURITY_NOTICE -> FluidHeroTone.Alert to FluidHeroMotif.Glow
-    OnboardingStep.SUMMARY -> FluidHeroTone.Primary to FluidHeroMotif.Glow
+  val tone = when (step) {
+    null, OnboardingStep.WELCOME -> FluidHeroTone.Primary
+    OnboardingStep.NAS_ADDRESS -> FluidHeroTone.PrimaryToSecondary
+    OnboardingStep.ACCOUNT -> FluidHeroTone.Primary
+    OnboardingStep.AREAS -> FluidHeroTone.Secondary
+    OnboardingStep.FOLDERS -> FluidHeroTone.SecondaryToTertiary
+    OnboardingStep.BACKUP_SOURCES -> FluidHeroTone.Secondary
+    OnboardingStep.ROLES -> FluidHeroTone.TertiaryToPrimary
+    OnboardingStep.PRESET -> FluidHeroTone.PrimaryToSecondary
+    OnboardingStep.PERMISSIONS -> FluidHeroTone.Secondary
+    OnboardingStep.BATTERY -> FluidHeroTone.Tertiary
+    OnboardingStep.VPN -> FluidHeroTone.SecondaryToTertiary
+    OnboardingStep.FAMILY_KEY -> FluidHeroTone.Tertiary
+    OnboardingStep.SECURITY_NOTICE -> FluidHeroTone.Alert
+    OnboardingStep.SUMMARY -> FluidHeroTone.Primary
   }
-  return FluidAmbient(tone = tone, motif = motif, intensity = AmbientIntensity, urgent = urgent)
+  return FluidAmbient(tone = tone, intensity = AmbientIntensity, urgent = urgent)
 }
 
 /**

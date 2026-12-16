@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,6 +74,7 @@ import dev.antigravity.fluidengine.media.FluidDeliveryThumbnailState
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
@@ -863,57 +863,57 @@ private fun PickerPreviewDialog(
   GalleryDialog(onDismissRequest = onDismiss) {
     val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
     SideEffect { if (dialogWindow != null) OverlayShield.protect(dialogWindow) }
-    Surface(
-      shape = ContinuousCornerShape(FluidRadius.Card),
-      color = MaterialTheme.colorScheme.surfaceContainerHigh,
-      modifier = Modifier.fillMaxWidth().widthIn(max = PickerDimens.MessageMaxWidth),
+    // Wave B (R38): il riquadro e' una card dell'engine in evidenza (angoli continui, superficie alta), non piu' una Surface di M3. Sta in una
+    // finestra di dialogo a se', quindi senza fondale da attraversare: resta opaca, come deve (l'anteprima non si legge attraverso il vetro).
+    // Senza `animateContent`: la finestra prende la misura del riquadro, e un riquadro che anima la sua misura dentro una finestra che lo insegue
+    // (col quadrato a tutta larghezza dell'anteprima) non si ferma mai. La Surface di prima non animava.
+    FluidCard(
+      modifier = Modifier.widthIn(max = PickerDimens.MessageMaxWidth),
+      highlighted = true,
+      animateContent = false,
+      animatePress = false,
     ) {
-      Column(
-        modifier = Modifier.padding(PickerDimens.BarPadding),
-        verticalArrangement = Arrangement.spacedBy(PickerDimens.BarGap),
+      Text(
+        text = stringResource(R.string.integrations_picker_preview_title),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.semantics { heading() },
+      )
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = PickerDimens.PreviewMaxHeight)
+          .aspectRatio(1f)
+          .clip(ContinuousCornerShape(FluidRadius.Small))
+          .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
       ) {
-        Text(
-          text = stringResource(R.string.integrations_picker_preview_title),
-          style = MaterialTheme.typography.titleMedium,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.semantics { heading() },
+        shown?.let { Image(bitmap = it, contentDescription = subtitle, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+      }
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(PickerDimens.BarGap, Alignment.End),
+      ) {
+        FluidButton(
+          text = stringResource(R.string.integrations_picker_preview_close),
+          onClick = onDismiss,
+          style = FluidButtonStyle.Tinted,
+          size = FluidButtonSize.Large,
         )
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = PickerDimens.PreviewMaxHeight)
-            .aspectRatio(1f)
-            .clip(ContinuousCornerShape(FluidRadius.Small))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-          contentAlignment = Alignment.Center,
-        ) {
-          shown?.let { Image(bitmap = it, contentDescription = subtitle, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        }
-        Text(
-          text = subtitle,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        FluidButton(
+          text = stringResource(if (selected) R.string.integrations_picker_preview_deselect else R.string.integrations_picker_preview_select),
+          onClick = {
+            onToggle()
+            onDismiss()
+          },
+          style = FluidButtonStyle.Filled,
+          size = FluidButtonSize.Large,
         )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(PickerDimens.BarGap, Alignment.End),
-        ) {
-          FluidButton(
-            text = stringResource(R.string.integrations_picker_preview_close),
-            onClick = onDismiss,
-            style = FluidButtonStyle.Tinted,
-            size = FluidButtonSize.Large,
-          )
-          FluidButton(
-            text = stringResource(if (selected) R.string.integrations_picker_preview_deselect else R.string.integrations_picker_preview_select),
-            onClick = {
-              onToggle()
-              onDismiss()
-            },
-            style = FluidButtonStyle.Filled,
-            size = FluidButtonSize.Large,
-          )
-        }
       }
     }
   }

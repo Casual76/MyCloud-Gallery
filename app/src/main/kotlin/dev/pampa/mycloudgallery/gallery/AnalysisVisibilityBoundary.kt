@@ -2,8 +2,17 @@ package dev.pampa.mycloudgallery.gallery
 
 import dev.pampa.mycloudgallery.ai.VisibilitySignal
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
+import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
 import dev.pampa.mycloudgallery.core.mediastore.contract.RereadLedger
 import java.util.concurrent.CopyOnWriteArrayList
+
+/** La selezione Android vale anche quando l'istantanea completa e' oscurata. Nel dubbio
+ * (selezione non ancora caricata, uno dei due lettori senza permesso) non si pubblica. */
+internal fun allowsLocalPublication(
+  id: MediaId, access: MediaAccess, syncAccess: MediaAccess, chosen: Set<MediaId>?,
+): Boolean = access != MediaAccess.NONE && syncAccess != MediaAccess.NONE &&
+  (chosen?.contains(id) ?: (access == MediaAccess.FULL && syncAccess == MediaAccess.FULL))
 
 /**
  * Confine sincrono: nessuna derivazione Flow fra il proprietario e il nastro. Decide solo **quando il nastro puo' risolvere le anteprime**
@@ -22,7 +31,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Se la rilettura fallisce o viene interrotta, o l'accesso non e' completo, nessuno dichiara niente e il nastro resta neutro fino alla prossima rilettura
  * riuscita (lato sicuro). I richiami sono leggeri: letture di variabile e qualche campo, nessun I/O, nessuna attesa.
  */
-class AnalysisVisibilityBoundary(private val authorized: () -> Boolean, private val snapshot: () -> TimelineSnapshot?) : VisibilitySignal, RereadLedger {
+class AnalysisVisibilityBoundary(
+  private val authorized: () -> Boolean,
+  private val snapshot: () -> TimelineSnapshot?,
+  /** Autorizzazione del singolo media, anche nella selezione parziale di Android. */
+  private val publicationAccess: (MediaId) -> Boolean = { false },
+) : VisibilitySignal, RereadLedger {
 
   /** Dopo un avviso di Android: [Open] = niente da aspettare, [Waiting] = aspetta un giro che copra l'avviso [Waiting.order], [Settling] = il giro e' finito, aspetta l'istantanea. */
   private sealed interface Gate {
@@ -46,6 +60,34 @@ class AnalysisVisibilityBoundary(private val authorized: () -> Boolean, private 
   override fun register(onChange: () -> Unit): AutoCloseable {
     listeners += onChange
     return AutoCloseable { listeners -= onChange }
+  }
+
+  // Una prenotazione per media. Il lucchetto protegge solo l'ingresso e il ritiro:
+  // una scansione bloccante del MediaProvider non puo' mettere in coda «Nascondi».
+  private val publishing = HashSet<MediaId>()
+  private var withdrawal = 0L
+
+  private class Change(@Volatile var ids: Set<MediaId>?)
+  private val changes = CopyOnWriteArrayList<Change>()
+
+  // Una bozza privata si ritira per il media e i compagni del suo gruppo. Una
+  // transizione senza un insieme attendibile chiude per tutti.
+  internal fun canKeepDraft(id: MediaId): Boolean =
+    !retired && changes.none { it.ids?.contains(id) != false } && runCatching { publicationAccess(id) }.getOrDefault(false)
+
+  internal fun canPublish(id: MediaId): Boolean = transitions == 0 && canKeepDraft(id)
+
+  internal fun publish(id: MediaId, update: () -> Boolean): Boolean {
+    val ticket = synchronized(lock) {
+      if (retired || transitions > 0 || !publishing.add(id)) return false
+      withdrawal
+    }
+    try {
+      if (!canPublish(id) || !update() || !canPublish(id)) return false
+      return synchronized(lock) { ticket == withdrawal && !retired && transitions == 0 }
+    } finally {
+      synchronized(lock) { publishing.remove(id) }
+    }
   }
 
   override fun canResolve(): Boolean {
@@ -88,13 +130,32 @@ class AnalysisVisibilityBoundary(private val authorized: () -> Boolean, private 
    * Una transizione che toglie foto alla Libreria («Nascondi» o «Mostra»): il nastro chiude **prima** di [block] (la foto esce dalla Libreria dentro il blocco,
    * un po' prima della scrittura) e riapre quando [block] e' finito, comunque finisca. La fine ricalcola: il filtro finale dei Nascosti toglie la foto.
    */
-  suspend fun <T> transition(block: suspend () -> T): T {
-    synchronized(lock) { transitions += 1 }
-    changed()
+  suspend fun <T> transition(block: suspend () -> T): T = transitionFor(null) { block() }
+
+  internal suspend fun <T> transitionFor(
+    ids: Set<MediaId>?,
+    block: suspend (include: (Set<MediaId>?) -> Unit) -> T,
+  ): T {
+    val change = Change(ids?.toSet())
+    synchronized(lock) {
+      changes += change
+      // Il catalogo espande i gruppi dentro la transizione. Nel dubbio si ritirano
+      // anche le copie dei possibili compagni. Un update in volo verra' compensato.
+      withdrawal++
+      transitions += 1
+    }
     try {
-      return block()
+      changed()
+      return block { group ->
+        val before = change.ids
+        if (before != null && (group == null || !before.containsAll(group))) {
+          change.ids = group?.let { before + it }
+          changed()
+        }
+      }
     } finally {
       val last = synchronized(lock) {
+        changes -= change
         transitions -= 1
         transitions == 0
       }
@@ -103,7 +164,10 @@ class AnalysisVisibilityBoundary(private val authorized: () -> Boolean, private 
   }
 
   fun retire() {
-    retired = true
+    synchronized(lock) {
+      retired = true
+      withdrawal++
+    }
     changed()
   }
 }

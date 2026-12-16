@@ -1,7 +1,7 @@
 package dev.pampa.mycloudgallery.feature.integrations.quick
 
 import android.content.Context
-import dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy
+import dev.pampa.mycloudgallery.core.mediastore.contract.CopyPublication
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaWriter
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneSaveSource
 import dev.pampa.mycloudgallery.core.mediastore.contract.SaveRequest
@@ -37,9 +37,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 //  - **E-X1**: il NAS si prova prima (entro pochi secondi), e ogni lettura ha la sua scadenza;
 //  - tetti: al piu' [ShareLimits.MAX_ITEMS] media per volta; nessun log (solo numeri nel [LocalSaveReport]).
 
-/** Collega la copia in attesa al media del catalogo (`:app`: `MediaCatalog.attachCopy` con l'impronta). Se lancia, la copia non diventa visibile. */
+/** Acquisisce la sessione per il media in coda e protegge anche l'update del MediaStore. */
 fun interface LocalCopyLinker {
-  suspend fun link(id: MediaId, ref: MediaRef.Nas, copy: PendingCopy)
+  fun publication(id: MediaId, ref: MediaRef.Nas): CopyPublication
 }
 
 /** Quali di [ids] hanno gia' una copia sul telefono secondo il catalogo (`:app`: `MediaCatalog.phoneRefs`). */
@@ -122,6 +122,8 @@ class LocalAvailabilitySaver(
     }
     if (todo.isEmpty()) return LocalSaveReport(alreadyOnPhone = already, unavailable = unavailable)
 
+    val publications = todo.map { (id, ref) -> linker.publication(id, ref) }
+
     // 3. Il NAS risponde? (E-X1) Detto prima di scrivere qualunque cosa.
     val reach = try {
       withTimeoutOrNull(probeDeadlineMs) { library.nasReach() }
@@ -151,7 +153,7 @@ class LocalAvailabilitySaver(
         unavailable++
         continue
       }
-      when (val result = saveOne(id, ref, info.displayName, info.mime) { done, total -> onProgress(LocalSaveProgress(index, todo.size, done, total)) }) {
+      when (val result = saveOne(id, ref, info.displayName, info.mime, publications[index]) { done, total -> onProgress(LocalSaveProgress(index, todo.size, done, total)) }) {
         is SaveResult.Saved -> {
           saved++
           savedHere += id
@@ -171,7 +173,7 @@ class LocalAvailabilitySaver(
   /** Dimentica i salvati da qui (azzeramento dell'app). */
   fun reset() = savedHere.clear()
 
-  private suspend fun saveOne(id: MediaId, ref: MediaRef.Nas, name: String, mime: String, onBytes: (Long, Long) -> Unit): SaveResult {
+  private suspend fun saveOne(id: MediaId, ref: MediaRef.Nas, name: String, mime: String, publication: CopyPublication, onBytes: (Long, Long) -> Unit): SaveResult {
     val reader = try {
       library.openNas(ref)
     } catch (e: CancellationException) {
@@ -180,7 +182,12 @@ class LocalAvailabilitySaver(
       null
     } ?: return SaveResult.Failed(SOURCE_FAILED)
     try {
-      val request = SaveRequest(LibraryMediaDocuments.safeName(name, FALLBACK_NAME), LibraryMediaDocuments.safeMime(mime), reader.size.coerceAtLeast(0L))
+      var refusedLate = false
+      val request = SaveRequest(
+        LibraryMediaDocuments.safeName(name, FALLBACK_NAME), LibraryMediaDocuments.safeMime(mime), reader.size.coerceAtLeast(0L),
+      ) { copy, commit ->
+        publication(copy, commit).also { accepted -> refusedLate = !accepted }
+      }
       val total = reader.size
       val source = PhoneSaveSource { sink ->
         val buffer = ByteArray(CHUNK)
@@ -194,21 +201,19 @@ class LocalAvailabilitySaver(
           at += n
         }
       }
-      var refusedLate = false
       val result = try {
         writer.saveToPictures(
           request = request,
           source = source,
           expectedSha256 = null,
           progress = { done -> onBytes(done, total) },
-          beforePublish = { copy ->
+          beforePublish = {
             // L'ultimo controllo, con la copia ancora invisibile: un blocco o un "Nascondi" arrivati durante lo scaricamento la buttano (il writer toglie la riga
             // in attesa: niente diventa visibile).
             if (gate() != EntryDecision.ALLOWED || query.view.viewIndexOf(id) < 0 || query.hiddenAmong(listOf(id)).isNotEmpty()) {
               refusedLate = true
               throw LateRefusal()
             }
-            linker.link(id, ref, copy)
           },
         )
       } catch (e: CancellationException) {

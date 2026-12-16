@@ -1,5 +1,6 @@
 package dev.pampa.mycloudgallery.core.mediastore.testing
 
+import dev.pampa.mycloudgallery.core.mediastore.contract.PhonePublication
 import dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaWriter
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneSaveSource
@@ -57,10 +58,19 @@ class FakePhoneMediaWriter(
       return SaveResult.Failed("HASH_MISMATCH")
     }
     val copy = PendingCopy(Location.Phone("external_primary", relativePath, name, mediaStoreId = nextId++), sha, out.size().toLong())
-    beforePublish(copy)
-    visible[name] = out.toByteArray()
-    pendingLeft--
-    return SaveResult.Saved(copy)
+    return try {
+      beforePublish(copy)
+      val publication = PhonePublication({ true }, { true })
+      val published = request.publish(copy, publication) && publication.visible
+      if (published) {
+        visible[name] = out.toByteArray()
+        SaveResult.Saved(copy)
+      } else {
+        SaveResult.Failed("MEDIASTORE_ERROR")
+      }
+    } finally {
+      pendingLeft--
+    }
   }
 
   private fun freeName(wanted: String): String {

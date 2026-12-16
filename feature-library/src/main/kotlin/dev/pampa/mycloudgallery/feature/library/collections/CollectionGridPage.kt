@@ -60,6 +60,7 @@ import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopEdgeScrim
 import dev.pampa.mycloudgallery.feature.library.grid.gridTopChromeHeight
 import dev.pampa.mycloudgallery.feature.library.grid.MediaGrid
+import dev.pampa.mycloudgallery.feature.library.grid.MediaGridState
 import dev.pampa.mycloudgallery.feature.library.grid.ProvideGridGlass
 import dev.pampa.mycloudgallery.feature.library.grid.rememberMediaGridSection
 import dev.pampa.mycloudgallery.feature.library.library.SelectionKeeper
@@ -81,6 +82,12 @@ internal class SelectionAction(
   @StringRes val labelRes: Int,
   val run: (Set<MediaId>) -> Unit,
 )
+
+/** La sorgente può aver già pubblicato la revoca prima della ricomposizione e del SideEffect della griglia. */
+private fun MediaGridState.collectionIds(view: TimelineView, ids: Set<MediaId>): Set<MediaId> {
+  val allowed = authorizedIds(ids)
+  return if (view === authorizedView) allowed else allowed.filterTo(LinkedHashSet()) { view.viewIndexOf(it) >= 0 }
+}
 
 /**
  * La pagina di una griglia di raccolta: **lo stesso `MediaGrid`, lo stesso viewer e la stessa chrome** della Libreria
@@ -236,7 +243,12 @@ internal fun CollectionGridPage(
         )
       }
 
-      val specs = if (selecting && !selected.isEmpty) actionsFor(view, selected.ids) else emptyList()
+      val selection = if (selecting && !selected.isEmpty) {
+        remember(grid, selected, view, grid.authorizedView) { grid.collectionIds(view, selected.ids) }
+      } else {
+        emptySet()
+      }
+      val specs = if (selection.isNotEmpty()) actionsFor(view, selection) else emptyList()
       // Mentre la barra sfuma via restano le azioni di prima: una capsula che si svuota uscendo sarebbe un salto.
       val shown = remember { mutableStateOf(specs) }
       if (specs.isNotEmpty()) shown.value = specs
@@ -250,8 +262,10 @@ internal fun CollectionGridPage(
           GalleryBarAction(
             icon = spec.icon,
             contentDescription = stringResource(spec.labelRes),
-            onClick = {
-              spec.run(selected.ids)
+            onClick = command@{
+              val ids = grid.collectionIds(items.view.value, grid.selection.selected.value.ids)
+              if (ids.isEmpty()) return@command
+              spec.run(ids)
               // Nel selettore la scelta la chiude chi l'ha aperto (oltre il massimo la selezione resta, con l'avviso).
               if (!pickMode) grid.stopSelecting()
             },

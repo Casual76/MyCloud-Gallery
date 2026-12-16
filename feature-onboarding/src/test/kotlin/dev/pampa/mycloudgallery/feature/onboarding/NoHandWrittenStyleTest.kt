@@ -105,4 +105,12 @@ class NoHandWrittenStyleTest {
     val found = violations(Regex("""\bimport androidx\.compose\.material\.icons\b|(?<![A-Za-z])Icons\.(Rounded|Filled|Outlined|Sharp|TwoTone|AutoMirrored|Default)\b"""))
     assertWithMessage("Icone Material nel codice di produzione (usa FluidIcons):\n" + found.joinToString("\n")).that(found).isEmpty()
   }
+
+  @Test
+  fun nessunMotivoDellEroeDeprecato_SoloFluidAmbientConIlTono() {
+    // Wave B (R38): `FluidHeroMotif` e' deprecato dal 4.0 R5 C9 e ignorato da FluidHero, FluidHeroBand e FluidAmbient: il fondale si sceglie col tono
+    // (`FluidAmbient(tone = ...)`). Un motivo passato a mano non disegna niente e torna a far credere che lo faccia.
+    val found = violations(Regex("""\bFluidHeroMotif\b|\bmotif\s*=|\bshowMotif\s*="""))
+    assertWithMessage("Motivi dell'eroe deprecati (usa FluidAmbient(tone = ...)):\n" + found.joinToString("\n")).that(found).isEmpty()
+  }
 }

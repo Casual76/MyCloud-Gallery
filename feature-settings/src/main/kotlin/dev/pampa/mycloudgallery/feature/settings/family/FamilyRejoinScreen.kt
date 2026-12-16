@@ -13,7 +13,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
@@ -119,12 +118,11 @@ internal fun FamilyRejoinScreen(
   FluidScreen(
     title = stringResource(R.string.rejoin_title),
     onBack = onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Tertiary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Tertiary),
   ) {
     item {
       FluidHero(
         tone = FluidHeroTone.TertiaryToPrimary,
-        motif = FluidHeroMotif.Cards,
         eyebrow = stringResource(R.string.rejoin_eyebrow),
         value = stringResource(R.string.rejoin_value),
         title = stringResource(R.string.rejoin_hero_title),

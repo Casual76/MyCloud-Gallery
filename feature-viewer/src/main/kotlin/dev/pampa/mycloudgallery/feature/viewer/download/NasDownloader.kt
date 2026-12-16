@@ -7,7 +7,7 @@ import dev.pampa.mycloudgallery.core.imaging.viewer.MobileDataConsent
 import dev.pampa.mycloudgallery.core.imaging.viewer.NasLink
 import dev.pampa.mycloudgallery.core.imaging.viewer.NasMediaLocator
 import dev.pampa.mycloudgallery.core.imaging.viewer.blockedReason
-import dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy
+import dev.pampa.mycloudgallery.core.mediastore.contract.CopyPublication
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaWriter
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneSaveSource
 import dev.pampa.mycloudgallery.core.mediastore.contract.SaveRequest
@@ -31,14 +31,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-/**
- * Il collegamento al catalogo della copia scritta sul telefono (D20): `attachCopy` con la posizione e l'impronta, **prima**
- * che il file diventi visibile. :app (P11) lo realizza leggendo da [ref.locationId] il media e la versione della posizione
- * del NAS e chiamando `MediaCatalog.attachCopy(mediaId, versionId, copy.location, FileStamp(copy.size, ...), null)`. Se lancia,
- * il file non si pubblica ([PhoneMediaWriter]): visibile implica collegato.
- */
+/** Cattura la sessione alla messa in coda. Il collegamento, i controlli sulla pubblicazione
+ * e il ritiro della riga fanno parte della stessa operazione. */
 fun interface CopyLinker {
-  suspend fun link(ref: MediaRef.Nas, copy: PendingCopy)
+  fun publication(ref: MediaRef.Nas): CopyPublication
 }
 
 /**
@@ -83,9 +79,10 @@ class NasDownloader(
     synchronized(jobs) {
       if (jobs[ref.locationId]?.isActive == true) return
       set(ref.locationId, DownloadState.Queued)
+      val publication = linker.publication(ref)
       val job = scope.launch(start = CoroutineStart.LAZY) {
         try {
-          queue.withPermit { run(ref) }
+          queue.withPermit { run(ref, publication) }
         } catch (e: CancellationException) {
           set(ref.locationId, DownloadState.Cancelled)
           throw e
@@ -118,10 +115,10 @@ class NasDownloader(
     mutableStates.update { it + (locationId to state) }
   }
 
-  private suspend fun run(ref: MediaRef.Nas) {
+  private suspend fun run(ref: MediaRef.Nas, publication: CopyPublication) {
     set(ref.locationId, DownloadState.Running(null))
     val outcome = try {
-      save(ref)
+      save(ref, publication)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -131,7 +128,7 @@ class NasDownloader(
     set(ref.locationId, outcome)
   }
 
-  private suspend fun save(ref: MediaRef.Nas): DownloadState {
+  private suspend fun save(ref: MediaRef.Nas, publication: CopyPublication): DownloadState {
     val location = locator.locate(ref) ?: return DownloadState.Failed(DownloadFailure.NOT_FOUND)
     // D-15: prima il percorso (senza VPN fuori casa i dati mobili non servono a niente), poi i dati mobili senza conferma.
     when (link.blockedReason(consent.isConfirmed(ref.locationId))) {
@@ -148,7 +145,7 @@ class NasDownloader(
     try {
       val name = location.fileName
       val mime = ref.mime ?: mimeOfName(name) ?: "application/octet-stream"
-      val request = SaveRequest(name, mime, file.size)
+      val request = SaveRequest(name, mime, file.size, publish = publication)
       var nasError: NasError? = null
       val total = file.size.coerceAtLeast(1L)
       var lastPercent = -1
@@ -172,7 +169,6 @@ class NasDownloader(
             set(ref.locationId, DownloadState.Running((bytes.toFloat() / total).coerceIn(0f, 1f)))
           }
         },
-        beforePublish = { copy -> linker.link(ref, copy) },
       )
       return when (result) {
         is SaveResult.Saved -> DownloadState.Done(result.copy.location.displayName)

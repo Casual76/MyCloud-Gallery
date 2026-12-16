@@ -212,11 +212,23 @@
         android:exported="true">
       <meta-data
           android:name="dev.antigravity.fluidengine.ai.TOOL_HOST"
-          android:value="true" />
+          android:value="1" />
       <intent-filter>
         <action android:name="dev.antigravity.fluidengine.search.SEARCH" />
       </intent-filter>
     </provider>
+
+    <!--
+        Wave B (R38, MG-01 ScopeFile + P-32 assist_image_edit): provider dei file usa-e-getta di `engine-ai-bridge` per allegare la foto
+        aperta a «Chiedi ad Aria» e inviare foto+maschera a «Modifica con Aria». NON esportato, `grantUriPermissions="true"`, gettoni in
+        sola lettura legati all'UID di PampAI (stessa firma) su una pipe affidabile una-tantum; byte solo in RAM, JPEG ricodificato senza
+        EXIF, fail-closed su Nascosti e blocco app (docs/sicurezza.md 4-bis).
+    -->
+    <provider
+        android:name="dev.antigravity.fluidengine.ai.bridge.assist.AiAssistAttachmentProvider"
+        android:authorities="${applicationId}.ai.attach"
+        android:exported="false"
+        android:grantUriPermissions="true" />
 
     <!--
         Migrazione R35, Fase 6 (Wave 3, Cantiere 3C; D-R35-4, D-R35-5, D-R35-6). I componenti che arrivano dai moduli dell'engine, senza righe qui (il

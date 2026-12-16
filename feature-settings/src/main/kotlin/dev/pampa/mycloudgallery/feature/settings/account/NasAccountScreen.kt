@@ -15,7 +15,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
@@ -154,7 +153,6 @@ internal fun NasAccountScreen(state: NasAccountUiState, links: NasAccountLinks) 
     onBack = links.onBack,
     ambient = FluidAmbient(
       tone = if (state.blockedBy != null) FluidHeroTone.Alert else FluidHeroTone.Secondary,
-      motif = FluidHeroMotif.Glow,
     ),
   ) {
     if (!state.available || account == null) {

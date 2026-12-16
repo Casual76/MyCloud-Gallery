@@ -2,6 +2,8 @@ package dev.pampa.mycloudgallery.gallery
 
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
+import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
+import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.library.index.TimelineIndexBuilder
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -27,6 +29,34 @@ class AnalysisVisibilityBoundaryTest {
     @Volatile var authorized = true
     val notified = AtomicInteger()
     val boundary = AnalysisVisibilityBoundary({ authorized }, { current }).also { it.register { notified.incrementAndGet() } }
+  }
+
+  @Test
+  fun unPermessoRitiratoOUnaSelezioneNonAncoraLettaNonAutorizzanoLaPubblicazione() {
+    val id = MediaId.random()
+    assertThat(allowsLocalPublication(id, MediaAccess.NONE, MediaAccess.FULL, setOf(id))).isFalse()
+    assertThat(allowsLocalPublication(id, MediaAccess.FULL, MediaAccess.NONE, setOf(id))).isFalse()
+    assertThat(allowsLocalPublication(id, MediaAccess.PARTIAL, MediaAccess.PARTIAL, null)).isFalse()
+    assertThat(allowsLocalPublication(id, MediaAccess.PARTIAL, MediaAccess.PARTIAL, setOf(id))).isTrue()
+  }
+
+  @Test
+  fun pubblicazionePerMedia_unaTransizioneRitiraUpdateGiaPartitoSenzaAspettareIlProvider() = runBlocking<Unit> {
+    val first = MediaId.random()
+    val second = MediaId.random()
+    val boundary = AnalysisVisibilityBoundary({ false }, { null }) { true }
+    val result = boundary.publish(first) {
+      assertThat(boundary.publish(first) { true }).isFalse()
+      assertThat(boundary.publish(second) { true }).isTrue()
+      // La chiamata sincrona a MediaStore e' ancora attiva.
+      runBlocking { boundary.transition { assertThat(boundary.canPublish(first)).isFalse() } }
+      // Il vecchio update e' stato ritirato ma non e' ancora uscito dal provider.
+      assertThat(boundary.publish(first) { true }).isFalse()
+      true
+    }
+    assertThat(result).isFalse()
+    assertThat(boundary.publish(first) { boundary.contentChanged(); true }).isTrue()
+    assertThat(boundary.canResolve()).isFalse()
   }
 
   @Test

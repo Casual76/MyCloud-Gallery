@@ -50,6 +50,7 @@ class LiveTextControllerTest {
     val reader: FakeViewerTextReader? = null,
     val subject: ViewerSubjectPress? = null,
     val kind: MediaKind = MediaKind.PHOTO,
+    val hidden: Boolean = false,
   ) {
     var current: MediaId = a
     val messages = mutableListOf<ViewerMessage>()
@@ -63,6 +64,7 @@ class LiveTextControllerTest {
         kindOf = { kind },
         currentId = { current },
         announce = { messages += it },
+        hidden = { hidden },
       ),
     )
   }
@@ -315,5 +317,39 @@ class LiveTextControllerTest {
     assertThat(rig.controller.hasText(a)).isTrue()
     assertThat(rig.controller.state).isInstanceOf(LiveTextState.Actions::class.java)
     assertThat(reader.reads).isEqualTo(1)
+  }
+
+  // --- Nascosti: lettura solo in memoria (Wave B, WB-2) --------------------------------------------------------------------------
+
+  @Test
+  fun nascosti_senzaLetturaInMemoriaNienteLetturaAlVoloENessunReadNow() = runTest {
+    val reader = FakeViewerTextReader(available = true, result = layout, inMemory = false)
+    val rig = Rig(this, source = FakeViewerTextSource(), reader = reader, hidden = true)
+    rig.controller.bind(a)
+    assertThat(rig.controller.canOpenSheet(a)).isFalse()
+    rig.controller.openSheet(a)
+    runCurrent()
+    press(rig, wordPoint(layout, 0, 0))
+    assertThat(reader.reads).isEqualTo(0)
+    assertThat(reader.memoryReads).isEqualTo(0)
+    assertThat(rig.messages).containsExactly(ViewerMessage.NoText)
+    assertThat(rig.controller.hasText(a)).isFalse()
+  }
+
+  @Test
+  fun nascosti_ilFoglioELaPressioneLeggonoSoloInMemoria() = runTest {
+    val reader = FakeViewerTextReader(available = true, result = layout, inMemory = true)
+    val rig = Rig(this, source = FakeViewerTextSource(), reader = reader, hidden = true)
+    rig.controller.bind(a)
+    assertThat(rig.controller.canOpenSheet(a)).isTrue()
+    rig.controller.openSheet(a)
+    runCurrent()
+    assertThat(rig.controller.state).isInstanceOf(LiveTextState.Sheet::class.java)
+    rig.controller.closeSheet()
+    press(rig, wordPoint(layout, 0, 0))
+    assertThat(rig.controller.state).isInstanceOf(LiveTextState.Actions::class.java)
+    // Una sola lettura, in memoria; mai quella che salva e pubblica.
+    assertThat(reader.memoryReads).isEqualTo(1)
+    assertThat(reader.reads).isEqualTo(0)
   }
 }

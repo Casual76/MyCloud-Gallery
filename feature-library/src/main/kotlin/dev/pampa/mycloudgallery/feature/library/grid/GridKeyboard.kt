@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.feature.library.grid
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,8 +42,7 @@ internal class GridKeyCallbacks(
 internal class GridPointerKeys(private val state: MediaGridState, private val scope: CoroutineScope) {
 
   /** La cella sotto il mouse adesso, o null. */
-  var hovered: MediaId? = null
-    private set
+  val hovered: MediaId? get() = state.hovered
 
   private var lastPosition: Offset? = null
 
@@ -50,7 +50,7 @@ internal class GridPointerKeys(private val state: MediaGridState, private val sc
   fun moveTo(position: Offset) {
     lastPosition = position
     val hit = state.positionAt(position)
-    setHovered(if (hit >= 0) state.idAt(hit) else null)
+    setHovered(if (hit >= 0) state.positionIds.idAt(hit) else null)
   }
 
   /** Il mouse e' uscito dalla griglia. */
@@ -67,7 +67,7 @@ internal class GridPointerKeys(private val state: MediaGridState, private val sc
   private fun setHovered(next: MediaId?) {
     if (next == hovered) return
     val previous = hovered
-    hovered = next
+    state.hovered = next
     val interaction = state.interaction
     // Un dito o un clic veri hanno la precedenza: l'evidenziazione c'e' solo se la cella premuta e' la nostra (o nessuna).
     val busy = interaction.pressedKey != null && interaction.pressedKey != previous
@@ -76,6 +76,7 @@ internal class GridPointerKeys(private val state: MediaGridState, private val sc
       interaction.cancelPress()
     } else {
       scope.launch {
+        if (hovered != next || !state.authorizes(next)) return@launch
         interaction.pressedKey = next
         interaction.pressProgress.snapTo(HoverProgress)
       }
@@ -91,8 +92,12 @@ internal class GridPointerKeys(private val state: MediaGridState, private val sc
   fun onKey(key: GalleryKey, callbacks: GridKeyCallbacks): Boolean = when (key) {
     GalleryKey.OPEN -> {
       val id = hovered ?: state.selection.selected.value.ids.singleOrNull()
-      if (id != null) callbacks.onOpen(id)
-      id != null
+      if (id != null && state.authorizes(id)) {
+        callbacks.onOpen(id)
+        true
+      } else {
+        false
+      }
     }
     GalleryKey.SELECT_ALL -> {
       state.selectAllInView()
@@ -100,11 +105,11 @@ internal class GridPointerKeys(private val state: MediaGridState, private val sc
     }
     GalleryKey.DELETE -> {
       val openSheet = callbacks.onDeleteSheet
-      val selected = state.selection.selected.value.ids
-      val target = hovered
+      if (state.selection.isActive) state.selection.retain(state::authorizes)
+      val target = hovered?.takeIf { state.authorizes(it) }
       when {
         openSheet == null -> false
-        selected.isNotEmpty() -> {
+        state.selection.isActive -> {
           openSheet()
           true
         }
@@ -135,6 +140,7 @@ internal fun Modifier.gridKeyboard(state: MediaGridState, callbacks: GridKeyCall
   val focus = remember { FocusRequester() }
   val scope = rememberCoroutineScope()
   val keys = remember(state, scope) { GridPointerKeys(state, scope) }
+  DisposableEffect(keys) { onDispose { keys.clear() } }
   val currentCallbacks by rememberUpdatedState(callbacks)
   return this
     .focusRequester(focus)

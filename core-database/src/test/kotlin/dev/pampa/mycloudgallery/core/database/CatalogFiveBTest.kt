@@ -17,6 +17,7 @@ import dev.pampa.mycloudgallery.core.model.NasShare
 import dev.pampa.mycloudgallery.core.model.PersonalFlags
 import dev.pampa.mycloudgallery.core.model.Presence
 import dev.pampa.mycloudgallery.core.model.VersionKind
+import dev.pampa.mycloudgallery.core.model.domain.WorkRules
 import dev.pampa.mycloudgallery.core.model.domain.Observation
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -250,6 +251,106 @@ class CatalogFiveBTest : CatalogTestBase() {
     assertThat(known.created).isFalse()
     assertThat(known.mediaId).isEqualTo(mine)
     assertThat(known.versionId).isEqualTo(catalog.versionOf(mine))
+  }
+
+  @Test
+  fun alCommitDellaModificaUnNascostoUnaFotoSparitaEUnVideoNonCreanoVersioni() = runBlocking<Unit> {
+    val hidden = phoneMedia(22)
+    val gone = phoneMedia(23)
+    val video = phoneMedia(24)
+    catalog.setPersonalFlags(hidden, PersonalFlags(hidden = true))
+    catalog.markPhoneLocationsVanished(catalog.media(gone)!!.locations.map { it.id })
+    db.mediaDao().setKind(video.value, MediaKind.VIDEO.code, T0)
+    val fp = smallFull(25)
+    for (id in listOf(hidden, gone, video)) {
+      val parent = catalog.versionOf(id)!!
+      val created = catalog.addEditedVersionWithCopy(
+        id, parent, fp.fullHash!!, fp.quickHash, fp.size,
+        Location.Phone("external_primary", "Pictures/MyCloud Gallery/", "modifica.jpg", mediaStoreId = 9002L),
+        FileStamp(fp.size, T0),
+      )
+      assertThat(created).isNull()
+      assertThat(catalog.media(id)!!.currentVersionId).isEqualTo(parent)
+      assertThat(catalog.media(id)!!.locations).hasSize(1)
+    }
+  }
+
+  @Test
+  fun ilMediaStoreLavoraFuoriDaRoom_eUnaRevocaDentroUpdateRipristinaIlGenitore() = runBlocking<Unit> {
+    val id = phoneMedia(32)
+    val parent = catalog.versionOf(id)
+    val location = Location.Phone("external_primary", "Pictures/MyCloud Gallery/", "modifica.jpg", mediaStoreId = 9011L)
+    val fp = smallFull(33)
+    val version = checkNotNull(catalog.addEditedVersionWithCopy(
+      id, parent, fp.fullHash!!, fp.quickHash, fp.size, location, FileStamp(fp.size, T0),
+    ))
+    var allowed = true
+    var insideRoom: Boolean? = null
+    val published = catalog.publishEditedCopy(id, version, location, MediaKind.PHOTO, { allowed }, withdraw = { true }) {
+      insideRoom = db.inTransaction()
+      allowed = false
+      true
+    }
+    assertThat(insideRoom).isFalse()
+    assertThat(published).isFalse()
+    assertThat(catalog.versionOf(id)).isEqualTo(parent)
+    assertThat(catalog.media(id)!!.locations).hasSize(1)
+  }
+
+  @Test
+  fun ilRipristinoConservaUnaFaseGiaFinitaSulGenitore() = runBlocking<Unit> {
+    val id = phoneMedia(34)
+    val parent = catalog.versionOf(id)
+    val done = WorkRules.succeeded(catalog.workStates(id).first(), parent, T0)
+    val location = Location.Phone("external_primary", "Pictures/MyCloud Gallery/", "modifica.jpg", mediaStoreId = 9012L)
+    val fp = smallFull(35)
+    val version = checkNotNull(catalog.addEditedVersionWithCopy(
+      id, parent, fp.fullHash!!, fp.quickHash, fp.size, location, FileStamp(fp.size, T0),
+    ))
+    catalog.updateWork(id, done)
+    assertThat(catalog.publishEditedCopy(id, version, location, MediaKind.PHOTO, { false }, withdraw = { true }) { true }).isFalse()
+    assertThat(catalog.workStates(id).first { it.stage == done.stage }).isEqualTo(done)
+  }
+
+  @Test
+  fun seLaSorgenteSparisceDopoIlCommitLaCopiaInAttesaNonLaRendeVisibile() = runBlocking<Unit> {
+    val id = phoneMedia(28)
+    val parent = catalog.versionOf(id)
+    val location = Location.Phone("external_primary", "Pictures/MyCloud Gallery/", "modifica.jpg", mediaStoreId = 9004L)
+    val fp = smallFull(29)
+    val version = checkNotNull(catalog.addEditedVersionWithCopy(
+      id, parent, fp.fullHash!!, fp.quickHash, fp.size, location, FileStamp(fp.size, T0),
+    ))
+    catalog.markPhoneLocationsVanished(catalog.media(id)!!.locationsOf(parent).map { it.id })
+    var published = false
+    val result = catalog.publishEditedCopy(id, version, location, MediaKind.PHOTO, { true }, withdraw = { true }) {
+      published = true
+      true
+    }
+    assertThat(result).isFalse()
+    assertThat(published).isFalse()
+    assertThat(catalog.media(id)!!.currentVersionId).isEqualTo(parent)
+    assertThat(catalog.media(id)!!.versions).hasSize(1)
+  }
+
+  @Test
+  fun visibilitaRitirataARegistrazioneInCorso_annullaAncheLaRicettaELaCopia() = runBlocking<Unit> {
+    val id = phoneMedia(26)
+    val parent = catalog.versionOf(id)!!
+    val fp = smallFull(27)
+    var checks = 0
+    val result = runCatching {
+      catalog.addEditedVersionWithCopy(
+        id, parent, fp.fullHash!!, fp.quickHash, fp.size,
+        Location.Phone("external_primary", "Pictures/MyCloud Gallery/", "modifica.jpg", mediaStoreId = 9003L),
+        FileStamp(fp.size, T0), editRecipe = "v1", stillAllowed = { ++checks == 1 },
+      )
+    }
+    assertThat(result.getOrNull()).isNull()
+    assertThat(checks).isEqualTo(2)
+    assertThat(catalog.media(id)!!.versions).hasSize(1)
+    assertThat(catalog.media(id)!!.locations).hasSize(1)
+    assertThat(catalog.media(id)!!.currentVersionId).isEqualTo(parent)
   }
 
   /** Fase 4 (A2): `addEditedVersionWithCopy` registra versione, ricetta, copia e metadati in una sola transazione, annullando tutto su errore. */

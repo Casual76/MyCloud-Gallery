@@ -205,6 +205,81 @@ class MediaStorePhoneMediaWriterTest {
   }
 
   @Test
+  fun seIlRipristinoLanciaIlWriterFallisceEPulisceLaRiga() = runBlocking<Unit> {
+    val guarded = request().copy(publish = { _, _ -> throw IllegalStateException("ripristino") })
+    assertThat(writer.saveToPictures(guarded, sourceOf())).isInstanceOf(SaveResult.Failed::class.java)
+    assertThat(provider.allRows()).isEmpty()
+  }
+
+  @Test
+  fun revocataDuranteLaPubblicazioneLaCopiaTornaPrivataAncheSeDeleteFallisce() = runBlocking<Unit> {
+    provider.failDeletes = true
+    val guarded = request().copy(publish = { _, publish ->
+      assertThat(publish()).isTrue()
+      assertThat(provider.visibleRows()).hasSize(1)
+      false
+    })
+    assertThat(writer.saveToPictures(guarded, sourceOf())).isInstanceOf(SaveResult.Failed::class.java)
+    assertThat(provider.visibleRows()).isEmpty()
+    assertThat(provider.pendingIds()).hasSize(1)
+  }
+
+  @Test
+  fun revocaDopoIlCollegamento_laRigaInAttesaSiCancellaSenzaPubblicarla() = runBlocking<Unit> {
+    var linked = false
+    var checked = false
+    val guarded = request().copy(publish = { _, publish ->
+      checked = true
+      assertThat(provider.pendingIds()).hasSize(1)
+      assertThat(provider.visibleRows()).isEmpty()
+      !linked && publish()
+    })
+    val result = writer.saveToPictures(guarded, sourceOf(), beforePublish = { linked = true })
+    assertThat(checked).isTrue()
+    assertThat(result).isInstanceOf(SaveResult.Failed::class.java)
+    assertThat(provider.allRows()).isEmpty()
+  }
+
+  @Test
+  fun annullatoAlRitornoDalCommitNonCancellaLaRigaAppenaConfermata() = runBlocking<Unit> {
+    val committed = CompletableDeferred<Unit>()
+    val resume = CompletableDeferred<Unit>()
+    val guarded = request().copy(publish = { _, commit ->
+      check(commit())
+      committed.complete(Unit)
+      resume.await()
+      true
+    })
+    val saving = launch { writer.saveToPictures(guarded, sourceOf()) }
+    saving.invokeOnCompletion { committed.cancel() }
+    committed.await()
+    saving.cancel()
+    resume.complete(Unit)
+    saving.join()
+    assertThat(provider.visibleRows()).hasSize(1)
+  }
+
+  @Test
+  fun seLaRimessaInAttesaFallisceIlRitiroCancellaSubitoLaRiga() = runBlocking<Unit> {
+    var cancellata = false
+    val guarded = request().copy(publish = { _, commit ->
+      check(commit())
+      provider.failUpdates = true
+      cancellata = commit.withdraw() && provider.allRows().isEmpty()
+      false
+    })
+    assertThat(writer.saveToPictures(guarded, sourceOf())).isInstanceOf(SaveResult.Failed::class.java)
+    assertThat(cancellata).isTrue()
+  }
+
+  @Test
+  fun unConsensoSenzaUpdateNonBastaPerDichiarareIlSalvataggio() = runBlocking<Unit> {
+    val guarded = request().copy(publish = { _, _ -> true })
+    assertThat(writer.saveToPictures(guarded, sourceOf())).isInstanceOf(SaveResult.Failed::class.java)
+    assertThat(provider.allRows()).isEmpty()
+  }
+
+  @Test
   fun unaPubblicazioneCheNonRiesceTogliLaRiga() = runBlocking<Unit> {
     provider.failUpdates = true
 

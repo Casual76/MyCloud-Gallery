@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.antigravity.fluidengine.editor.FluidEditorSource
 import dev.antigravity.fluidengine.editor.FluidImageEdit
 import dev.antigravity.fluidengine.editor.FluidImageEditor
@@ -53,6 +55,8 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -61,13 +65,22 @@ internal object ViewerEditorTags {
   const val Overlay = "viewer_native_editor_overlay"
   const val Preparing = "viewer_native_editor_preparing"
   const val Saving = "viewer_native_editor_saving"
+
+  /** Wave B (B6): l'avviso che la bozza di Aria applicata e' stata scartata per il secondo piano. */
+  const val AriaDraftDropped = "viewer_native_editor_aria_draft_dropped"
 }
 
 /**
  * Sovrapposizione a schermo intero sopra il viewer che ospita:
  * - `:engine-editor` (`FluidImageEditor`, completo o `cropOnly` per la rotazione HEIC/RAW di VE-4);
  * - `:engine-ink` (`FluidInkEditor`, diretto da menu o dal tasto «Annota» dentro l'editor via file PNG in `cacheDir/edit/`);
- * - conferma esplicita prima dell'export SDR se la foto sorgente e' in Ultra HDR (gainmap attiva).
+ * - conferma esplicita prima dell'export SDR se la foto sorgente e' in Ultra HDR (gainmap attiva);
+ * - R38 · P-32 / P-34: «Modifica con Aria» nella scheda «Seleziona» dell'editor completo ([ViewerAiEditLayer], solo se
+ *   [ViewerEditorPort.aiEdit] c'e'). La bozza applicata diventa la base dell'editor (un file in `cacheDir/editor-tmp/`, cancellato alla
+ *   chiusura): si salva solo con «Fine», come ogni modifica, e senza ricetta (la base non e' piu' l'originale). Chiudere con una bozza
+ *   applicata e non salvata chiede conferma. Wave B (B6): la bozza applicata non resta sul telefono quando l'app va in secondo piano (anche
+ *   senza il blocco dell'app; solo il foglio del sì di PampAI aperto da qui non conta) e all'apertura si spazzano gli orfani di un editor
+ *   precedente ([sweepAriaEditOrphans]).
  */
 @Composable
 internal fun ViewerNativeEditorOverlay(
@@ -82,6 +95,13 @@ internal fun ViewerNativeEditorOverlay(
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+
+  // Wave B (B6): gli orfani di un editor precedente (il risultato di Aria, il passaggio ad «Annota») si cancellano all'apertura; solo i file
+  // nati prima di adesso, cosi' quelli di questo editor non si toccano mai.
+  val openedAt = remember { System.currentTimeMillis() }
+  LaunchedEffect(Unit) {
+    withContext(Dispatchers.IO) { sweepAriaEditOrphans(File(context.cacheDir, EDITOR_TMP_DIR), before = openedAt) }
+  }
 
   var prepared by remember(mediaId, initialMode) { mutableStateOf<PreparedEditTarget?>(null) }
   var prepareDone by remember(mediaId, initialMode) { mutableStateOf(false) }
@@ -129,12 +149,89 @@ internal fun ViewerNativeEditorOverlay(
     var activeMode by remember(target, initialMode) { mutableStateOf(initialMode) }
     // File PNG temporaneo in `cacheDir/editor-tmp/` (cartella dedicata, separata da `ShareCache` `edit/`).
     var handoffPng by remember(target) { mutableStateOf<File?>(null) }
-    var saving by remember(target) { mutableStateOf(false) }
+    // Wave B (B6): distinti il salvataggio definitivo (`savingFinal`) dall'esportazione temporanea verso «Annota» (`exportingMarkup`):
+    // una revoca o `ON_STOP` durante il passaggio ad «Annota» deve fermare subito l'esportazione e cancellare sia bozza sia PNG.
+    var withdrawn by remember(target) { mutableStateOf(false) }
+    var savingFinal by remember(target) { mutableStateOf(false) }
+    var exportingMarkup by remember(target) { mutableStateOf(false) }
+    var markupJob by remember(target) { mutableStateOf<Job?>(null) }
+    var aiDropSeq by remember(target) { mutableStateOf(0) }
+    val busy = savingFinal || exportingMarkup
     var pendingHdrAction by remember(target) { mutableStateOf<(() -> Unit)?>(null) }
+    // R38 · P-32: la bozza di Aria applicata, base dell'editor finche' non si salva (JPEG senza EXIF in `cacheDir/editor-tmp/`). Fuori dal
+    // `when`: il passaggio da «Annota» e ritorno la conserva.
+    var aiBase by remember(target) { mutableStateOf<File?>(null) }
+    var confirmDiscardAi by remember(target) { mutableStateOf(false) }
+    val aiPort = remember(port) { runCatching { port.aiEdit() }.getOrNull() }
+    // Wave B (B6): il foglio del sì di PampAI aperto dal layer di Aria (il suo secondo piano e' nostro) e l'avviso della bozza scartata.
+    var aiConsentOpen by remember(target) { mutableStateOf(false) }
+    var aiDraftDropped by remember(target) { mutableStateOf(false) }
 
     DisposableEffect(handoffPng) {
       val owned = handoffPng
-      onDispose { owned?.delete() }
+      if (owned != null) ActiveAriaEditFiles.track(owned)
+      onDispose {
+        owned?.let {
+          runCatching { it.delete() }
+          ActiveAriaEditFiles.untrack(it)
+        }
+      }
+    }
+
+    DisposableEffect(aiBase) {
+      val owned = aiBase
+      if (owned != null) ActiveAriaEditFiles.track(owned)
+      onDispose {
+        owned?.let {
+          runCatching { it.delete() }
+          ActiveAriaEditFiles.untrack(it)
+        }
+      }
+    }
+
+    // Wave B (B6): la bozza di Aria applicata si cancella, con il passaggio ad «Annota» che la contiene (anche se l'esportazione temporanea e'
+    // in corso), e l'editor torna alla foto di partenza. Subito, non al prossimo disegno: con l'app ferma la composizione non riparte finche' non
+    // si torna. Dopo «Fine» anche il writer deve sapere che la base e' stata ritirata.
+    fun dropAppliedAiDraft() {
+      val applied = aiBase ?: return
+      if (savingFinal) target.revokePublication()
+      pendingHdrAction = null
+      aiDropSeq++
+      markupJob?.cancel()
+      markupJob = null
+      exportingMarkup = false
+      handoffPng?.let { handoff ->
+        runCatching { handoff.delete() }
+        ActiveAriaEditFiles.untrack(handoff)
+        handoffPng = null
+        if (activeMode == ViewerEditLaunchMode.MARKUP) activeMode = ViewerEditLaunchMode.FULL
+      }
+      runCatching { applied.delete() }
+      ActiveAriaEditFiles.untrack(applied)
+      aiBase = null
+      confirmDiscardAi = false
+      aiDraftDropped = true
+    }
+
+    // Wave B (B6): con l'app in secondo piano (anche senza il blocco dell'app) la bozza applicata non resta sul telefono; non per il foglio del sì
+    // aperto da qui.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+      if (!aiConsentOpen) dropAppliedAiDraft()
+    }
+
+    // Wave B (B6): ne' quando la foto non si puo' piu' modificare con Aria con l'app davanti (nascosta, app bloccata, ponte revocato). Un avviso
+    // che si rompe vale una revoca.
+    LaunchedEffect(aiBase, aiPort) {
+      val applied = aiBase ?: return@LaunchedEffect
+      val revocations = aiPort ?: return@LaunchedEffect
+      val revoked = try {
+        revocations.appliedRevocations(mediaId).firstOrNull() != null
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        true
+      }
+      if (revoked && aiBase === applied) dropAppliedAiDraft()
     }
 
     fun confirmIfUltraHdr(runSave: () -> Unit) {
@@ -147,8 +244,9 @@ internal fun ViewerNativeEditorOverlay(
 
     when (activeMode) {
       ViewerEditLaunchMode.FULL, ViewerEditLaunchMode.CROP_ONLY -> {
-        val source = remember(target) {
-          target.sourceUri?.let(FluidEditorSource::uri)
+        val source = remember(target, aiBase) {
+          aiBase?.let { FluidEditorSource.uri(Uri.fromFile(it)) }
+            ?: target.sourceUri?.let(FluidEditorSource::uri)
             ?: target.fallbackBitmap?.let(FluidEditorSource::bitmap)
         }
         if (source == null) {
@@ -159,7 +257,8 @@ internal fun ViewerNativeEditorOverlay(
         // (`initial = Original`): `hasChanges` e' vero (la ricetta non e' l'originale), «Ripristina originale» riporta davvero all'originale e
         // «Annulla» chiede conferma prima di buttare la ricetta ripresa. Prima la ricetta faceva da partenza: «Ripristina originale» tornava alla
         // ricetta stessa e l'editor diceva "nessuna modifica".
-        val resumeEdit = remember(target) { target.savedRecipe?.let(FluidImageEdit::decode) }
+        // La ricetta salvata vale per l'originale: sulla bozza di Aria (che la contiene gia', resa) si riparte da zero.
+        val resumeEdit = remember(target, aiBase) { if (aiBase != null) null else target.savedRecipe?.let(FluidImageEdit::decode) }
         val editorState = if (activeMode == ViewerEditLaunchMode.CROP_ONLY) {
           rememberFluidImageCropperState(source = source, initial = FluidImageEdit.Original, resume = resumeEdit)
         } else {
@@ -168,11 +267,14 @@ internal fun ViewerNativeEditorOverlay(
 
         val onMarkupAction: (() -> Unit)? = if (activeMode == ViewerEditLaunchMode.FULL) {
           {
-            if (!saving) {
-              saving = true
-              scope.launch {
+            if (!busy) {
+              exportingMarkup = true
+              val dropAtStart = aiDropSeq
+              val baseAtStart = aiBase
+              val launched = scope.launch {
                 val editDir = File(context.cacheDir, EDITOR_TMP_DIR).apply { mkdirs() }
-                val tempPng = File.createTempFile("markup-handoff-", ".png", editDir)
+                val tempPng = File.createTempFile(MARKUP_HANDOFF_PREFIX, ".png", editDir)
+                ActiveAriaEditFiles.track(tempPng)
                 try {
                   withContext(Dispatchers.IO) {
                     editorState.export(
@@ -181,19 +283,35 @@ internal fun ViewerNativeEditorOverlay(
                       keepLocation = true,
                     )
                   }
-                  handoffPng?.delete()
+                  // Wave B (B6): se la bozza e' stata revocata o scartata durante l'esportazione verso «Annota», il PNG derivato si elimina
+                  // subito e non si entra in «Annota».
+                  if (aiDropSeq != dropAtStart || aiBase !== baseAtStart) {
+                    runCatching { tempPng.delete() }
+                    ActiveAriaEditFiles.untrack(tempPng)
+                    return@launch
+                  }
+                  handoffPng?.let { old ->
+                    runCatching { old.delete() }
+                    ActiveAriaEditFiles.untrack(old)
+                  }
                   handoffPng = tempPng
                   activeMode = ViewerEditLaunchMode.MARKUP
                 } catch (e: CancellationException) {
-                  tempPng.delete()
+                  runCatching { tempPng.delete() }
+                  ActiveAriaEditFiles.untrack(tempPng)
                   throw e
                 } catch (_: Exception) {
-                  tempPng.delete()
-                  onFailed(false)
+                  runCatching { tempPng.delete() }
+                  ActiveAriaEditFiles.untrack(tempPng)
+                  // Wave B (B6): se `aiBase` e' stata cancellata da `dropAppliedAiDraft()` mentre `export` la leggeva su IO,
+                  // non chiudiamo l'editor con errore: l'editor resta sulla foto di partenza con l'avviso `AriaDraftDropped`.
+                  if (aiDropSeq == dropAtStart && aiBase === baseAtStart) onFailed(false)
                 } finally {
-                  saving = false
+                  exportingMarkup = false
+                  markupJob = null
                 }
               }
+              markupJob = launched
             }
           }
         } else {
@@ -202,15 +320,20 @@ internal fun ViewerNativeEditorOverlay(
 
         FluidImageEditor(
           state = editorState,
-          onCancel = { if (!saving) onCancel() },
+          onCancel = {
+            if (!busy) {
+              // Con modifiche in piu' l'editor ha gia' chiesto «Annulla modifiche»; senza, la bozza di Aria si perderebbe in silenzio.
+              if (aiBase != null && !editorState.hasChanges) confirmDiscardAi = true else onCancel()
+            }
+          },
           onDone = { edit ->
-            if (saving) return@FluidImageEditor
-            if (edit == FluidImageEdit.Original && target.savedRecipe == null) {
+            if (busy) return@FluidImageEditor
+            if (edit == FluidImageEdit.Original && target.savedRecipe == null && aiBase == null) {
               onCancel()
               return@FluidImageEditor
             }
             confirmIfUltraHdr {
-              saving = true
+              savingFinal = true
               scope.launch {
                 val editDir = File(context.cacheDir, EDITOR_TMP_DIR).apply { mkdirs() }
                 val ext = if (target.preferPng) ".png" else ".jpg"
@@ -224,13 +347,14 @@ internal fun ViewerNativeEditorOverlay(
                     target = target,
                     exportedFile = outFile,
                     mimeType = exported.mimeType,
-                    // A1: persiste la ricetta SOLO quando la base aperta e' davvero l'`ORIGINAL`.
-                    editRecipe = if (target.baseIsOriginal) edit.encode() else null,
+                    // A1: persiste la ricetta SOLO quando la base aperta e' davvero l'`ORIGINAL` (mai sulla bozza di Aria: P-32).
+                    editRecipe = if (target.baseIsOriginal && aiBase == null) edit.encode() else null,
                     widthPx = exported.width,
                     heightPx = exported.height,
                   )
                   when (saved) {
                     is SaveEditResult.Saved -> onSaved(false)
+                    SaveEditResult.Withdrawn -> withdrawn = true
                     SaveEditResult.Failed -> onFailed(false)
                   }
                 } catch (e: CancellationException) {
@@ -240,7 +364,7 @@ internal fun ViewerNativeEditorOverlay(
                   outFile.delete()
                   onFailed(false)
                 } finally {
-                  saving = false
+                  savingFinal = false
                 }
               }
             }
@@ -249,6 +373,20 @@ internal fun ViewerNativeEditorOverlay(
           onMarkup = onMarkupAction,
           modifier = Modifier.fillMaxSize(),
         )
+
+        if (activeMode == ViewerEditLaunchMode.FULL && aiPort != null) {
+          ViewerAiEditLayer(
+            mediaId = mediaId,
+            port = aiPort,
+            editorState = editorState,
+            enabled = !busy,
+            onApply = { file ->
+              ActiveAriaEditFiles.track(file)
+              aiBase = file
+            },
+            onConsentSheet = { open -> aiConsentOpen = open },
+          )
+        }
       }
 
       ViewerEditLaunchMode.MARKUP -> {
@@ -268,10 +406,13 @@ internal fun ViewerNativeEditorOverlay(
           state = inkState,
           sheet = sheetLoad,
           onCancel = {
-            if (saving) return@FluidInkEditor
+            if (busy) return@FluidInkEditor
             if (handoffPng != null) {
               // Ritorno pulito all'editor se si era passati dal tasto «Annota».
-              handoffPng?.delete()
+              handoffPng?.let { old ->
+                runCatching { old.delete() }
+                ActiveAriaEditFiles.untrack(old)
+              }
               handoffPng = null
               activeMode = ViewerEditLaunchMode.FULL
             } else {
@@ -279,14 +420,14 @@ internal fun ViewerNativeEditorOverlay(
             }
           },
           onDone = {
-            if (saving) return@FluidInkEditor
+            if (busy) return@FluidInkEditor
             val ready = (sheetLoad as? FluidInkSheetLoad.Ready)?.sheet ?: return@FluidInkEditor
             if (inkState.isEmpty && handoffPng == null) {
               onCancel()
               return@FluidInkEditor
             }
             confirmIfUltraHdr {
-              saving = true
+              savingFinal = true
               scope.launch {
                 val editDir = File(context.cacheDir, EDITOR_TMP_DIR).apply { mkdirs() }
                 val usePng = target.preferPng
@@ -320,6 +461,7 @@ internal fun ViewerNativeEditorOverlay(
                   )
                   when (saved) {
                     is SaveEditResult.Saved -> onSaved(true)
+                    SaveEditResult.Withdrawn -> withdrawn = true
                     SaveEditResult.Failed -> onFailed(false)
                   }
                 } catch (e: CancellationException) {
@@ -329,24 +471,77 @@ internal fun ViewerNativeEditorOverlay(
                   outFile.delete()
                   onFailed(false)
                 } finally {
-                  saving = false
+                  savingFinal = false
                 }
               }
             }
           },
           title = stringResource(R.string.viewer_markup_title),
           labels = FluidInkLabels.of(FluidLanguage.Italian),
-          busy = saving,
+          busy = busy,
           modifier = Modifier.fillMaxSize(),
         )
       }
     }
 
-    if (saving) {
+    if (busy) {
       EditorBusyOverlay(
         label = stringResource(R.string.viewer_edit_saving),
         tag = ViewerEditorTags.Saving,
         blockBack = true,
+      )
+    }
+
+    if (confirmDiscardAi) {
+      GalleryFluidAlert(
+        onDismissRequest = { confirmDiscardAi = false },
+        title = stringResource(R.string.viewer_aria_edit_discard_title),
+        message = stringResource(R.string.viewer_aria_edit_discard_body),
+        actions = listOf(
+          FluidAlertAction(
+            label = stringResource(R.string.viewer_aria_edit_keep),
+            onClick = { confirmDiscardAi = false },
+          ),
+          FluidAlertAction(
+            label = stringResource(R.string.viewer_aria_edit_discard_confirm),
+            emphasis = FluidAlertAction.Emphasis.Destructive,
+            onClick = {
+              confirmDiscardAi = false
+              onCancel()
+            },
+          ),
+        ),
+      )
+    }
+
+    if (withdrawn) {
+      GalleryFluidAlert(
+        onDismissRequest = { withdrawn = false },
+        title = stringResource(R.string.viewer_edit_withdrawn_title),
+        message = stringResource(R.string.viewer_edit_withdrawn_message),
+        actions = listOf(
+          FluidAlertAction(
+            label = stringResource(R.string.viewer_aria_edit_ok),
+            emphasis = FluidAlertAction.Emphasis.Preferred,
+            onClick = { withdrawn = false },
+          ),
+        ),
+      )
+    }
+
+    if (aiDraftDropped) {
+      GalleryFluidAlert(
+        onDismissRequest = { aiDraftDropped = false },
+        title = stringResource(R.string.viewer_aria_edit_draft_dropped_title),
+        message = stringResource(R.string.viewer_aria_edit_draft_dropped_body),
+        modifier = Modifier.testTag(ViewerEditorTags.AriaDraftDropped),
+        actions = listOf(
+          FluidAlertAction(
+            label = stringResource(R.string.viewer_aria_edit_ok),
+            emphasis = FluidAlertAction.Emphasis.Preferred,
+            onClick = { aiDraftDropped = false },
+          ),
+        ),
       )
     }
 

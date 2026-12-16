@@ -11,6 +11,7 @@ import android.os.CancellationSignal
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import dev.antigravity.fluidengine.editor.FluidImageEdit
+import dev.pampa.mycloudgallery.ai.bridge.GalleryAiBridgePorts
 import dev.pampa.mycloudgallery.backup.FiveBGraph
 import dev.pampa.mycloudgallery.backup.LocalFileBytes
 import dev.pampa.mycloudgallery.core.common.coroutines.DispatcherProvider
@@ -45,6 +46,7 @@ import dev.pampa.mycloudgallery.core.model.VersionId
 import dev.pampa.mycloudgallery.feature.viewer.editor.PrepareEditResult
 import dev.pampa.mycloudgallery.feature.viewer.editor.PreparedEditTarget
 import dev.pampa.mycloudgallery.feature.viewer.editor.SaveEditResult
+import dev.pampa.mycloudgallery.feature.viewer.editor.ViewerAiEditPort
 import dev.pampa.mycloudgallery.feature.viewer.editor.ViewerEditorPort
 import dev.pampa.mycloudgallery.imaging.RawFullPreviewDecoder
 import java.io.ByteArrayOutputStream
@@ -86,6 +88,11 @@ class AppViewerEditor(
 ) : ViewerEditorPort {
 
   private val appContext: Context = context.applicationContext
+
+  /** R38 · P-32 · «Modifica con Aria»: creata alla prima richiesta dell'editor (niente cliente PampAI finche' non serve). */
+  private val aiEditPort: ViewerAiEditPort by lazy { AppViewerAiEdit.create(appContext, canEdit = { id -> canEdit(id) }) }
+
+  override fun aiEdit(): ViewerAiEditPort? = aiEditPort
 
   override suspend fun canEdit(id: MediaId): Boolean = withContext(dispatchers.io) {
     val cat = catalogProvider() ?: return@withContext false
@@ -134,6 +141,7 @@ class AppViewerEditor(
     hintUltraHdr: Boolean,
     skipRemoteRaw: Boolean,
   ): PrepareEditResult = withContext(dispatchers.io) {
+    val session = BridgeAriaEditGate.session()
     val cat = catalogProvider() ?: return@withContext PrepareEditResult.Unavailable
     if (cat.hiddenAmong(listOf(id)).isNotEmpty()) return@withContext PrepareEditResult.Unavailable
     val media = cat.media(id) ?: return@withContext PrepareEditResult.Unavailable
@@ -208,6 +216,7 @@ class AppViewerEditor(
         baseIsOriginal = baseIsOriginal,
         isUltraHdr = isUltraHdr,
         preferPng = preferPng,
+        publicationAllowed = { BridgeAriaEditGate.isOpen(session) },
       ),
     )
   }
@@ -220,12 +229,23 @@ class AppViewerEditor(
     widthPx: Int,
     heightPx: Int,
   ): SaveEditResult = withContext(dispatchers.io + NonCancellable) {
+    var visibility: AutoCloseable? = null
     try {
-      if (!exportedFile.isFile || exportedFile.length() <= 0L) return@withContext SaveEditResult.Failed
+      val attempt = GalleryAiBridgePorts.current()?.publication(target.mediaId, BridgeAriaEditGate.session(), photoOnly = true)
+        ?: return@withContext SaveEditResult.Failed
+      visibility = attempt
       val cat = catalogProvider() ?: return@withContext SaveEditResult.Failed
+      suspend fun failure(): SaveEditResult = if (
+        target.canPublish() && attempt.canRetry() && cat.hiddenAmong(listOf(target.mediaId)).isEmpty() &&
+        cat.media(target.mediaId)?.currentVersionId == target.parentVersionId && attempt.canRetry() && target.canPublish()
+      ) SaveEditResult.Withdrawn else SaveEditResult.Failed
+      val allowed = { target.canPublish() && attempt.refresh() }
+      if (!exportedFile.isFile || exportedFile.length() <= 0L) return@withContext SaveEditResult.Failed
+      if (!allowed()) return@withContext failure()
       // Difesa in profondita': un media nascosto non si scrive MAI nel MediaStore pubblico (E-H1 / E-S5).
       if (cat.hiddenAmong(listOf(target.mediaId)).isNotEmpty()) return@withContext SaveEditResult.Failed
       val media = cat.media(target.mediaId) ?: return@withContext SaveEditResult.Failed
+      if (media.kind == MediaKind.VIDEO || media.currentVersionId != target.parentVersionId) return@withContext SaveEditResult.Failed
       val parentMeta = cat.versionMetadata(target.parentVersionId) ?: cat.versionMetadata(media.originalVersion.id)
 
       // A1 (difesa in profondita'): la ricetta non distruttiva si salva SOLO se la base aperta era l'`ORIGINAL`.
@@ -258,10 +278,16 @@ class AppViewerEditor(
       val extracted = extractMetadata(exportedFile, displayName, mimeType, widthPx, heightPx)
       val effectiveMetadata = mergePreservedMetadata(extracted?.metadata, parentMeta, exifPreserved, mimeType, widthPx, heightPx)
 
-      // 4. Salvataggio atomico in `Pictures/MyCloud Gallery` (`IS_PENDING = 1` -> 1 sola transazione Room -> `IS_PENDING = 0`, A2).
+      // 4. La copia resta privata fino al commit. Due letture di Room circondano l'update
+      // IS_PENDING = 0, che resta fuori dalla transazione, protetto dalla prenotazione per media.
       var createdVersionId: VersionId? = null
       val saveResult = phoneWriter.saveToPictures(
-        request = SaveRequest(displayName = displayName, mime = mimeType, size = exportedSize),
+        request = SaveRequest(displayName = displayName, mime = mimeType, size = exportedSize) { pending, publish ->
+          val version = createdVersionId ?: return@SaveRequest false
+          cat.publishEditedCopy(target.mediaId, version, pending.location, media.kind, allowed, publish::withdraw) {
+            attempt.publish(publish::invoke)
+          }
+        },
         source = PhoneSaveSource { sink ->
           quickTap.reset()
           FileInputStream(exportedFile).use { input ->
@@ -281,24 +307,27 @@ class AppViewerEditor(
         beforePublish = { pending ->
           if (pending.size != exportedSize) throw IOException("Copia di lunghezza inattesa.")
           val quickHash = quickTap.result() ?: quickHashOfFile(exportedFile, exportedSize)
-          val versionId = cat.addEditedVersionWithCopy(
-            into = target.mediaId,
-            parent = target.parentVersionId,
-            sha256 = pending.sha256,
-            quickHash = quickHash,
-            size = pending.size,
-            location = pending.location,
-            stamp = FileStamp(pending.size, System.currentTimeMillis()),
-            verifiedAtMillis = null,
-            metadata = effectiveMetadata,
-            kind = extracted?.kind,
-            editRecipe = effectiveRecipe,
-          ) ?: throw IOException("Impossibile registrare la versione modificata nel catalogo.")
+          val versionId = attempt.register { check ->
+            cat.addEditedVersionWithCopy(
+              into = target.mediaId,
+              parent = target.parentVersionId,
+              sha256 = pending.sha256,
+              quickHash = quickHash,
+              size = pending.size,
+              location = pending.location,
+              stamp = FileStamp(pending.size, System.currentTimeMillis()),
+              verifiedAtMillis = null,
+              metadata = effectiveMetadata,
+              kind = extracted?.kind,
+              editRecipe = effectiveRecipe,
+              stillAllowed = { target.canPublish() && check() },
+            )
+          } ?: throw IOException("Impossibile registrare la versione modificata nel catalogo.")
           createdVersionId = versionId
         },
       )
 
-      val savedCopy = (saveResult as? SaveResult.Saved)?.copy ?: return@withContext SaveEditResult.Failed
+      val savedCopy = (saveResult as? SaveResult.Saved)?.copy ?: return@withContext failure()
       val savedVersion = createdVersionId ?: return@withContext SaveEditResult.Failed
 
       // 5. Se il backup 5B e' attivo e il media ha un percorso proprio sul NAS, prepara e pianifica subito il lavoro `VERSION`.
@@ -311,6 +340,8 @@ class AppViewerEditor(
       GalleryLog.w(TAG) { "salvataggio modifica non riuscito (${e.javaClass.simpleName})" }
       SaveEditResult.Failed
     } finally {
+      runCatching { visibility?.close() }
+      target.finishPublication()
       exportedFile.delete()
     }
   }

@@ -266,6 +266,31 @@ class AboutScreenTest {
     assertThat(back).isEqualTo(1)
   }
 
+  // --- Segnala un problema (Wave B, R38) ------------------------------------------------------------------------------
+
+  @Test
+  fun segnalaUnProblemaApreLaDiagnostica_conLeParoleDellEngine() {
+    var opened = 0
+    rule.setContent {
+      MyCloudGalleryTheme { AboutScreen(versionName = "1.2.3", onBack = {}, onReportProblem = { opened++ }) }
+    }
+    rule.waitForIdle()
+
+    // Le stesse parole della riga di engine-feedback (FluidFeedbackLabels.title), che vive nella Diagnostica (D-R35-5).
+    assertThat(string(R.string.about_report_row)).isEqualTo("Segnala un problema")
+    rule.onNodeWithText(string(R.string.about_report_row_detail)).assertIsDisplayed()
+    rule.onNodeWithText(string(R.string.about_report_row)).assertIsDisplayed().performClick()
+
+    assertThat(opened).isEqualTo(1)
+  }
+
+  @Test
+  fun senzaLaDiagnosticaLaRigaSegnalaUnProblemaNonCompare() {
+    show()
+
+    rule.onAllNodesWithText("Segnala un problema").assertCountEquals(0)
+  }
+
   // --- Nessun traffico di rete ----------------------------------------------------------------------------------
 
   @Test

@@ -111,7 +111,9 @@ internal suspend fun LibraryTabState.chooseStyle(style: GridStyle) {
  * Cantiere 4 (decisione A3, stile Google Foto): riuscito, subito e senza conferme, con "Annulla" sull'avviso (li riporta nella Libreria). L'avviso
  * dei familiari (E-H2), se c'e', resta quello: e' una cosa che l'utente deve sapere.
  */
-internal suspend fun LibraryTabState.hide(ids: Set<MediaId>) {
+internal suspend fun LibraryTabState.hide(requested: Set<MediaId>) {
+  val ids = grid.authorizedIds(requested)
+  if (ids.isEmpty()) return
   if (attempt { actions.setHidden(ids, true) }) {
     grid.stopSelecting()
     notice = familyNoticeAfterHide(actions, ids) ?: ActionNotice.Hidden(ids.size) {
@@ -127,7 +129,8 @@ internal suspend fun LibraryTabState.hide(ids: Set<MediaId>) {
  * condivide solo cio' che ha una copia sul telefono (GA-8): se la selezione e' tutta sul NAS si dice come fare, se e' mista
  * parte il selettore con quelli del telefono e si dice quanti non ci sono.
  */
-internal fun LibraryTabState.shareSelection(ids: Set<MediaId>) {
+internal fun LibraryTabState.shareSelection(requested: Set<MediaId>) {
+  val ids = grid.authorizedIds(requested)
   if (ids.isEmpty()) return
   val limit = commands.shareLimit
   val onPhone = commands.onPhone(ids)
@@ -463,6 +466,18 @@ internal fun LibraryNotices(
   }
 }
 
+/** I callback della barra possono sopravvivere a una revoca. La selezione si legge al comando. */
+private fun MediaGridState.withSelection(command: (Set<MediaId>) -> Unit): () -> Unit = {
+  val ids = authorizedIds(selection.selected.value.ids)
+  if (ids.isNotEmpty()) command(ids)
+}
+
+/** Il lancio della coroutine può a sua volta seguire una revoca. Vale anche per il menu della singola cella. */
+internal suspend fun LibraryTabState.favorite(requested: Set<MediaId>, on: Boolean) {
+  val ids = grid.authorizedIds(requested)
+  if (ids.isNotEmpty() && !attempt { actions.setFavorite(ids, on) }) notice = ActionNotice.FavoriteFailed
+}
+
 /**
  * Le azioni della selezione, nella barra al posto della pillola (§2.4, D13): Condividi, Preferito, Nascondi, Elimina dal
  * telefono (D14, solo dove il cestino di sistema c'e'). Con niente di selezionato le azioni sono spente.
@@ -478,17 +493,16 @@ internal fun selectionActions(
   val selected by grid.selection.selected.collectAsState()
   val any = !selected.isEmpty
   // Anche la vista e' una chiave: un preferito cambiato ripubblica l'indice e l'azione deve dire l'opposto.
-  val view = grid.view
+  val view = grid.authorizedView
   val allFavorite = remember(selected, view) { selected.ids.isNotEmpty() && selected.ids.all { grid.isFavorite(it) } }
   val actions = buildList {
-    add(GalleryBarAction(FluidIcons.IosShare, stringResource(R.string.library_action_share), { state.shareSelection(selected.ids) }, enabled = any))
+    add(GalleryBarAction(FluidIcons.IosShare, stringResource(R.string.library_action_share), { state.shareSelection(grid.selection.selected.value.ids) }, enabled = any))
     add(
       GalleryBarAction(
         icon = if (allFavorite) FluidIcons.Filled.Favorite else FluidIcons.Favorite,
         contentDescription = stringResource(if (allFavorite) R.string.library_action_unfavorite else R.string.library_action_favorite),
-        onClick = {
-          val ids = selected.ids
-          scope.launch { if (!attempt { state.actions.setFavorite(ids, !allFavorite) }) state.notice = ActionNotice.FavoriteFailed }
+        onClick = grid.withSelection { ids ->
+          scope.launch { state.favorite(ids, !allFavorite) }
         },
         enabled = any,
       ),
@@ -497,12 +511,11 @@ internal fun selectionActions(
       GalleryBarAction(
         icon = FluidIcons.VisibilityOff,
         contentDescription = stringResource(R.string.library_action_hide),
-        onClick = {
+        onClick = grid.withSelection { ids ->
           // P5/P11: nascondere la copertina di un gruppo nasconde tutto il gruppo; prima lo si dice (foglio).
-          if (grid.hiddenWithGroups(selected.ids) > selected.size) {
+          if (grid.hiddenWithGroups(ids) > ids.size) {
             onHideGroups()
           } else {
-            val ids = selected.ids
             scope.launch { state.hide(ids) }
           }
         },
@@ -516,8 +529,8 @@ internal fun selectionActions(
         GalleryBarAction(
           FluidIcons.AddPhotoAlternate,
           stringResource(R.string.library_action_add_to_album),
-          {
-            state.commands.addToAlbum(selected.ids)
+          grid.withSelection { ids ->
+            state.commands.addToAlbum(ids)
             grid.stopSelecting()
           },
           enabled = any,
@@ -531,12 +544,12 @@ internal fun selectionActions(
         GalleryBarAction(
           FluidIcons.ImageSearch,
           stringResource(R.string.library_action_find_similar),
-          {
+          grid.withSelection { ids ->
             val limit = state.commands.findSimilarLimit
-            if (selected.size > limit) {
+            if (ids.size > limit) {
               state.notice = ActionNotice.SimilarTooMany(limit)
             } else {
-              when (state.commands.findSimilar(selected.ids)) {
+              when (state.commands.findSimilar(ids)) {
                 SimilarSelectionOutcome.STARTED -> grid.stopSelecting()
                 SimilarSelectionOutcome.NOT_ANALYZED -> state.notice = ActionNotice.SimilarNotAnalyzed
               }
@@ -553,8 +566,8 @@ internal fun selectionActions(
         GalleryBarAction(
           FluidIcons.PhoneAndroid,
           stringResource(R.string.library_action_make_available),
-          {
-            val nasOnly = selected.ids - state.commands.onPhone(selected.ids)
+          grid.withSelection { ids ->
+            val nasOnly = ids - state.commands.onPhone(ids)
             if (nasOnly.isEmpty()) {
               state.notice = ActionNotice.AlreadyOnPhone
             } else {
@@ -572,8 +585,8 @@ internal fun selectionActions(
         GalleryBarAction(
           FluidIcons.CleaningServices,
           stringResource(R.string.library_action_free_space),
-          {
-            val onPhone = state.commands.onPhone(selected.ids)
+          grid.withSelection { ids ->
+            val onPhone = state.commands.onPhone(ids)
             if (onPhone.isEmpty()) {
               state.notice = ActionNotice.DeleteNasOnly
             } else {
@@ -592,8 +605,8 @@ internal fun selectionActions(
           stringResource(R.string.library_action_delete),
           // Oltre il tetto di una richiesta di sistema non si apre nemmeno il foglio: si dice subito quanti se ne possono (I8). Se non c'e'
           // niente sul telefono nemmeno (GA-8): da qui non c'e' niente da eliminare.
-          {
-            val onPhone = state.commands.onPhone(selected.ids)
+          grid.withSelection { ids ->
+            val onPhone = state.commands.onPhone(ids)
             when {
               onPhone.isEmpty() -> state.notice = ActionNotice.DeleteNasOnly
               onPhone.size > state.commands.deleteLimit -> state.notice = ActionNotice.DeleteTooMany(state.commands.deleteLimit)
@@ -618,12 +631,14 @@ internal fun selectionActions(
  */
 internal fun requestPhoneDelete(state: LibraryTabState, openSheet: () -> Unit) {
   val commands = state.commands
+  val grid = state.grid
+  val ids = grid.authorizedIds(grid.selection.selected.value.ids)
+  if (ids.isEmpty()) return
   if (!commands.deletesThroughSafeSheet) {
     openSheet()
     return
   }
-  val grid = state.grid
-  val onPhone = commands.onPhone(grid.selection.selected.value.ids)
+  val onPhone = commands.onPhone(ids)
   if (onPhone.isEmpty()) {
     state.notice = ActionNotice.DeleteNasOnly
     return
@@ -643,6 +658,10 @@ internal fun LibraryDeleteSheet(visible: Boolean, state: LibraryTabState, onDism
   var scope by remember { mutableStateOf(GalleryDeleteScope.PhoneOnly) }
   // GA-8: il foglio conta e tocca solo i media che hanno una copia sul telefono; gli altri, solo sul NAS, restano dove sono e lo dice.
   val onPhone = facts.onPhone
+  if (onPhone.isEmpty()) {
+    if (visible) LaunchedEffect(state) { onDismiss() }
+    return
+  }
   val nasLeft = facts.nasLeft
   val unsafe = facts.unsafe
   // K4: con dei video nella selezione il titolo non dice "foto" ma "elementi" (e il dettaglio parla al maschile).
@@ -651,7 +670,7 @@ internal fun LibraryDeleteSheet(visible: Boolean, state: LibraryTabState, onDism
   val nasLeftDetail = if (nasLeft > 0) pluralStringResource(R.plurals.library_delete_nas_left, nasLeft, GalleryNumbers.format(nasLeft)) else null
   GalleryDeleteSheet(
     visible = visible,
-    count = onPhone.size.coerceAtLeast(1),
+    count = onPhone.size,
     scope = scope,
     onScopeChange = { scope = it },
     locations = listOf(
@@ -664,13 +683,15 @@ internal fun LibraryDeleteSheet(visible: Boolean, state: LibraryTabState, onDism
     onConfirm = {
       // Se la richiesta di sistema non parte la selezione resta aperta e lo si dice (I8). FAB-7: se parte, la selezione resta fino alla risposta
       // positiva del dialogo ([LibraryCommands.selectionSettled]): annullando li' non si perde la scelta.
-      val started = onPhone.isNotEmpty() && state.commands.deleteFromPhone(onPhone)
+      // Mai aggiungere media entrati dopo l'apertura del foglio, né conservare quelli usciti o revocati.
+      val confirmed = state.grid.authorizedIds(onPhone).intersect(state.grid.selection.selected.value.ids)
+      val failed = confirmed.isNotEmpty() && !state.commands.deleteFromPhone(confirmed)
       onDismiss()
-      if (!started) state.notice = ActionNotice.DeleteFailed
+      if (failed) state.notice = ActionNotice.DeleteFailed
     },
     onDismissRequest = onDismiss,
     scopes = listOf(GalleryDeleteScope.PhoneOnly),
-    title = if (hasVideo) deleteItemsTitle(onPhone.size.coerceAtLeast(1)) else null,
+    title = if (hasVideo) deleteItemsTitle(onPhone.size) else null,
   )
 }
 
@@ -701,13 +722,13 @@ internal fun <T : Any> rememberFactsWhileVisible(visible: Boolean, read: @Compos
 private fun deleteFactsNow(state: LibraryTabState): DeleteSheetFacts {
   val grid = state.grid
   val selected by grid.selection.selected.collectAsState()
-  val onPhone = remember(selected) { state.commands.onPhone(selected.ids) }
-  // D-B1: la vista e' una chiave, come per i preferiti: un media che diventa "al sicuro" a foglio aperto cambia l'avviso.
-  val view = grid.view
-  return remember(selected, onPhone, view) {
+  // D-B1: la vista è una chiave anche per i flag di sicurezza a foglio aperto.
+  return remember(selected, grid.authorizedView) {
+    val ids = grid.authorizedIds(selected.ids)
+    val onPhone = state.commands.onPhone(ids)
     DeleteSheetFacts(
       onPhone = onPhone,
-      nasLeft = selected.size - onPhone.size,
+      nasLeft = ids.size - onPhone.size,
       unsafe = grid.unsafeAmong(onPhone),
       hasVideo = grid.hasVideoAmong(onPhone),
     )
@@ -718,8 +739,10 @@ private fun deleteFactsNow(state: LibraryTabState): DeleteSheetFacts {
 private fun hideFactsNow(state: LibraryTabState): HideSheetFacts {
   val grid = state.grid
   val selected by grid.selection.selected.collectAsState()
-  val view = grid.view
-  return remember(selected, view) { HideSheetFacts(ids = selected.ids, total = grid.hiddenWithGroups(selected.ids)) }
+  return remember(selected, grid.authorizedView) {
+    val ids = grid.authorizedIds(selected.ids)
+    HideSheetFacts(ids = ids, total = grid.hiddenWithGroups(ids))
+  }
 }
 
 /** K4: il titolo del foglio quando nella selezione c'e' almeno un video: "Eliminare N elementi?" (un solo elemento: "Eliminare questo elemento?"). */
@@ -728,7 +751,7 @@ internal fun deleteItemsTitle(count: Int): String = pluralStringResource(R.plura
 
 /** K4: se fra [ids] c'e' almeno un video. Stessa chiave di [unsafeAmong]: un id che non e' nell'indice corrente non conta. */
 internal fun MediaGridState.hasVideoAmong(ids: Set<MediaId>): Boolean {
-  val snapshot = view.snapshot
+  val snapshot = authorizedView.snapshot
   return ids.any { id ->
     val index = snapshot.indexOf(id)
     index >= 0 && snapshot.kindAt(index) == MediaKind.VIDEO
@@ -741,7 +764,7 @@ internal fun MediaGridState.hasVideoAmong(ids: Set<MediaId>): Boolean {
  * dubbio l'avviso c'e', mai il contrario.
  */
 internal fun MediaGridState.unsafeAmong(ids: Set<MediaId>): Int {
-  val snapshot = view.snapshot
+  val snapshot = authorizedView.snapshot
   return ids.count { id ->
     val index = snapshot.indexOf(id)
     index < 0 || !CellFlags.has(snapshot.flagsAt(index), CellFlags.SAFE)
@@ -786,7 +809,7 @@ internal fun LibraryHideGroupSheet(visible: Boolean, state: LibraryTabState, onD
         FluidButton(
           text = stringResource(R.string.library_action_hide),
           onClick = {
-            val ids = facts.ids
+            val ids = facts.ids.intersect(state.grid.selection.selected.value.ids)
             onDismiss()
             scope.launch { state.hide(ids) }
           },
@@ -810,7 +833,7 @@ internal fun LibraryHideGroupSheet(visible: Boolean, state: LibraryTabState, onD
  * Un id che non e' nell'indice corrente conta per uno.
  */
 internal fun MediaGridState.hiddenWithGroups(ids: Set<MediaId>): Int {
-  val snapshot = view.snapshot
+  val snapshot = authorizedView.snapshot
   return ids.sumOf { id ->
     val index = snapshot.indexOf(id)
     if (index >= 0) snapshot.groupSizeAt(index).coerceAtLeast(1) else 1
@@ -822,7 +845,7 @@ internal fun MediaGridState.isFavorite(id: MediaId): Boolean {
   // L'indice piu' recente (la vista corrente): un preferito appena cambiato ripubblica l'indice con lo stesso ordine.
   // La posizione si cerca **in questo indice** (FAB-2): `indexOf` della griglia risponde per l'indice mostrato, che con una foto arrivata in
   // cima durante la selezione e' scalato di una riga rispetto a questo, e si leggerebbero i flag della foto accanto.
-  val snapshot = view.snapshot
+  val snapshot = authorizedView.snapshot
   val index = snapshot.indexOf(id)
   return index >= 0 && CellFlags.has(snapshot.flagsAt(index), CellFlags.FAVORITE)
 }

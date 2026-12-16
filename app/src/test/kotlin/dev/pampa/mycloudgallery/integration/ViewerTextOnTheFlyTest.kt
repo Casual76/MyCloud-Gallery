@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import dev.pampa.mycloudgallery.ai.GatedViewerTextReader
+import dev.pampa.mycloudgallery.ai.OnTheFlyImage
+import dev.pampa.mycloudgallery.ai.OnTheFlyImages
 import dev.pampa.mycloudgallery.ai.ViewerOcrImages
 import dev.pampa.mycloudgallery.core.family.contract.RolesChange
 import dev.pampa.mycloudgallery.core.index.contract.QualityLevel
@@ -210,5 +213,82 @@ class ViewerTextOnTheFlyTest {
     val received = checkNotNull(tablet.stack.search.mediaText.layout(tabletId))
     assertThat(received.lines.map { it.text }).containsExactly("Pizzeria Mario")
     assertThat(tablet.reader.reads).isEmpty()
+  }
+
+  @Test
+  fun laLetturaInMemoriaRestituisceIlTestoSenzaSalvareNePubblicare() = runBlocking<Unit> {
+    val phone = rig.founder(phonePhoto())
+    rig.enableReading(phone)
+    assertThat(phone.stack.search.open()).isTrue()
+    val hooks = phone.stack.viewerHooks(phone.test.graph, phone.gallery)
+    val reader = checkNotNull(hooks.textReader)
+    val (id, ref) = shown(phone)
+    assertThat(reader.readsInMemory).isTrue()
+
+    val layout = checkNotNull(reader.readInMemory(id, ref))
+
+    assertThat(phone.reader.reads).containsExactly(OcrSource.PHONE_ORIGINAL)
+    assertThat(layout.lines.map { it.text }).containsExactly("Pizzeria Mario")
+    // Zero scritture sull'indice locale e zero voci nell'outbox di pubblicazione (privacy Nascosti).
+    assertThat(checkNotNull(hooks.textSource).layout(id)).isNull()
+    assertThat(phone.stack.search.index.sizes).isEqualTo(0 to 0)
+    val pending = phone.stack.ai.publishStore.pending()
+    assertThat(pending.staged + pending.waitingForShare).isEqualTo(0)
+
+    // Con la lettura spenta anche readInMemory non chiama mai il lettore.
+    phone.stack.textSwitch.disable()
+    assertThat(reader.readInMemory(id, ref)).isNull()
+    assertThat(phone.reader.reads).hasSize(1)
+  }
+
+  @Test
+  fun laLetturaInMemoriaVietaIlTemporaneoSuDiscoDellaPreparazione() = runBlocking<Unit> {
+    // Wave B (B4): la lettura al volo dei Nascosti prepara l'anteprima con `allowDiskSpill = false` (mai `cacheDir/prep/`), la lettura di sempre no.
+    val phone = rig.founder(phonePhoto())
+    rig.enableReading(phone)
+    val real = checkNotNull(checkNotNull(phone.gallery.nas).preparer)
+    val specs = mutableListOf<PrepSpec>()
+    val recording = object : Preparer {
+      override suspend fun prepare(source: PrepareSource, spec: PrepSpec): PrepResult {
+        specs += spec
+        return real.prepare(source, spec)
+      }
+    }
+    val catalog = phone.gallery.core().catalog
+    val images = ViewerOcrImages({ catalog }, phone.stack.ai.buffer, phone.stack.ai.phone, { recording }, { null })
+    val (id, ref) = shown(phone)
+
+    val inMemory = checkNotNull(images.imageInMemory(id, ref))
+    assertThat(inMemory.source).isEqualTo(OcrSource.PHONE_ORIGINAL)
+    assertThat(specs.map { it.allowDiskSpill }).containsExactly(false)
+    checkNotNull(images.image(id, ref))
+    assertThat(specs.map { it.allowDiskSpill }).containsExactly(false, true).inOrder()
+
+    // Il lettore dei Nascosti passa solo da `imageInMemory`: `image` (che puo' usare il disco) non si chiama mai.
+    val asked = mutableListOf<String>()
+    val onlyInMemory = object : OnTheFlyImages {
+      override suspend fun image(id: MediaId, ref: MediaRef): OnTheFlyImage? = error("readInMemory non deve mai usare image()")
+
+      override suspend fun imageInMemory(id: MediaId, ref: MediaRef): OnTheFlyImage? {
+        asked += "inMemory"
+        return images.imageInMemory(id, ref)
+      }
+    }
+    val reader = GatedViewerTextReader(
+      switch = phone.stack.textSwitch,
+      reader = phone.stack.ai.parts.reader,
+      images = onlyInMemory,
+      ocr = phone.stack.ai::ocrImage,
+      keep = { _, _, _ -> error("readInMemory non salva mai") },
+    )
+    specs.clear()
+    val layout = checkNotNull(reader.readInMemory(id, ref))
+    assertThat(layout.lines.map { it.text }).containsExactly("Pizzeria Mario")
+    assertThat(asked).containsExactly("inMemory")
+    assertThat(specs.map { it.allowDiskSpill }).containsExactly(false)
+    // Nessun temporaneo della preparazione rimasto (ne' creato) in `cacheDir/prep/`.
+    assertThat(File(app.cacheDir, "prep").listFiles().orEmpty().toList()).isEmpty()
+    // Un OnTheFlyImages che non sa garantire la RAM non legge niente (fallisce chiuso).
+    assertThat(OnTheFlyImages { _, _ -> error("mai") }.imageInMemory(id, ref)).isNull()
   }
 }

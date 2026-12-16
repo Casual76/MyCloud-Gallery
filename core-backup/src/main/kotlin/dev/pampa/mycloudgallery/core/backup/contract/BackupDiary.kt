@@ -352,7 +352,8 @@ interface BackupStore {
   /**
    * Scrive gli elementi (tutti `PLANNED`). **Idempotente per versione e tipo**: se c'e' gia' un elemento aperto (non terminale) per la
    * stessa versione e lo stesso tipo si restituisce quello, mai un secondo (nessun doppione, invariante 2 del §5.4). Un tipo della 5B
-   * ([UploadKind.phase5B]) nella 5A e' un errore di programmazione.
+   * ([UploadKind.phase5B]) nella 5A e' un errore di programmazione. Il diario su Room salta le copie nuove
+   * la cui versione e' stata ritirata dal catalogo dopo la preparazione del piano.
    */
   suspend fun create(items: List<NewBackupItem>): List<BackupItem>
 

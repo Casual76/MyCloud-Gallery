@@ -252,6 +252,8 @@ internal object SettingsFamilies {
     put(GalleryIconFamily.Photos, "Palette")
     put(GalleryIconFamily.People, "Devices", "Edit")
     put(GalleryIconFamily.Backup, "MonitorHeart")
+    // Wave B (R38): «Segnala un problema» in Informazioni porta alla Diagnostica, quindi ne prende la famiglia (niente piastrella grigia).
+    put(GalleryIconFamily.Backup, "Forum")
     put(GalleryIconFamily.Search, "Info", "Description", "Code", "Help")
   }
 }

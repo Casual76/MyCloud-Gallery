@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import dev.pampa.mycloudgallery.BuildConfig
+import dev.pampa.mycloudgallery.ai.bridge.GalleryAiBridgePorts
 import dev.pampa.mycloudgallery.core.common.featureflags.TestShares
 import dev.pampa.mycloudgallery.core.common.files.Patience
 import dev.pampa.mycloudgallery.core.common.files.StateFiles
@@ -78,6 +79,10 @@ import dev.pampa.mycloudgallery.core.library.status.SyncProgress
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneMediaWriter
 import dev.pampa.mycloudgallery.core.metadata.contract.MetadataExtractor
 import dev.pampa.mycloudgallery.core.model.AccountId
+import dev.pampa.mycloudgallery.core.mediastore.contract.CopyPublication
+import dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy
+import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.core.model.VersionId
 import dev.pampa.mycloudgallery.core.model.ContentKey
 import dev.pampa.mycloudgallery.core.model.Location
 import dev.pampa.mycloudgallery.core.model.FileStamp
@@ -1114,20 +1119,38 @@ class CatalogExpectation(
 )
 
 /**
- * Il collegamento della copia scaricata al media del NAS (D20, E-L2): `attachCopy` con la posizione che il MediaStore ha
+ * Il collegamento della copia scaricata al media del NAS (D20, E-L2): `attachDownload` con la posizione che il MediaStore ha
  * scritto e la dimensione, **prima** che la riga diventi visibile. La lettura del telefono trovera' un posto noto con gli
  * stessi byte (`SameFile`): due posizioni, nessun doppione.
  */
 class CatalogCopyLinker(private val catalog: suspend () -> MediaCatalog?) : CopyLinker {
-  override suspend fun link(ref: MediaRef.Nas, copy: dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy) {
-    val c = catalog() ?: throw IOException("catalogo non disponibile")
-    val nas = c.nasLocation(LocationId(ref.locationId)) ?: throw IOException("posizione sparita")
+  private suspend fun checked(c: MediaCatalog, ref: MediaRef.Nas, copy: PendingCopy): Pair<MediaId, VersionId> {
     val media = c.media(c.mediaIdOfLocation(LocationId(ref.locationId)) ?: throw IOException("media sparito")) ?: throw IOException("media sparito")
-    val place = media.locations.firstOrNull { it.location == nas || it.id.value == ref.locationId } ?: throw IOException("posizione sparita")
-    // R8 (revisione 4A): una copia con un hash completo diverso da quello noto della versione non si lega (e non compare).
-    val known = media.version(place.versionId).fingerprint.fullHash
-    if (known != null && known != copy.sha256) throw IOException("copia diversa dalla versione")
-    c.attachCopy(media.id, place.versionId, copy.location, FileStamp(copy.size, System.currentTimeMillis()), verifiedAtMillis = null)
+    val place = media.locations.singleOrNull { it.isNas && it.id.value == ref.locationId } ?: throw IOException("posizione sparita")
+    val fp = media.version(place.versionId).fingerprint
+    if ((fp.fullHash != null && fp.fullHash != copy.sha256) || ContentKey.of(fp.quickHash, fp.size).short != ref.contentKey) {
+      throw IOException("copia diversa dalla versione")
+    }
+    return media.id to place.versionId
+  }
+
+  override fun publication(ref: MediaRef.Nas): CopyPublication = publication(ref, expectedId = null)
+
+  internal fun publication(ref: MediaRef.Nas, expectedId: MediaId?): CopyPublication {
+    val session = GalleryAiBridgePorts.currentGeneration()
+    return save@ { copy, update ->
+      val c = catalog() ?: return@save false
+      val (id, version) = checked(c, ref, copy)
+      if (expectedId != null && id != expectedId) return@save false
+      val attempt = GalleryAiBridgePorts.current()?.publication(id, session, photoOnly = false) ?: return@save false
+      attempt.use {
+        if (!attempt.refresh() || !c.attachDownload(
+            id, version, LocationId(ref.locationId), copy.location, FileStamp(copy.size, System.currentTimeMillis()),
+          )
+        ) return@save false
+        c.publishDownloadedCopy(id, version, copy.location, attempt::refresh, update::withdraw) { attempt.publish(update::invoke) }
+      }
+    }
   }
 }
 

@@ -181,8 +181,9 @@ private fun viewerMenuInks(): GalleryMenuInks {
 }
 
 /**
- * Le voci del menu della galleria come voci del menu dell'engine: stesse etichette, icone, stato (spenta, distruttiva) e azioni; un'interruzione di gruppo fra due voci diventa
- * `startsSection` sulla voce che segue (la banda del menu di iOS). Un'interruzione in testa, in coda o doppia non conta.
+ * Le voci del menu della galleria come voci del menu dell'engine: stesse etichette, icone, stato (spenta, distruttiva, scelta) e azioni; un'interruzione di gruppo fra due
+ * voci diventa `startsSection` sulla voce che segue (la banda del menu di iOS). Un'interruzione in testa, in coda o doppia non conta. La voce scelta
+ * ([GalleryMenuEntry.Item.selected]) porta la spunta dell'engine (`FluidContextAction.selected`).
  */
 fun List<GalleryMenuEntry>.toContextActions(): List<FluidContextAction> {
   val actions = ArrayList<FluidContextAction>(size)
@@ -197,6 +198,7 @@ fun List<GalleryMenuEntry>.toContextActions(): List<FluidContextAction> {
           destructive = entry.destructive,
           enabled = entry.enabled,
           startsSection = startsSection,
+          selected = entry.selected,
           onClick = entry.onClick,
         )
         startsSection = false

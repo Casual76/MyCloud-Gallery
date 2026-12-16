@@ -86,6 +86,13 @@ class OnTheFlyImage(val key: ContentKey, val bytes: ByteArray, val source: OcrSo
  */
 fun interface OnTheFlyImages {
   suspend fun image(id: MediaId, ref: MediaRef): OnTheFlyImage?
+
+  /**
+   * Wave B (B4): la stessa immagine **senza mai un byte su disco** (la lettura al volo del viewer dei Nascosti): la preparazione non passa dal
+   * temporaneo di `cacheDir/prep/` (`PrepSpec.allowDiskSpill = false`: una foto oltre il tetto in memoria vale «niente da leggere»). Di serie
+   * null, cioe' **fallisce chiuso**: chi non sa garantire la RAM non legge.
+   */
+  suspend fun imageInMemory(id: MediaId, ref: MediaRef): OnTheFlyImage? = null
 }
 
 /**
@@ -110,7 +117,12 @@ class ViewerOcrImages(
    */
   private val hqShare: suspend (MediaRef.Nas) -> String? = { null },
 ) : OnTheFlyImages {
-  override suspend fun image(id: MediaId, ref: MediaRef): OnTheFlyImage? {
+  override suspend fun image(id: MediaId, ref: MediaRef): OnTheFlyImage? = imageOf(id, ref, allowDiskSpill = true)
+
+  /** Wave B (B4): zero temporanei su disco (il telefono e l'originale del NAS si preparano con `allowDiskSpill = false`). */
+  override suspend fun imageInMemory(id: MediaId, ref: MediaRef): OnTheFlyImage? = imageOf(id, ref, allowDiskSpill = false)
+
+  private suspend fun imageOf(id: MediaId, ref: MediaRef, allowDiskSpill: Boolean): OnTheFlyImage? {
     val cat = catalog() ?: return null
     // VT-1 (D29): anche un nascosto o un membro di un gruppo (il viewer dei Nascosti).
     val cell = cat.mediaContentKeysOf(listOf(id)).firstOrNull { it.mediaId == id } ?: return null
@@ -122,27 +134,28 @@ class ViewerOcrImages(
     }
     return when (ref) {
       is MediaRef.Phone -> {
-        val prepared = phone?.let { p -> preparer()?.let { p.analysisOf(id, it) } }
+        val prepared = phone?.let { p -> preparer()?.let { p.analysisOf(id, it, allowDiskSpill = allowDiskSpill) } }
         prepared?.let { (key, bytes) -> OnTheFlyImage(key, bytes, OcrSource.PHONE_ORIGINAL) }
       }
       is MediaRef.Nas -> {
         // La chiave del testo e' quella della versione che il NAS mostra (la forma ridotta della chiave e' quella del riferimento).
         val key = cell.own.firstOrNull { it.short == ref.contentKey } ?: return null
+        // L'HQ della replica si legge in memoria (nessuna scrittura); l'originale gia' sul dispositivo si prepara da file (mai un temporaneo).
         hq(ref)?.let { return OnTheFlyImage(key, it, OcrSource.HQ, AiInputOrigin.Preview(hqShare(ref).orEmpty(), null)) }
-        originalAnalysis(cat, id, ref, key)
+        originalAnalysis(cat, id, ref, key, allowDiskSpill)
       }
       else -> null
     }
   }
 
   /** L'anteprima di analisi dell'originale del NAS gia' sul dispositivo; le sue impronte devono essere quelle della chiave (D8). */
-  private suspend fun originalAnalysis(cat: MediaCatalog, id: MediaId, ref: MediaRef.Nas, key: ContentKey): OnTheFlyImage? {
+  private suspend fun originalAnalysis(cat: MediaCatalog, id: MediaId, ref: MediaRef.Nas, key: ContentKey, allowDiskSpill: Boolean): OnTheFlyImage? {
     val file = original(ref) ?: return null
     val engine = preparer() ?: return null
     val media = cat.media(id) ?: return null
     if (media.kind == MediaKind.VIDEO) return null
     val result = try {
-      engine.prepare(PrepareSource.Local(file, media.kind, ref.mime), PrepSpec(classes = setOf(SegmentClass.ANALYSIS)))
+      engine.prepare(PrepareSource.Local(file, media.kind, ref.mime), PrepSpec(classes = setOf(SegmentClass.ANALYSIS), allowDiskSpill = allowDiskSpill))
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -174,20 +187,10 @@ class GatedViewerTextReader(
 ) : ViewerTextReader {
   override val available: Boolean get() = switch.currentState().activeHere
 
+  override val readsInMemory: Boolean get() = true
+
   override suspend fun readNow(id: MediaId, ref: MediaRef): ViewerTextLayout? {
-    if (!available) return null
-    val read = withTimeoutOrNull(timeoutMs) {
-      withContext(work) {
-        try {
-          read(id, ref)
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          // Un errore qualunque (catalogo, preparazione, motore) e' "nessun testo": il viewer non deve mai cadere per una lettura al volo.
-          null
-        }
-      }
-    } ?: return null
+    val read = readBounded(id, ref, inMemory = false) ?: return null
     // Salvato e in coda per la pubblicazione: non si interrompe a meta' (il tempo del viewer non lo riguarda piu').
     withContext(NonCancellable) {
       try {
@@ -199,10 +202,36 @@ class GatedViewerTextReader(
     return ViewerTextLayout(read.body.lines.map { it.toViewer() })
   }
 
+  /**
+   * Wave B (WB-2): lettura al volo **solo in memoria** per il viewer dei Nascosti. Identica a [readNow] su cancello, timeout e preparazione in
+   * RAM, ma non chiama mai [keep]: zero scritture sull'indice locale, zero outbox e zero pubblicazione sul NAS. B4: l'immagine viene da
+   * [OnTheFlyImages.imageInMemory], quindi nemmeno un temporaneo della preparazione su disco (`cacheDir/prep/`).
+   */
+  override suspend fun readInMemory(id: MediaId, ref: MediaRef): ViewerTextLayout? {
+    val read = readBounded(id, ref, inMemory = true) ?: return null
+    return ViewerTextLayout(read.body.lines.map { it.toViewer() })
+  }
+
+  private suspend fun readBounded(id: MediaId, ref: MediaRef, inMemory: Boolean): Read? {
+    if (!available) return null
+    return withTimeoutOrNull(timeoutMs) {
+      withContext(work) {
+        try {
+          read(id, ref, inMemory)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          // Un errore qualunque (catalogo, preparazione, motore) e' "nessun testo": il viewer non deve mai cadere per una lettura al volo.
+          null
+        }
+      }
+    }
+  }
+
   private class Read(val key: ContentKey, val body: OcrBody, val from: AiInputOrigin)
 
-  private suspend fun read(id: MediaId, ref: MediaRef): Read? {
-    val input = images.image(id, ref) ?: return null
+  private suspend fun read(id: MediaId, ref: MediaRef, inMemory: Boolean): Read? {
+    val input = (if (inMemory) images.imageInMemory(id, ref) else images.image(id, ref)) ?: return null
     val image = ocr(input.bytes, input.source) ?: return null
     // La lettura puo' essere stata spenta nel frattempo (E-A18): il motore non si chiama.
     if (!available) return null

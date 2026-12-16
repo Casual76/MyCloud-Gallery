@@ -43,7 +43,6 @@ import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSweepController
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
@@ -190,13 +189,12 @@ private fun ApprovalPage(state: ApprovalUiState, actions: ApprovalActions, modif
     title = stringResource(R.string.approve_title),
     modifier = modifier,
     onBack = actions.onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.TertiaryToPrimary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.TertiaryToPrimary),
   ) {
     if (state.phase == ApprovalPhase.DONE) {
       item {
         FluidHero(
           tone = FluidHeroTone.Primary,
-          motif = FluidHeroMotif.Dots,
           eyebrow = stringResource(R.string.approve_done_eyebrow),
           value = stringResource(R.string.approve_done_value),
           title = stringResource(R.string.approve_done_title),
@@ -334,7 +332,6 @@ private fun ApprovalPage(state: ApprovalUiState, actions: ApprovalActions, modif
 private fun RequestCard(request: RequestUi) {
   FluidHero(
     tone = if (request.windowOpen) FluidHeroTone.TertiaryToPrimary else FluidHeroTone.Secondary,
-    motif = FluidHeroMotif.Figures,
     eyebrow = stringResource(R.string.approve_eyebrow),
     value = stringResource(if (request.windowOpen) R.string.approve_value_open else R.string.approve_value_expired),
     title = request.name,

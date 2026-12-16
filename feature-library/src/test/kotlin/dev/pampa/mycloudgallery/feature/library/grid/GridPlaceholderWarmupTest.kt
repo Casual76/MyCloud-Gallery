@@ -6,7 +6,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.imaging.contract.PlaceholderCache
+import dev.pampa.mycloudgallery.core.library.contract.GridLevel
+import dev.pampa.mycloudgallery.core.library.contract.GridSpec
+import dev.pampa.mycloudgallery.core.library.contract.GridStyle
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
+import dev.pampa.mycloudgallery.core.library.index.ColumnarTimelineSnapshot
+import dev.pampa.mycloudgallery.core.library.index.FilteredTimelineView
+import dev.pampa.mycloudgallery.core.library.index.TimelinePatcher
 import dev.pampa.mycloudgallery.core.library.layout.TimelineLayoutEngine
 import dev.pampa.mycloudgallery.core.library.testing.InMemoryTimelineView
 import dev.pampa.mycloudgallery.core.library.testing.SyntheticLibrary
@@ -14,6 +20,9 @@ import dev.pampa.mycloudgallery.core.model.ThumbHash
 import dev.pampa.mycloudgallery.core.places.testing.FakePlaceData
 import dev.pampa.mycloudgallery.core.places.testing.FakePlaces
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -60,6 +69,45 @@ class GridPlaceholderWarmupTest {
       refAt = { _, index -> library.refAt(index) },
     )
   }
+
+  @Test
+  fun b8r5_p2_colonneLaSolaAggiuntaPreservaLaSelezioneEUnaSostituzioneRevoca() {
+    val state = grid(CountingCache(true), SyntheticLibrary(seed = 1L, count = 500))
+    val all = state.view.snapshot as ColumnarTimelineSnapshot
+    val b = all.idAt(35)
+    val first = FilteredTimelineView(TimelinePatcher.remove(all, listOf(all.idAt(19))), LibraryFilter.ALL)
+    state.view = first
+    state.onLayoutShown(state.engine.layout(first, spec), first)
+    state.selection.toggle(b)
+    state.pinching = true
+    runBlocking { state.followViews(flowOf(FilteredTimelineView(all, LibraryFilter.ALL)), doseMillis = 0) }
+    assertThat(state.interaction.excluded).isNull()
+    assertThat(state.selection.selected.value.ids).containsExactly(b)
+    val replaced = FilteredTimelineView(TimelinePatcher.remove(all, listOf(b)), LibraryFilter.ALL)
+    runBlocking { state.followViews(flowOf(replaced), doseMillis = 0) }
+    assertThat(state.interaction.excluded?.invoke(b)).isTrue()
+    assertThat(state.selection.isActive).isFalse()
+  }
+
+  @Test
+  fun b8r5_p2_colonneIlPreriscaldamentoSaltaSoloIThumbHashEsclusi() {
+    val cache = CountingCache(true)
+    val state = grid(cache, SyntheticLibrary(seed = 1L, count = 500))
+    val first = state.view
+    val layout = state.engine.layout(first, spec)
+    state.onLayoutShown(layout, first)
+    state.view = FilteredTimelineView(first.snapshot, LibraryFilter.VIDEOS)
+    val target = checkNotNull(PlaceholderWarmup.around(state, layout))
+    val expected = target.window.mapNotNull { i ->
+      val index = first.snapshotIndex(i)
+      if (state.authorizes(first.snapshot.idAt(index))) first.snapshot.thumbHashAt(index) else null
+    }.toSet()
+    assertThat(expected).isNotEmpty()
+    runBlocking(Dispatchers.Default) { target.warm(cache) }
+    assertThat(cache.fromWorker).containsExactlyElementsIn(expected)
+  }
+
+  private val spec = GridSpec(GridLevel.DAYS, GridStyle.SQUARE, columns = 4, widthPx = 1080, gapPx = 4, densityDp = 2f)
 
   @Test
   fun iSegnapostoAttornoAlCentroSiScaldanoSuUnThreadDiLavoro() {

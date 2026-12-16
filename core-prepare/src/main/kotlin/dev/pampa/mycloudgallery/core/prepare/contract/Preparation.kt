@@ -53,6 +53,12 @@ data class PrepSpec(
   val maxFrames: Int = 8,
   /** Le classi da produrre: quelle che mancano per la chiave di contenuto (`WorkItem.missing`). */
   val classes: Set<SegmentClass> = DEFAULT_CLASSES,
+  /**
+   * Wave B (B4): falso = **mai un byte su disco**. Una foto oltre `PrepBudget.inMemoryMaxBytes` non passa dal temporaneo di `cacheDir/prep/`
+   * ma esce subito `TOO_LARGE`, senza creare file (la lettura al volo dei Nascosti: l'originale di un nascosto non si copia mai in chiaro).
+   * Vero di serie: la preparazione di sempre.
+   */
+  val allowDiskSpill: Boolean = true,
 ) {
   init {
     require(thumbS in 16..thumbM && thumbM <= analysis && analysis <= hq) { "Misure non crescenti." }

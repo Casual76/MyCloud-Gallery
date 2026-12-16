@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.Folder
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
 import dev.pampa.mycloudgallery.core.designsystem.icon.galleryIconTileShape
@@ -63,7 +64,10 @@ internal fun NasPreviewWindow(listState: LazyListState, entries: List<NasFolderE
   // CG-2: con la Libreria visibile cambia anche la finestra (un nascosto non si chiede piu').
   val visible by thumbnails.visible.collectAsState()
   if (previews == NasFolderPreviews.None) return
-  LaunchedEffect(listState, entries, previews, thumbnails, visible) {
+  // Wave B (B7): la finestra e' solo della schermata davanti (`LocalFluidRouteFront`).
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(isFront, listState, entries, previews, thumbnails, visible) {
+    if (!isFront) return@LaunchedEffect
     val chunks = entries.chunked(NasDimens.RowsPerGroup)
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { info -> (info.key as? String)?.let(::groupIndex) } }
       .distinctUntilChanged()

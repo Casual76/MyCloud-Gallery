@@ -38,7 +38,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Rende trascinabile verso un'altra app l'elemento. [subject] e' chiamato **al tocco** (prima della pressione lunga: la selezione e' quella di quel momento) con la
- * posizione nelle coordinate di chi porta il modificatore, e da' cio' che si trascina, o null (niente trascinamento da qui). [origin] e' il codice di `DragOrigin`.
+ * posizione nelle coordinate di chi porta il modificatore. Prima di preparare e prima di partire si richiede la stessa sorgente:
+ * se è sparita o sono cambiati gli id si annulla il gesto. L'ombra usa solo la miniatura dell'ultima lettura. [origin] è il codice di `DragOrigin`.
  * Con [enabled] falso, o senza una porta installata ([LocalMediaDragPort], [MediaDragPorts]), il modificatore non fa niente.
  */
 @Composable
@@ -67,22 +68,25 @@ fun Modifier.mediaDragSource(enabled: Boolean, origin: String, subject: (DragTou
         }
         // Il clic destro e' il menu della cella (D15), non un trascinamento.
         if (pointer == DragPointer.MOUSE && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
-        val picked = subjectNow(DragTouch(down.position, pointer)) ?: return@awaitEachGesture
-        if (picked.ids.isEmpty()) return@awaitEachGesture
+        val touch = DragTouch(down.position, pointer)
+        val source = originNow
+        val ids = subjectNow(touch)?.ids?.takeIf { it.isNotEmpty() }?.toList() ?: return@awaitEachGesture
         if (!awaitDragStart(down, slop, timeout, fireOnMove = pointer == DragPointer.MOUSE)) return@awaitEachGesture
 
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         var held = true
         val job = scope.launch {
-          val drag = port.prepare(originNow, picked.ids) ?: return@launch
-          // Il dito si e' alzato mentre si preparava (la porta non ha guardato la cancellazione): niente parte e niente resta.
-          if (!held) {
+          if (!held || originNow != source || subjectNow(touch)?.ids != ids) return@launch
+          val drag = port.prepare(source, ids) ?: return@launch
+          // La preparazione sospende. Anche se la porta ignora l'annullamento, non lascia copie o id dopo una revoca.
+          val current = if (held && originNow == source) subjectNow(touch) else null
+          if (current == null || current.ids != ids) {
             drag.discard()
             return@launch
           }
           // L'avvio vero si costruisce solo ora (una cella non paga niente finche' non si trascina): i colori dell'ombra sono quelli del tema di adesso.
           val starter = injected ?: ViewMediaDragStarter(view, shadowPx, ShadowColors(colors.surfaceVariant.toArgb(), colors.primary.toArgb(), colors.onPrimary.toArgb()))
-          if (!starter.start(drag, MediaDragShadow(picked.thumbnail, drag.count))) drag.discard()
+          if (!starter.start(drag, MediaDragShadow(current.thumbnail, drag.count))) drag.discard()
         }
         try {
           // Da qui il gesto e' nostro: si consuma finche' il dito e' giu' (la lista non scorre, il rilascio non e' un tocco). Se il sistema comincia il trascinamento,

@@ -32,6 +32,7 @@ import dev.antigravity.fluidengine.ui.fluid.icons.History
 import dev.antigravity.fluidengine.ui.fluid.icons.ImageSearch
 import dev.antigravity.fluidengine.ui.fluid.icons.LocationOn
 import dev.antigravity.fluidengine.ui.fluid.icons.Screenshot
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.icons.Celebration
 import dev.pampa.mycloudgallery.core.designsystem.icons.MotionPhotosOn
 import dev.pampa.mycloudgallery.core.designsystem.icons.Panorama
@@ -153,6 +154,10 @@ internal fun KeepSuggestionPreviews(items: List<SuggestionItem>, library: Timeli
       }
     }.mapNotNull { previewRequest(it, library, thumbnails) }.distinctBy { it.key }
   }
-  LaunchedEffect(requests, thumbnails) { thumbnails.loader.keep(SuggestionKeepOwner, requests) }
+  // Wave B (B7): le anteprime dei suggerimenti tengono slot solo quando la scheda e' davanti (`LocalFluidRouteFront`).
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(isFront, requests, thumbnails) {
+    thumbnails.loader.keep(SuggestionKeepOwner, if (isFront) requests else emptyList())
+  }
   DisposableEffect(thumbnails) { onDispose { thumbnails.loader.keep(SuggestionKeepOwner, emptyList()) } }
 }

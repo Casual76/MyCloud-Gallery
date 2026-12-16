@@ -12,7 +12,6 @@ import dev.antigravity.fluidengine.foundation.FluidLanguage
 import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassPreference
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
@@ -43,7 +42,7 @@ fun AppearanceScreen(
     title = stringResource(R.string.appearance_title),
     onBack = onBack,
     // Il canvas ambientale: i gruppi della sezione sono di vetro, e il cursore si vede mentre lo si muove.
-    ambient = FluidAmbient(tone = FluidHeroTone.Primary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Primary),
   ) {
     fluidAppearanceSection(
       settings = state.shown,

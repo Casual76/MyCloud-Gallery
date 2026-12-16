@@ -605,7 +605,7 @@ class GalleryGraph(
       override suspend fun setHidden(ids: Set<MediaId>, on: Boolean) {
         // XL-3: il nastro dell'analisi chiude **all'inizio** dell'azione (la foto esce dalla Libreria dentro `core.actions.setHidden`, prima di scrivere il catalogo) e
         // riapre alla sua fine, riuscita o fallita o annullata: una transizione in corso, non un avviso dato a cose fatte.
-        analysisVisibility.transition {
+        analysisVisibility.transitionFor(ids) { include ->
           var affected: Set<MediaId> = ids
           var postExpandFailed = false
           if (on) {
@@ -619,6 +619,7 @@ class GalleryGraph(
             }) {
               val core = core()
               val all = core.timelineSource.withGroupMates(ids)
+              include(all)
               expanded = all
               affected = all
               writing {
@@ -644,6 +645,7 @@ class GalleryGraph(
                 repository.requestRebuild()
                 null
               }
+              include(after)
               if (after != null) {
                 expanded = after
                 affected = after
@@ -688,7 +690,7 @@ class GalleryGraph(
    */
   internal suspend fun guardRemoteHide(targets: Collection<MediaId>, write: suspend () -> Unit) {
     if (targets.isEmpty()) return
-    analysisVisibility.transition {
+    analysisVisibility.transitionFor(targets.toSet()) { include ->
       var expanded: Set<MediaId>? = null
       var affected: Set<MediaId> = targets.toSet()
       var postExpandFailed = false
@@ -698,6 +700,7 @@ class GalleryGraph(
       }) {
         val source = coreIfReady()?.timelineSource
         val all = if (source != null) source.withGroupMates(targets) else targets.toSet()
+        include(if (source != null) all else null)
         expanded = all
         affected = all
         repository.forget(all)
@@ -720,6 +723,7 @@ class GalleryGraph(
           repository.requestRebuild()
           null
         }
+        include(after)
         if (after != null) {
           expanded = after
           affected = after
@@ -747,6 +751,13 @@ class GalleryGraph(
   val analysisVisibility = AnalysisVisibilityBoundary(
     authorized = { !retired && (parts.benchSync != null || access.state.value.media == MediaAccess.FULL) && (coreFlow.value?.phone?.access?.state?.value?.media?.let { it == MediaAccess.FULL } != false) && coreFlow.value?.phone?.sync?.partialSelection?.value == null },
     snapshot = { visibleTimeline.snapshot.value },
+    publicationAccess = { id ->
+      val phone = coreFlow.value?.phone
+      val accessNow = access.state.value.media
+      val syncAccess = phone?.access?.state?.value?.media ?: accessNow
+      val chosen = phone?.sync?.partialSelection?.value
+      !retired && (parts.benchSync != null || allowsLocalPublication(id, accessNow, syncAccess, chosen))
+    },
   )
 
   init {

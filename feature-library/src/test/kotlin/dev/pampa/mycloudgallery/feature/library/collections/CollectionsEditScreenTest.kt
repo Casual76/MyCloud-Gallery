@@ -64,10 +64,11 @@ abstract class CollectionsEditScreenBase : ComposeScreenTest() {
   }
 
   @Composable
-  protected fun Host(twoPane: Boolean = false) {
-    val inputs by controller.inputs.collectAsState()
+  protected fun Host(twoPane: Boolean = false, with: CollectionsLayoutController = controller) {
+    val inputs by with.inputs.collectAsState()
+    // Come `CollectionsTab`: anche il conteggio dei rifiuti del deposito (M6).
     val state = remember(inputs) {
-      CollectionsLayout.state(inputs.present, emptyList(), inputs.saved, inputs.hidden, inputs.editing, inputs.saveFailed)
+      CollectionsLayout.state(inputs.present, emptyList(), inputs.saved, inputs.hidden, inputs.editing, inputs.saveFailed, inputs.saveFailures)
     }
     ModalTestHost {
     CollectionsScreen(
@@ -79,10 +80,10 @@ abstract class CollectionsEditScreenBase : ComposeScreenTest() {
       statusHeader = {},
       detail = { kind -> Text("dettaglio ${kind.code}") },
       onOpenEntry = { opened += it.code },
-      onEdit = controller::startEditing,
-      onDone = controller::stopEditing,
-      onReorder = controller::reorder,
-      onSetShown = controller::setShown,
+      onEdit = with::startEditing,
+      onDone = with::stopEditing,
+      onReorder = with::reorder,
+      onSetShown = with::setShown,
     )
     }
   }
@@ -120,6 +121,22 @@ abstract class CollectionsEditScreenBase : ComposeScreenTest() {
     val node = row(title).fetchSemanticsNode()
     val action = node.config[SemanticsActions.CustomActions].first { it.label == label }
     composeRule.runOnUiThread { action.action() }
+    composeRule.waitForIdle()
+  }
+
+  /**
+   * Il gesto del riordino dell'engine (`fluidReorderable`): tiene premuto [tag] oltre il click lungo e lo trascina di [total] pixel in
+   * [steps] passi, un fotogramma per passo (l'engine chiede uno spostamento per volta), poi lo lascia.
+   */
+  protected fun liftAndDrag(tag: String, total: Float, steps: Int = 6) {
+    composeRule.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { down(center) }
+    composeRule.mainClock.advanceTimeBy(900)
+    composeRule.waitForIdle()
+    repeat(steps) {
+      composeRule.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { moveBy(Offset(0f, total / steps)) }
+      composeRule.waitForIdle()
+    }
+    composeRule.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { up() }
     composeRule.waitForIdle()
   }
 }
@@ -250,8 +267,27 @@ class CollectionsEditScreenPhoneTest : CollectionsEditScreenBase() {
     assertThat(node.config[SemanticsProperties.Role].toString()).isEqualTo("Switch")
   }
 
+  /**
+   * Wave B (R38): il riordino e' quello dell'engine (`fluidReorderable`): si tiene premuta la riga (qui dalla sua maniglia) oltre il click
+   * lungo, poi la si trascina. L'ordine cambia sotto il dito e si salva **una volta**, al rilascio.
+   */
   @Test
   fun trascinareDallaManigliaCambiaLOrdineESiSalva() {
+    show { Host() }
+    edit()
+    val rowHeight = composeRule.onNodeWithText("Persone").fetchSemanticsNode().size.height.toFloat()
+    val before = store.order.value
+
+    liftAndDrag(handleTag("people"), total = -rowHeight * 1.3f)
+
+    assertThat(codes().take(3)).containsExactly("people", "trips", "nas").inOrder()
+    assertThat(store.order.value.filter { it !in CollectionSections.inAlbumsTab }.take(3)).containsExactly("people", "trips", "nas").inOrder()
+    assertThat(store.order.value).isNotEqualTo(before)
+  }
+
+  /** Senza tenere premuto il dito non solleva niente: un trascinamento subito fa scorrere la pagina, l'ordine resta. */
+  @Test
+  fun unTrascinamentoSenzaTenerePremutoNonRiordina() {
     show { Host() }
     edit()
     val rowHeight = composeRule.onNodeWithText("Persone").fetchSemanticsNode().size.height.toFloat()
@@ -263,8 +299,7 @@ class CollectionsEditScreenPhoneTest : CollectionsEditScreenBase() {
     }
     composeRule.waitForIdle()
 
-    assertThat(codes().take(3)).containsExactly("people", "trips", "nas").inOrder()
-    assertThat(store.order.value.filter { it !in CollectionSections.inAlbumsTab }.take(3)).containsExactly("people", "trips", "nas").inOrder()
+    assertThat(codes().take(3)).containsExactly("trips", "people", "nas").inOrder()
   }
 
   @Test
@@ -339,6 +374,51 @@ class CollectionsEditScreenPhoneTest : CollectionsEditScreenBase() {
 
     composeRule.onNodeWithText("Non sono riuscito a salvare la tua scelta. Riprova fra poco.").assertExists()
     row("Viaggi").assertIsOn()
+  }
+
+  /**
+   * M6 (revisione Wave B): il deposito rifiuta l'ordine **subito**, senza sospendere: il controllore lo riporta indietro prima che la composizione
+   * veda quello nuovo (l'ordine salvato che arriva e' identico a quello gia' visto). Prima "Modifica Raccolte" restava sull'ordine rifiutato, come se
+   * fosse salvato; ora torna a quello salvato e lo dice, anche al secondo rifiuto di fila (quando l'avviso c'era gia').
+   */
+  @Test
+  fun unOrdineRifiutatoSubitoDalDepositoNonRestaSulloSchermo() {
+    // Rifiuta subito i primi due ordini, poi salva davvero.
+    var refusals = 2
+    val refusing = object : CollectionsLayoutStore by store {
+      override suspend fun setOrder(codes: List<String>) {
+        if (refusals-- > 0) throw IllegalStateException("disco pieno")
+        store.setOrder(codes)
+      }
+    }
+    val refusingController = CollectionsLayoutController(
+      true, CollectionsSectionSamples.all(), refusing, CoroutineScope(Dispatchers.Unconfined + Job()), SharingStarted.Eagerly,
+    )
+    show { Host(with = refusingController) }
+    edit()
+    val saved = store.order.value
+    // L'ordine di partenza: Viaggi, Persone, Cartelle NAS. La posizione mostrata si legge dalle azioni (la prima riga non sale).
+    assertThat(customActions("Viaggi")).containsExactly("Sposta giù")
+
+    perform("Persone", "Sposta su")
+
+    composeRule.onNodeWithText("Non sono riuscito a salvare la tua scelta. Riprova fra poco.").assertExists()
+    assertThat(refusingController.inputs.value.saveFailures).isEqualTo(1)
+    assertThat(customActions("Viaggi")).containsExactly("Sposta giù")
+    assertThat(customActions("Persone")).containsExactly("Sposta su", "Sposta giù").inOrder()
+    assertThat(store.order.value).isEqualTo(saved)
+
+    // Secondo rifiuto di fila: l'avviso c'era gia' e l'ordine salvato e' lo stesso, ma la schermata non resta sull'ordine rifiutato.
+    perform("Persone", "Sposta su")
+    assertThat(refusingController.inputs.value.saveFailures).isEqualTo(2)
+    assertThat(customActions("Viaggi")).containsExactly("Sposta giù")
+    assertThat(customActions("Persone")).containsExactly("Sposta su", "Sposta giù").inOrder()
+
+    // E il primo ordine accettato dopo i rifiuti si vede e resta: "Persone" sale in cima ed e' salvato.
+    perform("Persone", "Sposta su")
+    assertThat(customActions("Persone")).containsExactly("Sposta giù")
+    assertThat(customActions("Viaggi")).containsExactly("Sposta su", "Sposta giù").inOrder()
+    assertThat(store.order.value.indexOf("people")).isLessThan(store.order.value.indexOf("trips"))
   }
 
   @Test

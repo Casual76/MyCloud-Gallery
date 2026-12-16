@@ -167,11 +167,14 @@ abstract class CollectionsSectionsShotsBase(private val dark: Boolean, private v
       afterShow = {
         edit()
         val row = composeRule.onNodeWithText("Viaggi").fetchSemanticsNode().size.height.toFloat()
-        composeRule.onNodeWithTag(handleTag("trips"), useUnmergedTree = true).performTouchInput {
-          down(center)
-          repeat(6) { moveBy(Offset(0f, row * 0.7f / 6)) }
-        }
+        // Wave B (R38): il riordino dell'engine solleva la riga dopo il click lungo, poi la segue un passo per fotogramma.
+        composeRule.onNodeWithTag(handleTag("trips"), useUnmergedTree = true).performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(900)
         composeRule.waitForIdle()
+        repeat(6) {
+          composeRule.onNodeWithTag(handleTag("trips"), useUnmergedTree = true).performTouchInput { moveBy(Offset(0f, row * 0.7f / 6)) }
+          composeRule.waitForIdle()
+        }
       },
       c = c,
     )

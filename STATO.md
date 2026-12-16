@@ -1,10 +1,10 @@
-# Stato Migrazione — MyCloud Gallery → Fluid Engine 4.0 (R35)
+# Stato Migrazione — MyCloud Gallery → Fluid Engine 4.0 (R38)
 
-**Ultimo aggiornamento:** 2026-12-12
+**Ultimo aggiornamento:** 2026-12-16
 **Ramo:** `t3/fluid-engine-r35-migration`
-**Submodule `engine/`:** aggiornato al commit **R36** `9ef28de445ab9ddf9c867226cbbfad3e2a9e6981` (`origin/t3/liquid-glass-engine`, 9/12; prima R35 `5616b73c`).
+**Submodule `engine/`:** aggiornato al commit **R38** `2f13ea06dbc5c6c8df4698e2e7cc7b3566fdca45` (`v4.0.0-r38`, 14/12; prima R36 `9ef28de4`, R35 `5616b73c`).
 **`gradlew`:** verificato e normalizzato LF (`chmod +x`); `.gitattributes` contiene già `gradlew text eol=lf`.
-**`engine.properties`:** allineato a `4.0.0-dev` (`engine.commit=9ef28de445ab9ddf9c867226cbbfad3e2a9e6981`, `engine.updatedAt=2026-12-09`).
+**`engine.properties`:** allineato a `4.0.0-dev` (`engine.commit=2f13ea06dbc5c6c8df4698e2e7cc7b3566fdca45`, `engine.updatedAt=2026-12-14`).
 
 ---
 
@@ -24,6 +24,8 @@
 | **Bump R36** | `engine/` a R36 `9ef28de4` (0 breaking): MG-08 (rilascio di Tesseract sotto pressione), MG-06 (`FluidStories onFinished`), MG-02 (prova ripristinata), MG-03 (automatico) | **Completato** | Claude Opus 5.5 (`xhigh`) | — (nessun codice nuovo di rilievo: adozione di API dell'engine) | `galleryTest` (48 moduli) + `:app:assembleRelease` + `verifyReleaseManifest` + `lintVitalRelease` verdi, `16KB_BAD=0`, `SECRET_HITS=0`; MG-04/05/07 alla Wave 3, MG-01 con la R37 (decisione di Alessio) |
 | **Wave 3 + Fase 6** | Cantiere 8 (icone `FluidIcons`, griglia senza «cruscotto», `FluidFastScroller` 48 dp e `FluidPreviewGrid` (MG-04), consegna animata (MG-07), testate di Ricordo/Persona/Album, Aspetto/OLED, invio rapido) + Fase 6 (Account Pampa `F10.8`, Live Updates `engine-notify`, «Segnala un problema» `engine-feedback`, `FluidLockedContent`) | **Completata** | Claude Opus 5.5 (`xhigh`, 4 cantieri 3A–3D + correzioni) | Claude Opus 5.5 (`xhigh`), scelta di Alessio — bloccante B1 chiuso, **approvabile con osservazioni** | Moduli toccati + `:app` (2.119) + `assembleRelease` + `verifyReleaseManifest` + `lintVitalRelease` verdi, `16KB_BAD=0`, `SECRET_HITS=0`; eccezioni di accessibilità per limiti dell'engine (MG-10/11/12, R38) documentate nei test |
 | **Fase 7** | Verifica finale, collaudo e video README | **Verificata per il ramo** | Collaudo PC concluso il 10/12; correzioni su VM con Codex GPT-6.3 Astra | Tre revisioni indipendenti Astra; ultimo rilievo corretto e provato sulla VM | `galleryTest`, `galleryLint`, debug, release e manifest verdi. Limiti del collaudo e prove mancanti prima del rilascio nel diario. |
+| **Wave A** | Bump R36 → **R38** `2f13ea06` + prestazioni su librerie da 13.500+ elementi (griglia a 120 Hz, cache su disco delle miniature, niente tempeste di lavoro in background) | **Completata** (`fed32007`) | Cantieri delegati (coordinatore Gemini 4 Neon) | Codex GPT-6.3 Astra (`xhigh`) — **Approvato** (0 bloccanti residui) | Moduli toccati + `:app` (2.181/2.181) + `verifyReleaseManifest` verdi, `SECRET_HITS=0`, `engine/` fermo a `2f13ea06` |
+| **Wave B** | «Il vetro ma soprattutto le funzioni» (R38): `FluidTabPages`, menu e contenitori di vetro, molle, Live Text e Aria di seconda generazione (MG-01 `ScopeFile`, MG-09 `ToolCard`, «Modifica con Aria»), condivisione e ricezione di vetro, `fluidReorderable`, `FluidAmbient` | **Completata** (commit locale del 16/12) | Claude Opus 5.5 (`xhigh`, cantieri WB-1/2/3 e correzioni dei giri 1–4) + Codex GPT-6.3 Astra (`xhigh`, correzioni dei giri 5–7) | Codex GPT-6.3 Astra (`xhigh`) sul lavoro di Claude, Claude Opus 5.5 (`xhigh`) sul lavoro di Astra — 8 giri, **Approvato** (nessun P0/P1) | `galleryTest` (48 moduli, 23.325 test, 0 falliti) + `assembleDebug`/`assembleRelease` + `verifyReleaseManifest` + `lintVitalRelease` verdi, `16KB_BAD=0`, `WEBVIEW=0` in release, `SECRET_HITS=0`; limiti L617–L620; MG-25/MG-26 in R39 |
 
 ---
 
@@ -219,3 +221,89 @@
 - **Verifica VM:** con `gradle-slots` e dipendenze in modalità rigorosa, 199 test di `:core-common` e 115 mirati di `:app` superati, tra cui 14 specifici per G-1. Build debug e release, `verifyReleaseManifest`, lint di `:app` e controllo diretto di entrambi gli APK (DEX, autorità, permesso, assenza di grant). Nessun cambiamento a versione, motore o APK già consegnati.
 - **Controlli di rilascio:** PowerShell 7 portatile su Linux, funzioni di verifica del manifest su APK reale di release e manifest sintetici compilati con `aapt2` 35, 36 e 37. Per ogni versione: un caso valido accettato, 29 APK non conformi e tre policy errate rifiutati. Non eseguita la catena completa di pubblicazione Windows né una prova tra app su dispositivo.
 
+
+### 2026-12-14 / 15 — Wave A: R38 e prestazioni (Completata, `fed32007`)
+
+- **Motore:** `engine/` da R36 `9ef28de4` a **R38 `2f13ea06`** (`v4.0.0-r38`); `engine.properties` aggiornato (`engine.updatedAt=2026-12-14`).
+- **Griglia a 120 Hz:** ThumbHash asincrono, `LocalFluidGlassQuality` con sorgente del vetro ferma, `GalleryTopChrome` senza ricomposizioni, `requestScrollToItem` (MG-17), prelettura anche verso l'alto, `GridLayoutStore` pigro, fogli chiusi protetti.
+- **Immagini, visore ed editor:** `PhoneThumbDiskCache` fail-closed (`ThumbDiskGate`, sfratto dei gemelli locali e remoti, `rearmEpoch`), `RGB_565` con budget di RAM 160–256 MB, posti video isolati, visore con 1–2 IPC, griglia in pausa quando è nascosta, ripresa dell'editor R37 corretta.
+- **Dati, sincronizzazione, avvio:** `DefaultMetadataPass` a lotti, `BackupGraph` ed `ExistingCopyCensus` in cache, arretrato di `AiGraph` accorpato, geometria della timeline riusata, `DiskAiBuffer` e proposte di `ArchivePeople` fuori dal filo principale, `TesseractTextReader.release()` (MG-08).
+- **Ricerca, album, mappa, ricordi, selettore, impostazioni:** modelli e `SearchExamples` pigri, filigrana versionata di `LocalAiIndex`, filtro finale ricontrollato dal vivo, proiezioni della mappa senza allocazioni, MG-14 `liveOnly`, MG-15 `LockedLook`.
+- **Verifiche:** moduli toccati, `:app` 2.181/2.181 e `verifyReleaseManifest` verdi; `SECRET_HITS=0`. Sign-off di Codex GPT-6.3 Astra (`xhigh`): **approvato**, 0 bloccanti residui. Commit locale `fed32007`, senza push.
+
+### 2026-12-15 / 16 — Wave B: «Il vetro ma soprattutto le funzioni» (R38, Completata)
+
+- **WB-1 Spazialità e vetro:** `FluidTabPages` in `MainScaffold` (miniature solo per la pagina davanti, `LocalFluidRouteFront`), menu e contenitori di vetro, `fluidContextMenu` in griglia (`GridCellMenu`), `FluidFilterChips`, `BackupChrome`, vetro nella Mappa.
+- **WB-2 Visore e Aria:**
+  - quattro molle fisiche in `GalleryMotion`;
+  - menu ⋮ di vetro e `FluidLiveTextControls`; Live Text dei Nascosti solo in RAM (`readInMemory`);
+  - **MG-01** `ScopeFile` in «Chiedi ad Aria»: la foto parte senza EXIF né GPS e mai dai Nascosti o con l'app bloccata;
+  - **MG-09** `ToolCard` `gallery/media` con `mycloudgallery://media/<id>`;
+  - «Modifica con Aria» (R38 `assist_image_edit` + `FluidEditorMode.Select`): bozza non distruttiva, consenso `image_edit` al primo uso, maschera solo in RAM, chiusura su blocco, indietro e `ON_STOP`.
+- **WB-3 Condivisione e rifiniture:** `ReceiveScreen` su foglio di vetro (SEC-33 e blocco invariati), `QuickShareSheet` allineato a `FluidShareSheet`, `CollectionsEditList` con `fluidReorderable` e `FluidToggleRow` (tolto l'ultimo `Modifier.shadow`), `FluidAmbient` al posto di `FluidHeroMotif` in 20 file, ultimi `Surface` M3 opachi sostituiti da `FluidCard`.
+- **Manifest:** `AiAssistAttachmentProvider` ammesso in `verifyReleaseManifest` e in `docs/sicurezza.md`. Il meta-data `TOOL_HOST` di `GalleryAiToolHostProvider` vale `"1"` (gli assistenti leggono `getInt(…) == 1`), con un controllo in `verifyReleaseManifest` e il test `ToolHostManifestTest`.
+- **Review indipendente (Codex GPT-6.3 Astra `xhigh`), per giri:**
+  - **Giro 1:** 8 bloccanti (B1–B8) e 6 migliorabili (M1–M6). Tra questi: richiesta MG-01 con pagina e file insieme, foto nascosta durante la decodifica, originali grandi dei Nascosti riversati su disco, consenso mancante, maschera su disco, finestra delle miniature sottratta da pagine dietro, menu della cella che sopravvive alla revoca.
+  - **Giro 2:** 7 residui e un P2 di M6.
+  - **Giro 3:** 2 P0, 2 P1, 1 P2: revoca dentro l'ultimo `canEdit`, `forgetLive` durante la decodifica, prima finestra mandata da una griglia dietro, cella revocata ridisegnata con librerie grandi, conferma di una sezione che copriva l'errore di un'altra.
+  - **Giro 4:** 7 percorsi paralleli, corretti da due agenti Claude Opus 5.5 su perimetri disgiunti.
+    - Ponte AI: export URI legato agli id dei media; pagina di «Chiedi ad Aria» sorvegliata fino alla fine del turno; copia e consegna della bozza ricontrollate in modo sincrono.
+    - Griglia: esclusione dei revocati, ripiego della selezione, piano in volo dopo che la pagina passa dietro.
+  - Tutto è fail-closed su Nascosti, blocco e video.
+  - **Giro 5** (Astra): sul ponte AI 4 P0 e 3 P1:
+    - export di `guarda_foto` con identità propria per ogni chiamata;
+    - controllo ripetuto dopo l'apertura in `IntegrationFileProvider`;
+    - MG-25 più ampio del previsto (produttore `ATOMIC`);
+    - salvataggio pubblico dopo un «Nascondi» (preesistente, esteso ad Aria e «Annota»);
+    - ricerca vuota e risposte dei tool ricontrollate alla consegna;
+    - revoca della bozza continua fino alla presa in carico;
+    - controllo subito prima della copia del risultato.
+
+    Sulla griglia 5 P1:
+    - selezione per intervalli e sezioni;
+    - Invio e Canc;
+    - piano delle miniature in volo;
+    - revoche ritardate dalla dose D3;
+    - trascinamento verso altre app.
+
+    Tutto corretto da GPT-6.3 Astra (`xhigh`), con A/B reale sulla griglia.
+  - **Giro 6** (Claude Opus `xhigh`, revisore di modello diverso):
+    - griglia **approvata**; i P2 sono chiusi: luoghi delle intestazioni, indici preparati fuori dal thread principale, selezione a trascinamento non interrotta, celle vuote uniformi, Ctrl+A, Raccolte, foglio «Elimina», `thumbKey`, `savePosition`;
+    - sul ponte AI un P1: il salvataggio dell'editor dipendeva da `canResolve()` dell'analisi, chiuso a ogni avviso del MediaStore e sempre con l'accesso parziale di Android 14. Corretto con un controllo di pubblicazione distinto (sessione, foto viva, selezione parziale, tipo, revoche per transizione).
+    - Chiusi anche: MediaStore fuori dalla transazione Room, ripristino con le chiavi esterne, fasi del genitore, ascolto dopo `emit`, `.part` dell'engine.
+    - Trovata e chiusa una fuga nel download dal NAS.
+  - **Giro 7** (Claude Opus): **approvato**. Quattro P2 chiusi prima del commit:
+    - «Rendi disponibile sul telefono» con la pubblicazione protetta;
+    - compensazione nell'ordine giusto: prima il ritiro dal MediaStore, poi lo scollegamento dal catalogo;
+    - spostamenti nell'istantanea non più scambiati per revoche;
+    - editor recuperabile con l'esito `Withdrawn`.
+
+    Chiusi anche la pagina del piano di backup, la prova strumentata del ritiro (solo compilata) e la prova sull'accesso parziale.
+  - **Giro 8** (Claude Opus): verifica mirata degli ultimi P2, **approvato**, nessun P0 né P1.
+- **Limiti dichiarati** (`docs/sicurezza.md` L617–L620):
+  - **L617.** Il ritaglio «Salva come nuova foto» pubblica senza ricontrollo per media. È preesistente (invariato dalla Fase 6). È un seguito tracciato: propagare id e sessione e togliere il default insicuro di `SaveRequest.publish`.
+  - **L618.** Restano le finestre MG-25 e MG-26 di R38, chiuse con la R39.
+  - **L619.** Il ritiro di una copia già pubblicata lascia un attimo di visibilità.
+  - **L620.** Un trascinamento verso un'altra app già avviato non si annulla, e un descrittore già consegnato a PampAI resta leggibile.
+- **Da provare su dispositivo:**
+  - `MediaStorePhoneMediaWriterDeviceTest`, la rimessa in attesa sul MediaProvider vero;
+  - la fluidità a 120 Hz;
+  - il salvataggio con accesso parziale;
+  - «Nascondi» durante selezione e trascinamento.
+- **Richieste all'engine:** MG-20…MG-24 registrate per R39; **MG-25** (`beforeSend` sincrono in `AiAssistClient.ask/start` prima di `METHOD_ASK`) inviata il 15/12 e accolta dall'engine nella R39 (pacchetto R39-T «ponte-aria», con `AiAssistError.Withdrawn`; nello stesso pacchetto P-96 accetta `TOOL_HOST` anche come `true`). **MG-26** (`beforeOpen` sincrono in `AiAssistResultReader.copyTo` subito prima di `openInputStream`) accolta nella R39 (pacchetto R39-W «ponte-aria-2»): all'adozione della R39 si toglie il `ContextWrapper` provvisorio di `AppViewerAiEdit` e si passano `beforeSend`/`beforeOpen`. Fino ad allora resta una finestra dentro le chiamate binder bloccanti: la pagina, se è già partita, viene annullata subito in PampAI.
+- **Prove instabili note, non legate a Wave B:**
+  - `MemoriesGraphCorrectionsTest`: lo scaffale è pubblicato prima dell'incremento di `rounds`;
+  - `NoHiddenLeakTest`: un id visibile del seme 7, nessuna fuga;
+  - `ViewerAriaEditTest.laFotoEsceSenzaExif`: attesa di 5 s con la macchina carica;
+  - `AnalysisVisibilityIntegrationTest`: `first()` prima che il raccoglitore scriva.
+
+  Ognuna è passata al giro successivo senza modifiche.
+- **Verifica finale** (`mg-waveb-final-02`, 16/12; il primo tentativo `-01` è rimasto bloccato per il fermo notturno della VM e la finestra del Tab S9 del 16/12 mattina è saltata):
+  - `galleryTest` su tutti i 48 moduli: 23.325 test, 0 falliti, 65 saltati;
+  - `:app:assembleDebug`, `:app:assembleRelease`, `:app:verifyReleaseManifest` e `:app:lintVitalRelease` verdi;
+  - APK di release (non firmato): `16KB_BAD=0` sulle 15 `.so` `arm64-v8a`, `WEBVIEW=0`;
+  - `git diff --check` pulito, `SECRET_HITS=0`, `engine/` pulito a `2f13ea06`.
+- **Commit locale**, senza push.
+- **Prossimo passo (Wave C):**
+  - sessione sul Tab S9 con il `.debug` isolato (`dev.pampa.mycloudgallery.debug`), dopo il VIA dell'engine e con i suoi paletti (libreria sintetica, PampAI di Alessio mai aperto, testo e RTL ripristinati);
+  - poi adozione della R39 (MG-25 `beforeSend`, MG-26 `beforeOpen`, togliere il `ContextWrapper`) e seguito L617 sul ritaglio.

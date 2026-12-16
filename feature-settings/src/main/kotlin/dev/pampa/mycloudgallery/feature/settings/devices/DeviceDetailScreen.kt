@@ -36,7 +36,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
@@ -140,7 +139,6 @@ internal fun DeviceDetailScreen(state: DeviceDetailUiState, actions: DeviceDetai
     onBack = actions.onBack,
     ambient = FluidAmbient(
       tone = if (device != null && !device.isApproved) FluidHeroTone.Alert else FluidHeroTone.Primary,
-      motif = FluidHeroMotif.Glow,
     ),
   ) {
     if (device == null) {
@@ -488,7 +486,6 @@ private fun AcknowledgeRow(checked: Boolean, onChange: (Boolean) -> Unit) {
 private fun LostGuideHero(done: Set<GuideStep>, deviceName: String) {
   FluidHero(
     tone = FluidHeroTone.Alert,
-    motif = FluidHeroMotif.Ticks,
     eyebrow = stringResource(R.string.guide_eyebrow),
     value = stringResource(R.string.guide_progress, done.size, GuideStep.ordered.size),
     title = stringResource(R.string.guide_title),

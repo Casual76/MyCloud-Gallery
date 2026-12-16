@@ -16,7 +16,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
@@ -134,7 +133,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
   FluidScreen(
     title = stringResource(R.string.family_title),
     onBack = links.onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Tertiary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Tertiary),
   ) {
     if (!state.isMember && !state.canRejoin) {
       item {
@@ -184,7 +183,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
     if (state.isAdmin) {
       item { GallerySectionHeader(title = stringResource(R.string.family_section_invite)) }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           DescribedRow(
             title = stringResource(R.string.family_invite),
             detail = stringResource(R.string.family_invite_detail),
@@ -198,7 +197,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
 
     item { GallerySectionHeader(title = stringResource(R.string.family_section_protect)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         DescribedRow(
           title = stringResource(R.string.family_kit),
           detail = stringResource(R.string.family_kit_detail),
@@ -224,7 +223,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
     if (!state.isAdmin) {
       item { GallerySectionHeader(title = stringResource(R.string.family_section_admin)) }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           DescribedRow(
             title = stringResource(R.string.family_second_admin),
             detail = stringResource(R.string.family_second_admin_detail),
@@ -258,7 +257,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
     if (state.isAdmin) {
       item { GallerySectionHeader(title = stringResource(R.string.family_section_danger)) }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           DescribedRow(
             title = stringResource(R.string.family_reset),
             detail = stringResource(R.string.family_reset_detail),
@@ -280,7 +279,7 @@ internal fun FamilyScreen(state: FamilyUiState, links: FamilyLinks) {
 private fun androidx.compose.foundation.lazy.LazyListScope.rejoinSection(links: FamilyLinks) {
   item { GallerySectionHeader(title = stringResource(R.string.family_section_rejoin)) }
   item {
-    FluidListGroup {
+    FluidListGroup(glass = true) {
       DescribedRow(
         title = stringResource(R.string.family_rejoin),
         detail = stringResource(R.string.family_rejoin_detail),

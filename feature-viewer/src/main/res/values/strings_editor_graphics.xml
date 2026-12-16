@@ -8,6 +8,8 @@
   <string name="viewer_action_edit">Modifica</string>
   <string name="viewer_action_markup">Annota</string>
   <string name="viewer_edit_preparing">Preparo la foto…</string>
+  <string name="viewer_edit_withdrawn_title">Salvataggio interrotto</string>
+  <string name="viewer_edit_withdrawn_message">Le modifiche sono ancora qui. Tocca di nuovo «Fine» per riprovare.</string>
   <string name="viewer_edit_saving">Salvo la modifica…</string>
   <string name="viewer_edit_saved">Modifica salvata come nuova versione</string>
   <string name="viewer_edit_saved_markup">Annotazione salvata come nuova versione</string>

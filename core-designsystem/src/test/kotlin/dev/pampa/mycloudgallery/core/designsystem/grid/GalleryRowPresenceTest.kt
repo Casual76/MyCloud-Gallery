@@ -14,9 +14,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -255,6 +257,63 @@ class GalleryRowPresenceTest {
     composeRule.runOnIdle { interaction.filterActive = false }
     composeRule.waitForIdle()
     assertSamePixels(atRest, capture(byRow = false))
+  }
+
+  /** Quante celle dicono qualcosa al lettore di schermo. */
+  private fun describedCells(): Int = composeRule.onAllNodesWithContentDescription("Foto").fetchSemanticsNodes().size
+
+  @Test
+  fun waveB8_laCellaEsclusaSiDisegnaVuotaSenzaMiniaturaNeDisco_ancheConHiddenKeySuUnAltraCella() {
+    // Wave B (B8, round 4): l'esclusione (un media revocato che la griglia disegna ancora) e' separata da `hiddenKey`. La cella esclusa e' il solo
+    // segnaposto della palette, senza la miniatura arrivata ne' il disco di presenza, e muta per il lettore di schermo; spostare `hiddenKey` su
+    // un'altra cella (il viewer, il menu di un'altra foto) non la rende visibile. Le vicine non cambiano.
+    interaction.filterActive = true
+    stage()
+    val empty = capture(byRow = true)
+    val red = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }.asImageBitmap()
+    composeRule.runOnIdle {
+      images[0].value = red
+      images[1].value = red
+    }
+    val loaded = capture(byRow = true)
+    val shown = loaded[placeholderPoint(0)]
+    assertThat(android.graphics.Color.red(shown)).isGreaterThan(200)
+    assertThat(android.graphics.Color.green(shown)).isLessThan(60)
+    assertThat(hasDisc(loaded, 0)).isTrue()
+    assertThat(describedCells()).isEqualTo(3)
+    // Il segnaposto della palette: la cella "b" senza miniatura ne' disco.
+    val placeholder = empty[placeholderPoint(160)]
+
+    fun assertExcludedA(pixels: IntArray, others: IntArray) {
+      for (y in 0 until RowHeight) {
+        for (x in 0 until RowWidth) {
+          val i = y * RowWidth + x
+          if (x < 160) {
+            assertWithMessage("la cella esclusa disegna in ($x, $y)").that(pixels[i]).isEqualTo(placeholder)
+          } else if (x >= 320) {
+            assertWithMessage("una cella vicina e' cambiata in ($x, $y)").that(pixels[i]).isEqualTo(others[i])
+          }
+        }
+      }
+    }
+
+    composeRule.runOnIdle { interaction.excluded = { it == "a" } }
+    val excluded = capture(byRow = true)
+    assertExcludedA(excluded, loaded)
+    for (x in 160 until 320) assertThat(excluded[100 * RowWidth + x]).isEqualTo(loaded[100 * RowWidth + x])
+    assertThat(describedCells()).isEqualTo(2)
+
+    composeRule.runOnIdle { interaction.hiddenKey = "b" }
+    val hiddenB = capture(byRow = true)
+    assertExcludedA(hiddenB, loaded)
+
+    // Finito il ritardo: tutto com'era.
+    composeRule.runOnIdle {
+      interaction.hiddenKey = null
+      interaction.excluded = null
+    }
+    assertSamePixels(loaded, capture(byRow = true))
+    assertThat(describedCells()).isEqualTo(3)
   }
 
   @Test

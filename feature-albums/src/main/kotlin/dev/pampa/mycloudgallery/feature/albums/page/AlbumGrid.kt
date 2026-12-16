@@ -45,6 +45,7 @@ import dev.pampa.mycloudgallery.core.model.PresenceBadge
 import dev.pampa.mycloudgallery.feature.albums.R
 import dev.pampa.mycloudgallery.feature.albums.contract.AlbumThumbnails
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -206,6 +207,8 @@ private fun AlbumCell(
 /**
  * Le miniature da caricare sono quelle delle celle in vista (la finestra del caricatore) piu' qualcuna che sta per entrare. [grids] sono le
  * griglie della pagina con il prefisso delle loro chiavi: una pagina con piu' viste (le sue foto, le suggerite) ha una finestra sola.
+ * B7 (revisione Wave B): solo mentre la pagina e' davanti (`LocalFluidRouteFront`), come la griglia della Libreria: coperta (dal viewer, da un'altra
+ * pagina) una vista nuova non sostituisce la finestra di chi sta sopra; tornata davanti, l'effetto riparte e rimanda subito la sua.
  */
 @Composable
 internal fun FollowGridWindow(
@@ -215,7 +218,9 @@ internal fun FollowGridWindow(
   /** Wave 3 (Cantiere 8): le miniature fuori dalle griglie che la pagina mostra sempre (la copertina della testata), prima delle celle. */
   extra: List<ThumbRequest> = emptyList(),
 ) {
-  LaunchedEffect(listState, thumbnails, grids, extra) {
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(listState, thumbnails, grids, extra, isFront) {
+    if (!isFront) return@LaunchedEffect
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.distinctUntilChanged().collect { keys ->
       val visible = ArrayList<ThumbRequest>(extra)
       val ahead = ArrayList<ThumbRequest>()

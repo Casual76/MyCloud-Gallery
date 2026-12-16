@@ -27,6 +27,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryCoverCard
 import dev.pampa.mycloudgallery.core.designsystem.instant.InstantBlock
@@ -90,8 +91,10 @@ internal fun AllMemoriesScreen(
     months.flatMap { month -> month.cards.chunked(columns).mapIndexed { i, cards -> CardRow("row-${month.month}-$i", cards) } }
   }
   // Le copertine delle righe sullo schermo, e delle prossime: alla taglia della scheda (la piu' grande della cache), mai tutto lo scaffale insieme.
-  LaunchedEffect(snapshot, rows, listState) {
-    if (snapshot == null) return@LaunchedEffect
+  // Wave B (B7): solo se la schermata e' davanti (`LocalFluidRouteFront`).
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(isFront, snapshot, rows, listState) {
+    if (!isFront || snapshot == null) return@LaunchedEffect
     val byKey = rows.withIndex().associate { (i, row) -> row.key to i }
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { byKey[it.key] } }
       .distinctUntilChanged()

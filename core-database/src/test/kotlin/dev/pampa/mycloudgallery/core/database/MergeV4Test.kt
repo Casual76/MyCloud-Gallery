@@ -8,6 +8,9 @@ import dev.pampa.mycloudgallery.core.database.entity.EditSessionEntity
 import dev.pampa.mycloudgallery.core.database.entity.FreeSpaceItemEntity
 import dev.pampa.mycloudgallery.core.database.entity.FreeSpaceRunEntity
 import dev.pampa.mycloudgallery.core.database.entity.PendingTaskEntity
+import dev.pampa.mycloudgallery.core.model.FileStamp
+import dev.pampa.mycloudgallery.core.model.Location
+import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.MediaGroupKind
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.PersonalFlags
@@ -75,6 +78,32 @@ class MergeV4Test : CatalogTestBase() {
     assertThat(db.editSessionDao().inState("open").map { it.mediaId to it.versionId }.toSet()).containsExactly(survivor.value to version.value)
     val freeItems = db.freeSpaceDao().runsInState(listOf("ready")).flatMap { db.freeSpaceDao().items(it.runId) }
     assertThat(freeItems.map { it.mediaId to it.versionId }.toSet()).containsExactly(survivor.value to version.value)
+    db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { assertThat(it.count).isEqualTo(0) }
+  }
+
+  @Test
+  fun bozzaRitirataDopoLaPianificazione_nonLasciaRiferimentiAllaCopiaScartata() = runBlocking<Unit> {
+    val id = catalog.record(phoneObservation("base.jpg", 31L, smallFull(31), T0)).mediaId!!
+    val parent = catalog.versionOf(id)
+    val location = Location.Phone("external_primary", "Pictures/MyCloud Gallery/", "modifica.jpg", mediaStoreId = 9005L)
+    val fp = smallFull(32)
+    val version = checkNotNull(catalog.addEditedVersionWithCopy(
+      id, parent, fp.fullHash!!, fp.quickHash, fp.size, location, FileStamp(fp.size, T0),
+    ))
+    // Come il planner, uno scrittore esterno a writeLock ha gia' registrato il suo lavoro.
+    rowsOf(id, version, withSignature = true, withProblem = false)
+    db.backupDiaryDao().insert(backupItemEntity(id, parent))
+    val published = catalog.publishEditedCopy(id, version, location, MediaKind.PHOTO, { false }, withdraw = { true }) { error("revocata") }
+    assertThat(published).isFalse()
+    assertThat(catalog.versionOf(id)).isEqualTo(parent)
+    assertThat(catalog.media(id)!!.locations).hasSize(1)
+    assertThat(db.versionDao().get(version.value)).isNull()
+    assertThat(db.backupDiaryDao().forMedia(id.value).map { it.versionId }).containsExactly(parent.value)
+    assertThat(db.pendingTaskDao().inState("open")).isEmpty()
+    assertThat(db.editSessionDao().inState("open")).isEmpty()
+    assertThat(db.freeSpaceDao().runsInState(listOf("ready"))).isEmpty()
+    val expired = db.freeSpaceDao().runsInState(listOf("expired")).single()
+    assertThat(db.freeSpaceDao().items(expired.runId)).isEmpty()
     db.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { assertThat(it.count).isEqualTo(0) }
   }
 

@@ -23,7 +23,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
@@ -229,7 +228,7 @@ internal fun FamilyResetScreen(
   FluidScreen(
     title = stringResource(R.string.reset_title),
     onBack = if (holdBack) null else onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Alert, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Alert),
   ) {
     if (state.stage == ResetStage.DONE && state.newCode.isNotEmpty()) {
       newKitCode(state, onCodeTyped, onConfirmCode)
@@ -253,7 +252,6 @@ internal fun FamilyResetScreen(
       item {
         FluidHero(
           tone = FluidHeroTone.Primary,
-          motif = FluidHeroMotif.Dots,
           eyebrow = stringResource(R.string.reset_done_eyebrow),
           value = stringResource(R.string.reset_done_value),
           title = stringResource(R.string.reset_done_title),
@@ -289,7 +287,6 @@ internal fun FamilyResetScreen(
     item {
       FluidHero(
         tone = FluidHeroTone.Alert,
-        motif = FluidHeroMotif.Ripples,
         eyebrow = stringResource(R.string.reset_eyebrow),
         value = stringResource(R.string.reset_value),
         title = stringResource(R.string.reset_hero_title),

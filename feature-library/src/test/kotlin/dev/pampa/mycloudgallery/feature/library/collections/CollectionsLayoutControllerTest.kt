@@ -340,4 +340,105 @@ class CollectionsLayoutControllerTest {
 
     assertThat(c.layout().sections.first { it.code == "trips" }.rows).hasSize(3)
   }
+
+  @Test
+  fun m6_dueRiordiniSovrappostiEntrambiFallitiTornanoAllUltimoOrdineSalvatoDavvero() = runTest {
+    val gate1 = kotlinx.coroutines.CompletableDeferred<Unit>()
+    val gate2 = kotlinx.coroutines.CompletableDeferred<Unit>()
+    val initial = listOf("trips", "people", "nas", "safe", "utility", "hidden")
+    val orderFlow = MutableStateFlow(initial)
+    val hiddenFlow = MutableStateFlow(emptySet<String>())
+    var calls = 0
+    val slowFailingStore = object : CollectionsLayoutStore {
+      override val order: StateFlow<List<String>> = orderFlow
+      override val hidden: StateFlow<Set<String>> = hiddenFlow
+      override suspend fun setOrder(order: List<String>) {
+        when (++calls) {
+          1 -> gate1.await()
+          else -> gate2.await()
+        }
+        throw java.io.IOException("disco pieno")
+      }
+      override suspend fun setHidden(code: String, hidden: Boolean) = throw java.io.IOException("disco pieno")
+    }
+    val c = CollectionsLayoutController(
+      store = slowFailingStore,
+      providers = CollectionsSectionSamples.all(),
+      canTrash = true,
+      scope = backgroundScope,
+      sharing = SharingStarted.Eagerly,
+    )
+    testScheduler.runCurrent()
+    val a = c.codes()
+    val b = listOf("people", "trips") + a.drop(2)
+    val cOrder = listOf("nas", "people", "trips") + a.drop(3)
+
+    // A -> B (in volo, fallira') e prima che finisca B -> C (in volo, fallira').
+    c.reorder(b)
+    testScheduler.runCurrent()
+    assertThat(c.codes()).isEqualTo(b)
+
+    c.reorder(cOrder)
+    testScheduler.runCurrent()
+    assertThat(c.codes()).isEqualTo(cOrder)
+
+    gate1.complete(Unit)
+    testScheduler.runCurrent()
+    // Il fallimento del primo non riporta a B ne' sovrascrive l'ultimo ordine in corso.
+    assertThat(c.codes()).isEqualTo(cOrder)
+
+    gate2.complete(Unit)
+    testScheduler.runCurrent()
+    // Falliti entrambi: si torna ad A (l'ultimo salvato davvero nel deposito), MAI a B!
+    assertThat(c.codes()).isEqualTo(a)
+    assertThat(c.inputs.value.saveFailed).isTrue()
+    assertThat(c.inputs.value.saveFailures).isEqualTo(1)
+  }
+
+  @Test
+  fun m6_laConfermaDiUnaSezioneNonConfermaLaModificaFallitaDiUnAltra() = runTest {
+    // Sign-off Wave B (round 3, P2): «Nascondi Viaggi» (in volo, fallira') e poi «Nascondi Persone» (riesce). La conferma di Persone non deve
+    // confermare anche Viaggi, che il deposito non ha mai scritto.
+    val gateTrips = kotlinx.coroutines.CompletableDeferred<Unit>()
+    val orderFlow = MutableStateFlow(listOf("trips", "people", "nas", "safe", "utility", "hidden"))
+    val hiddenFlow = MutableStateFlow(emptySet<String>())
+    val written = mutableListOf<Pair<String, Boolean>>()
+    val store = object : CollectionsLayoutStore {
+      override val order: StateFlow<List<String>> = orderFlow
+      override val hidden: StateFlow<Set<String>> = hiddenFlow
+      override suspend fun setOrder(order: List<String>) = Unit
+      override suspend fun setHidden(code: String, hidden: Boolean) {
+        if (code == "trips") {
+          gateTrips.await()
+          throw java.io.IOException("disco pieno")
+        }
+        // Il deposito sincronizzato scrive; il suo flusso arriva a un giro successivo della sincronizzazione (qui mai).
+        written += code to hidden
+      }
+    }
+    val c = CollectionsLayoutController(
+      store = store,
+      providers = CollectionsSectionSamples.all(),
+      canTrash = true,
+      scope = backgroundScope,
+      sharing = SharingStarted.Eagerly,
+    )
+    testScheduler.runCurrent()
+
+    c.setShown("trips", false)
+    testScheduler.runCurrent()
+    c.setShown("people", false)
+    testScheduler.runCurrent()
+    assertThat(c.layout().visible.map { it.code }).containsNoneOf("trips", "people")
+
+    gateTrips.complete(Unit)
+    testScheduler.runCurrent()
+
+    assertThat(written).containsExactly("people" to true)
+    assertThat(c.inputs.value.hidden).containsExactly("people")
+    val visible = c.layout().visible.map { it.code }
+    assertThat(visible).contains("trips")
+    assertThat(visible).doesNotContain("people")
+    assertThat(c.inputs.value.saveFailed).isTrue()
+  }
 }

@@ -1,16 +1,25 @@
 package dev.pampa.mycloudgallery.feature.integrations.receive
 
 import android.text.format.Formatter
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -18,28 +27,49 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.sharein.FluidShareInTags
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
+import dev.antigravity.fluidengine.ui.fluid.FluidAmbientCanvas
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
+import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+import dev.antigravity.fluidengine.ui.fluid.GlassRole
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.fluidGlassPanel
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBack
 import dev.antigravity.fluidengine.ui.fluid.icons.Close
 import dev.antigravity.fluidengine.ui.fluid.icons.Error
@@ -50,12 +80,14 @@ import dev.antigravity.fluidengine.ui.fluid.icons.Person
 import dev.antigravity.fluidengine.ui.fluid.icons.PhotoAlbum
 import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
 import dev.antigravity.fluidengine.ui.fluid.icons.Settings
+import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.pampa.mycloudgallery.core.backup.contract.DestinationArea
 import dev.pampa.mycloudgallery.core.backup.contract.IncomingLimits
 import dev.pampa.mycloudgallery.core.backup.contract.IncomingReject
+import dev.pampa.mycloudgallery.core.designsystem.a11y.LocalGalleryAccessibility
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeIconButton
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
@@ -67,11 +99,16 @@ import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustration
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
 import dev.pampa.mycloudgallery.feature.integrations.R
 import dev.pampa.mycloudgallery.feature.integrations.picker.UnlockFailure
+import kotlinx.coroutines.launch
 
-// Fase 5B (P11, docs/fase5-progetto.md §1.5 `IncomingState`, §2.7, D24, D30; E-X2, E-X7, E-X8, E-S11): la schermata di "Salva sul NAS". Funzionale, solo
-// con i componenti che il design system ha gia' (D30): le righe e i bottoni di Fluid, `GalleryIllustration`, `GalleryChromeIconButton`, i colori e le
-// forme del tema. **Niente vetro e niente sovrapposizioni**: la riga in alto e la barra in basso sono in colonna con il corpo, non sopra (il filone
-// grafico rifinisce).
+// Fase 5B (P11, docs/fase5-progetto.md §1.5 `IncomingState`, §2.7, D24, D30; E-X2, E-X7, E-X8, E-S11): la schermata di "Salva sul NAS".
+//
+// Wave B (Fluid Engine 4.0 R38, E-112/M-149): la schermata e' il foglio di ricezione dell'engine (`FluidShareInSheet`) nel suo vocabolario: il velo
+// sopra il fondale, il foglio di vetro modale dal basso con gli angoli continui del foglio, la maniglia (trascinarla giu' annulla, come il tasto), la
+// riga del titolo e le etichette di prova dell'engine (`FluidShareInTags`). Il componente dell'engine non si usa cosi' com'e': legge l'intent e copia i
+// file da se' (SEC-33 qui passa da `IncomingStager` e dal cancello dell'app, AppLock compreso) e mostra i nomi dei file (E-X7 lo vieta). Il contenuto
+// resta lo stesso: la riga in alto, il corpo e la barra in basso sono in colonna dentro il foglio, non sopra (nessun controllo ne copre un altro).
+// Con «Nero assoluto» o con le superfici piene dell'accessibilita' il foglio e' opaco e senza fondale (il nero resta nero, il testo non perde contrasto).
 //
 // **Con l'app bloccata non c'e' niente da vedere** (E-X7): lo stato LOCKED mostra solo lo sblocco. La schermata non mostra mai il nome di un file:
 // numeri, tipi e la cartella scelta. L'avviso dell'area comune ("Lo vedranno tutti i familiari") sta sopra il bottone, mai nascosto.
@@ -80,6 +117,25 @@ private object ReceiveDimens {
   val MessageMaxWidth = 420.dp
   val Padding = 16.dp
   val NoticeRadius = FluidRadius.Card
+
+  // Il foglio (le misure di `FluidShareInSheet`): largo al massimo come quello dell'engine, staccato dall'alto quanto basta a vedere il velo.
+  val SheetMaxWidth = 640.dp
+  val SheetTopGap = 24.dp
+  val GrabberTop = 6.dp
+  val GrabberWidth = 36.dp
+  val GrabberHeight = 5.dp
+  val GrabberRadius = 3.dp
+  val GrabberZone = 20.dp
+  val DismissDistance = 110.dp
+  val DismissVelocity = 900.dp
+}
+
+/** I pesi del foglio, gli stessi dei fogli dell'engine: il velo (23%, 31% sullo scuro), il riempimento sotto il vetro, la maniglia. */
+private object ReceiveSheetLook {
+  const val ScrimLight = 0.23f
+  const val ScrimDark = 0.31f
+  const val FrostedFill = 0.62f
+  const val GrabberAlpha = 0.22f
 }
 
 /** Le azioni della schermata. */
@@ -109,13 +165,16 @@ class ReceiveActions(
 
 @Composable
 internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Modifier = Modifier) {
-  Column(
-    modifier = modifier
-      .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
-      .windowInsetsPadding(WindowInsets.safeDrawing),
+  val dismiss = if (ui.screen == ReceiveScreenState.DONE) actions.onClose else actions.onCancel
+  ReceiveSheet(
+    title = stringResource(R.string.integrations_receive_title),
+    tone = if (ui.screen == ReceiveScreenState.FAILED) FluidHeroTone.Alert else FluidHeroTone.Primary,
+    // Mentre salva il foglio non si trascina via (come quello dell'engine): resta il tasto, che fa quello che ha sempre fatto.
+    draggable = ui.screen != ReceiveScreenState.SAVING,
+    onDismiss = dismiss,
+    modifier = modifier,
+    header = { ReceiveTopBar(onCancel = dismiss) },
   ) {
-    ReceiveTopBar(onCancel = if (ui.screen == ReceiveScreenState.DONE) actions.onClose else actions.onCancel)
     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
       when (ui.screen) {
         ReceiveScreenState.CHECKING -> Unit
@@ -209,6 +268,109 @@ internal fun ReceiveScreen(ui: ReceiveUi, actions: ReceiveActions, modifier: Mod
     }
   }
 }
+
+// --- Il foglio --------------------------------------------------------------------------------------------------------------
+
+/**
+ * Il foglio di ricezione nel vocabolario di `FluidShareInSheet` (R38, E-112/M-149): il velo sopra il fondale (la sola cosa che il vetro campiona), il
+ * foglio di vetro modale dal basso con gli angoli continui di [FluidRadius.Sheet], la maniglia da 36 × 5 dp. Entra salendo (niente col movimento ridotto);
+ * trascinato giu' oltre [ReceiveDimens.DismissDistance] (o lanciato) chiama [onDismiss], la stessa cosa del tasto in alto. [header] e' la riga del titolo,
+ * dove si afferra; [body] il resto, in colonna.
+ */
+@Composable
+private fun ReceiveSheet(
+  title: String,
+  tone: FluidHeroTone,
+  draggable: Boolean,
+  onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
+  header: @Composable () -> Unit,
+  body: @Composable ColumnScope.() -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  // «Nero assoluto»: il fondo e il foglio restano del nero vero dello schermo (niente fondale colorato, niente pellicola del vetro).
+  val pureBlack = scheme.background.let { it.alpha == 1f && maxOf(it.red, it.green, it.blue) < PureBlackThreshold }
+  val solid = pureBlack || LocalGalleryAccessibility.current.solidSurfaces
+  val dark = scheme.surface.luminance() < 0.5f
+  val reduced = LocalFluidMotionPolicy.current.reducedMotion
+  val density = LocalDensity.current
+  val scope = rememberCoroutineScope()
+  val appear = remember { Animatable(if (reduced) 1f else 0f) }
+  val drag = remember { Animatable(0f) }
+  var sheetHeight by remember { mutableIntStateOf(0) }
+  LaunchedEffect(Unit) { if (!reduced) appear.animateTo(1f, FluidMotion.PopoverOpenY) }
+  val backdrop = rememberGlassBackdrop()
+  val shape = ContinuousCornerShape(topStart = FluidRadius.Sheet, topEnd = FluidRadius.Sheet)
+
+  Box(modifier = modifier.fillMaxSize().background(scheme.background)) {
+    // Il fondale e il velo: lo stesso velo dei fogli dell'engine. Non si tocca (nessun controllo sotto il foglio): si chiude dal tasto o dalla maniglia.
+    Box(
+      Modifier
+        .fillMaxSize()
+        .testTag(FluidShareInTags.Scrim)
+        .glassBackdropSource(backdrop),
+    ) {
+      if (!solid) FluidAmbientCanvas(FluidAmbient(tone = tone))
+      Box(Modifier.fillMaxSize().background(scheme.scrim.copy(alpha = if (dark) ReceiveSheetLook.ScrimDark else ReceiveSheetLook.ScrimLight)))
+    }
+    Column(
+      Modifier
+        .align(Alignment.BottomCenter)
+        .widthIn(max = ReceiveDimens.SheetMaxWidth)
+        .fillMaxWidth()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+        .padding(top = ReceiveDimens.SheetTopGap)
+        .onSizeChanged { sheetHeight = it.height }
+        .graphicsLayer { translationY = (1f - appear.value) * sheetHeight + drag.value }
+        .testTag(FluidShareInTags.Sheet)
+        .semantics { paneTitle = title }
+        .then(
+          if (solid) {
+            Modifier.background(if (pureBlack) scheme.background else scheme.surface, shape)
+          } else {
+            Modifier
+              .background(scheme.surface.copy(alpha = ReceiveSheetLook.FrostedFill), shape)
+              .fluidGlassPanel(backdrop, GlassDefaults.modalTint(), shape, GlassRole.Modal)
+          },
+        )
+        // La barra di navigazione e la tastiera (il nome di un album nuovo) stanno dentro il materiale, sotto i tasti.
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+    ) {
+      Column(
+        Modifier
+          .fillMaxWidth()
+          .draggable(
+            state = rememberDraggableState { delta -> scope.launch { drag.snapTo((drag.value + delta).coerceAtLeast(0f)) } },
+            orientation = Orientation.Vertical,
+            enabled = draggable,
+            onDragStopped = { velocity ->
+              val far = drag.value > with(density) { ReceiveDimens.DismissDistance.toPx() }
+              val fling = velocity > with(density) { ReceiveDimens.DismissVelocity.toPx() }
+              if (far || fling) onDismiss()
+              // Il foglio torna su in ogni caso: se chi lo ospita non si chiude (uno stato che resta), non resta a meta'.
+              drag.animateTo(0f, FluidMotion.SheetSettle)
+            },
+          ),
+      ) {
+        // La maniglia: 36 × 5 dp, come i fogli dell'engine. E' un segno, non un controllo (il tasto per chiudere e' nella riga sotto).
+        Box(Modifier.fillMaxWidth().height(ReceiveDimens.GrabberZone), contentAlignment = Alignment.TopCenter) {
+          Box(
+            Modifier
+              .padding(top = ReceiveDimens.GrabberTop)
+              .size(ReceiveDimens.GrabberWidth, ReceiveDimens.GrabberHeight)
+              .clip(ContinuousCornerShape(ReceiveDimens.GrabberRadius))
+              .background(scheme.onSurface.copy(alpha = ReceiveSheetLook.GrabberAlpha)),
+          )
+        }
+        header()
+      }
+      body()
+    }
+  }
+}
+
+/** Sotto questa soglia il fondo del tema e' il nero vero degli schermi OLED («Nero assoluto»): la tavolozza lo mescola all'accento allo 0%. */
+private const val PureBlackThreshold = 0.002f
 
 // --- Riga in alto -----------------------------------------------------------------------------------------------------------
 
@@ -500,10 +662,11 @@ private fun NewAlbum(ui: ReceiveUi, actions: ReceiveActions) {
 @Composable
 private fun ReceiveBottomBar(ui: ReceiveUi, actions: ReceiveActions) {
   val scheme = MaterialTheme.colorScheme
+  // Wave B (R38): la barra sta sullo stesso materiale del foglio (niente fascia opaca): la separa dal corpo una riga, come nei fogli dell'engine.
+  FluidListDivider()
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .background(scheme.surfaceContainer)
       .padding(ReceiveDimens.Padding),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
@@ -533,6 +696,7 @@ private fun ReceiveBottomBar(ui: ReceiveUi, actions: ReceiveActions) {
         style = FluidButtonStyle.Filled,
         fillWidth = true,
         enabled = ui.selected != null,
+        modifier = Modifier.testTag(FluidShareInTags.Save),
       )
       // D13: la voce c'e' solo se ci sono album dove aggiungere.
       if (ui.albums.isNotEmpty() || ui.canCreateAlbum) {
@@ -552,6 +716,7 @@ private fun ReceiveBottomBar(ui: ReceiveUi, actions: ReceiveActions) {
       size = FluidButtonSize.Large,
       style = FluidButtonStyle.Tinted,
       fillWidth = true,
+      modifier = Modifier.testTag(FluidShareInTags.Cancel),
     )
   }
 }

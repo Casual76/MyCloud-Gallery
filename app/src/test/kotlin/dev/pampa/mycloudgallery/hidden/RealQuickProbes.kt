@@ -131,7 +131,7 @@ internal object RealQuickProbes {
       query = query,
       library = library,
       writer = writer,
-      linker = LocalCopyLinker { id, _, _ -> linked += id },
+      linker = LocalCopyLinker { id, _ -> { _, commit -> linked += id; commit() } },
     )
     val problems = ArrayList<String>()
     for (chunk in w.ids.chunked(LocalAvailabilitySaver.MAX_ITEMS)) saver.save(chunk)

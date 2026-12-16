@@ -52,6 +52,16 @@ interface ViewerTextReader {
   val available: Boolean
 
   suspend fun readNow(id: MediaId, ref: MediaRef): ViewerTextLayout?
+
+  /**
+   * Wave B (WB-2): la lettura al volo **solo in memoria**, per il viewer dei Nascosti. Il risultato non si salva, non si pubblica, non va
+   * in nessuna cache su disco: vive solo nella RAM del viewer e sparisce con lui. Falso (di serie) = chi lega la porta non sa leggere senza
+   * salvare: nei Nascosti la lettura al volo non c'e' (fail-closed), resta solo il testo gia' nell'indice.
+   */
+  val readsInMemory: Boolean get() = false
+
+  /** Vedi [readsInMemory]: il viewer la chiama solo sui Nascosti e solo con [available] e [readsInMemory] veri. Mai [readNow] li'. */
+  suspend fun readInMemory(id: MediaId, ref: MediaRef): ViewerTextLayout? = null
 }
 
 /** Una posizione nel testo: riga e parola. */

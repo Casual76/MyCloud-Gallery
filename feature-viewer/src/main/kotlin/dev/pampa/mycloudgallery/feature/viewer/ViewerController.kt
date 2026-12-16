@@ -198,6 +198,7 @@ internal class ViewerController(
       currentId = { state.currentId },
       announce = { state.message = it },
       subject = { if (services.subjectPress != null || cutout.available) subjectPress else null },
+      hidden = { request.secure },
     ),
   )
 

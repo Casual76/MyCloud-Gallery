@@ -3,6 +3,7 @@ package dev.pampa.mycloudgallery.feature.map.map
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +26,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.LocalNewWindow
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberAppWindow
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
@@ -36,7 +40,11 @@ import dev.pampa.mycloudgallery.feature.map.contract.MapThumbnails
 import dev.pampa.mycloudgallery.feature.map.ui.MapChip
 import dev.pampa.mycloudgallery.feature.map.ui.MapControlButton
 import dev.pampa.mycloudgallery.feature.map.ui.MapCredit
+import dev.pampa.mycloudgallery.feature.map.ui.LocalMapGlassBackdrop
 import dev.pampa.mycloudgallery.feature.map.ui.MapDimens
+import dev.pampa.mycloudgallery.feature.map.ui.MapSecondaryInk
+import dev.pampa.mycloudgallery.feature.map.ui.mapGlassAllowed
+import dev.pampa.mycloudgallery.feature.map.ui.mapSurface
 import dev.pampa.mycloudgallery.feature.map.ui.MapText
 import dev.pampa.mycloudgallery.core.designsystem.state.GalleryIllustrationTone
 import dev.pampa.mycloudgallery.feature.map.ui.MapFigureState
@@ -55,8 +63,9 @@ import dev.pampa.mycloudgallery.core.designsystem.icons.WrongLocation
 // LA PAGINA DELLA MAPPA (Fase 9, P4; docs/fase9-progetto.md §1.5 `MapScreenState`, §2.10 "La schermata", D24, D28, D29, L430; "Avvio e pagine istantanei"). La carta (MapLibre o la
 // finta degli screenshot) a tutto schermo, le bolle sopra, in alto "indietro", il titolo e le Impostazioni della mappa, sotto la riga discreta dell'avviso (mai un dialogo) e in basso il
 // credito della carta (l'attribuzione di MapLibre, che apre un collegamento, e' spenta). **Primo fotogramma subito**: finche' la camera non e' decisa la carta e' un fondo con i controlli;
-// la mappa vera nasce pigra dopo, e l'indice delle bolle si costruisce fuori dal thread principale. Controlli e righe su superfici piene (nessun vetro sopra la carta), da 48 dp, mai uno
-// sopra l'altro; a testo grande le righe vanno a capo.
+// la mappa vera nasce pigra dopo, e l'indice delle bolle si costruisce fuori dal thread principale. Controlli e righe da 48 dp, mai uno sopra l'altro; a testo grande le righe vanno
+// a capo. Wave B1 (R38): la carta e le bolle sono il fondale di vetro della pagina (`glassBackdropSource`) e controlli e righe sono vetro dell'engine con la pellicola calcolata
+// per il caso peggiore (`mapSurface` in `MapParts.kt`): si leggono sopra qualunque carta, anche quella di MapLibre, che e' una SurfaceView e non entra nel fondale.
 
 /** Cosa la pagina chiede fuori da se': la navigazione e il tocco su una bolla (passa dal controllore). */
 internal interface MapHandlers {
@@ -109,26 +118,37 @@ internal fun MapScreen(
   val request = remember(ui.style, initial, ui.selection, scheme.primary, scheme.surface) {
     initial?.let { MapSurfaceRequest(ui.style, it, ui.selection, scheme.primary.toArgb(), scheme.surface.toArgb()) }
   }
+  val backdrop = rememberGlassBackdrop()
+  val glass = remember { mapGlassAllowed() }
   Box(modifier = modifier.fillMaxSize().background(scheme.surfaceContainer)) {
-    // La carta nasce solo quando la camera e' decisa (ultima posizione locale, o tutte le foto con lo zoom <= 5): mai una carta in un posto sbagliato per un attimo.
-    if (request != null) content.Content(surface, request, Modifier.fillMaxSize())
-    if (request != null) BubbleLayer(ui.bubbles, surface, thumbnails, snapshot, handlers::onBubble, Modifier.fillMaxSize(), probe, onZoom = handlers::onBubbleZoom, onZone = handlers::onBubbleZone)
-    Column(
-      modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(MapDimens.Inset).fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(MapDimens.TightGap),
-    ) {
-      TopRow(handlers)
-      NoticeRow(ui.screen, handlers)
-      ui.download?.let { percent -> MapChip(stringResource(R.string.mappa_download, percent), modifier = Modifier.widthIn(max = MapDimens.PageWidth), icon = FluidIcons.CloudDownload) }
+    // Il fondale del vetro dei controlli: il fondo, la carta e le bolle (i controlli stanno fuori, sopra).
+    Box(modifier = Modifier.fillMaxSize().then(if (glass) Modifier.glassBackdropSource(backdrop) else Modifier).background(scheme.surfaceContainer)) {
+      // La carta nasce solo quando la camera e' decisa (ultima posizione locale, o tutte le foto con lo zoom <= 5): mai una carta in un posto sbagliato per un attimo.
+      if (request != null) content.Content(surface, request, Modifier.fillMaxSize())
+      if (request != null) BubbleLayer(ui.bubbles, surface, thumbnails, snapshot, handlers::onBubble, Modifier.fillMaxSize(), probe, onZoom = handlers::onBubbleZoom, onZone = handlers::onBubbleZone)
     }
-    Column(
-      modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(MapDimens.Inset).fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(MapDimens.TightGap),
-      horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-      StateRow(ui.screen, handlers)
-      MapCredit(ui.style.attribution, Modifier.align(Alignment.Start))
-    }
+    CompositionLocalProvider(LocalMapGlassBackdrop provides backdrop.takeIf { glass }) { MapControls(ui, handlers) }
+  }
+}
+
+/** I controlli sopra la carta: in alto la barra e gli avvisi, in basso lo stato e il credito. Il vetro lo prende ciascuno da [LocalMapGlassBackdrop]. */
+@Composable
+private fun BoxScope.MapControls(ui: MapUi, handlers: MapHandlers) {
+  Column(
+    modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(MapDimens.Inset).fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(MapDimens.TightGap),
+  ) {
+    TopRow(handlers)
+    NoticeRow(ui.screen, handlers)
+    ui.download?.let { percent -> MapChip(stringResource(R.string.mappa_download, percent), modifier = Modifier.widthIn(max = MapDimens.PageWidth), icon = FluidIcons.CloudDownload) }
+  }
+  Column(
+    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(MapDimens.Inset).fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(MapDimens.TightGap),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    StateRow(ui.screen, handlers)
+    MapCredit(ui.style.attribution, Modifier.align(Alignment.Start))
   }
 }
 
@@ -170,33 +190,38 @@ private fun StateRow(screen: MapScreenState, handlers: MapHandlers) {
       modifier = Modifier
         .fillMaxWidth()
         .widthIn(max = MapDimens.SheetWidth)
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large)
+        .mapSurface(MaterialTheme.shapes.large, secondaryText = true)
         .padding(MapDimens.Inset)
         .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
       // Giro 2 (CS-17): la forma unica degli stati vuoti; quante foto sono senza posizione (o dove compaiono) dietro la «i».
-      MapFigureState(
-        icon = FluidIcons.LocationOff,
-        title = stringResource(R.string.mappa_empty_title),
-        why = if (screen.withoutPosition > 0) MapText.withoutPosition(resources, screen.withoutPosition) else stringResource(R.string.mappa_empty_detail),
-      )
+      // M4: il perche' sul vetro con l'inchiostro secondario a 5,5:1 (quello per cui `mapSurface(secondaryText = true)` calcola la pellicola).
+      MapSecondaryInk {
+        MapFigureState(
+          icon = FluidIcons.LocationOff,
+          title = stringResource(R.string.mappa_empty_title),
+          why = if (screen.withoutPosition > 0) MapText.withoutPosition(resources, screen.withoutPosition) else stringResource(R.string.mappa_empty_detail),
+        )
+      }
     }
     // MA-1: un errore di lettura non e' "nessuna foto con la posizione": lo dice e offre di riprovare (le foto non sono perse).
     MapScreenState.Failed -> Column(
       modifier = Modifier
         .fillMaxWidth()
         .widthIn(max = MapDimens.SheetWidth)
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large)
+        .mapSurface(MaterialTheme.shapes.large, secondaryText = true)
         .padding(MapDimens.Inset)
         .semantics { liveRegion = LiveRegionMode.Polite },
       verticalArrangement = Arrangement.spacedBy(MapDimens.BlockGap),
     ) {
-      MapFigureState(
-        icon = FluidIcons.WrongLocation,
-        title = stringResource(R.string.mappa_failed_title),
-        why = stringResource(R.string.mappa_failed_detail),
-        tone = GalleryIllustrationTone.Caution,
-      )
+      MapSecondaryInk {
+        MapFigureState(
+          icon = FluidIcons.WrongLocation,
+          title = stringResource(R.string.mappa_failed_title),
+          why = stringResource(R.string.mappa_failed_detail),
+          tone = GalleryIllustrationTone.Caution,
+        )
+      }
       FluidButton(
         text = stringResource(R.string.mappa_retry),
         onClick = handlers::onRetry,

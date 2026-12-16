@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -32,6 +33,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryWall
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryMediaCell
 import dev.pampa.mycloudgallery.core.designsystem.state.phoneTrashText
@@ -76,6 +78,28 @@ internal fun Explainer(hiddenNote: Boolean) {
   )
 }
 
+/**
+ * La finestra delle miniature del cestino: le celle in vista e un poco di anticipo, come la griglia della Libreria. B7 (revisione Wave B): solo mentre
+ * la pagina e' davanti (`LocalFluidRouteFront`): coperta (dal viewer, da un'altra pagina) una lista che cambia non sostituisce la finestra di chi sta
+ * sopra; tornata davanti, l'effetto riparte e rimanda subito la sua.
+ */
+@Composable
+private fun TrashThumbWindow(entries: List<TrashEntry>, loader: ThumbnailLoader, gridState: LazyGridState) {
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(entries, loader, gridState, isFront) {
+    if (!isFront) return@LaunchedEffect
+    val byKey = entries.associateBy { it.id.value }
+    snapshotFlow { gridState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
+      .distinctUntilChanged()
+      .collect { keys ->
+        val visible = keys.mapNotNull { byKey[it] }
+        val last = visible.lastOrNull()?.let { entries.indexOf(it) } ?: -1
+        val ahead = entries.subList(min(entries.size, last + 1), min(entries.size, last + 1 + AHEAD))
+        loader.window(visible.map { it.request() }, ahead.map { it.request() })
+      }
+  }
+}
+
 @Composable
 internal fun TrashGrid(
   entries: List<TrashEntry>,
@@ -101,17 +125,7 @@ internal fun TrashGrid(
   val selecting = selection.isNotEmpty()
 
   // Come la griglia della Libreria: le miniature le chiede la finestra visibile, non la cella (D5).
-  LaunchedEffect(entries, loader, gridState) {
-    val byKey = entries.associateBy { it.id.value }
-    snapshotFlow { gridState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
-      .distinctUntilChanged()
-      .collect { keys ->
-        val visible = keys.mapNotNull { byKey[it] }
-        val last = visible.lastOrNull()?.let { entries.indexOf(it) } ?: -1
-        val ahead = entries.subList(min(entries.size, last + 1), min(entries.size, last + 1 + AHEAD))
-        loader.window(visible.map { it.request() }, ahead.map { it.request() })
-      }
-  }
+  TrashThumbWindow(entries, loader, gridState)
 
   // La parete di foto delle altre griglie (G2): celle squadrate, fessura di 1 dp.
   LazyVerticalGrid(

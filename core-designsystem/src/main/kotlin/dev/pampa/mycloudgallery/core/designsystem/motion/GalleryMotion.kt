@@ -8,9 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
-import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.util.lerp
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
+import dev.antigravity.fluidengine.ui.page.FluidPageMotion
 import dev.pampa.mycloudgallery.core.designsystem.R
 import kotlin.math.abs
 import kotlin.math.ln
@@ -30,8 +30,12 @@ import kotlinx.coroutines.launch
 /**
  * Le specifiche di movimento della galleria: tutte le curve vengono da [FluidMotion].
  *
- * Qui non c'e' una `tween` scritta a mano per gusto: ogni durata e ogni easing e' una costante
- * dell'engine, e questo oggetto le dispone nei tre gesti che la galleria possiede e l'engine no.
+ * Qui non c'e' una `tween` scritta a mano (Wave B, R38, «il vetro ma soprattutto le funzioni»): tutto quello che *viaggia*
+ * (la miniatura che diventa il viewer, il riflesso che percorre una barra, un gesto che torna a posto) e' una **molla fisica**
+ * dell'engine, criticamente smorzata dove la cosa che si muove e' grande quanto una pagina, e parte e arriva ferma; restano a
+ * durata solo le dissolvenze del chrome (l'opacita' non ha quantita' di moto da conservare) e il luccichio infinito, che e' un
+ * giro di `FluidMotion.loop` (una molla non si ripete). Questo oggetto dispone le molle nei tre gesti che la galleria possiede
+ * e l'engine no.
  *
  *  1. **L'espansione dalla miniatura al viewer** ([GalleryExpandSpec], [GalleryViewerTransitionState]):
  *     la miniatura *diventa* il viewer. Una pagina in arrivo non sfuma mai (regola 3): il viewer e'
@@ -50,31 +54,66 @@ import kotlinx.coroutines.launch
  *     e la scala si ricalcola per mantenere la stessa dimensione apparente delle celle.
  *
  * Le tre rispettano `FluidMotionPolicy`: con la scala animazioni a zero i passaggi arrivano senza
- * viaggiare (`reducedMotion`).
+ * viaggiare (`reducedMotion`). Le molle seguono da sole la scala dei tempi di Compose (`MotionDurationScale` a zero: arrivano
+ * subito), e chi le usa in uno stato ([GalleryViewerTransitionState], [GalleryGridPinchState]) salta comunque al traguardo
+ * con `snapTo` quando `reducedMotion` e' vero; [settleSpecFor] e [expandOpenSpecFor] danno la stessa scelta a chi anima da se'.
  */
 object GalleryMotion {
 
   /** Il periodo del luccichio di un segnaposto di caricamento. Decorativo: sparisce con `reducedMotion`. */
   const val ShimmerMillis: Int = 1400
 
-  /** Il luccichio del segnaposto: un andata lenta e ripetuta, con l'easing simmetrico dell'engine. */
-  fun shimmerSpec(): InfiniteRepeatableSpec<Float> = infiniteRepeatable(
-    animation = tween(durationMillis = ShimmerMillis, easing = FluidMotion.EaseInOut),
-  )
+  /**
+   * Il luccichio del segnaposto: un'andata lenta e ripetuta, con l'easing simmetrico dell'engine.
+   *
+   * L'unico movimento a durata rimasto qui, e per forza: un'animazione infinita vuole un giro che si ripete, e una molla non si
+   * ripete (non ha un periodo). E' il giro di [FluidMotion.loop] (`RepeatMode.Restart`, come prima), non una `tween` scritta a
+   * mano. Decorativo: chi lo usa lo spegne con il movimento ridotto (`LocalFluidMotionPolicy`).
+   */
+  fun shimmerSpec(): InfiniteRepeatableSpec<Float> = FluidMotion.loop(durationMillis = ShimmerMillis, easing = FluidMotion.EaseInOut)
 
   /**
-   * I2: un passaggio del riflesso sulla barra che avanza (la copertura della ricerca che cresce): una corsa sola, lenta e simmetrica, con il periodo del
-   * luccichio. Chi la usa ne fa poche, quando la barra cambia: non un'animazione infinita che terrebbe acceso ogni fotogramma.
+   * La risposta della molla del riflesso ([sweepSpec]), in secondi: il periodo del luccichio. Una molla critica di risposta `r`
+   * arriva alla soglia di serie (un centesimo della corsa) dopo circa `1,06 r`, quindi un passaggio dura ancora quanto un giro
+   * del luccichio.
    */
-  fun sweepSpec(): FiniteAnimationSpec<Float> = tween(durationMillis = ShimmerMillis, easing = FluidMotion.EaseInOut)
+  const val SweepResponseSeconds: Double = ShimmerMillis / 1000.0
 
-  /** Apertura: la miniatura cresce fino al viewer. Durata ed easing sono quelli delle pagine gerarchiche. */
-  fun <T> expandOpenSpec(): FiniteAnimationSpec<T> =
-    tween(durationMillis = FluidMotion.DurationExpand, easing = FluidMotion.EaseEmphasized)
+  /**
+   * I2: un passaggio del riflesso sulla barra che avanza (la copertura della ricerca che cresce): una corsa sola e lenta, con il
+   * periodo del luccichio. Chi la usa ne fa poche, quando la barra cambia: non un'animazione infinita che terrebbe acceso ogni
+   * fotogramma.
+   *
+   * Wave B: una molla **critica** (smorzamento 1, nessun rimbalzo: il tratto non supera mai il bordo della pista, `0..1`), che
+   * parte ferma, accelera e si posa sul bordo invece di frenare su una curva disegnata.
+   */
+  fun sweepSpec(): FiniteAnimationSpec<Float> =
+    FluidMotion.tuned(FluidMotion.DampingChrome, FluidMotion.stiffnessForResponse(SweepResponseSeconds))
 
-  /** Chiusura: lo stesso movimento alla rovescia, un po' piu' rapido ("un rilascio"). */
-  fun <T> expandCloseSpec(): FiniteAnimationSpec<T> =
-    tween(durationMillis = FluidMotion.DurationCollapse, easing = FluidMotion.EaseEmphasized)
+  /**
+   * Apertura: la miniatura cresce fino al viewer.
+   *
+   * Wave B: la molla dello zoom dalla sorgente dell'engine ([FluidPageMotion.ResponseZoom], 0,355 s, misurata su UIKit),
+   * **criticamente smorzata**: una sagoma grande quanto lo schermo non rimbalza mai. Si usa per il `progress` 0..1 e per lo
+   * spostamento del dito in pixel, quindi la soglia resta quella del valore animato (vedi [GalleryViewerTransitionState]),
+   * non i pixel di `FluidPageMotion.zoom()`, che su un progresso fermerebbe la molla a meta'.
+   */
+  fun <T> expandOpenSpec(): FiniteAnimationSpec<T> = FluidMotion.tuned(FluidMotion.DampingChrome, FluidPageMotion.ResponseZoom)
+
+  /**
+   * Chiusura: lo stesso movimento alla rovescia, un po' piu' rapido ("un rilascio"): la molla delle pagine
+   * ([FluidPageMotion.ResponsePage], 0,34 s), critica, dentro la forbice del ritorno misurato su UIKit (0,305–0,37 s).
+   */
+  fun <T> expandCloseSpec(): FiniteAnimationSpec<T> = FluidMotion.tuned(FluidMotion.DampingChrome, FluidPageMotion.ResponsePage)
+
+  /** [expandOpenSpec], oppure `null` col movimento ridotto: chi riceve `null` salta al traguardo con `snapTo`. */
+  fun <T> expandOpenSpecFor(reducedMotion: Boolean): FiniteAnimationSpec<T>? = if (reducedMotion) null else expandOpenSpec()
+
+  /** [settleSpec], oppure `null` col movimento ridotto: chi riceve `null` salta al traguardo con `snapTo`. */
+  fun <T> settleSpecFor(reducedMotion: Boolean): FiniteAnimationSpec<T>? = if (reducedMotion) null else settleSpec()
+
+  /** Vero se [spec] e' una molla fisica che non rimbalza (smorzamento critico o piu'): la regola delle superfici grandi. */
+  fun isCriticalSpring(spec: FiniteAnimationSpec<*>): Boolean = spec is SpringSpec<*> && spec.dampingRatio >= FluidMotion.DampingChrome
 
   /**
    * Un gesto annullato torna a posto con la molla della casa: le superfici grandi si muovono sulla
@@ -94,6 +133,12 @@ object GalleryMotion {
    * piano (quel fotogramma pesante cade quasi trasparente) e arriva insieme all'assestamento della foto.
    */
   fun <T> chromeAppearSpec(): FiniteAnimationSpec<T> = FluidMotion.crossFade(FluidMotion.DurationExpand)
+
+  /**
+   * La soglia di visibilita' di un progresso 0..1 guidato da una molla (l'espansione del viewer): mezzo pixel su uno schermo di
+   * 1000, come la soglia in pixel delle molle dell'engine ([FluidMotion.PixelThreshold]).
+   */
+  const val ProgressVisibilityThreshold: Float = 0.0005f
 
   /** Quanto dura lo scambio di un contenuto con un altro nello stesso posto ([contentSwap]): breve, cosi' scrivendo non si aspetta. */
   const val ContentSwapMillis: Int = 160
@@ -176,8 +221,13 @@ object GalleryDismissSpec {
 @Stable
 class GalleryViewerTransitionState(initialProgress: Float = 0f) {
 
-  /** 0 = miniatura, 1 = viewer a pieno schermo. */
-  val progress: Animatable<Float, *> = Animatable(initialProgress)
+  /**
+   * 0 = miniatura, 1 = viewer a pieno schermo.
+   *
+   * La soglia di visibilita' e' fine ([GalleryMotion.ProgressVisibilityThreshold]): con quella di serie (un centesimo) la molla
+   * dell'espansione si direbbe arrivata a 8 pixel dalla meta su uno schermo di 800, e l'ultimo tratto sarebbe uno scatto.
+   */
+  val progress: Animatable<Float, *> = Animatable(initialProgress, GalleryMotion.ProgressVisibilityThreshold)
 
   /** Lo spostamento del dito, in pixel. */
   val drag: Animatable<Offset, *> = Animatable(Offset.Zero, Offset.VectorConverter)

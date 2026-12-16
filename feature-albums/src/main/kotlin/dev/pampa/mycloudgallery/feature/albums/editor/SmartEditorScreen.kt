@@ -1,19 +1,15 @@
 package dev.pampa.mycloudgallery.feature.albums.editor
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +21,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
+import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.albums.contract.LocalDayRange
@@ -42,6 +39,7 @@ import dev.pampa.mycloudgallery.feature.albums.R
 import dev.pampa.mycloudgallery.feature.albums.contract.AlbumThumbnails
 import dev.pampa.mycloudgallery.feature.albums.contract.SmartEditorState
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
+import dev.pampa.mycloudgallery.feature.albums.ui.FixedThumbWindow
 
 // L'EDITOR DELLE REGOLE (Fase 7, P10; docs/fase7-progetto.md §1.5 `SmartEditorState`, D13-D16, §2.2, E-AL6, E-AL9, E-AL12). Una pagina di sezioni, ognuna una regola
 // che si legge e si cambia: Periodo, Luogo, Descrizione, Foto d'esempio, Da dove, Che cosa; poi l'anteprima. Il bottone che crea sta in una barra sotto
@@ -133,11 +131,11 @@ fun SmartEditorScreen(
   listState: LazyListState = rememberLazyListState(),
 ) {
   val rules = ui.rules
-  // Le miniature delle foto d'esempio e dell'anteprima, in una finestra sola.
+  // Le miniature delle foto d'esempio e dell'anteprima, in una finestra sola (B7: solo mentre l'editor e' davanti).
   val requests = remember(rules?.examples, ui.preview?.sample) {
     (rules?.examples.orEmpty() + ui.preview?.sample.orEmpty()).mapNotNull { thumbnails.refs.request(it) }
   }
-  LaunchedEffect(requests, thumbnails) { thumbnails.loader.window(requests, emptyList()) }
+  FixedThumbWindow(thumbnails, requests)
   var datesFor by remember { mutableStateOf(false) }
   var picking by remember { mutableStateOf(false) }
   Column(modifier = modifier.fillMaxSize()) {
@@ -207,39 +205,38 @@ private fun ProblemMessage(problem: EditorProblem) {
 private fun SaveBar(ui: SmartEditorUi, handlers: SmartEditorHandlers) {
   val resources = LocalContext.current.resources
   val preview = ui.preview
-  Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-    Column(
-      modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = AlbumDimens.Inset, vertical = AlbumDimens.BlockGap),
-      verticalArrangement = Arrangement.spacedBy(AlbumDimens.TightGap),
-    ) {
-      val summary = when {
-        ui.previewing || preview == null -> stringResource(R.string.editor_preview_working)
-        // Fase 8 (E-F37): senza i volti qui l'anteprima e' vuota per un motivo preciso, non perche' le regole non trovino foto.
-        !preview.peopleAvailable -> stringResource(R.string.editor_preview_people_off)
-        preview.confident + preview.suggested == 0 -> stringResource(R.string.editor_preview_none)
-        else -> resources.getQuantityString(R.plurals.editor_preview_confident, preview.confident, preview.confident) + " · " +
-          resources.getQuantityString(R.plurals.editor_preview_suggested, preview.suggested, preview.suggested)
-      }
-      Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      if (!ui.canSave && !ui.saving && !ui.previewing && ui.rules != null && ui.state !is SmartEditorState.Interpreting) {
-        val empty = ui.rules.period == null && ui.rules.place == null && ui.rules.people == null && ui.rules.text.isNullOrBlank() && ui.rules.examples.isEmpty()
-        if (empty) Text(stringResource(R.string.editor_no_rules), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-      }
-      FluidButton(
-        text = stringResource(
-          when {
-            ui.saving -> R.string.editor_saving
-            ui.creating -> R.string.editor_save_create
-            else -> R.string.editor_save_edit
-          },
-        ),
-        onClick = handlers::onSave,
-        enabled = ui.canSave,
-        loading = ui.saving,
-        size = FluidButtonSize.Large,
-        fillWidth = true,
-      )
+  // Wave B (R38): la barra e' una card dell'engine (angoli continui, il vetro dove la pagina ha un fondale), non piu' una Surface opaca di M3.
+  FluidCard(
+    modifier = Modifier.navigationBarsPadding().padding(horizontal = AlbumDimens.Inset, vertical = AlbumDimens.TightGap),
+    animatePress = false,
+  ) {
+    val summary = when {
+      ui.previewing || preview == null -> stringResource(R.string.editor_preview_working)
+      // Fase 8 (E-F37): senza i volti qui l'anteprima e' vuota per un motivo preciso, non perche' le regole non trovino foto.
+      !preview.peopleAvailable -> stringResource(R.string.editor_preview_people_off)
+      preview.confident + preview.suggested == 0 -> stringResource(R.string.editor_preview_none)
+      else -> resources.getQuantityString(R.plurals.editor_preview_confident, preview.confident, preview.confident) + " · " +
+        resources.getQuantityString(R.plurals.editor_preview_suggested, preview.suggested, preview.suggested)
     }
+    Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!ui.canSave && !ui.saving && !ui.previewing && ui.rules != null && ui.state !is SmartEditorState.Interpreting) {
+      val empty = ui.rules.period == null && ui.rules.place == null && ui.rules.people == null && ui.rules.text.isNullOrBlank() && ui.rules.examples.isEmpty()
+      if (empty) Text(stringResource(R.string.editor_no_rules), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    FluidButton(
+      text = stringResource(
+        when {
+          ui.saving -> R.string.editor_saving
+          ui.creating -> R.string.editor_save_create
+          else -> R.string.editor_save_edit
+        },
+      ),
+      onClick = handlers::onSave,
+      enabled = ui.canSave,
+      loading = ui.saving,
+      size = FluidButtonSize.Large,
+      fillWidth = true,
+    )
   }
 }
 

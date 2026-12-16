@@ -26,7 +26,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
@@ -106,7 +105,7 @@ internal fun InviteScreen(state: InviteUiState, actions: InviteActions) {
   FluidScreen(
     title = stringResource(R.string.invite_title),
     onBack = actions.onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Primary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Primary),
   ) {
     if (!state.isAdmin) {
       item {
@@ -133,7 +132,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.inviteForm(state: Inv
   item {
     FluidHero(
       tone = FluidHeroTone.PrimaryToSecondary,
-      motif = FluidHeroMotif.Figures,
       eyebrow = stringResource(R.string.invite_eyebrow),
       value = stringResource(R.string.invite_value),
       title = stringResource(R.string.invite_hero_title),

@@ -20,7 +20,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
@@ -130,7 +129,7 @@ internal fun FamilyStateScreen(state: FamilyStateUi, onBack: () -> Unit) {
   FluidScreen(
     title = stringResource(R.string.state_title),
     onBack = onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Secondary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Secondary),
   ) {
     when (state) {
       FamilyStateUi.Loading -> item { FluidLoadingBlock() }
@@ -148,7 +147,6 @@ internal fun FamilyStateScreen(state: FamilyStateUi, onBack: () -> Unit) {
         item {
           FluidHero(
             tone = FluidHeroTone.Secondary,
-            motif = FluidHeroMotif.Cards,
             eyebrow = stringResource(R.string.state_eyebrow),
             value = stringResource(R.string.state_version, state.registryVersion),
             title = stringResource(R.string.state_hero_title),

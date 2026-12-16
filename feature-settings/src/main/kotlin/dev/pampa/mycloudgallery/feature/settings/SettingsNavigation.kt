@@ -203,11 +203,11 @@ fun NavGraphBuilder.settingsGraph(
               developerSection = developerSection,
             )
           },
-          detail = { page, close -> SettingsPaneHost(page = page, close = close, resumeStep = resumeStep, widgetShowcase = widgetShowcase) },
+          detail = { page, close -> SettingsPaneHost(page = page, close = close, resumeStep = resumeStep, widgetShowcase = widgetShowcase, openDiagnostics = openDiagnostics) },
         )
       }
     }
-    settingsPages(nav = nav, back = back, resumeStep = resumeStep, widgetShowcase = widgetShowcase)
+    settingsPages(nav = nav, back = back, resumeStep = resumeStep, widgetShowcase = widgetShowcase, openDiagnostics = openDiagnostics)
   }
 }
 
@@ -217,6 +217,7 @@ fun NavGraphBuilder.settingsGraph(
  *
  * Fluid Engine 3.0: sono pagine Fluid (`composable` dell'engine) in tutti e due i posti, quindi i due host sono `FluidNavHost`. [backSwipe] e' da dove si
  * tira indietro una pagina col dito: da qualunque punto a pagina intera, solo dal bordo del pannello nel pannello di destra.
+ * [openDiagnostics] (Wave B, R38) e' la riga «Segnala un problema» di Informazioni: apre la Diagnostica, dove vive il foglio di `engine-feedback`; null = la riga non c'e'.
  */
 internal fun NavGraphBuilder.settingsPages(
   nav: NavController,
@@ -224,6 +225,7 @@ internal fun NavGraphBuilder.settingsPages(
   resumeStep: (OnboardingStep) -> Unit,
   backSwipe: FluidBackSwipe = FluidBackSwipe.Anywhere,
   widgetShowcase: (@Composable () -> Unit)? = null,
+  openDiagnostics: (() -> Unit)? = null,
 ) {
   // --- Dispositivi ---
   composable<SettingsDevicesRoute>(backSwipe = backSwipe) {
@@ -317,5 +319,5 @@ internal fun NavGraphBuilder.settingsPages(
   composable<SettingsAppearanceRoute>(backSwipe = backSwipe) { SettingsHost { AppearanceRoute(onBack = back) } }
 
   // --- Informazioni e licenze ---
-  composable<SettingsAboutRoute>(backSwipe = backSwipe) { SettingsHost { AboutRoute(onBack = back) } }
+  composable<SettingsAboutRoute>(backSwipe = backSwipe) { SettingsHost { AboutRoute(onBack = back, onReportProblem = openDiagnostics) } }
 }

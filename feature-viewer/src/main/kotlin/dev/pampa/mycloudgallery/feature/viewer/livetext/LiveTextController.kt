@@ -35,6 +35,11 @@ internal class LiveTextHost(
    * (`ViewerServices.subjectPress`); il viewer vero la unisce al suo ritagliatore. Null = il ritaglio non c'e': la pressione non fa niente (D13).
    */
   val subject: () -> ViewerSubjectPress? = { services().subjectPress },
+  /**
+   * Wave B (WB-2): il viewer e' quello dei Nascosti (`ViewerRequest.secure`). Li' la lettura al volo e' solo in memoria
+   * ([ViewerTextReader.readInMemory]): [ViewerTextReader.readNow] (che salva e pubblica) non si chiama mai.
+   */
+  val hidden: () -> Boolean = { false },
 )
 
 /** Quale delle due maniglie si trascina. */
@@ -50,6 +55,10 @@ internal enum class HandleSide { Start, End }
  * **Lettura spenta** (D41): [ViewerTextReader.readNow] si chiama solo se [ViewerTextReader.available] e solo da una pressione prolungata
  * su un media che l'indice non ha mai letto (`ViewerTextSource.layout` nullo) o dall'azione "Testo nella foto". Altrimenti mai: il fake
  * fallisce se chiamato. Un media gia' letto, anche "nessun testo", non si rilegge.
+ *
+ * **Nascosti** (Wave B, WB-2): con [LiveTextHost.hidden] la lettura al volo passa solo da [ViewerTextReader.readInMemory] (niente disco,
+ * niente indice, niente pubblicazione); se la porta non la offre, sui Nascosti non c'e' lettura al volo. Il testo resta nella RAM di questa
+ * classe e se ne va con il viewer.
  *
  * Il testo letto non va mai nei log (D40): questa classe non scrive log.
  */
@@ -126,7 +135,10 @@ internal class LiveTextController(
     return LiveTextGeometry(layout, aspect).also { cachedGeometry = it }
   }
 
-  private fun readerAvailable(): Boolean = host.services().textReader?.available == true
+  private fun readerAvailable(): Boolean = host.services().textReader?.let(::canRead) == true
+
+  /** La lettura al volo e' possibile qui: attiva, e sui Nascosti solo se la porta sa leggere senza salvare. */
+  private fun canRead(reader: ViewerTextReader): Boolean = reader.available && (!host.hidden() || reader.readsInMemory)
 
   // --- Il media corrente --------------------------------------------------------------------------------------------------
 
@@ -262,10 +274,12 @@ internal class LiveTextController(
     services.textSource?.layout(id)?.let { layouts[id] = it; return it }
     val reader = services.textReader ?: return null
     val ref = host.refOf(id)
-    if (!reader.available || ref == null) return null
+    // I Nascosti si leggono solo in memoria (WB-2): deciso una volta, prima di chiamare la porta.
+    val inMemory = host.hidden()
+    if (!canRead(reader) || ref == null) return null
     if (owner == null || owner == id) show(id, LiveTextState.ReadingNow)
     val read = try {
-      withTimeoutOrNull(READ_MILLIS) { reader.readNow(id, ref) }
+      withTimeoutOrNull(READ_MILLIS) { if (inMemory) reader.readInMemory(id, ref) else reader.readNow(id, ref) }
     } catch (cancelled: CancellationException) {
       throw cancelled
     } catch (_: Exception) {

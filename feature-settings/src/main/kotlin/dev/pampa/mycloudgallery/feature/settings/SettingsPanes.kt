@@ -101,8 +101,16 @@ internal fun SettingsPaneHost(
   resumeStep: (OnboardingStep) -> Unit,
   modifier: Modifier = Modifier,
   widgetShowcase: (@Composable () -> Unit)? = null,
+  openDiagnostics: (() -> Unit)? = null,
   pages: NavGraphBuilder.(nav: NavController, back: () -> Unit) -> Unit = { nav, back ->
-    settingsPages(nav = nav, back = back, resumeStep = resumeStep, backSwipe = FluidBackSwipe.EdgeOnly, widgetShowcase = widgetShowcase)
+    settingsPages(
+      nav = nav,
+      back = back,
+      resumeStep = resumeStep,
+      backSwipe = FluidBackSwipe.EdgeOnly,
+      widgetShowcase = widgetShowcase,
+      openDiagnostics = openDiagnostics,
+    )
   },
 ) {
   key(page) {

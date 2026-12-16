@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- R38 · P-32 (assist_image_edit) + P-34 (Seleziona): «Modifica con Aria» nell'editor foto del viewer. -->
+  <string name="viewer_aria_edit_action">Modifica con Aria</string>
+  <string name="viewer_aria_edit_title">Modifica con Aria</string>
+  <string name="viewer_aria_edit_message_selection">Aria cambierà solo la zona selezionata. La foto esce senza posizione né dati di scatto.</string>
+  <string name="viewer_aria_edit_message_whole">Aria modificherà tutta la foto. La foto esce senza posizione né dati di scatto.</string>
+  <string name="viewer_aria_edit_placeholder">Per esempio: togli la persona sullo sfondo</string>
+  <string name="viewer_aria_edit_confirm">Modifica</string>
+  <string name="viewer_aria_edit_preparing">Preparo la foto per Aria…</string>
+  <string name="viewer_aria_edit_sending">Invio la foto</string>
+  <string name="viewer_aria_edit_queued">In coda</string>
+  <string name="viewer_aria_edit_confirming">Aspetto la conferma in PampAI</string>
+  <string name="viewer_aria_edit_editing">Aria sta modificando la foto</string>
+  <string name="viewer_aria_edit_delivering">Ricevo la foto modificata</string>
+  <string name="viewer_aria_edit_stop">Ferma</string>
+  <string name="viewer_aria_edit_failed">Aria non è riuscita a modificare la foto</string>
+  <string name="viewer_aria_edit_preview">Anteprima della modifica di Aria</string>
+  <string name="viewer_aria_edit_apply">Applica</string>
+  <string name="viewer_aria_edit_discard">Scarta</string>
+  <string name="viewer_aria_edit_discard_title">Scartare la modifica di Aria?</string>
+  <string name="viewer_aria_edit_discard_body">La foto modificata da Aria non è ancora salvata: chiudendo l\'editor va persa.</string>
+  <string name="viewer_aria_edit_discard_confirm">Scarta</string>
+  <string name="viewer_aria_edit_keep">Continua a modificare</string>
+  <string name="viewer_aria_edit_ok">OK</string>
+  <!-- Wave B (B5): il sì di PampAI non è arrivato (foglio annullato, non apribile o chiesto di nuovo dopo il riprova). -->
+  <string name="viewer_aria_edit_consent_declined">Senza il tuo sì in PampAI Aria non può modificare la foto. Puoi riprovare quando vuoi.</string>
+  <!-- Wave B (B6): l'app è passata in secondo piano mentre Aria lavorava o con una bozza da guardare. -->
+  <string name="viewer_aria_edit_stopped_background">La modifica si è fermata perché l\'app è passata in secondo piano.</string>
+  <!-- Wave B (B6): la bozza di Aria già applicata non resta sul telefono (app in secondo piano, foto nascosta, app bloccata). -->
+  <string name="viewer_aria_edit_draft_dropped_title">Modifica di Aria scartata</string>
+  <string name="viewer_aria_edit_draft_dropped_body">La foto modificata da Aria non è rimasta sul telefono: l\'editor è tornato alla foto di partenza.</string>
+</resources>

@@ -29,6 +29,27 @@ class SelectionAndPreferencesTest {
   private val at = PositionIds { ids[it] }
 
   @Test
+  fun b8r5_laRevocaDuranteIlTrascinamentoPulisceAncheLaCopiaDiLavoro() {
+    val selection = SelectionModel()
+    selection.beginDrag(0, at)
+    selection.dragTo(1)
+    selection.retain { it != ids[1] }
+    selection.dragTo(2)
+    assertThat(selection.selected.value.ids).containsExactly(ids[0], ids[2])
+  }
+
+  @Test
+  fun b8r5_tornareIndietroNonRipristinaUnaBaseRevocataMentreEraDeselezionata() {
+    val selection = SelectionModel()
+    selection.selectAll(ids.take(2))
+    selection.beginDrag(0, at)
+    selection.dragTo(1)
+    selection.retain { it != ids[1] }
+    selection.dragTo(0)
+    assertThat(selection.selected.value.ids).isEmpty()
+  }
+
+  @Test
   fun laPrimaCellaDecideSelezionaODeseleziona() {
     val s = SelectionModel()
     s.toggle(ids[8])

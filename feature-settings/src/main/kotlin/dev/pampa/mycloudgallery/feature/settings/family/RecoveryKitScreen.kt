@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
@@ -40,12 +39,11 @@ internal fun RecoveryKitScreen(
   FluidScreen(
     title = stringResource(R.string.kit_title),
     onBack = onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Alert, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Alert),
   ) {
     item {
       FluidHero(
         tone = FluidHeroTone.TertiaryToPrimary,
-        motif = FluidHeroMotif.Ticks,
         eyebrow = stringResource(R.string.kit_eyebrow),
         value = stringResource(R.string.kit_value),
         title = stringResource(R.string.kit_hero_title),

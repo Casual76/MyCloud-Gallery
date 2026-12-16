@@ -33,6 +33,7 @@ import dev.pampa.mycloudgallery.feature.settings.ui.RowTile
 import dev.antigravity.fluidengine.ui.fluid.icons.AutoAwesome
 import dev.antigravity.fluidengine.ui.fluid.icons.Code
 import dev.antigravity.fluidengine.ui.fluid.icons.Description
+import dev.antigravity.fluidengine.ui.fluid.icons.Forum
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.Info
 import dev.antigravity.fluidengine.ui.fluid.icons.Language
@@ -48,7 +49,7 @@ import dev.antigravity.fluidengine.ui.fluid.icons.Language
  * collegamento**: la Fase 3 non fa traffico di rete e nessun tocco qui apre un browser (D18, D24).
  */
 @Composable
-fun AboutRoute(onBack: () -> Unit) {
+fun AboutRoute(onBack: () -> Unit, onReportProblem: (() -> Unit)? = null) {
   val context = LocalContext.current
   val versionName = remember(context) { appVersionName(context) }
   // Fase 10 (P12, D33): "Novita' di questa versione" e' una pagina di Informazioni e licenze. Resta dentro questa rotta (uno stato salvato, il
@@ -58,17 +59,24 @@ fun AboutRoute(onBack: () -> Unit) {
     BackHandler { showNews = false }
     WhatsNewRoute(versionName = versionName, onBack = { showNews = false })
   } else {
-    AboutScreen(versionName = versionName, onBack = onBack, onOpenNews = { showNews = true })
+    AboutScreen(versionName = versionName, onBack = onBack, onOpenNews = { showNews = true }, onReportProblem = onReportProblem)
   }
 }
 
 /**
  * La pagina vera, senza stato: [versionName] e' la versione dell'app, o null se il sistema non la dice (allora la
- * riga non compare). [onOpenNews] apre "Novita' di questa versione" (Fase 10, P12): senza, la riga non compare. La usano
- * `AboutRoute` e i test.
+ * riga non compare). [onOpenNews] apre "Novita' di questa versione" (Fase 10, P12): senza, la riga non compare. [onReportProblem] porta a
+ * «Segnala un problema» (Wave B, R38): il foglio di `engine-feedback` vive nella Diagnostica (D-R35-5, solo `feature-diagnostics` e `:app` lo
+ * conoscono), qui c'e' la sua riga, con le sue parole e la sua icona, che apre la pagina dove il foglio si prepara; senza, la riga non compare.
+ * La usano `AboutRoute` e i test.
  */
 @Composable
-internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (() -> Unit)? = null) {
+internal fun AboutScreen(
+  versionName: String?,
+  onBack: () -> Unit,
+  onOpenNews: (() -> Unit)? = null,
+  onReportProblem: (() -> Unit)? = null,
+) {
   FluidScreen(title = stringResource(R.string.about_title), onBack = onBack) {
     // --- L'app -----------------------------------------------------------------------------------------------
     item { GallerySectionHeader(title = stringResource(R.string.about_section_app)) }
@@ -110,6 +118,22 @@ internal fun AboutScreen(versionName: String?, onBack: () -> Unit, onOpenNews: (
             leading = { RowTile(FluidIcons.AutoAwesome) },
             leadingTile = false,
             onClick = onOpenNews,
+          )
+        }
+      }
+    }
+
+    // --- Segnala un problema (Wave B, R38): la riga di FluidFeedbackRow, che porta al foglio nella Diagnostica ------------------------
+    if (onReportProblem != null) {
+      item {
+        FluidListGroup {
+          FluidListRow(
+            title = stringResource(R.string.about_report_row),
+            subtitle = stringResource(R.string.about_report_row_detail),
+            tone = FluidTone.Primary,
+            leading = { RowTile(FluidIcons.Forum) },
+            leadingTile = false,
+            onClick = onReportProblem,
           )
         }
       }

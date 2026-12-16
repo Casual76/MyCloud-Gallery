@@ -23,6 +23,7 @@ import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.Folder
 import dev.antigravity.fluidengine.ui.fluid.icons.PhotoCamera
 import dev.antigravity.fluidengine.ui.fluid.icons.Screenshot
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSource
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
@@ -183,7 +184,12 @@ internal fun BackupCoverWindow(covers: BackupCovers?, sources: List<BackupSource
   if (covers == null) return
   val ids = remember(sources) { sources.map { it.id } }
   val lifecycle = LocalLifecycleOwner.current.lifecycle
-  LaunchedEffect(covers, ids, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { covers.refresh(sources) } }
+  // Wave B (B7): la finestra e' solo della schermata davanti (`LocalFluidRouteFront`).
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(isFront, covers, ids, lifecycle) {
+    if (!isFront) return@LaunchedEffect
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { covers.refresh(sources) }
+  }
 }
 
 /** Le copertine sullo schermo e quelle accanto: le richieste di [BackupCovers.refresh]. */

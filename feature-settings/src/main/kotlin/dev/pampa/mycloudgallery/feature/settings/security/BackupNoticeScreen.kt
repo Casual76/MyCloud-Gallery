@@ -47,7 +47,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
@@ -118,7 +117,7 @@ internal fun BackupNoticeScreen(onBack: () -> Unit, onReviewChecklist: (() -> Un
   FluidScreen(
     title = stringResource(R.string.backup_title),
     onBack = onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Tertiary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Tertiary),
   ) {
     // Giro 1 della fase I (CS-7, CU-10): «Il NAS non e' un backup» resta il titolo; «Senza copia» e il segno di attenzione solo finche' la famiglia
     // non ha deciso. La figura non porta segni fissi: l'app non vede un disco staccato.

@@ -51,6 +51,7 @@ import dev.antigravity.fluidengine.ui.fluid.icons.Refresh
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.albums.contract.Album
 import dev.pampa.mycloudgallery.core.albums.contract.SharedAlbumNotice
 import dev.pampa.mycloudgallery.core.designsystem.R as DesignR
@@ -218,10 +219,17 @@ private fun tilesOf(state: AlbumsTabState.Ready, skeleton: Int): List<TabTile> {
  * FAB-10: la finestra del caricatore segue le **righe in vista** (piu' un margine prima e dopo), non una finestra fissa sulle prime voci. Si aggiorna **solo quando cambia l'insieme
  * delle righe in vista** (`snapshotFlow` + `distinctUntilChanged`: mai una richiesta per fotogramma) o quando cambiano le voci o le colonne (l'effetto riparte e rilegge le righe in
  * vista). Le righe sono quelle di [tileRows]: la chiave `row-N` dice quale. Prima di aver misurato niente non c'e' nessuna riga in vista e non si chiede niente.
+ *
+ * B7 (revisione Wave B): la finestra la manda **solo la scheda davanti** (`LocalFluidRouteFront`), come la griglia della Libreria. Le schede restano vive in `FluidTabPages` e
+ * il caricatore ha una finestra sola per tutti: nascosta, la scheda Album che riceve voci nuove non sostituisce piu' la finestra della scheda in vista (annullandone le
+ * richieste). Tornata davanti, l'effetto riparte (la chiave e' anche il "davanti") e rimanda **subito** la finestra delle righe in vista, anche se righe e copertine sono le
+ * stesse: un'altra scheda, intanto, l'ha sostituita.
  */
 @Composable
 private fun FollowCoverWindow(listState: LazyListState, tiles: List<TabTile>, columns: Int, thumbnails: AlbumThumbnails) {
-  LaunchedEffect(listState, tiles, columns, thumbnails) {
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(listState, tiles, columns, thumbnails, isFront) {
+    if (!isFront) return@LaunchedEffect
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { rowOfKey(it.key) } }
       .distinctUntilChanged()
       .collect { rows ->

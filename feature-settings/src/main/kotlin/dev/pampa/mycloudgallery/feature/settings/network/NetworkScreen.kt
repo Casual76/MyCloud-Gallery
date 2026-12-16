@@ -27,7 +27,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
@@ -170,7 +169,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
   FluidScreen(
     title = stringResource(R.string.network_title),
     onBack = actions.onBack,
-    ambient = FluidAmbient(tone = hero.tone, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = hero.tone),
   ) {
     item {
       SettingsStatusHeader(
@@ -204,7 +203,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
 
     item { GallerySectionHeader(title = stringResource(R.string.network_section_home)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         val fingerprint = state.fingerprint
         val fingerprintTitle = stringResource(R.string.network_fingerprint)
         val fingerprintValue = stringResource(if (fingerprint == null) R.string.network_fingerprint_missing else R.string.network_fingerprint_saved)
@@ -262,7 +261,7 @@ internal fun NetworkScreen(state: NetworkUiState, actions: NetworkActions) {
 
     item { GallerySectionHeader(title = stringResource(R.string.network_section_vpn)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         val ready = state.vpnCapability == VpnCapability.READY
         val wgTitle = stringResource(R.string.network_wg)
         val wgValue = stringResource(state.vpnCapability.valueRes())

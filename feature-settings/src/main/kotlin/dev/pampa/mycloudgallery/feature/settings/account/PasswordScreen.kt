@@ -20,7 +20,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
@@ -94,7 +93,6 @@ internal fun PasswordScreen(state: PasswordUiState, actions: PasswordActions) {
     onBack = actions.onBack,
     ambient = FluidAmbient(
       tone = if (state.blockedBy != null) FluidHeroTone.Alert else FluidHeroTone.Primary,
-      motif = FluidHeroMotif.Glow,
     ),
   ) {
     if (!state.available || state.user == null) {
@@ -115,7 +113,6 @@ internal fun PasswordScreen(state: PasswordUiState, actions: PasswordActions) {
       item {
         FluidHero(
           tone = FluidHeroTone.Primary,
-          motif = FluidHeroMotif.Dots,
           eyebrow = stringResource(R.string.password_done_eyebrow),
           value = stringResource(R.string.password_done_value),
           title = stringResource(R.string.password_done_title),
@@ -139,7 +136,6 @@ internal fun PasswordScreen(state: PasswordUiState, actions: PasswordActions) {
       val blocked = state.blockedBy
       FluidHero(
         tone = if (blocked != null) FluidHeroTone.Alert else FluidHeroTone.PrimaryToSecondary,
-        motif = FluidHeroMotif.Ticks,
         eyebrow = stringResource(R.string.password_eyebrow, state.user),
         value = stringResource(if (blocked != null) R.string.password_value_blocked else R.string.password_value),
         title = stringResource(if (blocked != null) R.string.password_hero_title_blocked else R.string.password_hero_title),

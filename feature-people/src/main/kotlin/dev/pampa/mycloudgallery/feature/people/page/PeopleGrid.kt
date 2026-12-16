@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridCell
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridCellActions
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridCellBadges
@@ -195,7 +196,11 @@ internal fun FollowGridWindow(
   view: OrderedTimelineView,
   columns: Int,
 ) {
-  LaunchedEffect(listState, thumbnails, keyPrefix, view, columns) {
+  // Wave B (B7): la finestra e' solo della schermata davanti (`LocalFluidRouteFront`). Se la pagina e' nel pannello di dettaglio di una scheda
+  // nascosta (es. Raccolte su tablet) un aggiornamento non sostituisce la finestra della Libreria visibile, e al ritorno ripubblica subito.
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(isFront, listState, thumbnails, keyPrefix, view, columns) {
+    if (!isFront) return@LaunchedEffect
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.distinctUntilChanged().collect { keys ->
       val rows = keys.mapNotNull { key -> (key as? String)?.takeIf { it.startsWith("$keyPrefix-") }?.substringAfterLast('-')?.toIntOrNull() }
       if (rows.isEmpty()) {

@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
@@ -117,7 +118,11 @@ fun SearchResultsGrid(
     LaunchedEffect(chosen) { interaction.selectedKeys = chosen.ids }
     LaunchedEffect(selecting) { interaction.animateSelectionMode(selecting, reduced) }
   }
-  LaunchedEffect(layout, thumbnails, gridState) { followWindow(gridState, layout, thumbnails) }
+  // Wave B (B7): la finestra dei risultati e' solo della scheda davanti (`LocalFluidRouteFront`).
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(isFront, layout, thumbnails, gridState) {
+    if (isFront) followWindow(gridState, layout, thumbnails)
+  }
 
   // Il tocco e la pressione lunga leggono sempre i risultati e la selezione di adesso: i gesti delle celle non ripartono quando cambiano.
   val tap = rememberUpdatedState<(MediaId) -> Unit> { id ->

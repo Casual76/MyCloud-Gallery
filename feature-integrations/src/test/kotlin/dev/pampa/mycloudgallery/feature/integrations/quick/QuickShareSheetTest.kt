@@ -9,15 +9,22 @@ import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareSheetTags
 import dev.pampa.mycloudgallery.core.designsystem.testing.A11yAssertions
 import dev.pampa.mycloudgallery.core.designsystem.testing.A11yConfig
 import dev.pampa.mycloudgallery.feature.integrations.picker.LARGE_TEXT
@@ -78,6 +85,39 @@ class QuickShareSheetTest : PickerComposeBase() {
     val joined = spoken.joinToString("\n")
     assertThat(joined).doesNotContain(".jpg")
     assertThat(joined).doesNotContain("content://")
+  }
+
+  /**
+   * Wave B: il foglio parla la lingua del foglio Condividi dell'engine (`FluidShareSheet`): la testata col titolo come intestazione, la fila delle
+   * app a bolle da 80 dp con le etichette di prova dell'engine, «Altre app…» e «Annulla» con le loro. Le scelte passano sempre da `:app`.
+   */
+  @Test
+  fun parlaLaLinguaDelFoglioCondividiDellEngine() {
+    val shared = mutableListOf<ShareTarget>()
+    var more = 0
+    var cancelled = 0
+    show {
+      QuickShareSheetContent(
+        choices = choices,
+        summary = QuickShareSummary(2, false),
+        onShare = { shared += it },
+        onMore = { more++ },
+        onCancel = { cancelled++ },
+      )
+    }
+    composeRule.onNodeWithTag(FluidShareSheetTags.Header).assertExists()
+    composeRule.onNode(isHeading() and hasText("Condividi con")).assertExists()
+    composeRule.onNodeWithTag(FluidShareSheetTags.Apps).assertExists()
+    composeRule.onNodeWithTag(FluidShareSheetTags.app(whatsapp.packageName))
+      .assertHasClickAction()
+      .assertWidthIsEqualTo(80.dp)
+      .performClick()
+    composeRule.onNodeWithTag(FluidShareSheetTags.app(telegram.packageName)).performClick()
+    composeRule.onNodeWithTag(FluidShareSheetTags.MoreApps).assertHasClickAction().performClick()
+    composeRule.onNodeWithTag(FluidShareSheetTags.Close).assertHasClickAction().performClick()
+    assertThat(shared).containsExactly(whatsapp, telegram).inOrder()
+    assertThat(more).isEqualTo(1)
+    assertThat(cancelled).isEqualTo(1)
   }
 
   @Test

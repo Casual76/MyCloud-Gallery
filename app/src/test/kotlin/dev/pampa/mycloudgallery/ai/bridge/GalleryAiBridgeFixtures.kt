@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.ai.bridge
 
 import android.graphics.Bitmap
 import dev.antigravity.fluidengine.ai.bridge.RemoteCall
+import dev.pampa.mycloudgallery.ai.VisibilitySignal
 import dev.pampa.mycloudgallery.core.describe.contract.DescribePeople
 import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
@@ -24,9 +25,11 @@ import dev.pampa.mycloudgallery.core.search.contract.SearchResults
 import dev.pampa.mycloudgallery.core.search.engine.QueryEmbedding
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryGate
+import dev.pampa.mycloudgallery.gallery.AnalysisVisibilityBoundary
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -200,18 +203,54 @@ internal class FakeFrames(private val missing: Set<MediaId> = setOf(Ids.NAS_ONLY
   }
 }
 
+/**
+ * Wave B (B2): il confine della visibilita' di prova, come `AnalysisVisibilityBoundary`: [fire] avvisa **subito**, sul filo di chi chiama, e
+ * [resolvable] e' `canResolve` (falso durante un «Nascondi»).
+ */
+internal class FakeVisibilitySignal : VisibilitySignal {
+  private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+  @Volatile
+  var resolvable: Boolean = true
+
+  val listenerCount: Int get() = listeners.size
+
+  override fun register(onChange: () -> Unit): AutoCloseable {
+    listeners += onChange
+    return AutoCloseable { listeners -= onChange }
+  }
+
+  var onResolve: () -> Unit = {}
+
+  override fun canResolve(): Boolean {
+    onResolve()
+    return resolvable
+  }
+
+  fun fire() {
+    listeners.forEach { it() }
+  }
+}
+
 /** Tutto il ponte di prova, con le sue porte a portata di mano. */
 internal class BridgeRig(
-  cells: List<Cell> = listOf(
+  private val cells: List<Cell> = listOf(
     Cell(Ids.PHOTO, place = Ids.FLORENCE),
     Cell(Ids.VIDEO, kind = MediaKind.VIDEO, durationMs = 32_000L),
     Cell(Ids.HIDDEN),
     Cell(Ids.NAS_ONLY, flags = CellFlags.ON_NAS),
   ),
   hidden: Set<MediaId> = setOf(Ids.HIDDEN),
+  boundary: AnalysisVisibilityBoundary? = null,
 ) {
   val snapshot: InMemoryTimelineSnapshot = snapshotOf(*cells.toTypedArray())
   val timeline: MutableStateFlow<TimelineSnapshot?> = MutableStateFlow(snapshot)
+
+  /** Wave B (B2): l'istantanea viva del repository (quella che «Nascondi» aggiorna per prima). */
+  val live: MutableStateFlow<TimelineSnapshot?> = MutableStateFlow(snapshot)
+
+  /** Wave B (B2): il confine della visibilita'. */
+  val signal: FakeVisibilitySignal = FakeVisibilitySignal()
   val gate: FakeGate = FakeGate()
   val visibility: FakeVisibility = FakeVisibility(snapshot = snapshot, present = cells.map { it.id }.toSet(), hidden = hidden)
   var mask: HiddenMask = visibility
@@ -220,6 +259,7 @@ internal class BridgeRig(
   val people: FakePeople = FakePeople()
   val texts: FakeTexts = FakeTexts()
   val frames: FakeFrames = FakeFrames()
+  var onFreshness: () -> Unit = {}
 
   /** Il ponte sopra queste porte ([mask] si legge a ogni chiamata, cosi' una prova lo puo' rompere). */
   val host: AppGalleryAiHost = AppGalleryAiHost(
@@ -234,11 +274,34 @@ internal class BridgeRig(
       texts = texts,
       frames = frames,
       zone = { ZoneOffset.UTC },
-      clock = { 1_700_000_000_000L },
+      clock = { onFreshness(); 1_700_000_000_000L },
       snapshotWaitMs = 0L,
       loadWaitMs = 0L,
+      liveTimeline = live,
+      visibility = boundary ?: signal,
+      publications = boundary ?: AnalysisVisibilityBoundary({ true }, { timeline.value }) { signal.resolvable },
     ),
   )
+
+  /**
+   * Wave B (B2) · «Nascondi» [id] come lo fa `GalleryGraph`: il confine chiude e avvisa (inizio della transizione), l'istantanea viva perde la foto
+   * (`forget`), il catalogo la segna nascosta, il confine riapre e avvisa (fine), e la Libreria visibile segue. [between] gira dopo il primo avviso.
+   */
+  fun hide(id: MediaId, between: () -> Unit = {}) {
+    signal.resolvable = false
+    signal.fire()
+    between()
+    forgetLive(id)
+    visibility.hidden += id
+    signal.resolvable = true
+    signal.fire()
+    timeline.value = live.value
+  }
+
+  /** Wave B (B2) · Solo il primo passo di «Nascondi» (`repository.forget`): l'istantanea viva perde [id], **senza** avvisi. */
+  fun forgetLive(id: MediaId) {
+    live.value = snapshotOf(*cells.filter { it.id != id }.toTypedArray())
+  }
 }
 
 /** Il contesto con cui girano i tool nelle prove. */

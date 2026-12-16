@@ -106,4 +106,25 @@ class NoHandWrittenStyleTest {
     val found = violations(Regex("""\bimport androidx\.compose\.material\.icons\b|(?<![A-Za-z])Icons\.(Rounded|Filled|Outlined|Sharp|TwoTone|AutoMirrored|Default)\b"""))
     assertWithMessage("Icone Material nel codice di produzione (usa FluidIcons):\n" + found.joinToString("\n")).that(found).isEmpty()
   }
+
+  @Test
+  fun nessunMotivoDellEroeDeprecato_SoloFluidAmbientConIlTono() {
+    // Wave B (R38): `FluidHeroMotif` e' deprecato dal 4.0 R5 C9 e ignorato da FluidHero, FluidHeroBand e FluidAmbient: il fondale si sceglie col tono
+    // (`FluidAmbient(tone = ...)`). Un motivo passato a mano non disegna niente e torna a far credere che lo faccia.
+    val found = violations(Regex("""\bFluidHeroMotif\b|\bmotif\s*=|\bshowMotif\s*="""))
+    assertWithMessage("Motivi dell'eroe deprecati (usa FluidAmbient(tone = ...)):\n" + found.joinToString("\n")).that(found).isEmpty()
+  }
+
+  @Test
+  fun lePagineEroeDiNavigazioneHannoIGruppiDiVetro() {
+    // Wave B (R38): sulle pagine con il fondale ambientale i gruppi sono pannelli di vetro (`FluidListGroup(glass = true)`: senza fondale tornano opachi).
+    val pages = listOf("SettingsScreen.kt", "SecurityScreen.kt", "NetworkScreen.kt", "DevicesScreen.kt", "FamilyScreen.kt")
+    for (name in pages) {
+      val file = sources.single { it.name == name }
+      val text = file.readText()
+      assertWithMessage("$name: fondale ambientale").that(text).contains("ambient = FluidAmbient(")
+      assertWithMessage("$name: gruppi senza vetro").that(Regex("""FluidListGroup\s*\{""").containsMatchIn(text)).isFalse()
+      assertWithMessage("$name: gruppi di vetro").that(text).contains("FluidListGroup(glass = true)")
+    }
+  }
 }

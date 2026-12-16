@@ -43,7 +43,7 @@ class AppDocumentThumbnails(private val source: ThumbnailSource) : DocumentThumb
 class AppLocalCopyLinker(catalog: suspend () -> MediaCatalog?) : LocalCopyLinker {
   private val linker = CatalogCopyLinker(catalog)
 
-  override suspend fun link(id: MediaId, ref: MediaRef.Nas, copy: dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy) = linker.link(ref, copy)
+  override fun publication(id: MediaId, ref: MediaRef.Nas) = linker.publication(ref, expectedId = id)
 }
 
 /** Quali media hanno gia' una copia sul telefono secondo il catalogo. Un catalogo che non risponde: nessuno (il salvataggio controlla anche la cella). */

@@ -3,7 +3,13 @@ package dev.pampa.mycloudgallery.feature.memories
 import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbRequest
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailLoader
+import dev.pampa.mycloudgallery.feature.memories.contract.MemoriesThumbnails
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.click
@@ -440,6 +446,32 @@ internal class MemoriesScreensTest : MemoriesScreenTest() {
       assertThat(text).doesNotContain(id.value)
       assertThat(text).doesNotContain(media.value)
     }
+  }
+
+  @Test
+  fun b7_grigliaRicordoPubblicaLaFinestraSoloQuandoLaSchedaEDavanti() {
+    val windows = ArrayList<List<ThumbRequest>>()
+    val base = thumbs
+    val spyLoader = object : ThumbnailLoader by base.loader {
+      override fun window(visible: List<ThumbRequest>, ahead: List<ThumbRequest>) {
+        windows += visible
+        base.loader.window(visible, ahead)
+      }
+    }
+    val spyThumbs = MemoriesThumbnails(spyLoader, base.placeholders, base.refs, base.preview)
+    val front = mutableStateOf(false)
+    showAll {
+      CompositionLocalProvider(LocalFluidRouteFront provides front) {
+        MemoryPageScreen(scenes.pageOtd, spyThumbs, NoMemoryPageHandlers, Modifier.fillMaxSize())
+      }
+    }
+    assertThat(windows).isEmpty()
+
+    // Torna davanti a righe immutate: la finestra viene ripubblicata subito.
+    composeRule.runOnUiThread { front.value = true }
+    composeRule.waitForIdle()
+    assertThat(windows).isNotEmpty()
+    assertThat(windows.last()).isNotEmpty()
   }
 
   private companion object {

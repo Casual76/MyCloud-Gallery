@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.ai.bridge
 
 import android.graphics.Bitmap
 import dev.antigravity.fluidengine.ai.provider.ContentPart
+import dev.antigravity.fluidengine.ai.tools.ToolCard
 import dev.antigravity.fluidengine.ai.tools.ToolCoverage
 import dev.antigravity.fluidengine.ai.tools.ToolEntityRef
 import dev.antigravity.fluidengine.ai.tools.ToolError
@@ -11,6 +12,7 @@ import dev.antigravity.fluidengine.ai.tools.ToolOutput
 import dev.antigravity.fluidengine.ai.tools.ToolResultDetails
 import dev.antigravity.fluidengine.search.FluidEmbeddingSpace
 import dev.antigravity.fluidengine.search.FluidTextEmbedder
+import dev.pampa.mycloudgallery.ai.VisibilitySignal
 import dev.pampa.mycloudgallery.core.describe.contract.DescribePeople
 import dev.pampa.mycloudgallery.core.describe.contract.MediaFacts
 import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
@@ -28,13 +30,22 @@ import dev.pampa.mycloudgallery.core.search.contract.SearchRequest
 import dev.pampa.mycloudgallery.core.search.contract.SearchResults
 import dev.pampa.mycloudgallery.core.search.engine.QueryEmbedding
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
+import dev.pampa.mycloudgallery.gallery.AnalysisVisibilityBoundary
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryGate
 import java.io.ByteArrayOutputStream
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -63,6 +74,11 @@ import kotlinx.serialization.json.putJsonArray
 //   **zero byte** di posizione, modello del telefono o data originale. I pixel vengono dalla sorgente delle miniature (il telefono, o la replica
 //   locale del NAS): **mai la rete**.
 // - **Niente nei log**: ne' domande, ne' testo letto, ne' nomi.
+// - **Le schede** (R38 · MG-09): `cerca_in_pampa` (il primo risultato, il piu' pertinente) e `dettagli_media` propongono una `ToolCard`
+//   `gallery/media` cliccabile che apre `mycloudgallery://media/<id>`, solo se questa versione dell'engine la ammette (`card_views`) e solo
+//   dopo l'ultimo controllo del cancello: si costruisce da un media che ha gia' passato Libreria visibile e filtro dei nascosti, con gli stessi
+//   fatti puliti del risultato (mai nomi di file, coordinate o testo letto), e passa da `ToolCard.validated()`. Bloccata, non pronta o
+//   nascosto: nessuna scheda.
 
 /** Il testo letto di ogni media (OCR), gia' ristretto alla lettura del testo attiva su questo dispositivo. Un errore = niente. */
 fun interface MediaTexts {
@@ -103,6 +119,17 @@ class GalleryAiSources(
   val snapshotWaitMs: Long = AppGalleryAiHost.SNAPSHOT_WAIT_MS,
   /** Quanto si aspetta che l'app legga il suo stato (blocco, famiglia) prima di decidere. */
   val loadWaitMs: Long = AppGalleryAiHost.LOAD_WAIT_MS,
+  /**
+   * Wave B (B2): l'istantanea **viva** del repository (`GalleryGraph.repository.snapshot`), che «Nascondi» aggiorna subito (`forget`, prima di scrivere
+   * il catalogo) mentre [timeline] la segue con un giro di ritardo. Null = solo [timeline] (le prove).
+   */
+  val liveTimeline: StateFlow<TimelineSnapshot?>? = null,
+  /**
+   * Wave B (B2): il confine della visibilita' (`GalleryGraph.analysisVisibility`): avvisa **subito**, prima di tornare, all'inizio e alla fine di ogni
+   * «Nascondi»/«Mostra» e a ogni avviso di Android. Le foto allegate ad Aria e quelle in modifica con Aria lo ascoltano ([AppGalleryAiHost.watchPhoto]).
+   */
+  val visibility: VisibilitySignal = VisibilitySignal.None,
+  val publications: AnalysisVisibilityBoundary? = null,
 )
 
 /** Un media come lo vede il ponte: solo fatti puliti. Il `toString()` non dice niente (mai date, luoghi, nomi o testo nei log). */
@@ -139,6 +166,12 @@ data class GalleryAiMedia(
 internal data class GalleryAiLook(val images: List<ContentPart.Image>, val outcomes: List<Pair<MediaId, String>>)
 
 /**
+ * Wave B (B3) · La risposta di `guarda_foto` per il ponte e gli id che escono **davvero** come immagini (esito ok, nell'ordine delle parti): la
+ * consegna su disco si lega a loro (`GalleryAiBridgePorts.authorizeExport`) e ogni apertura li rivalida.
+ */
+internal class GalleryAiLookOutput(val output: ToolOutput, val exported: List<MediaId>)
+
+/**
  * La logica dei quattro tool del ponte (`cerca_in_pampa`, `vettori_del_testo`, `dettagli_media`, `guarda_foto`) e delle pagine di «Chiedi ad Aria».
  * Una per processo, installata in `GalleryAiBridgePorts` da `MyCloudGalleryApp`; tutto cio' che legge passa da [sources].
  */
@@ -166,6 +199,12 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
   /** Risposta di errore coerente col cancello d'ingresso corrente (`locked` o `not_ready`), senza parti. */
   internal fun gateOutputForTool(): ToolOutput = gateOutput()
 
+  /**
+   * Wave B (M3) · La risposta di `cerca_in_pampa` quando la sessione del ponte e' cambiata durante la ricerca: il JSON di «Cerca in Pampa» con zero
+   * risultati e nessuna scheda (`locked` se l'app e' bloccata adesso, altrimenti «non pronta»).
+   */
+  internal fun searchGateOutputForTool(): ToolOutput = lockedOrUnavailable()
+
   // --- La visibilita' -------------------------------------------------------------------------------------------------------------------
 
   /** La Libreria visibile; a processo freddo la si aspetta al piu' [GalleryAiSources.snapshotWaitMs]. */
@@ -184,12 +223,12 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
     }
   }
 
-  /** [ids] (nel loro ordine, senza doppioni) che stanno nella Libreria visibile di [snapshot] **e** che il filtro finale non nasconde. */
+  /** [ids] (nel loro ordine, senza doppioni) che stanno nella Libreria visibile di [snapshot], nell'istantanea viva e che il filtro finale non nasconde. */
   private suspend fun visibleIn(snapshot: TimelineSnapshot, ids: List<MediaId>): List<MediaId> {
-    val inLibrary = ids.distinct().filter { snapshot.indexOf(it) >= 0 }
+    val inLibrary = ids.distinct().filter { snapshot.indexOf(it) >= 0 && isInLiveNow(it) }
     if (inLibrary.isEmpty()) return emptyList()
     val hidden = hiddenNow(inLibrary)
-    return inLibrary.filter { it !in hidden }
+    return inLibrary.filter { it !in hidden && isInLiveNow(it) }
   }
 
   /**
@@ -212,7 +251,7 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
     val hiddenAfter = hiddenNow(visible)
     if (closedNow()) return null
     val zone = sources.zone()
-    val media = visible.filter { it !in hiddenAfter }.mapNotNull { id ->
+    val media = visible.filter { it !in hiddenAfter && isInLiveNow(it) }.mapNotNull { id ->
       val index = snapshot.indexOf(id)
       if (index < 0) null else guardedSync { mediaOf(snapshot, index, id, zone, names[id].orEmpty(), texts[id], textChars) }
     }
@@ -298,14 +337,28 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
       if (index < 0) null else guardedSync { mediaOf(snapshot, index, id, zone, emptyList(), null, 0) }
     }
     if (closedNow()) return lockedOrUnavailable()
-    return searchOutput(
-      query = query,
-      hits = hits,
-      total = visible.size,
-      meaning = results.usedMeaning,
-      complete = results.coverage == SearchCoverage.Complete,
-      hitSources = results.hitSources,
-    )
+    // Anche la composizione di testo, entita' e scheda puo' sovrapporsi a «Nascondi».
+    // A ogni ripetizione sparisce almeno un id. Mai recuperare un id gia' revocato.
+    var remaining = visible
+    while (true) {
+      val output = searchOutput(
+        query = query,
+        hits = hits.filter { it.id in remaining },
+        total = remaining.size,
+        meaning = results.usedMeaning,
+        complete = results.coverage == SearchCoverage.Complete,
+        hitSources = results.hitSources,
+      )
+      val visibleNow = sources.timeline.value
+      val liveNow = sources.liveTimeline?.value
+      val allowed = remaining.filter { isMediaAllowedNow(it) }
+      if (closedNow()) return lockedOrUnavailable()
+      // Un cambio fra due id puo' ritirare anche il primo che abbiamo gia' controllato.
+      if (remaining.isEmpty()) return output
+      if (visibleNow !== sources.timeline.value || liveNow !== sources.liveTimeline?.value) return unavailableSearch()
+      if (allowed.size == remaining.size) return output
+      remaining = allowed
+    }
   }
 
   private fun kindsOf(args: JsonObject): Set<String>? {
@@ -359,6 +412,7 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
         entities = hits.map { ToolEntityRef(ENTITY_SOURCE, ENTITY_TYPE, it.id.value, it.link) },
         coverage = ToolCoverage(complete = complete),
         freshness = freshness(),
+        card = hits.firstOrNull()?.let { cardOf(it) },
       ),
     )
   }
@@ -452,7 +506,7 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
         append('\n').append(UNTRUSTED_TEXT_FOOTER)
       }
     }.trimEnd()
-    return ToolOutput(
+    val output = ToolOutput(
       text,
       result = ToolResultDetails(
         ToolOutcome.COMPLETED,
@@ -460,24 +514,57 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
         entities = listOf(ToolEntityRef(ENTITY_SOURCE, ENTITY_TYPE, m.id.value, m.link)),
         coverage = ToolCoverage(complete = !m.textTruncated),
         freshness = freshness(),
+        card = cardOf(m),
       ),
     )
+    if (closedNow()) return gateOutput()
+    return if (isMediaAllowedNow(m.id)) output else notFoundOutput()
+  }
+
+  // --- Le schede gallery/media (R38 · MG-09) --------------------------------------------------------------------------------------------
+
+  /**
+   * La scheda `gallery/media` di [m], cliccabile verso `mycloudgallery://media/<id>`; null se l'engine non ammette la vista o l'apertura, se
+   * il cancello adesso non lascia passare (bloccata, fermata, non pronta) o se la scheda non e' valida. [m] arriva gia' da Libreria visibile e
+   * filtro dei nascosti (`describe`, `search`): i suoi fatti sono gli stessi del risultato, puliti. Sincrona: niente sospensioni fra
+   * l'ultimo controllo del cancello e la risposta.
+   */
+  internal fun cardOf(m: GalleryAiMedia): ToolCard? {
+    if (!cardsSupported() || !isMediaAllowedNow(m.id)) return null
+    val fields = buildJsonObject {
+      put("name", clip(oneLine("${m.kindLabel} del ${m.date}"), CARD_NAME_MAX).ifEmpty { m.kindLabel })
+      put("kind", m.kind)
+      // Un istante solo se l'ora e' affidabile (niente ora stimata: la scheda direbbe un'ora che non sappiamo).
+      if (m.time != null) m.takenAtMillis?.let { millis -> takenAtOf(millis)?.let { put("takenAt", it) } }
+      if (m.kind == KIND_VIDEO) m.durationSeconds?.let { s -> (s * 1_000L).takeIf { it in 1L..CARD_DURATION_MAX_MS }?.let { put("durationMs", it) } }
+      m.place?.let { place -> clip(oneLine(place), CARD_PLACE_MAX).takeIf { it.isNotBlank() }?.let { put("place", it) } }
+      put("favorite", m.favorite)
+    }
+    return ToolCard(domain = CARD_DOMAIN, view = CARD_VIEW, version = CARD_VERSION, fields = fields, open = m.link).validated()
+  }
+
+  /** L'istante dello scatto come lo vuole la scheda (`2024-03-12T14:05:00+01:00`), nel fuso della Libreria; null se non si scrive. */
+  private fun takenAtOf(millis: Long): String? = guardedSync {
+    OffsetDateTime.ofInstant(Instant.ofEpochMilli(millis), sources.zone()).truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
   }
 
   // --- guarda_foto ---------------------------------------------------------------------------------------------------------------------
 
   /** `guarda_foto`: da 1 a [MAX_PHOTOS] media visibili come JPEG senza EXIF (lato lungo al piu' [MAX_SIDE]), per un modello che vede. */
-  suspend fun look(args: JsonObject): ToolOutput {
+  suspend fun look(args: JsonObject): ToolOutput = lookForExport(args).output
+
+  /** Wave B (B3) · [look] con gli id che escono come immagini: `guarda_foto` lega a loro la consegna su disco. Niente immagini → nessun id. */
+  internal suspend fun lookForExport(args: JsonObject): GalleryAiLookOutput {
     val raw: List<String?> = (args["mediaIds"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull } ?: listOfNotNull(args.text("mediaId"))
-    if (raw.isEmpty()) return ToolOutput.error("serve mediaIds (da 1 a $MAX_PHOTOS id) oppure mediaId")
-    if (raw.size > MAX_PHOTOS) return ToolOutput.error("al piu' $MAX_PHOTOS foto per chiamata, non ${raw.size}")
-    val ids = raw.map { MediaLinkUri.parseIdOrLink(it) ?: return ToolOutput.error(INVALID_ID_TEXT) }.distinct()
+    if (raw.isEmpty()) return GalleryAiLookOutput(ToolOutput.error("serve mediaIds (da 1 a $MAX_PHOTOS id) oppure mediaId"), emptyList())
+    if (raw.size > MAX_PHOTOS) return GalleryAiLookOutput(ToolOutput.error("al piu' $MAX_PHOTOS foto per chiamata, non ${raw.size}"), emptyList())
+    val ids = raw.map { MediaLinkUri.parseIdOrLink(it) ?: return GalleryAiLookOutput(ToolOutput.error(INVALID_ID_TEXT), emptyList()) }.distinct()
     when (decision()) {
       EntryDecision.ALLOWED -> Unit
-      EntryDecision.NEEDS_UNLOCK -> return lockedOutput()
-      else -> return unavailableOutput()
+      EntryDecision.NEEDS_UNLOCK -> return GalleryAiLookOutput(lockedOutput(), emptyList())
+      else -> return GalleryAiLookOutput(unavailableOutput(), emptyList())
     }
-    val look = lookAt(ids) ?: return gateOutput()
+    val look = lookAt(ids) ?: return GalleryAiLookOutput(gateOutput(), emptyList())
     val ready = look.outcomes.count { it.second == OUTCOME_OK }
     val outcome = when {
       ready == ids.size -> ToolOutcome.COMPLETED
@@ -504,17 +591,19 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
       append(if (ready == 0) "nessuna foto da guardare" else "foto allegate: $ready").append('\n')
       look.outcomes.forEach { (id, result) -> append("- ").append(id.value).append(": ").append(OUTCOME_WORDS[result] ?: result).append('\n') }
     }.trimEnd()
-    return ToolOutput(
+    val exported = look.outcomes.filter { it.second == OUTCOME_OK }.map { it.first }
+    val output = ToolOutput(
       text,
       parts = look.images,
       result = ToolResultDetails(
         outcome,
         data = data,
-        entities = look.outcomes.filter { it.second == OUTCOME_OK }.map { ToolEntityRef(ENTITY_SOURCE, ENTITY_TYPE, it.first.value, MediaLinkUri.of(it.first)) },
+        entities = exported.map { ToolEntityRef(ENTITY_SOURCE, ENTITY_TYPE, it.value, MediaLinkUri.of(it)) },
         error = if (outcome == ToolOutcome.ERROR) ToolError("not_available", "nessuna delle foto chieste si puo' guardare adesso") else null,
         freshness = freshness(),
       ),
     )
+    return GalleryAiLookOutput(output, if (look.images.isEmpty()) emptyList() else exported)
   }
 
   /**
@@ -548,7 +637,204 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
     for (id in hiddenAfter) {
       if (bytes.remove(id) != null) outcomes[id] = OUTCOME_NOT_AVAILABLE
     }
+    // Wave B (B3) · Nascosto durante la decodifica: l'istantanea viva l'ha gia' tolto, il catalogo (e quindi `hiddenNow`) forse non ancora.
+    // Ultimo filtro sincrono, dopo l'ultima sospensione: niente JPEG per un media che non e' piu' nella Libreria viva.
+    for (id in bytes.keys.toList()) {
+      if (!isInLiveNow(id)) {
+        bytes.remove(id)
+        outcomes[id] = OUTCOME_NOT_AVAILABLE
+      }
+    }
+    if (closedNow()) return null
     return GalleryAiLook(bytes.values.map { ContentPart.Image(it, JPEG_MIME) }, ids.map { it to (outcomes[it] ?: OUTCOME_NOT_AVAILABLE) })
+  }
+
+  /**
+   * R38 · MG-01 · La foto [id] da allegare a «Chiedi ad Aria», come JPEG **senza EXIF** (ricompresso da una bitmap con `Bitmap.compress`, lato lungo
+   * al piu' [MAX_SIDE]): solo se il cancello lascia passare **prima e dopo** e se il media e' nella Libreria visibile e non nascosto **prima e dopo**
+   * la decodifica ([lookAt], che fallisce chiuso). Solo una foto: null per un video, un nascosto, uno sconosciuto, un illeggibile, o con l'app bloccata.
+   * In memoria: niente su disco.
+   */
+  internal suspend fun photoForAria(id: MediaId): ByteArray? {
+    if (decision() != EntryDecision.ALLOWED) return null
+    val snapshot = snapshot() ?: return null
+    if (closedNow()) return null
+    val index = snapshot.indexOf(id)
+    if (index < 0 || kindOf(snapshot, index) != KIND_PHOTO) return null
+    if (!isPhotoAllowedNow(id)) return null
+    val look = lookAt(listOf(id)) ?: return null
+    if (look.outcomes.singleOrNull()?.second != OUTCOME_OK) return null
+    val bytes = look.images.singleOrNull()?.bytes ?: return null
+    // Wave B (B2): nascosta durante la decodifica (l'istantanea viva l'ha gia' tolta, il catalogo forse non ancora): nessun byte.
+    return if (closedNow() || !isPhotoAllowedNow(id)) null else bytes
+  }
+
+  /** La bozza applicata resta vincolata anche alla maschera del catalogo, indipendente
+   * dagli avvisi di scansione e dalla disponibilita' dell'indice completo. */
+  internal suspend fun notHiddenForPublication(id: MediaId): Boolean = hiddenNow(listOf(id)).isEmpty()
+
+  /** Il salvataggio locale dipende dalla foto selezionata e dal catalogo. Il nastro
+   * dell'analisi puo' restare chiuso in attesa della rilettura della nostra stessa copia. */
+  internal fun publication(id: MediaId, session: Long, photoOnly: Boolean, draftOnly: Boolean = false): MediaPublication? {
+    val boundary = sources.publications ?: return null
+    val live = sources.liveTimeline ?: return null
+    return MediaPublication(id, photoOnly, live, boundary, draftOnly) {
+      GalleryAiBridgePorts.current() === this && GalleryAiBridgePorts.isCurrent(session) && isOpenNow()
+    }
+  }
+
+  /** Controllo diretto del confine di visibilita': falso durante una transizione o se il confine non sa rispondere (fail-closed). */
+  private fun visibilityOpenNow(): Boolean = runCatching { sources.visibility.canResolve() }.getOrDefault(false)
+
+  /**
+   * Wave B (B2/B3) · Vero se il confine di visibilita' puo' risolvere adesso e [id] e' ancora nell'istantanea viva del repository (che «Nascondi»
+   * aggiorna prima del catalogo e della vista derivata).
+   */
+  private fun isInLiveNow(id: MediaId): Boolean = try {
+    if (!visibilityOpenNow()) {
+      false
+    } else {
+      val liveFlow = sources.liveTimeline
+      val live = liveFlow?.value
+      liveFlow == null || (live != null && live.indexOf(id) >= 0)
+    }
+  } catch (_: Exception) {
+    false
+  }
+
+  /**
+   * Wave B (B2) · Il controllo **sincrono**, per media, di adesso: il cancello lascia passare, il confine di visibilita' puo' risolvere
+   * (`canResolve()`) e [id] e' una **foto** della Libreria visibile **e** dell'istantanea viva del repository (che «Nascondi» aggiorna per prima).
+   * Solo letture di variabili: lo chiama il filo dell'engine a **ogni** lettura dei byte allegati ([GatedPhotoSource]) e il filo che consegna la
+   * foto da modificare. Fallisce chiuso: un errore vale no.
+   */
+  internal fun isPhotoAllowedNow(id: MediaId): Boolean = allowedNow(id, photoOnly = true)
+
+  /**
+   * Wave B (B3) · Come [isPhotoAllowedNow], per **qualunque** media (anche un video: `guarda_foto` ne consegna il fotogramma, e la pagina di «Chiedi ad
+   * Aria» puo' parlare di un video o di un risultato di ricerca): cancello aperto, `canResolve()`, [id] nella Libreria visibile **e** nell'istantanea
+   * viva. Solo letture di variabili, da qualunque filo (anche quello di `IntegrationFileProvider` a ogni apertura). Fallisce chiuso.
+   */
+  internal fun isMediaAllowedNow(id: MediaId): Boolean = allowedNow(id, photoOnly = false)
+
+  private fun allowedNow(id: MediaId, photoOnly: Boolean): Boolean = try {
+    if (closedNow() || !visibilityOpenNow()) {
+      false
+    } else {
+      val visible = sources.timeline.value
+      val index = visible?.indexOf(id) ?: -1
+      if (visible == null || index < 0 || (photoOnly && kindOf(visible, index) != KIND_PHOTO)) {
+        false
+      } else {
+        val liveFlow = sources.liveTimeline
+        val live = liveFlow?.value
+        val liveIndex = if (live === visible) index else live?.indexOf(id) ?: -1
+        val inLive = liveFlow == null || (live != null && liveIndex >= 0 && (!photoOnly || kindOf(live, liveIndex) == KIND_PHOTO))
+        // La costruzione pigra del primo indice puo' essere lunga. Non autorizzare su istantanee superate.
+        inLive && visibilityOpenNow() && !closedNow() && sources.timeline.value === visible && liveFlow?.value === live
+      }
+    }
+  } catch (_: Exception) {
+    false
+  }
+
+  /** La posizione e' solo un suggerimento. Null significa che la foto si puo' essere
+   * spostata e occorre risolvere di nuovo l'id fuori dal thread principale. */
+  internal fun mediaCheck(id: MediaId, photoOnly: Boolean): () -> Boolean? {
+    if (!visibilityOpenNow() || closedNow()) return { false }
+    val visible = sources.timeline.value ?: return { false }
+    val live = sources.liveTimeline?.value
+    val index = visible.indexOf(id)
+    val liveIndex = if (live === visible) index else live?.indexOf(id) ?: -1
+    if (index < 0 || (sources.liveTimeline != null && liveIndex < 0)) return { false }
+    fun matches(snapshot: TimelineSnapshot?, at: Int): Boolean? = when {
+      snapshot == null || snapshot.size == 0 -> false
+      at !in 0 until snapshot.size || snapshot.idAt(at) != id -> null
+      else -> !photoOnly || snapshot.kindAt(at) != MediaKind.VIDEO
+    }
+    return {
+      runCatching {
+        val current = sources.timeline.value
+        val currentLive = sources.liveTimeline?.value
+        val first = matches(current, index)
+        val second = if (sources.liveTimeline == null) true else matches(currentLive, liveIndex)
+        when {
+          closedNow() || !visibilityOpenNow() || first == false || second == false -> false
+          current !== sources.timeline.value || currentLive !== sources.liveTimeline?.value -> null
+          else -> if (first == null || second == null) null else true
+        }
+      }.getOrDefault(false)
+    }
+  }
+
+  internal fun watchPhoto(id: MediaId, onRevoked: () -> Unit): AutoCloseable =
+    watchWhile(listOf(id), photoOnly = true, onRevoked)
+
+  internal fun watchMedia(ids: Collection<MediaId>, onRevoked: () -> Unit): AutoCloseable =
+    watchWhile(ids, photoOnly = false, onRevoked)
+
+  /** Il blocco e canResolve chiuso revocano dal filo dell'avviso. Per il solo cambio
+   * di posizione si conserva l'istantanea dell'avviso, anche se segue subito un «Mostra». */
+  private fun watchWhile(ids: Collection<MediaId>, photoOnly: Boolean, onRevoked: () -> Unit): AutoCloseable {
+    val checks = ids.associateWith { mediaCheck(it, photoOnly) }
+    val scope = CoroutineScope(Dispatchers.Default)
+    val fired = java.util.concurrent.atomic.AtomicBoolean(false)
+    val fire = { if (fired.compareAndSet(false, true)) runCatching(onRevoked) }
+    fun verify() {
+      if (fired.get()) return
+      val visible = sources.timeline.value
+      val live = sources.liveTimeline?.value
+      if (checks.isEmpty() && (!visibilityOpenNow() || runCatching { closedNow() }.getOrDefault(true))) {
+        fire()
+        return
+      }
+      val moved = checks.mapNotNull { (id, check) ->
+        when (check()) {
+          true -> null
+          false -> {
+            fire()
+            return
+          }
+          null -> id
+        }
+      }
+      if (moved.isNotEmpty()) scope.launch {
+        fun present(snapshot: TimelineSnapshot?): Boolean = snapshot != null && moved.all { id ->
+          val at = snapshot.indexOf(id)
+          at >= 0 && (!photoOnly || snapshot.kindAt(at) != MediaKind.VIDEO)
+        }
+        if (!runCatching { present(visible) && (sources.liveTimeline == null || live === visible || present(live)) }.getOrDefault(false)) fire()
+      }
+    }
+    val registration = try {
+      sources.visibility.register(::verify)
+    } catch (_: Exception) {
+      fire()
+      scope.cancel()
+      return AutoCloseable { }
+    }
+    val handle = AutoCloseable {
+      fired.set(true)
+      scope.cancel()
+      runCatching { registration.close() }
+    }
+    verify()
+    if (fired.get()) handle.close()
+    return handle
+  }
+
+  /**
+   * R38 · P-32 · Vero se [id] e' una **foto** della Libreria visibile, **non nascosta**, col cancello aperto prima e dopo le letture: la condizione di
+   * «Modifica con Aria» nell'editor. Niente pixel, niente testo, niente nomi. **Fallisce chiuso** (un errore della maschera dei nascosti vale nascosto).
+   */
+  internal suspend fun photoEditableByAria(id: MediaId): Boolean {
+    if (decision() != EntryDecision.ALLOWED) return false
+    val snapshot = snapshot() ?: return false
+    if (closedNow()) return false
+    val index = snapshot.indexOf(id)
+    if (index < 0 || kindOf(snapshot, index) != KIND_PHOTO) return false
+    val visible = visibleIn(snapshot, listOf(id))
+    return visible == listOf(id) && !closedNow() && isPhotoAllowedNow(id)
   }
 
   // --- Risposte comuni -----------------------------------------------------------------------------------------------------------------
@@ -627,6 +913,23 @@ class AppGalleryAiHost(private val sources: GalleryAiSources) {
       OUTCOME_UNREADABLE to "non leggibile adesso (forse solo sul NAS, fuori casa)",
       OUTCOME_NOT_READY to "la galleria non e' ancora pronta",
     )
+
+    /** R38 · MG-09 · La vista della scheda di un media e i suoi tetti (quelli di `ToolCard` per `gallery/media`). */
+    const val CARD_DOMAIN: String = "gallery"
+    const val CARD_VIEW: String = "media"
+    const val CARD_VERSION: Int = 1
+    private const val CARD_NAME_MAX: Int = 255
+    private const val CARD_PLACE_MAX: Int = 120
+    private const val CARD_DURATION_MAX_MS: Long = 86_400_000L
+
+    /**
+     * Vero se questa versione dell'engine ammette la scheda `gallery/media` **e** la sua apertura sull'indirizzo dei media: le stesse viste che
+     * il ponte dichiara all'ospite in `card_views` (`BridgeProtocol.negotiate`). Un engine senza la vista, o con un'altra destinazione, non
+     * riceve schede.
+     */
+    internal fun cardsSupported(): Boolean = ToolCard.supportedCapabilities.let {
+      it.supportsView(CARD_DOMAIN, CARD_VIEW) && it.supportsOpen(CARD_DOMAIN, CARD_VIEW, MediaLinkUri.PREFIX)
+    }
 
     /** Le entita' dei risultati tipizzati: la sorgente e il tipo. */
     const val ENTITY_SOURCE: String = "mycloudgallery"

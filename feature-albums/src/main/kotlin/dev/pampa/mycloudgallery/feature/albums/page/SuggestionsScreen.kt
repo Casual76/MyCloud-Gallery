@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +27,7 @@ import dev.antigravity.fluidengine.ui.fluid.icons.CheckCircle
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.PhotoLibrary
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidScreenMetrics
+import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.core.designsystem.chrome.galleryLargeFontSubtitleItem
@@ -190,28 +190,27 @@ private fun DecisionBar(ui: SuggestionsUi, toShare: Boolean, handlers: Suggestio
   val picked = ui.selected.size
   val n = if (picked > 0) picked else ui.count
   fun label(all: Int, selected: Int): String = resources.getString(if (picked > 0) selected else all, n)
-  Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-    Column(
-      modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = AlbumDimens.Inset, vertical = AlbumDimens.BlockGap),
-      verticalArrangement = Arrangement.spacedBy(AlbumDimens.TightGap),
-    ) {
-      if (ui.selecting) {
-        FluidButton(
-          text = stringResource(if (picked > 0) R.string.suggestions_done else R.string.suggestions_select_all),
-          onClick = if (picked > 0) handlers::onClear else handlers::onSelectAll,
-          style = FluidButtonStyle.Plain, size = FluidButtonSize.Large, fillWidth = true,
-        )
-      }
-      if (toShare) {
-        FluidButton(text = label(R.string.suggestions_share_all, R.string.suggestions_share_selected), onClick = handlers::onShare, size = FluidButtonSize.Large, fillWidth = true)
-      } else {
-        FluidButton(text = label(R.string.suggestions_accept_all, R.string.suggestions_accept_selected), onClick = handlers::onAccept, size = FluidButtonSize.Large, fillWidth = true)
-        FluidButton(
-          text = label(R.string.suggestions_exclude_all, R.string.suggestions_exclude_selected), onClick = handlers::onExclude,
-          style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true,
-        )
-        SectionNote(stringResource(R.string.suggestions_accept_note) + " " + stringResource(R.string.suggestions_exclude_note))
-      }
+  // Wave B (R38): le decisioni stanno in una card dell'engine (angoli continui, il vetro dove la pagina ha un fondale), non in una Surface opaca di M3.
+  FluidCard(
+    modifier = Modifier.navigationBarsPadding().padding(horizontal = AlbumDimens.Inset, vertical = AlbumDimens.TightGap),
+    animatePress = false,
+  ) {
+    if (ui.selecting) {
+      FluidButton(
+        text = stringResource(if (picked > 0) R.string.suggestions_done else R.string.suggestions_select_all),
+        onClick = if (picked > 0) handlers::onClear else handlers::onSelectAll,
+        style = FluidButtonStyle.Plain, size = FluidButtonSize.Large, fillWidth = true,
+      )
+    }
+    if (toShare) {
+      FluidButton(text = label(R.string.suggestions_share_all, R.string.suggestions_share_selected), onClick = handlers::onShare, size = FluidButtonSize.Large, fillWidth = true)
+    } else {
+      FluidButton(text = label(R.string.suggestions_accept_all, R.string.suggestions_accept_selected), onClick = handlers::onAccept, size = FluidButtonSize.Large, fillWidth = true)
+      FluidButton(
+        text = label(R.string.suggestions_exclude_all, R.string.suggestions_exclude_selected), onClick = handlers::onExclude,
+        style = FluidButtonStyle.Tinted, size = FluidButtonSize.Large, fillWidth = true,
+      )
+      SectionNote(stringResource(R.string.suggestions_accept_note) + " " + stringResource(R.string.suggestions_exclude_note))
     }
   }
 }

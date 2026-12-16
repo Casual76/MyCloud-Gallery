@@ -18,7 +18,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.pampa.mycloudgallery.core.designsystem.a11y.GallerySectionHeader
@@ -76,7 +75,7 @@ internal fun DevicesScreen(
     title = stringResource(R.string.devices_title),
     onBack = onBack,
     isRefreshing = state.refreshing,
-    ambient = FluidAmbient(tone = FluidHeroTone.Primary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Primary),
   ) {
     if (state.trust is TrustStatus.NotConfigured) {
       item {
@@ -128,7 +127,7 @@ internal fun DevicesScreen(
     // foglio dell'impronta o del PIN.
     if (state.reissueDue) {
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           // L'avvertimento sul registro della famiglia resta in pagina (CG-4: le chiavi).
           FluidListRow(
             title = stringResource(R.string.devices_reissue),
@@ -147,7 +146,7 @@ internal fun DevicesScreen(
         GallerySectionHeader(title = stringResource(R.string.devices_section_requests))
       }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           state.requests.forEachIndexed { index, request ->
             if (index > 0) FluidListDivider()
             RequestRow(request = request, onClick = { onOpenRequest(request.id) })
@@ -159,13 +158,13 @@ internal fun DevicesScreen(
 
     state.thisDevice?.let { device ->
       item { GallerySectionHeader(title = stringResource(R.string.devices_section_this)) }
-      item { FluidListGroup { DeviceRow(device = device, onClick = { onOpenDevice(device.id) }) } }
+      item { FluidListGroup(glass = true) { DeviceRow(device = device, onClick = { onOpenDevice(device.id) }) } }
     }
 
     if (state.others.isNotEmpty()) {
       item { GallerySectionHeader(title = stringResource(R.string.devices_section_others)) }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           state.others.forEachIndexed { index, device ->
             if (index > 0) FluidListDivider()
             DeviceRow(device = device, onClick = { onOpenDevice(device.id) })
@@ -179,7 +178,7 @@ internal fun DevicesScreen(
         GallerySectionHeader(title = stringResource(R.string.devices_section_inactive))
       }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           state.inactive.forEachIndexed { index, device ->
             if (index > 0) FluidListDivider()
             DeviceRow(device = device, onClick = { onOpenDevice(device.id) })
@@ -191,7 +190,7 @@ internal fun DevicesScreen(
     if (state.isAdmin) {
       item { GallerySectionHeader(title = stringResource(R.string.devices_section_reports)) }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           DescribedRow(
             title = stringResource(R.string.devices_convert_reports),
             detail = stringResource(R.string.devices_convert_reports_detail),

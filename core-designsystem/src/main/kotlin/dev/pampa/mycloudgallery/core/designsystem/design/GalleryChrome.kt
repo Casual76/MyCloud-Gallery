@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -75,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidCompactAdaptation
+import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPortal
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPresentation
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
@@ -85,15 +88,17 @@ import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.GlassRole
 import dev.antigravity.fluidengine.ui.fluid.GlassTint
+import dev.antigravity.fluidengine.ui.fluid.fluidContextMenuAnchor
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.fluid.fluidTransitionSource
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidContextMenu
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.pampa.mycloudgallery.core.designsystem.a11y.LocalGalleryAccessibility
 import dev.pampa.mycloudgallery.core.designsystem.a11y.galleryGlass
 import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidSurface
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuLegibility
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuPanel
+import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 import kotlinx.coroutines.delay
@@ -756,13 +761,15 @@ fun GalleryEdgeScrim(color: Color, stops: List<Pair<Dp, Float>>, modifier: Modif
 }
 
 /**
- * Un ancoraggio di menu: [trigger] riceve l'azione che apre il pop-up dell'engine **sul tasto stesso** (cresce dal suo
- * rettangolo), con le voci di [GalleryMenuPanel]. Senza un `FluidGlassModalHost` nello scope il tocco non apre niente.
+ * Un ancoraggio di menu: [trigger] riceve l'azione che apre **il menu di vetro liquido dell'engine** sul tasto (Wave B1, Fluid
+ * Engine 4.0 R38): il tasto si solleva e il menu nasce accanto a lui, nel `FluidGlassModalHost` della radice, con le voci di
+ * [entries] (le bande fra i gruppi, la spunta dell'engine sulla scelta attiva, lo scorrimento quando il menu e' piu' alto dello
+ * spazio, la scelta col dito trascinato e con TalkBack). Senza un `FluidGlassModalHost` nello scope il tocco non apre niente.
  *
- * Dentro il pop-up, sotto le voci, un velo del colore della pagina **quanto basta** per 4,5:1 sul caso peggiore
- * ([menuVeil], calcolato con il margine di [GalleryChromeDefaults.MeasuredTarget]): nel tema scuro il vetro dei modali
- * dell'engine (pellicola grigia al 50%) sopra una foto bianca lascia il testo chiaro a 3,2:1, misurato sull'emulatore.
- * Nel tema chiaro il velo e' minimo o nullo.
+ * Prima era il pop-up della chrome ([GalleryChromePopoverAnchor]) con sotto le voci un velo del colore della pagina che nel tema
+ * scuro arrivava al 90%: una superficie piena, non vetro. Il pop-up resta per i pannelli che non sono voci (la nuvola di stato).
+ *
+ * @param paneTitle il nome del menu, per chi lo posa: il menu dell'engine si annuncia da se'.
  */
 @Composable
 fun GalleryChromeMenuAnchor(
@@ -775,29 +782,46 @@ fun GalleryChromeMenuAnchor(
 }
 
 /**
- * Come l'altro [GalleryChromeMenuAnchor], ma le voci si costruiscono **solo a menu aperto**: [entries] si chiama dentro il
- * pop-up. Chi posa il menu non legge nella propria composizione lo stato che le voci mostrano (il livello scelto, il
- * filtro, lo stile): un cambio di livello durante un pinch non ricompone il tasto e la capsula che lo contiene (misure
- * sull'S25 del 15/10). Le azioni delle voci devono girare in uno scope di chi posa il menu, non del pop-up, che lascia la
- * composizione alla chiusura.
+ * Come l'altro [GalleryChromeMenuAnchor], ma le voci si costruiscono **solo alla richiesta**: [entries] si compone quando il
+ * tasto chiede il menu, per il tempo di leggerle, e non resta composta. Chi posa il menu non legge nella propria composizione
+ * lo stato che le voci mostrano (il livello scelto, il filtro, lo stile): un cambio di livello durante un pinch non ricompone il
+ * tasto e la capsula che lo contiene (misure sull'S25 del 15/10). Le azioni delle voci devono girare in uno scope di chi posa
+ * il menu (le voci si compongono e lasciano la composizione prima della scelta).
  */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun GalleryChromeMenuAnchor(
   paneTitle: String,
   modifier: Modifier = Modifier,
   entries: @Composable () -> List<GalleryMenuEntry>,
   trigger: @Composable (open: () -> Unit) -> Unit,
 ) {
-  // Il menu della vista e' lungo (i livelli, i filtri, lo stile, le Impostazioni; in debug le librerie di prova): se il pop-up non
-  // ci sta, le voci scorrono invece di restare tagliate sotto il bordo (G2, visto sull'emulatore). Lo fa il pop-up della chrome.
-  GalleryChromePopoverAnchor(paneTitle = paneTitle, modifier = modifier, trigger = trigger) { close ->
-    GalleryMenuPanel(entries = entries(), onItemSelected = close)
+  val request = remember { ChromeMenuRequest() }
+  // Il menu contestuale dell'engine, aperto dal tocco del tasto: la card sollevata e' il tasto stesso, nella sua capsula.
+  val menu = rememberFluidContextMenu(actions = { request.actions }, previewShape = FluidCapsuleShape)
+  Box(modifier = modifier.fluidContextMenuAnchor(menu)) {
+    trigger { if (!menu.isOpen) request.wanted = true }
+  }
+  if (request.wanted) {
+    val actions = entries().toContextActions()
+    SideEffect {
+      request.actions = actions
+      request.wanted = false
+      menu.open()
+    }
   }
 }
 
+/** La richiesta del menu della chrome: il tasto la alza, le voci si compongono una volta, il menu si apre e la richiesta ricade. */
+@Stable
+private class ChromeMenuRequest {
+  var wanted by mutableStateOf(false)
+  var actions: List<FluidContextAction> = emptyList()
+}
+
 /**
- * Un **pop-up a tendina** della chrome (B2 della beta: la nuvola di stato apre il suo pannello da qui; il menu della vista e' lo
- * stesso pop-up con le voci): [trigger] riceve l'azione che apre il pop-up dell'engine **sul tasto stesso** (cresce dal suo
+ * Un **pop-up a tendina** della chrome (B2 della beta: la nuvola di stato apre il suo pannello da qui; dalla Wave B1 i menu di
+ * voci non passano piu' di qui, sono il menu di vetro dell'engine di [GalleryChromeMenuAnchor]): [trigger] riceve l'azione che apre il pop-up dell'engine **sul tasto stesso** (cresce dal suo
  * rettangolo), con dentro [panel] sul materiale unico dei pannelli dell'app (il vetro dei modali dell'engine e, sotto, il velo
  * del colore della pagina calcolato da [menuVeil] per 4,5:1 sul caso peggiore). Se il pannello non ci sta, scorre. [panel] riceve
  * l'azione che chiude il pop-up. Senza un `FluidGlassModalHost` nello scope il tocco non apre niente.

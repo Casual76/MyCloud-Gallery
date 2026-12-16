@@ -14,9 +14,14 @@ import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import dev.antigravity.fluidengine.ai.bridge.BridgeProtocol
+import dev.antigravity.fluidengine.ai.bridge.assist.AiAssistConsentState
+import dev.antigravity.fluidengine.ai.bridge.assist.AiAssistProgress
+import dev.antigravity.fluidengine.ai.bridge.assist.AiAssistRequest
+import dev.antigravity.fluidengine.ai.bridge.assist.AiAssistStatus
 import dev.antigravity.fluidengine.ai.provider.ContentPart
 import dev.antigravity.fluidengine.ai.tools.ToolOutcome
 import dev.antigravity.fluidengine.ai.tools.ToolOutput
+import dev.antigravity.fluidengine.aiui.aria.FluidAskAriaRequest
 import dev.antigravity.fluidengine.search.FluidSearchBridge
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbContext
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbResult
@@ -31,9 +36,15 @@ import dev.pampa.mycloudgallery.core.search.contract.SearchHitSource
 import dev.pampa.mycloudgallery.feature.integrations.contract.EntryDecision
 import dev.pampa.mycloudgallery.feature.integrations.share.IntegrationFileProvider
 import java.io.File
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -55,6 +66,24 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/** Osserva le risorse vere create da FileProvider prima del secondo controllo. */
+internal class ObservedIntegrationProvider : IntegrationFileProvider() {
+  lateinit var descriptor: java.io.FileDescriptor
+  lateinit var cursor: android.database.Cursor
+
+  override fun openBackingFile(uri: Uri, mode: String) = super.openBackingFile(uri, mode).also {
+    descriptor = checkNotNull(it).fileDescriptor
+    check(descriptor.valid())
+  }
+
+  override fun queryBackingFile(
+    uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?,
+  ) = super.queryBackingFile(uri, projection, selection, selectionArgs, sortOrder).also {
+    cursor = it
+    check(!cursor.isClosed)
+  }
+}
+
 /** Un chiamante firmato da altri (l'engine fa sostituire il confronto delle firme: il `PackageManager` di Robolectric dice sempre «uguali»). */
 internal class ForeignSignerProvider : GalleryAiToolHostProvider() {
   override fun compareSignatures(callingUid: Int, ownUid: Int): Int = PackageManager.SIGNATURE_NO_MATCH
@@ -63,6 +92,35 @@ internal class ForeignSignerProvider : GalleryAiToolHostProvider() {
 /** Un chiamante firmato come l'app (PampAI vera). */
 internal class SameSignerProvider : GalleryAiToolHostProvider() {
   override fun compareSignatures(callingUid: Int, ownUid: Int): Int = PackageManager.SIGNATURE_MATCH
+}
+
+/** Ferma A sul filo di export e completa B mentre A ha gia' autorizzato la sua foto. */
+internal class OverlappingProvider : GalleryAiToolHostProvider() {
+  override fun compareSignatures(callingUid: Int, ownUid: Int) = PackageManager.SIGNATURE_MATCH
+  var beforeAuthority: () -> Unit = {}
+  var afterAuthority: () -> Unit = {}
+
+  override fun partsAuthority(): String? {
+    beforeAuthority()
+    return super.partsAuthority().also { afterAuthority() }
+  }
+}
+
+/** Wave B (M2): PampAI che risponde subito dalla pagina (protocollo 3), per provare il rilascio di «Chiedi ad Aria». */
+private object QuietPampai : AskAriaPampai {
+  override suspend fun check(): AiAssistStatus = AiAssistStatus(
+    ready = true,
+    tools = true,
+    page = true,
+    appConsent = AiAssistConsentState.Allowed,
+    pageConsent = AiAssistConsentState.Allowed,
+  )
+
+  override fun ask(request: AiAssistRequest): Flow<AiAssistProgress> = flowOf(AiAssistProgress(text = "Dalla pagina.", done = true))
+
+  override fun consentIntent(): Intent? = null
+
+  override fun actionIntent(action: String): Intent? = null
 }
 
 /**
@@ -88,6 +146,20 @@ class GalleryAiToolHostProviderTest {
   @After
   fun tearDown() {
     GalleryAiBridgePorts.reset()
+    forgetFileProviderRoots()
+  }
+
+  /**
+   * `FileProvider` tiene le radici di ogni autorita' in una cache statica, costruita col `cacheDir` della prima prova che la usa; Robolectric da'
+   * a ogni prova una cartella nuova, e la prova dopo non troverebbe piu' i suoi file (`getUriForFile` fallisce, nessuna revoca). Si svuota dopo
+   * ogni prova, cosi' l'ordine delle prove non conta.
+   */
+  private fun forgetFileProviderRoots() {
+    runCatching {
+      val field = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+      val cache = field.get(null) as MutableMap<*, *>
+      synchronized(cache) { cache.clear() }
+    }
   }
 
   private fun <T : GalleryAiToolHostProvider> provider(type: Class<T>): T {
@@ -128,6 +200,7 @@ class GalleryAiToolHostProviderTest {
     val foreign = provider(ForeignSignerProvider::class.java)
     for (method in listOf(BridgeProtocol.METHOD_CATALOG, BridgeProtocol.METHOD_READY, BridgeProtocol.METHOD_RUN, BridgeProtocol.METHOD_NEGOTIATE)) {
       assertThrows(SecurityException::class.java) { foreign.call(method, null, Bundle()) }
+      assertThrows(SecurityException::class.java) { foreign.call(context.packageName + BridgeProtocol.AUTHORITY_SUFFIX, method, null, Bundle()) }
     }
     // Nessun tool e' partito: il motore di ricerca non e' stato toccato.
     assertThat(rig.engine.calls).isEqualTo(0)
@@ -560,6 +633,18 @@ class GalleryAiToolHostProviderTest {
   }
 
   @Test
+  fun b3_guardaFotoConSoloForgetLiveDuranteLaDecodifica_nonRestituisceIlJpeg() {
+    // Sequenza reale di «Nascondi»: l'istantanea viva perde la foto prima del catalogo; maschera e Libreria visibile la mostrano ancora.
+    rig.frames.onFrame = { rig.forgetLive(Ids.PHOTO) }
+    val out = look(Ids.PHOTO.value)
+    assertThat(rig.frames.asked).containsExactly(Ids.PHOTO)
+    assertThat(out.parts).isEmpty()
+    assertThat(out.result?.outcome).isEqualTo(ToolOutcome.ERROR)
+    val results = out.data()["photos"]!!.jsonArray.associate { it.jsonObject["id"]!!.jsonPrimitive.content to it.jsonObject["result"]!!.jsonPrimitive.content }
+    assertThat(results[Ids.PHOTO.value]).isEqualTo(AppGalleryAiHost.OUTCOME_NOT_AVAILABLE)
+  }
+
+  @Test
   fun guardaFotoConLAppBloccataNonLeggeNiente() {
     rig.gate.decision = EntryDecision.NEEDS_UNLOCK
     val out = look(Ids.PHOTO.value)
@@ -644,6 +729,102 @@ class GalleryAiToolHostProviderTest {
     assertThat(provider(SameSignerProvider::class.java).partsAuthority()).isNull()
   }
 
+  private fun export(host: GalleryAiToolHostProvider, id: MediaId, requestId: String): List<Uri> {
+    val request = BridgeProtocol.runRequest(
+      GalleryAiTools.LookToolName, buildJsonObject { put("mediaId", id.value) }, confirmed = false, requestId = requestId, language = "it",
+    )
+    val extras = Bundle().apply { putString(BridgeProtocol.KEY_JSON, request.toString()) }
+    val result = host.call(context.packageName + BridgeProtocol.AUTHORITY_SUFFIX, BridgeProtocol.METHOD_RUN, null, extras)
+    val json = checkNotNull(BridgeProtocol.parse(result.getString(BridgeProtocol.KEY_JSON)))
+    return json.getValue("parts").jsonArray.map { Uri.parse(it.jsonObject.getValue("uri").jsonPrimitive.content) }
+  }
+
+  @Test
+  fun dueExportSovrappostiConIdUgualiONormalizzatiNonScambianoFotoEVideo() {
+    val host = provider(OverlappingProvider::class.java)
+    for (second in listOf("a/b", "a?b")) {
+      rig.live.value = rig.snapshot
+      lateinit var video: Uri
+      host.afterAuthority = {
+        host.afterAuthority = {}
+        video = export(host, Ids.VIDEO, second).single()
+        rig.forgetLive(Ids.PHOTO)
+      }
+      // A scrive in ritardo, dopo B. L'autorizzazione di B non deve aprire il file di A.
+      val photo = export(host, Ids.PHOTO, "a/b").single()
+      assertThat(photo).isNotEqualTo(video)
+      assertThat(GalleryAiBridgePorts.allowAiBridgeUri(photo)).isFalse()
+      assertThat(GalleryAiBridgePorts.allowAiBridgeUri(video)).isTrue()
+    }
+  }
+
+  @Test
+  fun unAltroExportValidoNonAutorizzaIlJpegRevocatoPrimaDiPartsAuthority() {
+    val host = provider(OverlappingProvider::class.java)
+    val video = export(host, Ids.VIDEO, "video").single()
+    host.beforeAuthority = { rig.forgetLive(Ids.PHOTO) }
+    assertThat(export(host, Ids.PHOTO, "foto")).isEmpty()
+    assertThat(GalleryAiBridgePorts.allowAiBridgeUri(video)).isTrue()
+    assertThat(host.partsAuthority()).isNull()
+  }
+
+  @Test
+  fun neLaVisibilitaNeLaRevocaDeiGrantTrattengonoIlLucchettoDelleAutorizzazioni() {
+    val lock = GalleryAiBridgePorts::class.java.getDeclaredField("partsLock").apply { isAccessible = true }.get(GalleryAiBridgePorts)
+    val checks = mutableListOf<Boolean>()
+    rig.signal.onResolve = { checks += Thread.holdsLock(lock) }
+    assertThat(look(Ids.PHOTO.value).parts).hasSize(1)
+    assertThat(GalleryAiBridgePorts.isExportAllowed(TestContext.call.requestId)).isTrue()
+    assertThat(checks).isNotEmpty()
+    assertThat(checks).doesNotContain(true)
+    val grants = mutableListOf<Boolean>()
+    GalleryAiBridgePorts.uriRevokerForTest = { _, _, _ -> grants += Thread.holdsLock(lock) }
+    File(context.cacheDir, "ai-bridge/prova/immagine-0.jpg").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+    GalleryAiBridgePorts.onLocked()
+    assertThat(grants).containsExactly(false)
+  }
+
+  @Test
+  fun unBloccoDuranteLaRisoluzioneDellaVisibilitaAnnullaIlPermessoGiaLetto() {
+    assertThat(look(Ids.PHOTO.value).parts).hasSize(1)
+    rig.signal.onResolve = { GalleryAiBridgePorts.onLocked() }
+    assertThat(GalleryAiBridgePorts.isExportAllowed(TestContext.call.requestId)).isFalse()
+  }
+
+  @Test
+  fun ancheUnaConsegnaSenzaCartellaScade() {
+    assertThat(look(Ids.PHOTO.value).parts).hasSize(1)
+    val uri = Uri.parse("content://${context.packageName}.integrations.files/ai-bridge/prova/immagine-0.jpg")
+    assertThat(GalleryAiBridgePorts.allowAiBridgeUri(uri)).isTrue()
+    val now = System.currentTimeMillis()
+    GalleryAiBridgePorts.releaseExpiredParts(now + GalleryAiBridgePorts.PARTS_KEEP_MS + 1L)
+    assertThat(GalleryAiBridgePorts.allowAiBridgeUri(uri)).isFalse()
+  }
+
+  @Test
+  fun unaRevocaTraControlloEAperturaNegaFileCursoreETipo() {
+    val authority = context.packageName + GalleryAiToolHostProvider.PARTS_AUTHORITY_SUFFIX
+    val fp = Robolectric.buildContentProvider(ObservedIntegrationProvider::class.java).create(ProviderInfo().apply {
+      this.authority = authority
+      packageName = context.packageName
+      grantUriPermissions = true
+    }).get()
+    val file = File(context.cacheDir, "ai-bridge/prova/immagine-0.jpg").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+    val uri = FileProvider.getUriForFile(context, authority, file)
+    var checks = 0
+    var denied = 0
+    IntegrationFileProvider.onAiBridgeDenied = { denied++ }
+    IntegrationFileProvider.aiBridgeGate = dev.pampa.mycloudgallery.feature.integrations.share.AiBridgeUriGate { ++checks == 1 }
+    assertThrows(SecurityException::class.java) { fp.openFile(uri, "r") }
+    assertThat(fp.descriptor.valid()).isFalse()
+    checks = 0
+    assertThrows(SecurityException::class.java) { fp.query(uri, null, null, null, null) }
+    assertThat(fp.cursor.isClosed).isTrue()
+    checks = 0
+    assertThat(fp.getType(uri)).isNull()
+    assertThat(denied).isEqualTo(3)
+  }
+
   @Test
   fun raceDuranteExportVieneBloccataDaIntegrationFileProviderAncheDopoLoSblocco() {
     val fpInfo = ProviderInfo().apply {
@@ -658,7 +839,7 @@ class GalleryAiToolHostProviderTest {
     // 1. Consegna autorizzata nella sessione corrente: IntegrationFileProvider serve l'URI finche' la sessione e' aperta.
     val lookOut = look(Ids.PHOTO.value)
     assertThat(lookOut.parts).hasSize(1)
-    assertThat(provider(SameSignerProvider::class.java).partsAuthority()).isEqualTo(authority)
+    assertThat(GalleryAiBridgePorts.isExportAllowed(TestContext.call.requestId)).isTrue()
     val dir = File(File(context.cacheDir, GalleryAiBridgePorts.PARTS_DIR), TestContext.call.requestId).apply { mkdirs() }
     val file = File(dir, "immagine-0.jpg").apply { writeBytes((lookOut.parts.single() as ContentPart.Image).bytes) }
     val uri = FileProvider.getUriForFile(context, authority, file)
@@ -694,6 +875,61 @@ class GalleryAiToolHostProviderTest {
     shareFile.delete()
   }
 
+  /**
+   * Wave B (B3) · P0-1: la consegna di `guarda_foto` e' legata ai media esportati. Un media nascosto **dopo** l'autorizzazione (anche solo il primo
+   * passo di «Nascondi», `forgetLive`, senza avvisi) chiude la consegna fin dalla **prima** apertura di `IntegrationFileProvider`, anche per il
+   * fotogramma di un video; la cartella si spazza e non torna leggibile.
+   */
+  @Test
+  fun b3_unMediaNascostoDopoGuardaFotoNonEsceNemmenoAllaPrimaAperturaDiIntegrationFileProvider() {
+    val fpInfo = ProviderInfo().apply {
+      authority = context.packageName + GalleryAiToolHostProvider.PARTS_AUTHORITY_SUFFIX
+      packageName = context.packageName
+      exported = false
+      grantUriPermissions = true
+    }
+    val fileProvider = Robolectric.buildContentProvider(IntegrationFileProvider::class.java).create(fpInfo).get()
+    val authority = context.packageName + GalleryAiToolHostProvider.PARTS_AUTHORITY_SUFFIX
+    val dir = File(File(context.cacheDir, GalleryAiBridgePorts.PARTS_DIR), TestContext.call.requestId)
+
+    /** `guarda_foto` autorizzato e poi `export()` dell'engine che scrive i JPEG: gli URI, nessuno ancora aperto. */
+    fun lookAndExport(vararg ids: String): List<Uri> {
+      val out = look(*ids)
+      assertThat(out.parts).hasSize(ids.size)
+      assertThat(GalleryAiBridgePorts.isExportAllowed(TestContext.call.requestId)).isTrue()
+      dir.mkdirs()
+      return out.parts.mapIndexed { i, part ->
+        val file = File(dir, "immagine-$i.jpg").apply { writeBytes((part as ContentPart.Image).bytes) }
+        FileProvider.getUriForFile(context, authority, file).also { assertThat(GalleryAiBridgePorts.allowAiBridgeUri(it)).isTrue() }
+      }
+    }
+
+    // 1. Solo il primo passo di «Nascondi» (l'istantanea viva perde la foto), senza avvisi: la prima apertura fallisce e la cartella si spazza.
+    val photo = lookAndExport(Ids.PHOTO.value).single()
+    rig.forgetLive(Ids.PHOTO)
+    assertThat(GalleryAiBridgePorts.isExportAllowed(TestContext.call.requestId)).isFalse()
+    assertThrows(SecurityException::class.java) { fileProvider.openFile(photo, "r") }
+    assertThat(dir.exists()).isFalse()
+    // Anche se la foto tornasse nell'istantanea viva, quella consegna resta chiusa.
+    rig.live.value = rig.snapshot
+    assertThat(GalleryAiBridgePorts.allowAiBridgeUri(photo)).isFalse()
+
+    // 2. Una transizione in corso (il confine che non sa rispondere): nel dubbio, no.
+    val during = lookAndExport(Ids.PHOTO.value).single()
+    rig.signal.resolvable = false
+    assertThat(fileProvider.getType(during)).isNull()
+    assertThat(dir.exists()).isFalse()
+    rig.signal.resolvable = true
+
+    // 3. Il fotogramma di un video, nella stessa consegna di una foto: «Nascondi» il video chiude l'intera consegna, foto compresa.
+    val (still, frame) = lookAndExport(Ids.PHOTO.value, Ids.VIDEO.value)
+    rig.hide(Ids.VIDEO)
+    assertThrows(SecurityException::class.java) { fileProvider.openFile(still, "r") }
+    assertThrows(SecurityException::class.java) { fileProvider.query(frame, null, null, null, null) }
+    assertThat(dir.exists()).isFalse()
+    assertThat(provider(SameSignerProvider::class.java).partsAuthority()).isNull()
+  }
+
   @Test
   fun bloccataConSnapshotAssenteRispondeLockedENonVuoto() {
     rig.timeline.value = null
@@ -706,6 +942,70 @@ class GalleryAiToolHostProviderTest {
     val srch = search()
     assertThat(srch.data().locked()).isTrue()
     assertThat(srch.data().hitIds()).isEmpty()
+  }
+
+  @Test
+  fun unaRevocaDuranteRicercaODettagliScartaLaRispostaELaScheda() {
+    // Wave B (M3): come `guarda_foto`, la sessione che cambia durante la lettura (il blocco scatta e il cancello riapre subito) invalida la risposta
+    // della sessione vecchia: niente risultati, niente `ToolCard`.
+    rig.engine.onSearch = { GalleryAiBridgePorts.onLocked() }
+    val srch = search()
+    assertThat(srch.data().hitIds()).isEmpty()
+    assertThat(srch.result?.card).isNull()
+    rig.engine.onSearch = {}
+    // Controprova: nella sessione nuova la ricerca risponde.
+    assertThat(search().data().hitIds()).contains(Ids.PHOTO.value)
+
+    rig.people.onNames = { GalleryAiBridgePorts.onLocked() }
+    val det = details(Ids.PHOTO.value)
+    assertThat(det.result?.outcome).isEqualTo(ToolOutcome.ERROR)
+    assertThat(det.result?.card).isNull()
+    assertThat(det.result?.data?.get("date")).isNull()
+    assertNothingSensitive(det.text)
+
+    // Il ponte revocato durante i dettagli: «non installato», nessun dato.
+    rig.people.onNames = { GalleryAiBridgePorts.revoke() }
+    val gone = details(Ids.PHOTO.value)
+    assertThat(gone.result?.outcome).isEqualTo(ToolOutcome.ERROR)
+    assertThat(gone.result?.card).isNull()
+    rig.people.onNames = {}
+  }
+
+  @Test
+  fun ilRilascioDiAriaTogliesoloLeConsegneScaduteEIlBloccoTutte() = runTest {
+    // Wave B (M2): chiudere Aria (viewer chiuso, «Ferma», la X, close) non deve cancellare le consegne fresche di `guarda_foto` di altre domande.
+    GalleryAiBridgePorts.uriRevokerForTest = { _, _, _ -> }
+    val root = File(context.cacheDir, GalleryAiBridgePorts.PARTS_DIR)
+    val freshDir = File(root, "req-fresca").apply { mkdirs() }
+    val fresh = File(freshDir, "immagine-0.jpg").apply { writeBytes(byteArrayOf(1)) }
+    val oldDir = File(root, "req-scaduta").apply { mkdirs() }
+    File(oldDir, "immagine-0.jpg").writeBytes(byteArrayOf(2))
+    assertThat(oldDir.setLastModified(System.currentTimeMillis() - GalleryAiBridgePorts.PARTS_KEEP_MS - 60_000L)).isTrue()
+
+    val aria = GalleryAskAria(
+      QuietPampai,
+      describe = { ids, chars -> rig.host.describe(ids, chars) },
+      scope = TestScope(StandardTestDispatcher(testScheduler)),
+      now = { 0L },
+      onRelease = GalleryAiBridgeWiring::releaseAskAria,
+    )
+    aria.askAboutMedia(Ids.PHOTO)
+    aria.send(FluidAskAriaRequest("q1", "Cosa si vede?"))
+    advanceUntilIdle()
+    aria.stop()
+    aria.askAboutMedia(Ids.PHOTO)
+    aria.forget()
+    aria.askAboutMedia(Ids.PHOTO)
+    aria.onViewerClosed()
+    aria.close()
+    advanceUntilIdle()
+    assertThat(oldDir.exists()).isFalse()
+    assertThat(fresh.exists()).isTrue()
+
+    // Il blocco (e la revoca) restano la pulizia completa.
+    GalleryAiBridgePorts.onLocked()
+    assertThat(fresh.exists()).isFalse()
+    assertThat(freshDir.exists()).isFalse()
   }
 
   // --- Senza il ponte -------------------------------------------------------------------------------------------------------------------

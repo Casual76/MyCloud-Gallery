@@ -13,6 +13,7 @@ import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.contract.TimelineView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Rule
@@ -45,6 +46,8 @@ class GridDataWhileScrollingTest {
   private var scope: CoroutineScope? = null
 
   private fun show(state: MediaGridState, views: MutableStateFlow<TimelineView>? = null, clock: () -> Long = { 0L }) {
+    // Qui avanza solo l'orologio virtuale. GridArrivalTest prova separatamente il dispatcher reale e i due indici pigri.
+    state.intakeDispatcher = Dispatchers.Unconfined
     composeRule.showThemed {
       scope = rememberCoroutineScope()
       if (views != null) LaunchedEffect(state) { state.followViews(views, doseMillis = DoseMillis, now = clock) }
@@ -113,6 +116,39 @@ class GridDataWhileScrollingTest {
     assertThat(fling.stopped).isFalse()
     // Ferma la griglia, la vista nuova e' entrata.
     assertThat(state.shownView).isSameInstanceAs(newer)
+  }
+
+  @Test
+  fun b8r5_followViewsRevocaSubitoDuranteLaDoseAncheSeIlLayoutRestaFermo() {
+    val (state, library) = syntheticGrid(count = 2_000)
+    val first = state.view
+    val views = MutableStateFlow(first)
+    show(state, views, clock = { composeRule.mainClock.currentTime })
+    val layout = state.layout
+    val next = library.view(LibraryFilter.VIDEOS)
+    val removed = (0 until first.size).map { first.snapshot.idAt(it) }.first { next.viewIndexOf(it) < 0 }
+    composeRule.runOnIdle {
+      state.fastScrolling = true
+      state.selection.toggle(removed)
+    }
+    composeRule.mainClock.autoAdvance = false
+    try {
+      composeRule.runOnUiThread { views.value = next }
+      frames(2)
+      assertThat(state.view).isSameInstanceAs(first)
+      assertThat(state.layout).isSameInstanceAs(layout)
+      assertThat(state.authorizes(removed)).isFalse()
+      assertThat(state.interaction.excluded?.invoke(removed)).isTrue()
+      assertThat(state.selection.isActive).isFalse()
+      assertThat(state.viewerItems.view.value).isSameInstanceAs(next)
+      composeRule.runOnUiThread { views.value = first }
+      frames(2)
+      assertThat(state.authorizes(removed)).isTrue()
+      assertThat(state.interaction.excluded).isNull()
+    } finally {
+      composeRule.runOnUiThread { state.fastScrolling = false }
+      composeRule.mainClock.autoAdvance = true
+    }
   }
 
   @Test

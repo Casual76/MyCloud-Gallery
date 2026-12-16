@@ -6,35 +6,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.FluidBarAction
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
-import dev.antigravity.fluidengine.ui.fluid.FluidCompactAdaptation
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPortal
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPresentation
-import dev.antigravity.fluidengine.ui.fluid.FluidPresentationMode
-import dev.antigravity.fluidengine.ui.fluid.FluidTransitionSource
+import dev.antigravity.fluidengine.ui.fluid.FluidMenuOpensOn
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
-import dev.antigravity.fluidengine.ui.fluid.fluidTransitionSource
-import dev.antigravity.fluidengine.ui.fluid.icons.Check
 import dev.antigravity.fluidengine.ui.fluid.icons.FilterList
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
-import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
-import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidFill
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryBarButton
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
-import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuPanel
+import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
 
 /** Una scelta del menu della vista: un'etichetta, se e' quella attiva, cosa fa. */
 @Immutable
@@ -49,12 +36,13 @@ data class GalleryFilterOption(
  * delle celle ("Quadrata", "Proporzioni originali"), un gruppo per scelta, con la spunta sulla voce attiva. In fondo,
  * [trailing] per le voci che non sono scelte (le Impostazioni).
  *
- * E' il tasto ⋮ della barra (`GalleryMenuButton`), con le stesse regole: il pop-up dell'engine cresce dal tasto, le voci
- * sono quelle di `GalleryMenuPanel` (48 dp, filo fra due voci, banda fra due gruppi). Quando un filtro e' attivo
- * ([active]) il tasto porta un punto dell'accento: la griglia sta mostrando meno di tutto, e lo deve dire anche a
- * menu chiuso.
+ * Wave B1 (Fluid Engine 4.0 R38): e' l'azione di barra dell'engine che **diventa il suo menu** al tocco
+ * (`FluidBarAction(actions = …, opensOn = Tap)`), lo stesso vetro liquido del tasto ⋮ (`GalleryMenuButton`): le bande fra
+ * i gruppi, la spunta dell'engine sulla scelta attiva, lo scorrimento se il menu non ci sta. Prima era un pop-up con una
+ * superficie piena sotto le voci. Quando un filtro e' attivo ([active]) il tasto porta un punto dell'accento: la griglia
+ * sta mostrando meno di tutto, e lo deve dire anche a menu chiuso.
  *
- * Il pop-up vive nel `FluidGlassModalHost` dello scope: senza, il tocco non apre niente (degradazione, non crash).
+ * Il menu vive nel `FluidGlassModalHost` dello scope: senza, il tocco non apre niente (degradazione, non crash).
  */
 @Composable
 fun GalleryFilterMenu(
@@ -65,21 +53,18 @@ fun GalleryFilterMenu(
   trailing: List<GalleryMenuEntry.Item> = emptyList(),
   backdrop: GlassBackdropState = currentGlassBackdrop(),
 ) {
-  var open by remember { mutableStateOf(false) }
-  var bounds by remember { mutableStateOf<Rect?>(null) }
-  val namespace = rememberFluidGlassNamespace()
-  val source = remember(namespace) { FluidTransitionSource(FilterMenuSourceId, namespace) }
-  Box(
-    modifier = modifier
-      .fluidTransitionSource(FilterMenuSourceId, namespace, FluidCapsuleShape)
-      .onGloballyPositioned { bounds = it.boundsInRoot() },
-  ) {
-    GalleryBarButton(
-      icon = FluidIcons.FilterList,
-      contentDescription = contentDescription,
-      onClick = { open = true },
-      backdrop = backdrop,
-    )
+  Box(modifier = modifier) {
+    // L'azione di barra rifrange il fondale d'ambiente: quello scelto da chi posa il tasto passa di qui.
+    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+      FluidBarAction(
+        icon = FluidIcons.FilterList,
+        contentDescription = contentDescription,
+        onClick = {},
+        // Le voci si leggono all'apertura: la spunta e' sempre quella di adesso.
+        actions = { galleryFilterMenuEntries(groups, trailing).toContextActions() },
+        opensOn = FluidMenuOpensOn.Tap,
+      )
+    }
     if (active) {
       Box(
         modifier = Modifier
@@ -91,23 +76,12 @@ fun GalleryFilterMenu(
       )
     }
   }
-  FluidGlassModalPortal(
-    visible = open,
-    onDismissRequest = { open = false },
-    origin = { bounds },
-    presentation = FluidGlassModalPresentation.Popover,
-    paneTitle = contentDescription,
-    source = source,
-    compactAdaptation = FluidCompactAdaptation.Popover,
-    mode = FluidPresentationMode.Modal,
-  ) {
-    Box(modifier = Modifier.gallerySolidFill()) {
-      GalleryMenuPanel(entries = galleryFilterMenuEntries(groups, trailing), onItemSelected = { open = false })
-    }
-  }
 }
 
-/** Le voci del menu: i gruppi separati da una banda, la spunta sulla voce scelta, poi le voci in coda. */
+/**
+ * Le voci del menu: i gruppi separati da una banda, la voce scelta segnata come tale ([GalleryMenuEntry.Item.selected]: la
+ * spunta dell'engine nel suo menu, una spunta a destra nel `GalleryMenuPanel`), poi le voci in coda.
+ */
 fun galleryFilterMenuEntries(
   groups: List<List<GalleryFilterOption>>,
   trailing: List<GalleryMenuEntry.Item> = emptyList(),
@@ -115,7 +89,7 @@ fun galleryFilterMenuEntries(
   groups.filter { it.isNotEmpty() }.forEach { group ->
     if (isNotEmpty()) add(GalleryMenuEntry.GroupBreak)
     group.forEach { option ->
-      add(GalleryMenuEntry.Item(label = option.label, onClick = option.onSelect, icon = if (option.selected) FluidIcons.Check else null))
+      add(GalleryMenuEntry.Item(label = option.label, onClick = option.onSelect, selected = option.selected))
     }
   }
   if (trailing.isNotEmpty()) {
@@ -126,4 +100,3 @@ fun galleryFilterMenuEntries(
 
 private val DotSize = 8.dp
 private val DotInset = 6.dp
-private const val FilterMenuSourceId = "gallery-filter-menu"

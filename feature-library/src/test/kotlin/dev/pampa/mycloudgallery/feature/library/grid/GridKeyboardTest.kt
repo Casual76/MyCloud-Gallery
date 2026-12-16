@@ -15,7 +15,10 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
+import dev.pampa.mycloudgallery.core.library.testing.InMemoryTimelineView
 import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.feature.library.collections.testing.subsetOf
 import dev.pampa.mycloudgallery.feature.library.library.testing.syntheticLibraryState
 import org.junit.Rule
 import org.junit.Test
@@ -94,6 +97,59 @@ class GridKeyboardTest {
       keyUp(Key.CtrlLeft)
     }
     composeRule.waitForIdle()
+  }
+
+  private fun revoke(id: MediaId, hold: Boolean) {
+    val snapshot = state.grid.view.snapshot
+    val indices = (0 until snapshot.size).filter { snapshot.idAt(it) != id }
+    composeRule.runOnIdle {
+      state.grid.fastScrolling = hold
+      state.grid.view = InMemoryTimelineView(snapshot.subsetOf(indices, snapshot.seq + 1), LibraryFilter.ALL)
+    }
+    composeRule.waitForIdle()
+  }
+
+  @Test
+  fun b8r5_unHoverRevocatoNonRestaDopoIlRiallineamentoNeApreOElimina() {
+    show()
+    val point = firstCellCenter()
+    hover(point)
+    val id = idAt(point)
+    revoke(id, hold = false)
+    press(Key.Enter)
+    press(Key.Delete)
+    assertThat(opened).isEmpty()
+    assertThat(deleteSheets).isEqualTo(0)
+    assertThat(state.grid.interaction.pressedKey).isNull()
+  }
+
+  @Test
+  fun b8r5_ilMouseIgnoraLeCelleEscluse() {
+    show()
+    val point = firstCellCenter()
+    val id = idAt(point)
+    revoke(id, hold = true)
+    hover(point)
+    assertThat(state.grid.interaction.pressedKey).isNull()
+  }
+
+  @Test
+  fun b8r5_p2_invioECancRivalidanoLUnicaSelezionataAnchePrimaDiRetain() {
+    val gate = CommandGate(state.grid.view)
+    state.grid.view = gate
+    show()
+    hoverNothing()
+    val id = gate.snapshot.idAt(0)
+    composeRule.runOnIdle {
+      state.grid.selection.toggle(id)
+      gate.denied = id
+      assertThat(state.grid.selection.selected.value.ids).containsExactly(id)
+    }
+    press(Key.Enter)
+    assertThat(state.grid.selection.selected.value.ids).containsExactly(id)
+    press(Key.Delete)
+    assertThat(opened).isEmpty()
+    assertThat(deleteSheets).isEqualTo(0)
   }
 
   @Test

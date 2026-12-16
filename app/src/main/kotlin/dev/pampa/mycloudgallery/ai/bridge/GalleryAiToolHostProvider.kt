@@ -1,6 +1,9 @@
 package dev.pampa.mycloudgallery.ai.bridge
 
+import android.os.Binder
+import android.os.Bundle
 import dev.antigravity.fluidengine.ai.bridge.AiToolHostProvider
+import dev.antigravity.fluidengine.ai.bridge.BridgeProtocol
 import dev.antigravity.fluidengine.ai.bridge.ReadyState
 import dev.antigravity.fluidengine.ai.bridge.RemoteCall
 import dev.antigravity.fluidengine.ai.tools.AiTool
@@ -10,6 +13,7 @@ import dev.antigravity.fluidengine.ai.tools.ToolRegistry
 import dev.antigravity.fluidengine.search.FluidEmbeddingSpace
 import dev.antigravity.fluidengine.search.FluidSearchBridge
 import dev.antigravity.fluidengine.search.FluidTextEmbedder
+import java.util.UUID
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -54,14 +58,32 @@ open class GalleryAiToolHostProvider : AiToolHostProvider<GalleryAiContext>() {
   override fun ready(): ReadyState =
     if (GalleryAiBridgePorts.current() != null) ReadyState(true) else ReadyState(false, NOT_INSTALLED)
 
-  /**
-   * Le parti (le foto di `guarda_foto`) passano dal FileProvider delle integrazioni, in `cacheDir/ai-bridge/` (nessun provider nuovo).
-   * Se il ponte e' stato revocato, il cancello d'ingresso e' chiuso o nessuna consegna e' autorizzata nella generazione corrente,
-   * restituisce null cosi' `AiToolHostProvider.export()` non scrive file ne' concede grant URI; in aggiunta, `IntegrationFileProvider`
-   * verifica di nuovo `GalleryAiBridgePorts.allowAiBridgeUri` a ogni apertura/query (fail-closed anche su race durante `export()`).
-   */
+  // Dal minSdk 29 Android entra dalla call a quattro argomenti. R38 esegue il tool su IO, poi
+  // torna sul filo della call per export() e partsAuthority(), a cui non passa il requestId.
+  // Solo guarda_foto (lettura, nessuna identita' di scrittura) riceve un id privato per invocazione.
+  // Il JSON lo porta fino al tool, il ThreadLocal soltanto da call a export sullo stesso filo.
+  private val exporting = ThreadLocal<String>()
+
+  override fun call(authority: String, method: String, arg: String?, extras: Bundle?): Bundle {
+    val previous = exporting.get()
+    exporting.remove()
+    try {
+      // Mai leggere il Bundle di un estraneo. La call finale dell'engine ripete il controllo della firma.
+      if (method != BridgeProtocol.METHOD_RUN || !isCallerTrusted(Binder.getCallingUid())) return super.call(method, arg, extras)
+      val request = BridgeProtocol.parse(extras?.getString(BridgeProtocol.KEY_JSON)) ?: return super.call(method, arg, extras)
+      if ((request["name"] as? JsonPrimitive)?.content != GalleryAiTools.LookToolName) return super.call(method, arg, extras)
+      val id = UUID.randomUUID().toString()
+      val scoped = JsonObject(request + ("requestId" to JsonPrimitive(id)))
+      exporting.set(id)
+      return super.call(method, arg, Bundle().apply { putString(BridgeProtocol.KEY_JSON, scoped.toString()) })
+    } finally {
+      if (previous == null) exporting.remove() else exporting.set(previous)
+    }
+  }
+
   override fun partsAuthority(): String? {
-    if (!GalleryAiBridgePorts.isExportAllowed()) return null
+    val id = exporting.get() ?: return null
+    if (!GalleryAiBridgePorts.isExportAllowed(id)) return null
     return context?.let { "${it.packageName}$PARTS_AUTHORITY_SUFFIX" }
   }
 
@@ -141,10 +163,16 @@ object GalleryAiTools {
     }
 
     override suspend fun run(args: JsonObject, ctx: GalleryAiContext): ToolOutput {
+      val gen = GalleryAiBridgePorts.currentGeneration()
       val host = GalleryAiBridgePorts.current() ?: return notReady()
       // L'ospite dell'engine crea una cartella in cacheDir/ai-bridge/ per ogni richiesta: le vecchie si tolgono qui.
       GalleryAiBridgePorts.sweepParts()
-      return host.search(args)
+      val out = host.search(args)
+      // Wave B (M3): come `guarda_foto`, un blocco, una revoca o un azzeramento durante la ricerca invalidano la risposta e la sua `ToolCard`.
+      if (!GalleryAiBridgePorts.isCurrent(gen)) {
+        return if (GalleryAiBridgePorts.current() == null) notReady() else host.searchGateOutputForTool()
+      }
+      return out
     }
   }
 
@@ -164,9 +192,15 @@ object GalleryAiTools {
     }
 
     override suspend fun run(args: JsonObject, ctx: GalleryAiContext): ToolOutput {
+      val gen = GalleryAiBridgePorts.currentGeneration()
       val host = GalleryAiBridgePorts.current() ?: return notReady()
       GalleryAiBridgePorts.sweepParts()
-      return host.details(args)
+      val out = host.details(args)
+      // Wave B (M3): la sessione cambiata durante le letture (blocco, revoca, azzeramento): nessun dato e nessuna `ToolCard` della sessione vecchia.
+      if (!GalleryAiBridgePorts.isCurrent(gen)) {
+        return if (GalleryAiBridgePorts.current() == null) notReady() else host.gateOutputForTool()
+      }
+      return out
     }
   }
 
@@ -194,10 +228,9 @@ object GalleryAiTools {
     override suspend fun run(args: JsonObject, ctx: GalleryAiContext): ToolOutput {
       val gen = GalleryAiBridgePorts.currentGeneration()
       val host = GalleryAiBridgePorts.current() ?: return notReady()
-      // Le copie temporanee scadute (cacheDir/ai-bridge/) e un eventuale requestId riusato si revocano e si eliminano prima della consegna.
       GalleryAiBridgePorts.sweepParts()
-      GalleryAiBridgePorts.sweepRequestParts(ctx.call.requestId)
-      val out = host.look(args)
+      val look = host.lookForExport(args)
+      val out = look.output
       if (out.parts.isEmpty()) {
         if (!GalleryAiBridgePorts.isCurrent(gen)) {
           return if (GalleryAiBridgePorts.current() == null) notReady() else host.gateOutputForTool()
@@ -206,7 +239,8 @@ object GalleryAiTools {
       }
       // Registra atomicamente il requestId nella generazione corrente (sotto partsLock): se nel frattempo e' scattata
       // una revoca o AppLock, le parti vengono scartate prima di AiToolHostProvider.export().
-      if (!GalleryAiBridgePorts.authorizeExport(ctx.call.requestId, gen, host)) {
+      // Wave B (B3): la consegna si lega ai media esportati; `IntegrationFileProvider` li rivalida a ogni apertura (nascosti dopo → negata).
+      if (!GalleryAiBridgePorts.authorizeExport(ctx.call.requestId, gen, host, look.exported)) {
         return if (GalleryAiBridgePorts.current() == null) notReady() else host.gateOutputForTool()
       }
       return out

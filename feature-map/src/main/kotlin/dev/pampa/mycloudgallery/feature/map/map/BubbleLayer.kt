@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
 import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
@@ -70,6 +71,21 @@ class LayoutProbe {
 
 private val NoImage: State<ImageBitmap?> = mutableStateOf(null)
 
+/**
+ * La finestra delle copertine delle bolle. B7 (revisione Wave B): solo mentre la mappa e' davanti (`LocalFluidRouteFront`), come la griglia della
+ * Libreria: coperta dalla griglia di una zona, un catalogo che cambia non sostituisce la finestra della griglia sopra; tornata davanti, l'effetto
+ * riparte e rimanda subito la sua.
+ */
+@Composable
+private fun BubbleThumbWindow(bubbles: List<PlacedBubble>, snapshot: TimelineSnapshot?, thumbnails: MapThumbnails) {
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(bubbles, snapshot, thumbnails, isFront) {
+    if (!isFront) return@LaunchedEffect
+    val requests = bubbles.mapNotNull { coverRequest(thumbnails, snapshot, it.bubble.cover, ThumbBucket.S) }
+    thumbnails.loader.window(requests, emptyList())
+  }
+}
+
 @Composable
 internal fun BubbleLayer(
   bubbles: List<PlacedBubble>,
@@ -83,10 +99,7 @@ internal fun BubbleLayer(
   onZone: ((PlacedBubble) -> Unit)? = null,
 ) {
   // Le miniature si chiedono quando cambia l'insieme delle bolle (a camera ferma o al cambio di mezzo livello): una finestra sola, senza "in arrivo".
-  LaunchedEffect(bubbles, snapshot, thumbnails) {
-    val requests = bubbles.mapNotNull { coverRequest(thumbnails, snapshot, it.bubble.cover, ThumbBucket.S) }
-    thumbnails.loader.window(requests, emptyList())
-  }
+  BubbleThumbWindow(bubbles, snapshot, thumbnails)
   // Fase 10 P8 (D23, E-AC8): le bolle in vista sono anche un **elenco** ("Elenco dei luoghi in vista"), letto in ordine di numero (la piu'
   // grande per prima, a parita' la chiave minore) e non in ordine di posizione sullo schermo; ognuna dice "12 foto, Firenze".
   val order = remember(bubbles) { bubbles.sortedWith(compareByDescending<PlacedBubble> { it.count }.thenBy { it.key.level }.thenBy { it.key.prefix }) }

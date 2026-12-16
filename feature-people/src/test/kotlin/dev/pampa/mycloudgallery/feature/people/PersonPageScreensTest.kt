@@ -2,7 +2,12 @@ package dev.pampa.mycloudgallery.feature.people
 
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbRequest
+import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailLoader
+import dev.pampa.mycloudgallery.feature.people.contract.PeopleThumbnails
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -353,4 +358,31 @@ class PersonPageScreensTest : PeopleScreenTest() {
     "controlla" to { FaceReviewScreen(scenes.check(), "Anna", scenes.crops, RecordingReview()) },
     "dividi" to { FaceReviewScreen(scenes.split(), "Anna", scenes.crops, RecordingReview()) },
   )
+
+  @Test
+  fun b7_grigliaPersonaPubblicaLaFinestraSoloQuandoLaSchedaEDavanti() {
+    val windows = ArrayList<List<ThumbRequest>>()
+    val base = scenes.thumbs.thumbnails
+    val spyLoader = object : ThumbnailLoader by base.loader {
+      override fun window(visible: List<ThumbRequest>, ahead: List<ThumbRequest>) {
+        windows += visible
+        base.loader.window(visible, ahead)
+      }
+    }
+    val spyThumbs = PeopleThumbnails(spyLoader, base.placeholders, base.refs)
+    val front = mutableStateOf(false)
+    val ui = scenes.pageUi(scenes.world.anna)
+    showAll {
+      CompositionLocalProvider(LocalFluidRouteFront provides front) {
+        PersonPageScreen(ui, spyThumbs, scenes.crops, NoPersonPageHandlers)
+      }
+    }
+    assertThat(windows).isEmpty()
+
+    // Torna davanti a righe immutate: la finestra viene ripubblicata subito.
+    composeRule.runOnUiThread { front.value = true }
+    composeRule.waitForIdle()
+    assertThat(windows).isNotEmpty()
+    assertThat(windows.last()).isNotEmpty()
+  }
 }

@@ -21,7 +21,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
@@ -87,12 +86,11 @@ internal fun StartOverGuideScreen(familyFolder: String?, onBack: () -> Unit) {
   FluidScreen(
     title = stringResource(R.string.family_startover_title),
     onBack = onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Alert, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Alert),
   ) {
     item {
       FluidHero(
         tone = FluidHeroTone.Alert,
-        motif = FluidHeroMotif.Ticks,
         eyebrow = stringResource(R.string.family_startover_eyebrow),
         value = stringResource(R.string.family_startover_value),
         title = stringResource(R.string.family_startover_hero_title),

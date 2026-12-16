@@ -100,6 +100,28 @@ class RoomBackupStoreTest {
   )
 
   @Test
+  fun seUnaVersioneScompareFraPianoEDiarioLeAltreDellaPaginaRestano() = runBlocking<Unit> {
+    val db = database()
+    val store = RoomBackupStore(db, clock)
+    val prima = newItem(db.seeded())
+    val ultima = newItem(db.seeded())
+    val id = VersionId.random()
+    db.versionDao().insert(
+      MediaVersionEntity(
+        versionId = id.value, mediaId = prima.mediaId.value, kind = "edited", parentVersionId = prima.versionId.value,
+        size = 1_234, quickHash = "b".repeat(64), fullHash = null, corrections = "", createdAt = 1,
+      ),
+    )
+    seededMedia[id] = prima.mediaId
+    val ritirata = newItem(id)
+    // Dopo la lettura del piano il ritiro elimina la modifica e lascia la versione originale.
+    db.versionDao().deleteUnpublishedEdit(id.value)
+    val scritti = store.create(listOf(prima, ritirata, ultima))
+    assertThat(scritti.map { it.versionId }).containsExactly(prima.versionId, ultima.versionId).inOrder()
+    assertThat(store.itemsToResume(10)).hasSize(2)
+  }
+
+  @Test
   fun ogniCampoTornaUgualeEIlDiarioEIdempotente() = runBlocking<Unit> {
     val db = database()
     val store = RoomBackupStore(db, clock)

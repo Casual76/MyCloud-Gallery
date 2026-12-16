@@ -150,7 +150,8 @@ private class GalleryRowPresenceNode(
     val p = presence
     val selecting = p.contextual && interaction.selectionMode
     val filtered = p.contextual && interaction.filterActive
-    drawPresence(p, style, rectsFor(p, style, selecting, filtered), pressedKey, pressAmount, interaction.hiddenKey)
+    // Wave B (B8) · i dischi delle celle escluse (media revocati, ancora nel layout disegnato) non si disegnano: di serie null, nessun costo.
+    drawPresence(p, style, rectsFor(p, style, selecting, filtered), pressedKey, pressAmount, interaction.hiddenKey, interaction.excluded)
   }
 
   private fun rectsFor(p: GalleryRowPresence, s: GalleryGridCellStyle, selecting: Boolean, filtered: Boolean): Array<Rect?> {
@@ -179,6 +180,7 @@ private fun DrawScope.drawPresence(
   pressedKey: Any?,
   pressAmount: Float,
   hiddenKey: Any? = null,
+  excluded: ((Any) -> Boolean)? = null,
 ) {
   val pressScale = lerp(1f, GalleryCellDefaults.PressedScale, pressAmount)
   for (pass in 0 until Passes) {
@@ -187,6 +189,7 @@ private fun DrawScope.drawPresence(
       val rect = rects[i] ?: continue
       // CU-1: il disco della cella vuota (la foto del viewer ci sta rientrando) non si disegna.
       if (hiddenKey != null && p.keys[i] == hiddenKey) continue
+      if (excluded != null && excluded(p.keys[i])) continue
       val pressed = pressAmount > 0f && pressedKey != null && p.keys[i] == pressedKey
       val cellWidth = p.widths[i].toFloat()
       val cellHeight = p.height.toFloat()

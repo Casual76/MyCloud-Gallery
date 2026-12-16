@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
+import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.antigravity.fluidengine.ui.haptics.rememberFluidHaptics
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.DragPointer
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.DragTouch
@@ -135,6 +137,10 @@ import kotlinx.coroutines.withContext
  *   Elimina...), chieste **solo quando il lettore chiede il nodo**. Null: la griglia non ne offre.
  * @param onPullRefresh fase H (D10): tirare oltre il fondo (i piu' recenti) aggiorna; il lavoro, sospeso finche' dura (lo spazio resta aperto,
  *   al piu' 2,5 s). Null: il gesto non c'e' e il fondo si comporta come prima ([GridPullState]).
+ * @param contextActions Wave B1 (R38): le voci del menu contestuale rapido di una cella (Seleziona, Preferito, Condividi, Nascondi, Elimina...),
+ *   chieste all'apertura. Fuori dalla selezione lo apre la pressione lunga col dito fermo fino al rilascio; quella che si muove resta la
+ *   selezione a trascinamento ([GridCellMenu]). Serve un `FluidGlassModalHost` nello scope. Null: la griglia non ha menu e la pressione lunga e'
+ *   quella di sempre.
  * @param onDeleteKey Canc (Fase 10, P4, D15): **apre il foglio di conferma** dell'eliminazione, mai un'eliminazione diretta. Null: questa griglia non elimina e Canc non fa niente.
  *   Mouse e tastiera (evidenziazione, Invio, Ctrl+A) sono di ogni griglia ([gridKeyboard]).
  */
@@ -153,6 +159,7 @@ fun MediaGrid(
   dragOrigin: DragOrigin? = null,
   cellActions: ((MediaId) -> List<GalleryCellCustomAction>)? = null,
   onPullRefresh: (suspend () -> Unit)? = null,
+  contextActions: ((MediaId) -> List<FluidContextAction>)? = null,
 ) {
   // CS-24: lo stato vive fuori dalla composizione (il grafo della Libreria): uscendo, la griglia lascia le sue coordinate, che terrebbero la
   // finestra e l'attivita' (anche dopo una rotazione). L'ultima posizione letta resta in `originInWindow`.
@@ -179,6 +186,10 @@ fun MediaGrid(
     val currentDensity by rememberUpdatedState(density)
     val currentDirection by rememberUpdatedState(LocalLayoutDirection.current)
     val windowView = LocalView.current
+    // B7 (sign-off Wave B, round 3): anche la **prima** finestra (`sendFirstWindow`, in `onPlaced`) e' solo della griglia davanti. Una griglia posata
+    // dietro (una scheda nascosta di `FluidTabPages`, una pagina che entra durante una transizione) non sostituisce la finestra condivisa del
+    // caricatore: tornata davanti la manda `followThumbWindow`, da capo.
+    val routeFront = LocalFluidRouteFront.current
 
     // --- I layout -----------------------------------------------------------------------------
     val levels = remember(maxWidth) { GalleryGridLevels.forWidth(maxWidth.value) }
@@ -230,6 +241,9 @@ fun MediaGrid(
     val context = remember(state, renderView, style, actions, strings, today, gapPx, stickyTopPx, handOverPx) {
       GridRenderContext(state, renderView, style, actions, strings, today, gapPx, stickyTopPx, handOverPx)
     }
+    // Wave B1 (R38): il menu rapido delle celle, uno per la griglia, solo dove chi la ospita ha delle voci (la Libreria).
+    val cellMenu = if (contextActions != null) rememberGridCellMenu(state, haptics, contextActions) else null
+    val currentCellMenu by rememberUpdatedState(cellMenu)
     val callbacks = remember(state, haptics) {
       GridGestureCallbacks(
         onOpen = { currentOnOpen(it) },
@@ -246,6 +260,7 @@ fun MediaGrid(
           val right = systemGestures.getRight(currentDensity, currentDirection)
           inSideBand(x, windowView.width, left, right)
         },
+        cellMenu = { currentCellMenu },
       )
     }
 
@@ -281,7 +296,7 @@ fun MediaGrid(
         modifier = Modifier
           .fillMaxSize()
           // Avvio istantaneo: la prima finestra delle miniature parte appena la lista e' misurata, nello stesso fotogramma.
-          .onPlaced { state.sendFirstWindow() }
+          .onPlaced { if (routeFront.value) state.sendFirstWindow() }
           .then(if (pull != null) Modifier.nestedScroll(pull).onSizeChanged { pull.updateViewport(it.height) } else Modifier)
           .pinchLayer(state, pull)
           .gridCollectionSemantics(state, levelNext, levelPrevious) { target -> scope.launch { state.selectLevel(target, currentReduced) } },
@@ -304,6 +319,8 @@ fun MediaGrid(
       }
       // D10: l'indicatore del tiro, nello spazio che il tiro apre sopra il posto della pillola. Composto solo mentre si tira o si aggiorna.
       if (pull != null) GridPullIndicator(pull, bottomPad)
+      // Wave B1: l'ancora del menu rapido, sulla cella che l'ha aperto, solo mentre il menu si apre o e' aperto.
+      if (cellMenu != null) GridCellMenuAnchor(cellMenu)
     }
   }
 }
@@ -330,47 +347,13 @@ private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
   // Gli indici si leggono dalla lista gia' misurata (`firstOrNull`/`lastOrNull` di una `List` non allocano niente); `snapshotFlow` emette solo una
   // sonda diversa dalla precedente (e `distinctUntilChanged` copre il ritorno della stessa dopo un layout assente), quindi il piano si rifa' a ogni
   // cambio di riga, non a ogni fotogramma.
-  LaunchedEffect(state) {
-    val window = GridThumbWindow(state)
-    var lastAnchor = -1
-    var lastShown = -1
-    var direction = 1
-    snapshotFlow {
-      state.layout?.let { l ->
-        val shown = state.listState.layoutInfo.visibleItemsInfo
-        WindowProbe(
-          layout = l,
-          view = state.shownView,
-          anchorRow = state.listState.firstVisibleItemIndex,
-          firstShown = shown.firstOrNull()?.index ?: -1,
-          lastShown = shown.lastOrNull()?.index ?: -1,
-          transform = state.transform(l),
-          viewport = state.viewport,
-        )
-      }
-    }
-      .filterNotNull()
-      .distinctUntilChanged()
-      .map { probe ->
-        // La direzione la dice la riga della posizione; se quella non cambia, l'ultima voce in vista (una riga che entra dal fondo: si va giu').
-        val moved = when {
-          lastAnchor >= 0 && probe.anchorRow != lastAnchor -> probe.anchorRow - lastAnchor
-          lastShown >= 0 && probe.lastShown >= 0 && probe.lastShown != lastShown -> probe.lastShown - lastShown
-          else -> 0
-        }
-        if (moved != 0) direction = if (moved > 0) 1 else -1
-        lastAnchor = probe.anchorRow
-        if (probe.lastShown >= 0) lastShown = probe.lastShown
-        GridThumbWindow.rows(state, probe.layout, probe.view, direction)
-      }
-      .distinctUntilChanged()
-      .conflate()
-      .collect { rows ->
-        val plan = withContext(Dispatchers.Default) { window.plan(rows) }
-        state.loader.window(plan.visible, plan.ahead)
-        state.updateVisibleIds(plan.visibleIds)
-        if (state.watchingUseful) state.updateVisibleThumbs(plan.visible.map { it.key })
-      }
+  // Wave B1 (R38, `FluidTabPages`): la finestra la tiene **solo la griglia davanti** (`LocalFluidRouteFront`). Una scheda nascosta resta composta e la sua
+  // griglia riceve ancora dati nuovi: senza questa regola rimandava la sua finestra al caricatore (che ne ha una sola, per tutti) e annullava quella della
+  // scheda in vista. Nascosta, la sonda si ferma; tornata davanti riparte da capo e rimanda subito la sua finestra (un'altra griglia, intanto, puo' averla
+  // sostituita). Fuori da un host di pagine la griglia e' sempre davanti, come prima.
+  val front = LocalFluidRouteFront.current
+  LaunchedEffect(state, front) {
+    snapshotFlow { front.value }.distinctUntilChanged().collectLatest { shown -> if (shown) followThumbWindow(state, front) }
   }
 
   // Fase 10 P8 (D22, E-AC1): con uno strumento di accessibilita' attivo il descrittore precarica nomi e prime parole delle celle in vista (solo
@@ -380,7 +363,7 @@ private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
     state.visibleIds.collectLatest { ids ->
       if (ids.isEmpty()) return@collectLatest
       delay(WarmDelayMs)
-      MediaDescribers.shared(state.placeNames).warm(ids)
+      if (ids === state.visibleIds.value) MediaDescribers.shared(state.placeNames).warm(ids)
     }
   }
 
@@ -393,11 +376,15 @@ private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
   // composizione delle celle (un cambio di livello, una riga che entra) li trova gia' pronti (`PlaceholderWarmup`).
   // Wave A1: la finestra e' misurata sulla cache (non ne scaccia le voci), segue la prima riga visibile e si ferma durante lo scorrimento
   // rapido (null: `collectLatest` annulla il lavoro in corso); riparte dove la maniglia si ferma.
-  LaunchedEffect(state) {
+  LaunchedEffect(state, front) {
     val cache = state.placeholders
     if (!cache.threadSafe) return@LaunchedEffect
     val capacity = (cache as? ThumbHashPlaceholderCache)?.capacity
-    snapshotFlow { if (state.fastScrolling) null else state.layout?.let { l -> PlaceholderWarmup.around(state, l, capacity) } }
+    // Wave B1: solo davanti (una scheda nascosta non decodifica segnaposto per una griglia che nessuno guarda).
+    snapshotFlow {
+      if (state.fastScrolling || !front.value) null
+      else state.layout?.let { l -> PlaceholderWarmup.around(state, l, capacity) }
+    }
       .distinctUntilChanged()
       .collectLatest { target -> if (target != null) withContext(Dispatchers.Default) { target.warm(cache) } }
   }
@@ -434,26 +421,78 @@ private fun GridEffects(state: MediaGridState, reducedMotion: Boolean) {
     }
   }
 
-  // Un elemento sparito dalla vista (nascosto, eliminato, fuori dal filtro) esce anche dalla selezione.
-  LaunchedEffect(state, state.view) {
-    val view = state.view
-    state.selection.retain { view.viewIndexOf(it) >= 0 }
-  }
   // MG-04 (Wave 3): lo scorrimento rapido (`MediaGridScrubber`, `FluidFastScroller`) compare e sparisce da se', con le regole dell'engine.
+}
+
+/**
+ * La finestra delle miniature della griglia, finche' dura chi la chiama (Wave B1: [GridEffects] la tiene solo mentre la griglia e' davanti). Ogni
+ * chiamata riparte da capo: la prima sonda manda subito la finestra al caricatore, anche se e' la stessa di prima di una pausa.
+ *
+ * Wave B (B7): [front] si rilegge subito prima di consegnare un piano. `collectLatest` annulla questa chiamata quando la griglia va dietro, ma la
+ * notifica di `snapshotFlow` arriva dopo: un piano gia' calcolato su [MediaGridState.planDispatcher] puo' riprendere sul thread principale con
+ * [front] gia' falso e prima che l'annullamento sia elaborato. Allora non si consegna niente (ne' finestra ne' media in vista).
+ * Wave B (B8): la sonda porta l'esclusione delle celle revocate ([MediaGridState.authorize]): quando comincia o finisce un ritardo il piano si
+ * rifa', e una finestra in volo con un media appena revocato si sostituisce subito con una che non lo chiede.
+ */
+private suspend fun followThumbWindow(state: MediaGridState, front: State<Boolean>) {
+  val window = GridThumbWindow(state)
+  var lastAnchor = -1
+  var lastShown = -1
+  var direction = 1
+  snapshotFlow {
+    state.layout?.let { l ->
+      val shown = state.listState.layoutInfo.visibleItemsInfo
+      WindowProbe(
+        layout = l,
+        view = state.shownView,
+        anchorRow = state.listState.firstVisibleItemIndex,
+        firstShown = shown.firstOrNull()?.index ?: -1,
+        lastShown = shown.lastOrNull()?.index ?: -1,
+        transform = state.transform(l),
+        viewport = state.viewport,
+        authorized = state.authorizedView,
+        excluded = state.interaction.excluded,
+      )
+    }
+  }
+    .filterNotNull()
+    .distinctUntilChanged()
+    .map { probe ->
+      // La direzione la dice la riga della posizione; se quella non cambia, l'ultima voce in vista (una riga che entra dal fondo: si va giu').
+      val moved = when {
+        lastAnchor >= 0 && probe.anchorRow != lastAnchor -> probe.anchorRow - lastAnchor
+        lastShown >= 0 && probe.lastShown >= 0 && probe.lastShown != lastShown -> probe.lastShown - lastShown
+        else -> 0
+      }
+      if (moved != 0) direction = if (moved > 0) 1 else -1
+      lastAnchor = probe.anchorRow
+      if (probe.lastShown >= 0) lastShown = probe.lastShown
+      GridThumbWindow.rows(state, probe.layout, probe.view, direction, probe.excluded, probe.authorized)
+    }
+    .distinctUntilChanged()
+    .conflate()
+    .collect { rows ->
+      val plan = withContext(state.planDispatcher) { window.plan(rows) }
+      // Wave B (B7) · la griglia e' andata dietro mentre il piano era in volo: la finestra condivisa del caricatore e' di chi e' davanti adesso.
+      if (front.value) state.publishWindow(rows, plan)
+    }
 }
 
 /**
  * Cio' che la finestra delle miniature guarda, in un istante (Wave A1: le righe, non la posizione al pixel): la riga della posizione della lista
  * ([anchorRow], `firstVisibleItemIndex`) e la prima e l'ultima voce in vista ([firstShown], [lastShown]; -1 prima della prima misura).
+ * [excluded] (Wave B, B8): l'esclusione delle celle revocate, null senza ritardo.
  */
 private data class WindowProbe(
   val layout: GridLayout,
   val view: TimelineView,
+  val authorized: TimelineView,
   val anchorRow: Int,
   val firstShown: Int,
   val lastShown: Int,
   val transform: GridTransform,
   val viewport: GridViewport,
+  val excluded: ((Any) -> Boolean)?,
 )
 
 /**
@@ -499,7 +538,7 @@ private fun Modifier.gridCollectionSemantics(
   levelPrevious: String,
   select: (GridLevel) -> Unit,
 ): Modifier = semantics {
-  collectionInfo = CollectionInfo(rowCount = state.view.size, columnCount = 1)
+  collectionInfo = CollectionInfo(rowCount = state.authorizedView.size, columnCount = 1)
   val current = state.level.ordinal
   val levels = GridLevel.entries
   customActions = buildList {
@@ -542,7 +581,8 @@ private fun GridRow(context: GridRenderContext, layout: GridLayout, row: Int) {
 @Composable
 private fun HeaderRow(context: GridRenderContext, layout: GridLayout, row: Int) {
   val state = context.state
-  val section = layout.sections[layout.sectionOfRow(row)]
+  val sectionIndex = layout.sectionOfRow(row)
+  val section = layout.sections[sectionIndex]
   val density = LocalDensity.current
   val height = with(density) { layout.rowHeight(row).toDp() }
   val selecting = state.selecting
@@ -561,21 +601,26 @@ private fun HeaderRow(context: GridRenderContext, layout: GridLayout, row: Int) 
         compositingStrategy = CompositingStrategy.ModulateAlpha
       },
   ) {
+    // Si conserva l'altezza della riga. Anche un luogo aggregato può provenire da una cella appena revocata.
+    val access = state.sectionAccess(layout, context.view, sectionIndex, checkPlace = true)
+    if (access == SectionAccess.Empty) return@Box
     GalleryTimelineHeader(
       title = GridText.sectionTitle(section, context.today, context.strings),
-      place = GridText.sectionPlace(section, state.placeNames),
+      place = if (access == SectionAccess.Complete) GridText.sectionPlace(section, state.placeNames) else null,
       level = section.level.timelineLevel(),
       modifier = Modifier.height(height),
       trailing = if (selecting && first >= 0) {
         {
           // In modalita' selezione l'intestazione seleziona la sezione intera ("Seleziona"/"Deseleziona").
           val selected by state.selection.selected.collectAsState()
-          val all = remember(selected, first, section.count) {
+          val all = remember(selected, first, section.count, state.authorizedView, context.view) {
             section.count <= SectionCheckLimit && state.sectionFullySelected(first, section.count)
           }
           GalleryTimelineHeaderAction(
             label = if (all) context.strings.deselect else context.strings.select,
-            onClick = { state.toggleSection(first, section.count) },
+            onClick = {
+              if (state.layout === layout && state.shownView === context.view) state.toggleSection(first, section.count)
+            },
           )
         }
       } else {
@@ -644,6 +689,12 @@ private fun GridCell(context: GridRenderContext, layout: GridLayout, position: I
   val snapshot = view.snapshot
   val index = view.snapshotIndex(layout.viewIndexAt(position))
   val id = snapshot.idAt(index)
+  // Una riga può entrare in composizione a layout trattenuto. Non chiedere neppure il riferimento o il ThumbHash.
+  // Le celle allineate osservano l'esclusione solo nel disegno. Una cella vuota si ricompone appena torna autorizzata.
+  if (Snapshot.withoutReadObservation { !state.covers(view) } && !state.authorizes(id)) {
+    GalleryGridCell(id, NoImage, GalleryGridCellBadges.None, context.style, state.interaction, context.actions)
+    return
+  }
   state.noteIndex(id, index)
   val key = state.thumbKeyAt(snapshot, index, id, GridGeometry.bucketFor(layout.itemWidth(position), rowHeight))
   val loader = state.loader
@@ -752,6 +803,7 @@ private class GridCellActions(
 
   override fun describe(key: Any): String {
     val id = key as? MediaId ?: return ""
+    if (!state.authorizes(id)) return ""
     val index = state.indexOf(id)
     if (index < 0) return ""
     return GridText.describe(state.shownView.snapshot, index, strings, state.placeNames, zone)
@@ -759,11 +811,13 @@ private class GridCellActions(
 
   override fun click(key: Any) {
     val id = key as? MediaId ?: return
+    if (!state.authorizes(id)) return
     if (state.selecting) state.selection.toggle(id) else open(id)
   }
 
   override fun longClick(key: Any) {
     val id = key as? MediaId ?: return
+    if (!state.authorizes(id)) return
     if (!state.selecting) state.startSelecting()
     if (id !in state.selection.selected.value) state.selection.toggle(id)
   }
@@ -771,12 +825,15 @@ private class GridCellActions(
   /** Fase 10 P8 (D23): il posto nella vista ("elemento 12 di 500": la lista dichiara il numero degli elementi). */
   override fun place(key: Any): Int {
     val id = key as? MediaId ?: return -1
-    return state.shownView.viewIndexOf(id)
+    return state.authorizedView.viewIndexOf(id)
   }
 
   override fun customActions(key: Any): List<GalleryCellCustomAction> {
     val id = key as? MediaId ?: return emptyList()
-    return extra(id)
+    if (!state.authorizes(id)) return emptyList()
+    return extra(id).map { action ->
+      GalleryCellCustomAction(action.label) { state.authorizes(id) && action.run() }
+    }
   }
 
   override val clickLabel: String get() = if (state.selecting) strings.select else strings.open
@@ -798,7 +855,7 @@ internal const val FooterKey = "footer"
 private const val HeaderContentType = -1
 
 /** Oltre questo numero di elementi l'intestazione non verifica se la sezione e' tutta selezionata (sarebbe lento). */
-private const val SectionCheckLimit = 600
+internal const val SectionCheckLimit = 600
 
 /**
  * La strada in cui un'intestazione della lista sfuma salendo sopra la linea della chrome: li' sta sotto la sfumatura di

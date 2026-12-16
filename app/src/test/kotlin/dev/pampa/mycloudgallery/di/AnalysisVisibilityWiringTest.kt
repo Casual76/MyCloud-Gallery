@@ -39,7 +39,8 @@ class AnalysisVisibilityWiringTest {
     assertThat(source("core-mediastore/src/main/kotlin/dev/pampa/mycloudgallery/core/mediastore/sync/DefaultPhoneLibrarySync.kt")).contains("declareReread(ledger, noticeOrder)")
   }
   @Test fun nascondiEUnaTransizioneDellaBarriera() {
-    assertThat(gallery).contains("analysisVisibility.transition {")
+    assertThat(gallery).contains("analysisVisibility.transitionFor(ids)")
+    assertThat(gallery).contains("analysisVisibility.transitionFor(targets.toSet())")
   }
   @Test fun nascostiEProviderUsanoLaStessaStrada() {
     assertThat(gallery).contains("        analysisVisibility.changed()")

@@ -4,7 +4,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.library.contract.HiddenMask
-import dev.pampa.mycloudgallery.core.mediastore.contract.PendingCopy
 import dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaWriter
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
@@ -29,6 +28,7 @@ class LocalAvailabilitySaverTest {
   private val hidden = LinkedHashSet<MediaId>()
   private var decision = EntryDecision.ALLOWED
   private val writer = FakePhoneMediaWriter()
+  private var dopoCollegamento: () -> Unit = {}
   private val links = ArrayList<Pair<MediaId, MediaRef.Nas>>()
   private val onPhoneInCatalog = HashSet<MediaId>()
 
@@ -39,7 +39,13 @@ class LocalAvailabilitySaverTest {
     query = IntegrationQuery(library, mask) { decision },
     library = library,
     writer = writer,
-    linker = LocalCopyLinker { id, ref, _: PendingCopy -> links += id to ref },
+    linker = LocalCopyLinker { id, ref ->
+      { _, commit ->
+        links += id to ref
+        dopoCollegamento()
+        decision == EntryDecision.ALLOWED && id !in hidden && commit()
+      }
+    },
     phoneCopies = PhoneCopies { ids -> ids.filterTo(HashSet()) { it in onPhoneInCatalog } },
   )
 
@@ -94,6 +100,17 @@ class LocalAvailabilitySaverTest {
     assertThat(report.unavailable).isEqualTo(1)
     assertThat(writer.visible.keys).containsExactly("IMG_00003.mp4")
     assertThat(links.map { it.first }).containsExactly(ids[3])
+  }
+
+  @Test
+  fun bloccoFraCollegamentoEPubblicazione_ritiraLaCopiaLocale() {
+    dopoCollegamento = { decision = EntryDecision.NEEDS_UNLOCK }
+    val report = run { saver().save(listOf(ids[1])) }
+    assertThat(links).hasSize(1)
+    assertThat(report.saved).isEqualTo(0)
+    assertThat(report.stop).isEqualTo(LocalSaveStop.LOCKED)
+    assertThat(writer.visible).isEmpty()
+    assertThat(writer.pendingLeft).isEqualTo(0)
   }
 
   @Test

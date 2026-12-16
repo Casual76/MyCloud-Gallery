@@ -24,7 +24,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
@@ -118,13 +117,12 @@ internal fun AdminRecoveryScreen(state: RecoveryUiState, actions: RecoveryAction
   FluidScreen(
     title = stringResource(if (second) R.string.recovery_title_second else R.string.recovery_title_replace),
     onBack = actions.onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.TertiaryToPrimary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.TertiaryToPrimary),
   ) {
     if (state.stage == RecoveryStage.DONE) {
       item {
         FluidHero(
           tone = FluidHeroTone.Primary,
-          motif = FluidHeroMotif.Dots,
           eyebrow = stringResource(R.string.recovery_done_eyebrow),
           value = stringResource(R.string.recovery_done_value),
           title = stringResource(if (second) R.string.recovery_done_title_second else R.string.recovery_done_title_replace),
@@ -146,7 +144,6 @@ internal fun AdminRecoveryScreen(state: RecoveryUiState, actions: RecoveryAction
     item {
       FluidHero(
         tone = if (second) FluidHeroTone.PrimaryToSecondary else FluidHeroTone.Alert,
-        motif = FluidHeroMotif.Ticks,
         eyebrow = stringResource(if (second) R.string.recovery_eyebrow_second else R.string.recovery_eyebrow_replace),
         value = stringResource(R.string.recovery_value),
         title = stringResource(if (second) R.string.recovery_hero_title_second else R.string.recovery_hero_title_replace),

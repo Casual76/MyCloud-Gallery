@@ -24,11 +24,15 @@ import dev.pampa.mycloudgallery.core.imaging.testing.FakePlaceholderCache
 import dev.pampa.mycloudgallery.core.library.contract.GridLevel
 import dev.pampa.mycloudgallery.core.library.contract.GridStyle
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
+import dev.pampa.mycloudgallery.core.library.contract.TimelineView
 import dev.pampa.mycloudgallery.core.library.layout.TimelineLayoutEngine
 import dev.pampa.mycloudgallery.core.library.testing.SyntheticLibrary
+import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaRef
 import dev.pampa.mycloudgallery.core.places.testing.FakePlaceData
 import dev.pampa.mycloudgallery.core.places.testing.FakePlaces
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.rules.TestWatcher
@@ -106,6 +110,8 @@ fun syntheticGrid(
   style: GridStyle = GridStyle.SQUARE,
   loader: ThumbnailLoader = ControlledThumbnailLoader(),
   filter: LibraryFilter = LibraryFilter.ALL,
+  layoutDispatcher: CoroutineDispatcher = Dispatchers.Default,
+  planDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ): Pair<MediaGridState, SyntheticLibrary> {
   val library = SyntheticLibrary(seed = 1L, count = count, placeIds = FakePlaceData.IDS)
   val state = MediaGridState(
@@ -118,6 +124,8 @@ fun syntheticGrid(
     level = level,
     style = style,
     refAt = { _, index -> library.refAt(index) },
+    layoutDispatcher = layoutDispatcher,
+    planDispatcher = planDispatcher,
   )
   return state to library
 }
@@ -134,3 +142,12 @@ fun ComposeContentTestRule.cellBelowChrome(belowFraction: Float = 0.25f): Semant
   return nodes[index]
 }
 
+
+/**
+ * Isola il controllo al comando. Solo in prova si può revocare l'accesso senza pubblicare una vista nuova:
+ * né retain né l'esclusione del nodo possono fermare l'azione al posto del controllo che si vuole provare.
+ */
+internal class CommandGate(private val base: TimelineView) : TimelineView by base {
+  var denied: MediaId? = null
+  override fun viewIndexOf(id: MediaId): Int = if (id == denied) -1 else base.viewIndexOf(id)
+}

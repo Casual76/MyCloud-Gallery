@@ -45,9 +45,19 @@ internal class GridGestureCallbacks(
    * parte l'Indietro). Un dito che parte li' e va di lato e' del sistema: non comincia una selezione a trascinamento. Di serie nessuna fascia.
    */
   val inSystemGestureBand: (Offset) -> Boolean = { false },
+  /**
+   * Wave B1 (R38): il menu rapido delle celle, se la griglia ne ha uno (la Libreria), letto a ogni gesto. Fuori dalla selezione una pressione
+   * lunga col dito **fermo** fino al rilascio lo apre ([GridCellMenu.request]); se il dito si muove oltre lo slop e' la selezione a
+   * trascinamento di sempre. Di serie nessun menu: la pressione lunga entra in selezione appena scade, come prima.
+   */
+  val cellMenu: () -> GridCellMenu? = { null },
 )
 
-private enum class GestureMode { Undecided, Scroll, DragSelect, Pinch }
+/**
+ * [LongPressed] (Wave B1): la pressione lunga e' scaduta su una griglia col menu rapido e non si sa ancora se il dito restera' fermo (il
+ * menu, al rilascio) o si muovera' (la selezione a trascinamento, appena supera lo slop).
+ */
+private enum class GestureMode { Undecided, Scroll, LongPressed, DragSelect, Pinch }
 
 /**
  * **Un solo `pointerInput` per tutta la griglia** (§2.4, "Tocchi"): tocco, pressione lunga, trascinamento per
@@ -58,7 +68,9 @@ private enum class GestureMode { Undecided, Scroll, DragSelect, Pinch }
  *
  *  - **Tocco**: apre (o, in modalita' selezione, seleziona). La pressione si vede dopo un istante (un dito che parte
  *    per scorrere non fa lampeggiare la cella) e arriva sempre in fondo, anche per un tocco di 20 ms.
- *  - **Pressione lunga**: entra in modalita' selezione con la cella e trascinando seleziona l'intervallo.
+ *  - **Pressione lunga**: entra in modalita' selezione con la cella e trascinando seleziona l'intervallo. Con il menu rapido
+ *    ([GridGestureCallbacks.cellMenu], Wave B1) e fuori dalla selezione, la pressione lunga **ferma** fino al rilascio apre invece il
+ *    menu della cella; appena il dito si muove oltre lo slop e' di nuovo la selezione a trascinamento.
  *  - **In modalita' selezione** un trascinamento che parte orizzontale (sotto i 30°) seleziona, uno verticale scorre.
  *  - **Scorrimento automatico** vicino ai bordi (64 dp), con velocita' proporzionale alla profondita'.
  *  - **Pinch**: due dita cambiano livello, ancorate al punto fra le dita.
@@ -85,8 +97,11 @@ internal fun Modifier.gridGestures(
     // Un dito che ferma un lancio non e' un tocco su una cella.
     val stoppedFling = state.listState.isScrollInProgress
     val start = down.position
-    val hit = if (stoppedFling || state.pinching) -1 else state.positionAt(start)
-    val hitId = if (hit >= 0) state.idAt(hit) else null
+    val touched = if (stoppedFling || state.pinching) -1 else state.positionAt(start)
+    // Wave B (B8) · la cella di un media revocato (fuori dalla vista autorizzata, disegnata vuota finche' il layout nuovo non entra) non si
+    // tocca: niente pressione, tocco, pressione lunga, menu o selezione. Una lettura della vista per gesto, non per fotogramma.
+    val hitId = if (touched >= 0) state.positionIds.idAt(touched) else null
+    val hit = if (hitId != null) touched else -1
     // Il clic destro del mouse (D15) fa quello che fa la pressione prolungata: entra in selezione con la cella (le azioni stanno nella barra). Non apre e non trascina.
     if (hitId != null && down.type == PointerType.Mouse && currentEvent.buttons.isSecondaryPressed) {
       callbacks.haptics.play(FluidHapticEvent.Threshold)
@@ -105,11 +120,14 @@ internal fun Modifier.gridGestures(
     val dragOwned = hitId != null && callbacks.ownsLongPress(start, mouse)
     // D1: un dito che parte dal bordo dei gesti di sistema e va di lato e' l'Indietro, non una selezione.
     val fromSystemEdge = !mouse && callbacks.inSystemGestureBand(start)
+    // Wave B1: il menu rapido della cella, se la griglia ne ha uno e questa pressione lunga puo' essere sua (un dito, fuori dalla
+    // selezione, non un trascinamento verso un'altra app). In selezione la pressione lunga resta quella di sempre.
+    val menu = if (hitId != null && !mouse && !dragOwned && !state.selecting) callbacks.cellMenu() else null
     var mode = GestureMode.Undecided
     var pressJob: Job? = if (hitId != null) {
       scope.launch {
         delay(PressDelayMillis)
-        state.interaction.press(hitId, callbacks.reducedMotion())
+        if (state.authorizes(hitId)) state.interaction.press(hitId, callbacks.reducedMotion())
       }
     } else {
       null
@@ -152,6 +170,24 @@ internal fun Modifier.gridGestures(
       }
     }
 
+    /**
+     * Wave B (B8) · La selezione a trascinamento dalla cella premuta, ma solo se il suo media c'e' ancora: nella vista autorizzata e nel layout
+     * disegnato, dove puo' essersi spostato se una vista nuova e' entrata fra il `down` e adesso ([pressedPosition]). Falso se non c'e' piu':
+     * allora non si seleziona niente (nemmeno cio' che ora sta in quella posizione).
+     */
+    fun selectPressed(): Boolean {
+      val position = hitId?.let { state.pressedPosition(it, hit) } ?: -1
+      if (position < 0) return false
+      beginDragSelect(position)
+      return true
+    }
+
+    /** Wave B (B8) · Il media premuto non c'e' piu': la pressione lunga non sceglie niente e il dito che resta giu' fa scorrere la lista. */
+    fun dropPress() {
+      mode = GestureMode.Scroll
+      cancelPress()
+    }
+
     try {
       while (true) {
         val waitForLongPress = mode == GestureMode.Undecided && hit >= 0 && !dragOwned
@@ -162,9 +198,14 @@ internal fun Modifier.gridGestures(
           awaitPointerEvent(PointerEventPass.Initial)
         }
         if (event == null) {
-          // Pressione lunga: si entra in modalita' selezione dalla cella, e il dito che resta giu' trascina.
           callbacks.haptics.play(FluidHapticEvent.Threshold)
-          beginDragSelect(hit)
+          if (menu != null) {
+            // Wave B1: col menu rapido si aspetta il dito. Fermo fino al rilascio apre il menu, mosso oltre lo slop seleziona (qui sotto).
+            mode = GestureMode.LongPressed
+          } else if (!selectPressed()) {
+            // Pressione lunga: si entra in modalita' selezione dalla cella, e il dito che resta giu' trascina (Wave B, B8: se c'e' ancora).
+            dropPress()
+          }
           continue
         }
         val pressed = event.changes.count { it.pressed }
@@ -196,20 +237,39 @@ internal fun Modifier.gridGestures(
         if (!change.pressed) {
           // D1: solo un rilascio vero. Quello sintetico dell'annullamento (il sistema si e' preso il gesto) arriva gia' consumato.
           if (mode == GestureMode.Undecided && hitId != null && isRealRelease(change) && !(dragOwned && gestureLongEnough(down.uptimeMillis, change.uptimeMillis, viewConfiguration.longPressTimeoutMillis))) {
-            tapped = true
-            tap(state, scope, callbacks, hitId, pressJob)
+            // Wave B (B8) · revocato fra il `down` e il rilascio: non si apre e non si seleziona (la pressione si annulla nel `finally`).
+            if (state.authorizes(hitId)) {
+              tapped = true
+              tap(state, scope, callbacks, hitId, pressJob)
+            }
+          } else if (mode == GestureMode.LongPressed && isRealRelease(change)) {
+            // Wave B1: la pressione lunga e' rimasta ferma: il menu della cella. Se non si apre (nessun host, nessuna voce), la selezione
+            // con la cella, come la pressione lunga di sempre. Un annullamento (il sistema si e' preso il gesto) non fa niente.
+            // Wave B (B8): un media revocato nel frattempo non apre il menu e non ripiega sulla selezione; il ripiego seleziona solo il media
+            // premuto, anche se una vista nuova l'ha spostato ([selectPressed]).
+            val outcome = hitId?.let { menu?.request(it) } ?: CellMenuRequest.Unavailable
+            if (outcome == CellMenuRequest.Unavailable) selectPressed()
           }
           break
         }
         pointer = change.position
+        if (mode == GestureMode.LongPressed) {
+          // Wave B1: il dito tenuto si muove: non e' il menu, e' la selezione a trascinamento (dalla cella premuta). Dentro lo slop la lista resta ferma.
+          // Wave B (B8): se il media premuto c'e' ancora; se no il dito scorre.
+          if ((change.position - start).getDistance() > slop) {
+            if (!selectPressed()) dropPress()
+          } else {
+            change.consume()
+          }
+        }
         if (mode == GestureMode.Undecided) {
           val delta = change.position - start
           if (delta.getDistance() > slop) {
             val horizontal = abs(delta.y) <= abs(delta.x) * Tan30
             // Il mouse che trascina una cella (o la selezione) la porta verso un'altra app: non e' una selezione a trascinamento (P6).
-            if (state.selecting && horizontal && hit >= 0 && !(dragOwned && mouse) && !fromSystemEdge) {
-              beginDragSelect(hit)
-            } else {
+            val dragSelect = state.selecting && horizontal && hit >= 0 && !(dragOwned && mouse) && !fromSystemEdge
+            // Wave B (B8): la selezione a trascinamento parte solo dal media premuto, se c'e' ancora ([selectPressed]); se no il dito scorre.
+            if (!dragSelect || !selectPressed()) {
               mode = GestureMode.Scroll
               state.userScrolled = true
               cancelPress()
@@ -237,6 +297,19 @@ internal fun Modifier.gridGestures(
       if (!tapped) cancelPress()
     }
   }
+}
+
+/**
+ * Wave B (B8) · Dove sta adesso [id], il media premuto al `down` in [pressed], nel layout disegnato: [pressed] se c'e' ancora lui, la sua posizione
+ * nuova se una vista nuova ha spostato le celle fra il `down` e adesso, -1 se non e' piu' nella vista autorizzata ([MediaGridState.authorizedView]) o non si
+ * disegna piu'. Per i gesti (al momento di selezionare), mai per fotogramma.
+ */
+internal fun MediaGridState.pressedPosition(id: MediaId, pressed: Int): Int {
+  if (!authorizes(id)) return -1
+  if (idAt(pressed) == id) return pressed
+  val l = layout ?: return -1
+  val viewIndex = shownView.viewIndexOf(id)
+  return if (viewIndex >= 0 && l.itemCount > 0) l.positionOfViewIndex(viewIndex) else -1
 }
 
 /** Il tocco: la pressione si vede tutta (anche se il dito e' stato giu' 20 ms), poi si apre o si seleziona. */

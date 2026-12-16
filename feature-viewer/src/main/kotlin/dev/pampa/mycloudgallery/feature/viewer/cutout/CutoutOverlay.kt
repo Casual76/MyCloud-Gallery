@@ -134,10 +134,8 @@ internal fun CutoutOverlay(
 @Composable
 private fun LiftingVeil(origin: Pair<Float, Float>?, mapping: ContentMapping, reduced: Boolean) {
   // La pulsazione: il respiro lento del design system (`GalleryMotion.shimmerSpec`, nessun movimento scritto a mano) andata e ritorno; con
-  // "Rimuovi animazioni" resta ferma a meta'.
-  val transition = rememberInfiniteTransition(label = "velo del ritaglio")
-  val ramp by transition.animateFloat(initialValue = 0f, targetValue = 1f, animationSpec = GalleryMotion.shimmerSpec(), label = "pulsazione")
-  val phase = if (reduced) 0.5f else 1f - kotlin.math.abs(2f * ramp - 1f)
+  // "Rimuovi animazioni" resta ferma a meta'. Wave B (M5): e allora la transizione infinita non nasce nemmeno (niente fotogrammi chiesti a vuoto).
+  val phase = if (reduced) REDUCED_VEIL_PHASE else liftingPulse()
   val veilColor = GalleryOnPhoto.Content
   val progressLabel = stringResource(R.string.cutout_lifting)
   val density = LocalDensity.current.density
@@ -151,6 +149,14 @@ private fun LiftingVeil(origin: Pair<Float, Float>?, mapping: ContentMapping, re
       drawCircle(veilColor.copy(alpha = RING_ALPHA * (1.2f - phase)), radius = radius, center = center, style = Stroke(width = 3f * density))
     }
   }
+}
+
+/** La pulsazione del velo, andata e ritorno (0 → 1 → 0). Solo con le animazioni accese: chi la chiama non la compone con "Rimuovi animazioni". */
+@Composable
+private fun liftingPulse(): Float {
+  val transition = rememberInfiniteTransition(label = "velo del ritaglio")
+  val ramp by transition.animateFloat(initialValue = 0f, targetValue = 1f, animationSpec = GalleryMotion.shimmerSpec(), label = "pulsazione")
+  return 1f - kotlin.math.abs(2f * ramp - 1f)
 }
 
 /** Il soggetto staccato: il resto si attenua, il soggetto si solleva con il bagliore; con "Contorno" il bordo bianco dell'adesivo. */
@@ -325,4 +331,7 @@ private const val VEIL_MAX = 0.20f
 private const val RING_MIN_DP = 14f
 private const val RING_MAX_DP = 34f
 private const val RING_ALPHA = 0.8f
+
+/** Il velo fermo a meta' della pulsazione, con "Rimuovi animazioni". */
+private const val REDUCED_VEIL_PHASE = 0.5f
 

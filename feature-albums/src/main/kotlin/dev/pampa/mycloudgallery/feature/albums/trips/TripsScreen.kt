@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +56,7 @@ import dev.pampa.mycloudgallery.feature.albums.contract.TripsState
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumCoverThumb
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumDimens
 import dev.pampa.mycloudgallery.feature.albums.ui.AlbumText
+import dev.pampa.mycloudgallery.feature.albums.ui.FixedThumbWindow
 import dev.antigravity.fluidengine.ui.fluid.icons.Event
 import dev.pampa.mycloudgallery.core.designsystem.icons.Flight
 import dev.pampa.mycloudgallery.core.designsystem.icons.Luggage
@@ -106,7 +106,8 @@ fun TripsScreen(
     TripsState.Empty, TripsState.Searching -> emptyList()
   }
   val requests = remember(shown) { shown.mapNotNull { thumbnails.refs.request(it.cover) } }
-  LaunchedEffect(requests, thumbnails) { thumbnails.loader.window(requests, emptyList()) }
+  // B7: la finestra delle copertine solo mentre la pagina e' davanti (coperta, non sostituisce quella di chi sta sopra).
+  FixedThumbWindow(thumbnails, requests)
   val metrics = rememberFluidScreenMetrics()
   val columns = metrics.columns(minColumn = AlbumDimens.TripCardMin, spacing = AlbumDimens.BlockGap, maxColumns = MAX_COLUMNS)
   FluidScreen(

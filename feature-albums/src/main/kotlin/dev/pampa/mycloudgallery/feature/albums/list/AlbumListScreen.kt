@@ -42,6 +42,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidStatusBadge
 import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.albums.contract.Album
 import dev.pampa.mycloudgallery.core.albums.contract.AlbumListSort
 import dev.pampa.mycloudgallery.core.albums.contract.SharedAlbumNotice
@@ -168,11 +169,14 @@ private const val MaxColumns = 6
  * Wave A4 (Audit P4 4.8): la finestra delle copertine segue le **righe in vista** di [albumCards] (chiavi `mine-row-N` e `smart-row-N`), con
  * [COVER_MARGIN_ROWS] righe prima e dopo come "in arrivo". Si aggiorna solo quando cambia l'insieme delle righe in vista (mai una richiesta per
  * fotogramma); prima di aver misurato niente non si chiede niente.
+ * B7 (revisione Wave B): solo mentre l'elenco e' davanti (`LocalFluidRouteFront`): coperto dalla pagina di un album, un elenco che cambia non
+ * sostituisce la finestra della pagina sopra; tornato davanti, l'effetto riparte e rimanda subito la sua.
  */
 @Composable
 private fun FollowAlbumCovers(listState: LazyListState, ready: AlbumListState.Ready?, columns: Int, thumbnails: AlbumThumbnails) {
-  LaunchedEffect(listState, ready, columns, thumbnails) {
-    if (ready == null) return@LaunchedEffect
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(listState, ready, columns, thumbnails, isFront) {
+    if (ready == null || !isFront) return@LaunchedEffect
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
       .distinctUntilChanged()
       .collect { keys ->

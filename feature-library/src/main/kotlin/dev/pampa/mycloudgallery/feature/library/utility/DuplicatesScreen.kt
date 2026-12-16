@@ -42,6 +42,7 @@ import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbRequest
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailLoader
@@ -267,14 +268,19 @@ internal fun windowRequests(state: DuplicatesState, refOf: (MediaId) -> MediaRef
   return out
 }
 
-/** Le richieste di miniature seguono la lista: quelle delle voci a vista ora, e un poco di anticipo. Come la griglia della Libreria. */
+/**
+ * Le richieste di miniature seguono la lista: quelle delle voci a vista ora, e un poco di anticipo. Come la griglia della Libreria, anche nel "davanti"
+ * (B7, revisione Wave B): coperta da un'altra pagina, la lista non sostituisce la finestra di chi sta sopra; tornata davanti la rimanda subito.
+ */
 @Composable
 private fun DuplicatesWindow(
   requests: Map<String, List<ThumbRequest>>,
   listState: LazyListState,
   loader: ThumbnailLoader,
 ) {
-  LaunchedEffect(requests, loader, listState) {
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(requests, loader, listState, isFront) {
+    if (!isFront) return@LaunchedEffect
     val order = requests.keys.toList()
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.filter { it in requests } }
       .distinctUntilChanged()

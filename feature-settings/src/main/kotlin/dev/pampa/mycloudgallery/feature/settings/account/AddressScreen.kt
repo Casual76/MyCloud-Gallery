@@ -24,7 +24,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.theme.FluidCard
 import dev.antigravity.fluidengine.ui.fluid.FluidHero
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
@@ -269,7 +268,7 @@ internal fun AddressScreen(state: AddressUiState, actions: AddressActions) {
   FluidScreen(
     title = stringResource(R.string.address_title),
     onBack = actions.onBack,
-    ambient = FluidAmbient(tone = FluidHeroTone.Secondary, motif = FluidHeroMotif.Glow),
+    ambient = FluidAmbient(tone = FluidHeroTone.Secondary),
   ) {
     if (!state.available) {
       item {
@@ -289,7 +288,6 @@ internal fun AddressScreen(state: AddressUiState, actions: AddressActions) {
       item {
         FluidHero(
           tone = FluidHeroTone.Primary,
-          motif = FluidHeroMotif.Dots,
           eyebrow = stringResource(R.string.address_eyebrow),
           value = stringResource(R.string.address_done_value),
           title = stringResource(R.string.address_done_title),

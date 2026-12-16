@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconColors
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconFamily
 import dev.pampa.mycloudgallery.core.designsystem.icon.GalleryIconTile
@@ -400,6 +401,12 @@ internal val LocalCoverViewport = staticCompositionLocalOf<CoverViewport?> { nul
  * e' vicino o la Libreria (con la stessa dose dei luoghi: al piu' una volta al secondo mentre il catalogo cresce). Sul telefono, e sul tablet con il
  * pannello accanto vuoto, sono **la** finestra delle miniature; giro 1 (CS-8): sul tablet con una pagina aperta accanto ([beside]) quella e' una
  * griglia con la sua finestra, e le schede **tengono** le loro richieste accanto alla sua ([CollectionCovers.keep]) invece di sostituirla.
+ *
+ * B7 (revisione Wave B): finestra e richieste tenute sono **solo della scheda davanti** (`LocalFluidRouteFront`), come la griglia della Libreria. La scheda
+ * Raccolte resta viva in `FluidTabPages` e il caricatore ha una finestra sola per tutti: nascosta, un catalogo che cambia o schede che si spostano non
+ * sostituiscono piu' la finestra della scheda in vista, e le richieste tenute accanto si lasciano subito (niente memoria ne' posti occupati per una scheda
+ * che nessuno guarda). Tornata davanti, l'effetto riparte (la chiave e' anche il "davanti") e rimanda **subito** la finestra, anche se copertine e
+ * Libreria sono le stesse: un'altra scheda, intanto, l'ha sostituita.
  */
 @Composable
 internal fun CollectionCoverWindow(covers: CollectionCovers, entries: List<CollectionEntry>, viewport: CoverViewport, beside: Boolean) {
@@ -408,7 +415,10 @@ internal fun CollectionCoverWindow(covers: CollectionCovers, entries: List<Colle
     if (entries.isNotEmpty()) covers.refresh(entries, facePx)
   }
   val bucket = collectionCardBucket()
-  LaunchedEffect(covers, viewport, beside, bucket) {
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(covers, viewport, beside, bucket, isFront) {
+    // Nascosta: niente finestra e niente richieste tenute (quelle di prima le ha gia' lasciate il `finally` dell'effetto che si e' fermato).
+    if (!isFront) return@LaunchedEffect
     val near = snapshotFlow { viewport.visible().mapNotNull(covers::mediaOf) to viewport.ahead().mapNotNull(covers::mediaOf) }.distinctUntilChanged()
     try {
       combine(PassDose().apply(covers.view), near) { view, wanted -> view to wanted }

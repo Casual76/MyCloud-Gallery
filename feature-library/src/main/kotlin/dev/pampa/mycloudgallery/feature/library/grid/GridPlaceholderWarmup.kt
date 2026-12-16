@@ -20,7 +20,13 @@ import kotlinx.coroutines.ensureActive
  * schermo sta dopo di lei); in fondo o in cima alla vista la parte che uscirebbe passa dall'altro lato (la Libreria si apre in fondo, sui piu'
  * recenti: li' conta cio' che sta sopra). Non cambia niente di cio' che si vede: e' la stessa cache, riempita prima e altrove.
  */
-internal data class PlaceholderWarmup(val view: TimelineView, val anchor: Int, val before: Int = Before, val after: Int = After) {
+internal data class PlaceholderWarmup(
+  val view: TimelineView,
+  val anchor: Int,
+  val before: Int = Before,
+  val after: Int = After,
+  val excluded: ((Any) -> Boolean)? = null,
+) {
 
   /** Le posizioni della vista che la finestra scalda: [before] + [after] posizioni attorno all'ancora, spostate dentro la vista. */
   val window: IntRange
@@ -48,7 +54,10 @@ internal data class PlaceholderWarmup(val view: TimelineView, val anchor: Int, v
     if (range.isEmpty()) return
     val start = anchor.coerceIn(range.first, range.last)
     fun warmAt(viewIndex: Int) {
-      if (viewIndex in range) snapshot.thumbHashAt(view.snapshotIndex(viewIndex))?.let { cache.image(it) }
+      if (viewIndex !in range) return
+      val index = view.snapshotIndex(viewIndex)
+      if (excluded?.invoke(snapshot.idAt(index)) == true) return
+      snapshot.thumbHashAt(index)?.let { cache.image(it) }
     }
     // Dall'ancora verso i bordi: se l'ancora si sposta prima della fine, il lavoro fatto e' quello che serve di piu'.
     warmAt(start)
@@ -74,7 +83,7 @@ internal data class PlaceholderWarmup(val view: TimelineView, val anchor: Int, v
       val anchor = layout.viewIndexAt(position.coerceIn(0, layout.itemCount - 1))
       val total = windowFor(capacity)
       val before = total * Before / (Before + After)
-      return PlaceholderWarmup(state.shownView, anchor / Quantum * Quantum, before, total - before)
+      return PlaceholderWarmup(state.shownView, anchor / Quantum * Quantum, before, total - before, state.interaction.excluded)
     }
 
     /**

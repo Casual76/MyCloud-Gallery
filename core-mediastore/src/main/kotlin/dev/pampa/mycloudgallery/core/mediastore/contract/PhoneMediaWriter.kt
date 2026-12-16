@@ -7,8 +7,40 @@ import dev.pampa.mycloudgallery.core.model.Sha256
 // (`write/`). La usano il viewer (P8, menu a capacita') e :app (P11, selezione). Nessun permesso nuovo: i file li crea
 // l'app (MediaStore con IS_PENDING).
 
+/** Un solo tentativo sulla riga del writer. Anche un update che lancia puo' avere gia'
+ * pubblicato. Il catalogo puo' scollegare la riga solo dopo la conferma di [withdraw]. */
+class PhonePublication(private val publish: () -> Boolean, private val makePrivate: () -> Boolean) {
+  private var attempted = false
+  private var withdrawn = false
+  internal var visible = false
+    private set
+
+  operator fun invoke(): Boolean {
+    check(!attempted && !withdrawn)
+    attempted = true
+    visible = publish()
+    return visible
+  }
+
+  fun withdraw(): Boolean {
+    if (!withdrawn) {
+      withdrawn = !attempted || makePrivate()
+      if (withdrawn) visible = false
+    }
+    return withdrawn
+  }
+}
+
+typealias CopyPublication = suspend (PendingCopy, PhonePublication) -> Boolean
+
 /** Cosa salvare: nome proposto (i conflitti diventano "nome (2)"), tipo e dimensione attesa. */
-data class SaveRequest(val displayName: String, val mime: String, val size: Long) {
+data class SaveRequest(
+  val displayName: String,
+  val mime: String,
+  val size: Long,
+  /** Dopo beforePublish, sul filo della pubblicazione. Esegue l'ultimo passo una volta sola se ancora autorizzato. */
+  val publish: CopyPublication = { _, commit -> commit() },
+) {
   init {
     require(displayName.isNotBlank() && '/' !in displayName && displayName.length <= 255) { "Nome non valido." }
     require(size >= 0) { "Dimensione negativa." }

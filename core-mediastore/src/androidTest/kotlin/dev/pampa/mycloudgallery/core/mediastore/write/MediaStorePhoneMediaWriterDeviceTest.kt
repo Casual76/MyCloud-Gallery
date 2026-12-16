@@ -2,6 +2,7 @@ package dev.pampa.mycloudgallery.core.mediastore.write
 
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -10,6 +11,7 @@ import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneSaveSource
 import dev.pampa.mycloudgallery.core.mediastore.contract.SaveRequest
 import dev.pampa.mycloudgallery.core.mediastore.contract.SaveResult
 import dev.pampa.mycloudgallery.core.model.Sha256
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -116,6 +118,29 @@ class MediaStorePhoneMediaWriterDeviceTest {
     // I byte scritti sono quelli arrivati.
     val uri = android.content.ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), location.mediaStoreId!!)
     assertArrayEquals(content, resolver.openInputStream(uri)!!.use { it.readBytes() })
+  }
+
+  @Test
+  fun dopoLaPubblicazioneLaRigaTornaInAttesaPrimaDellaCancellazione() = runBlocking<Unit> {
+    // Un JPEG decodificabile anche per i provider che lo analizzano durante l'update.
+    val jpeg = ByteArrayOutputStream().use { out ->
+      val bitmap = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+      check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out))
+      bitmap.recycle()
+      out.toByteArray()
+    }
+    var published = false
+    var privateAgain = false
+    val guarded = request.copy(size = jpeg.size.toLong(), publish = { _, commit ->
+      published = commit() && rows(MediaStore.MATCH_EXCLUDE).size == 1
+      privateAgain = commit.withdraw() && rows(MediaStore.MATCH_ONLY).size == 1 && rows(MediaStore.MATCH_EXCLUDE).isEmpty()
+      false
+    })
+    val result = newWriter().saveToPictures(guarded, source(jpeg))
+    assertTrue(published)
+    assertTrue(privateAgain)
+    assertTrue(result is SaveResult.Failed)
+    assertTrue(rows(MediaStore.MATCH_INCLUDE).isEmpty())
   }
 
   @Test

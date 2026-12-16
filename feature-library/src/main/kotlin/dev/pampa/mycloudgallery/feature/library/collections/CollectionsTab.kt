@@ -110,7 +110,7 @@ fun CollectionsTab(
 ) {
   val inputs by viewModel.inputs.collectAsStateWithLifecycle()
   val state = remember(inputs, extraGroups) {
-    CollectionsLayout.state(inputs.present, extraGroups, inputs.saved, inputs.hidden, inputs.editing, inputs.saveFailed)
+    CollectionsLayout.state(inputs.present, extraGroups, inputs.saved, inputs.hidden, inputs.editing, inputs.saveFailed, inputs.saveFailures)
   }
   // H5: le copertine delle voci (l'ultimo ricordo, i viaggi) dalla stessa cache delle miniature. I1: e la mappa in anteprima dei Luoghi (feature-map, da :app).
   CompositionLocalProvider(LocalCollectionCovers provides viewModel.covers, LocalCollectionsMapPreview provides viewModel.mapPreview) {

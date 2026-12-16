@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.DragSubject
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.mediaDragSource
 import dev.pampa.mycloudgallery.core.library.contract.DragOrigin
@@ -183,10 +184,16 @@ private fun ZoneCell(
   )
 }
 
-/** Le miniature da caricare sono quelle delle celle in vista (la finestra del caricatore) piu' qualche riga che sta per entrare. */
+/**
+ * Le miniature da caricare sono quelle delle celle in vista (la finestra del caricatore) piu' qualche riga che sta per entrare. B7 (revisione Wave B):
+ * solo mentre la pagina e' davanti (`LocalFluidRouteFront`): coperta (dal viewer) una vista nuova non sostituisce la finestra di chi sta sopra; tornata
+ * davanti, l'effetto riparte e rimanda subito la sua.
+ */
 @Composable
 internal fun FollowGridWindow(listState: LazyListState, thumbnails: MapThumbnails, keyPrefix: String, view: OrderedTimelineView, columns: Int) {
-  LaunchedEffect(listState, thumbnails, keyPrefix, view, columns) {
+  val isFront = LocalFluidRouteFront.current.value
+  LaunchedEffect(listState, thumbnails, keyPrefix, view, columns, isFront) {
+    if (!isFront) return@LaunchedEffect
     snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.distinctUntilChanged().collect { keys ->
       val rows = keys.mapNotNull { key -> (key as? String)?.takeIf { it.startsWith("$keyPrefix-") }?.substringAfterLast('-')?.toIntOrNull() }
       if (rows.isEmpty()) {

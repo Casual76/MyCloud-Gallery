@@ -23,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidAmbient
-import dev.antigravity.fluidengine.ui.fluid.FluidHeroMotif
 import dev.antigravity.fluidengine.ui.fluid.FluidHeroTone
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
@@ -370,7 +369,7 @@ internal fun SettingsContent(
   FluidScreen(
     title = stringResource(R.string.settings_title),
     onBack = onBack,
-    ambient = FluidAmbient(tone = family.tone, motif = FluidHeroMotif.Glow, urgent = false),
+    ambient = FluidAmbient(tone = family.tone, urgent = false),
   ) {
     // Giro 1 della fase I (CU-5): «La tua famiglia» dice lo stato e basta (quanti dispositivi, chi sei, il segno); la frase solo quando c'e' qualcosa da
     // capire o da fare, dietro la «i».
@@ -404,7 +403,7 @@ internal fun SettingsContent(
     // (Wave A4: letto nella costruzione della lista perche' decide dove sta la voce; cambia di rado.)
     val updateAvailable = live.updateSummary?.available != null
     links.openUpdates?.takeIf { updateAvailable }?.let { openUpdates ->
-      item(key = "update-available") { FluidListGroup { UpdateEntryRow(summary = live.updateSummary, onClick = openUpdates) } }
+      item(key = "update-available") { FluidListGroup(glass = true) { UpdateEntryRow(summary = live.updateSummary, onClick = openUpdates) } }
     }
 
     // Wave 3 (Cantiere 8, punto 4; Fase 6A, D-R35-4): l'ordine delle sezioni e' Backup -> Foto -> Aspetto -> Privacy -> Famiglia -> NAS -> Avanzate (la
@@ -413,7 +412,7 @@ internal fun SettingsContent(
     // che serve di rado. Ogni riga ha la piastrella espressiva della sua famiglia (I3) e lo stato a destra; il sottotitolo solo dove porta uno stato.
     item(key = "section-backup") { GallerySectionHeader(title = stringResource(R.string.settings_section_backup)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         // Fase 5A (D16): la voce "Backup" (lo stato a destra), solo se `:app` ha scritto dove porta.
         links.openBackup?.let { openBackup ->
           LiveBackupEntryRow(live = live, onClick = openBackup)
@@ -450,7 +449,7 @@ internal fun SettingsContent(
 
     item(key = "section-photos") { GallerySectionHeader(title = stringResource(R.string.settings_section_photos)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         FluidListRow(
           title = stringResource(R.string.settings_quality),
           subtitle = NO_SUBTITLE,
@@ -496,7 +495,7 @@ internal fun SettingsContent(
     if (links.openAppearance != null || appIconRow != null || pampa != null) {
       item(key = "section-appearance") { GallerySectionHeader(title = stringResource(R.string.settings_section_appearance)) }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           var first = true
           links.openAppearance?.let { openAppearance ->
             FluidListRow(
@@ -525,7 +524,7 @@ internal fun SettingsContent(
 
     item(key = "section-privacy") { GallerySectionHeader(title = stringResource(R.string.settings_section_privacy)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         FluidListRow(
           title = stringResource(R.string.settings_security),
           subtitle = NO_SUBTITLE,
@@ -559,7 +558,7 @@ internal fun SettingsContent(
 
     item(key = "section-family") { GallerySectionHeader(title = stringResource(R.string.settings_section_family)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         FluidListRow(
           title = stringResource(R.string.settings_devices),
           subtitle = devicesSubtitle(state),
@@ -588,7 +587,7 @@ internal fun SettingsContent(
     // Wave 3: il NAS ha la sua sezione (l'account e l'indirizzo, la rete di casa e la VPN, quando l'app lavora), dopo la famiglia: si tocca di rado.
     item(key = "section-nas") { GallerySectionHeader(title = stringResource(R.string.settings_section_nas)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         FluidListRow(
           title = stringResource(R.string.settings_nas_account),
           subtitle = NO_SUBTITLE,
@@ -618,7 +617,7 @@ internal fun SettingsContent(
     if (state.pendingSteps.isNotEmpty()) {
       item(key = "section-pending") { GallerySectionHeader(title = stringResource(R.string.settings_section_pending)) }
       item {
-        FluidListGroup {
+        FluidListGroup(glass = true) {
           state.pendingSteps.forEachIndexed { index, step ->
             if (index > 0) FluidListDivider()
             PendingStepRow(step = step, onClick = { resumeStep(step) })
@@ -629,7 +628,7 @@ internal fun SettingsContent(
 
     item(key = "section-advanced") { GallerySectionHeader(title = stringResource(R.string.settings_section_advanced)) }
     item {
-      FluidListGroup {
+      FluidListGroup(glass = true) {
         // Pacchetto U: "Aggiornamenti", solo se `:app` ha scritto dove porta; con una versione nuova la voce e' in cima (sopra).
         links.openUpdates?.takeIf { !updateAvailable }?.let { openUpdates ->
           UpdateEntryRow(summary = live.updateSummary, onClick = openUpdates)

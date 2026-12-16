@@ -175,8 +175,11 @@ class AppAiPhone(
   /**
    * L'anteprima di analisi della versione corrente di [id], preparata ora dai suoi byte del telefono (la lettura al volo del viewer, D42):
    * la chiave di contenuto e il JPEG di 1.024 px. Null se il media non ha una copia leggibile qui, e' un video o la preparazione non riesce.
+   *
+   * @param allowDiskSpill Wave B (B4): falso per la lettura al volo dei Nascosti, che non deve mai copiare l'originale su disco: una foto oltre
+   *   il tetto in memoria del preparatore esce `TOO_LARGE` (null qui) invece di passare dal temporaneo di `cacheDir/prep/`.
    */
-  suspend fun analysisOf(id: MediaId, preparer: Preparer): Pair<ContentKey, ByteArray>? {
+  suspend fun analysisOf(id: MediaId, preparer: Preparer, allowDiskSpill: Boolean = true): Pair<ContentKey, ByteArray>? {
     val catalog = catalog() ?: return null
     val media = catalog.media(id) ?: return null
     if (media.kind == MediaKind.VIDEO) return null
@@ -185,7 +188,7 @@ class AppAiPhone(
     facts.put(key, ContentFact(media.id, version.id, version.fingerprint.size, media.source, version.fingerprint.quickHash))
     val ready = open(key, media.kind) as? PrepOpen.Ready ?: return null
     val result = try {
-      CheckedPreparer(preparer, ::expectedQuickHash).prepare(ready.source, PrepSpec(classes = setOf(SegmentClass.ANALYSIS)))
+      CheckedPreparer(preparer, ::expectedQuickHash).prepare(ready.source, PrepSpec(classes = setOf(SegmentClass.ANALYSIS), allowDiskSpill = allowDiskSpill))
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {

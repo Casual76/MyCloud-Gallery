@@ -46,6 +46,21 @@ Mediane per build: A 34,81%, C 38,84%, B 39,27%. P90: 26, 25 e 26 ms. Non validi
   B − A +13,3 / +12,6 / +11,6. Anche «Janky frames (legacy)» va nella stessa direzione (B − A +10,6 / +10,0 / +11,7). Sono
   letture fatte **dopo**, fuori dal criterio: indicano un costo vero nato fra il 10/12 e la Wave A, non lo quantificano per
   l'app pubblicata. B e C sono pari, quindi Wave B e Wave C non ne aggiungono altro.
+- **Il lavoro sembra in buona parte spostato, più che aggiunto.** Mediane di tutti i 9 giri per build (A2r al posto di A2):
+
+  | | A | C | B |
+  |---|---|---|---|
+  | Slow UI thread | 26,1% | 38,8% | 38,7% |
+  | Slow issue draw commands (*) | 21,6% | 3,6% | 3,6% |
+  | p50 / p90 / p95 / p99 (ms) | 18 / 26 / 31 / 48 | 18 / 25 / 30 / 44 | 18 / 26 / 32 / 46 |
+  | Fotogrammi disegnati | 474 | 451 | 448 |
+  | Vsync persi | 64 | 78 | 81 |
+
+  (*) Riga calcolata dal thread dell'engine sui file grezzi, che stanno solo sul PC; le altre sono ricalcolate dal CSV.
+
+  La durata dei fotogrammi è la stessa: meno lavoro sul thread di disegno, di più su quello dell'interfaccia. **Non è però del
+  tutto neutro:** con lo stesso gesto C e B disegnano circa il 5% di fotogrammi in meno e perdono più vsync. Anche questa
+  è una lettura fatta dopo: la causa la cerca l'engine con la sua app di esempio in release.
 - **La correzione della ricerca ripetuta non si vede nei fotogrammi:** R → B 41,25% → 41,50%, «Slow UI thread» 41,1% → 41,0%.
   È una coppia sola. La correzione resta giusta per il lavoro risparmiato, ma non è lei ad aver cambiato i numeri.
 - **Il 49% del collaudo di oggi non si ripete.** La stessa build, stasera, dà il 41,25%. A pranzo c'erano 366 MB liberi e scrcpy

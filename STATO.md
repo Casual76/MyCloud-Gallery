@@ -345,10 +345,10 @@
 
 ### 2026-12-16 — Wave C: correzioni dopo il collaudo (Astra; review Opus: approvata)
 
-- **Fluidità della griglia.** Causa trovata nel codice di Wave B: la semantica di ogni cella cercava la posizione della foto tre volte, e ogni ricerca creava un array.
+- **Fluidità della griglia.** Trovata una ricerca ripetuta nel codice di Wave B: la semantica di ogni cella cercava la posizione della foto tre volte, e ogni ricerca creava un array.
   - Ora la ricerca è una sola e non alloca. Su 100.000 elementi: 32 passi da 32 px da 258 a 86 ricerche, 10 salti da 80 righe da 2.529 a 843, come in Wave A.
   - `GridSemanticsWorkTest` conta le ricerche e impedisce la regressione.
-  - Il guadagno in fotogrammi **non è ancora misurato**: serve l'A/B sul Tab S9.
+  - Nei fotogrammi la correzione **non si vede** (41,25% → 41,50%, una sola coppia): vedi l'A/B qui sotto.
 - **Interfaccia:** tessere delle Raccolte al 200% senza parole spezzate, data sotto i chip dei filtri, contatori in RTL, pillola riaperta da «Torna ai più recenti», cuore coerente nel visore, avviso al trascinamento nella Libreria sintetica.
 - **Non toccati:** disposizione della griglia in RTL (D11) e macchia sotto la maniglia dello scroller, che l'app non disegna (da riguardare sul tablet, poi eventuale richiesta all'engine).
 - **Review indipendente** (Claude Opus 5.5 xhigh, terziario): **approvata**, nessun P0/P1. La regola sulle foto nascoste regge. Sei P2, cinque corretti:
@@ -368,4 +368,18 @@
   - APK di release (non firmato): `16KB_BAD=0` sulle `.so` `arm64-v8a`;
   - `git diff --check` pulito, `SECRET_HITS=0`, `engine/` pulito a `2f13ea06`.
 - **Commit locale**, senza push.
-- **Prossimo passo:** A/B dello scorrimento sul Tab S9 (tre build alternate, criteri di lettura scritti prima), poi R39.
+
+### 2026-12-16 — A/B dello scorrimento sul Tab S9 ([verbale](docs/bench/misure-tab-s9-2026-12-16.md))
+
+- **Sessione:** 20:17–21:19, operatore Claude Opus 5.5 (terziario) sul PC, solo `adb`. Debug disinstallata alla fine, pacchetti come prima, nessuna chiusura dell'app.
+- **Esito secondo il criterio scritto prima:** la build corretta **non si distingue** da quella del 10/12 (39,3% contro 34,8%, mediana delle differenze +4,46 punti, soglia 5). **Wave C si chiude.**
+- **Da tenere d'occhio:**
+  - la differenza ha lo stesso segno in tutte e tre le terne;
+  - i fotogrammi con il thread dell'interfaccia lento passano dal 26% del 10/12 al 39% già con la Wave A (R36 → R38 e codice nostro insieme). Lettura fatta dopo, fuori dal criterio;
+  - Wave B e Wave C non aggiungono altro.
+- **Il 49% del collaudo di oggi** veniva in buona parte dalle condizioni (poca memoria, scrcpy acceso): la stessa build, stasera, dà il 41%.
+- **Maniglia dello scorrimento rapido:** nessuna conclusione, giri non validi per memoria.
+- **Prossimi passi:**
+  - revisione di `0eb2925f3..b6a6b1e03` con le regole nuove: le correzioni fatte dopo la prima revisione non le ha ancora viste nessuno;
+  - misura in `benchmarkRelease` di A e della build corrente, per sapere se il costo resta nell'app vera;
+  - adozione della R39 quando esce.

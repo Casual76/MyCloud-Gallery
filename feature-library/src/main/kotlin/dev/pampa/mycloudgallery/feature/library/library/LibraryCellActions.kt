@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 // barra delle azioni della selezione, ma su **un** media: nessuna scorciatoia nuova, nessuna scrittura che la barra non faccia gia'.
 // "Elimina" non elimina niente da sola: seleziona quel media e apre lo stesso foglio di conferma ("Elimina 1 elemento dal telefono").
 
-/** Le etichette delle azioni di una cella, risolte una volta (le azioni si costruiscono solo quando il lettore le chiede). */
+/** Le etichette delle azioni di una cella, risolte una volta e riusate a ogni aggiornamento della semantica. */
 internal class LibraryCellLabels(
   val favorite: String,
   val unfavorite: String,
@@ -66,10 +66,10 @@ internal fun libraryCellActionList(
   scope: CoroutineScope,
   onDelete: () -> Unit,
   onHideGroups: () -> Unit,
+  favorite: Boolean = state.grid.isFavorite(id),
 ): List<LibraryCellAction> {
   val grid = state.grid
   val ids = setOf(id)
-  val favorite = grid.isFavorite(id)
   return buildList {
     add(
       LibraryCellAction(
@@ -107,17 +107,19 @@ internal fun libraryCellActionList(
 }
 
 /**
- * Le azioni personalizzate del media [id] per TalkBack e Switch Access ([libraryCellActionList]).
+ * Le azioni personalizzate del media [id] per TalkBack e Switch Access ([libraryCellActionList]). Si costruiscono a ogni aggiornamento della semantica,
+ * anche scorrendo: [favorite] lo legge la griglia alla posizione che ha già.
  */
 internal fun libraryCellActions(
   state: LibraryTabState,
   id: MediaId,
+  favorite: Boolean,
   labels: LibraryCellLabels,
   scope: CoroutineScope,
   onDelete: () -> Unit,
   onHideGroups: () -> Unit,
 ): List<GalleryCellCustomAction> =
-  libraryCellActionList(state, id, labels, scope, onDelete, onHideGroups).map { action -> GalleryCellCustomAction(action.label) { action.run(); true } }
+  libraryCellActionList(state, id, labels, scope, onDelete, onHideGroups, favorite).map { action -> GalleryCellCustomAction(action.label) { action.run(); true } }
 
 /**
  * Wave B1 (R38): il menu contestuale rapido del media [id] (la pressione lunga ferma sulla cella, fuori dalla selezione; `GridCellMenu`).

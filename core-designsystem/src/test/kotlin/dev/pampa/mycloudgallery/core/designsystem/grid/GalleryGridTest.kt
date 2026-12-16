@@ -66,6 +66,40 @@ class GalleryGridTest {
   }
 
   @Test
+  fun ilRiusoDelNodoRifiutaAncheLeAzioniPersonalizzateGiaLette() {
+    val key = mutableStateOf("a")
+    val interaction = GalleryGridInteractionState()
+    val image = mutableStateOf<ImageBitmap?>(null)
+    val invoked = mutableListOf<Any>()
+    val actions = object : GalleryGridCellActions {
+      override fun describe(key: Any) = "Foto $key"
+      override fun click(key: Any) { invoked += key }
+      override fun longClick(key: Any) { invoked += key }
+      override val clickLabel = "Apri"
+      override val longClickLabel = "Seleziona"
+      override fun customActions(key: Any) = listOf(GalleryCellCustomAction("Condividi") { invoked += key; true })
+    }
+    composeRule.setContent {
+      MyCloudGalleryTheme(settings = EngineSettings()) {
+        GalleryGridCell(
+          key.value, image, GalleryGridCellBadges.None, rememberGalleryGridCellStyle(),
+          interaction, actions, modifier = Modifier.size(100.dp),
+        )
+      }
+    }
+    val before = composeRule.onNodeWithContentDescription("Foto a").fetchSemanticsNode().config
+    composeRule.runOnIdle { key.value = "b" }
+    val after = composeRule.onNodeWithContentDescription("Foto b").fetchSemanticsNode().config
+    composeRule.runOnIdle {
+      assertThat(before[SemanticsActions.OnClick].action!!()).isFalse()
+      assertThat(before[SemanticsActions.OnLongClick].action!!()).isFalse()
+      assertThat(before[SemanticsActions.CustomActions].single().action()).isFalse()
+      assertThat(after[SemanticsActions.CustomActions].single().action()).isTrue()
+      assertThat(invoked).containsExactly("b")
+    }
+  }
+
+  @Test
   fun laCellaParlaAlLettoreDiSchermoESiSeleziona() {
     val interaction = GalleryGridInteractionState()
     val image = mutableStateOf<ImageBitmap?>(null)

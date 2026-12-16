@@ -188,8 +188,8 @@ class LibraryIndexShiftTest {
     val labels = LibraryCellLabels(favorite = "Preferito", unfavorite = "Togli", share = "Condividi", hide = "Nascondi", delete = "Elimina")
     val scope = CoroutineScope(Dispatchers.Unconfined)
 
-    val ofChosen = libraryCellActions(state, chosen, labels, scope, onDelete = {}, onHideGroups = {})
-    val ofNeighbor = libraryCellActions(state, neighbor, labels, scope, onDelete = {}, onHideGroups = {})
+    val ofChosen = libraryCellActions(state, chosen, state.grid.isFavorite(chosen), labels, scope, onDelete = {}, onHideGroups = {})
+    val ofNeighbor = libraryCellActions(state, neighbor, state.grid.isFavorite(neighbor), labels, scope, onDelete = {}, onHideGroups = {})
 
     assertThat(ofChosen.first().label).isEqualTo("Preferito")
     assertThat(ofNeighbor.first().label).isEqualTo("Togli")

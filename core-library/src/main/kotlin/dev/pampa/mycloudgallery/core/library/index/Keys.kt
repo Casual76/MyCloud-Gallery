@@ -11,8 +11,8 @@ import java.util.UUID
 /** Lettura veloce di un UUID canonico in due long, senza oggetti. */
 internal object Uuids {
 
-  /** Scrive in [out] (0 = parte alta, 1 = parte bassa) e restituisce vero se [s] e' un UUID di 36 caratteri. */
-  fun parse(s: String, out: LongArray): Boolean {
+  /** Consegna i due long solo dopo aver validato tutto l'UUID. Inline per evitare array, coppie e boxing. */
+  inline fun parse(s: String, valid: (msb: Long, lsb: Long) -> Unit): Boolean {
     if (s.length != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-') return false
     var msb = 0L
     var lsb = 0L
@@ -22,9 +22,14 @@ internal object Uuids {
       if (d < 0) return false
       if (k < 18) msb = (msb shl 4) or d.toLong() else lsb = (lsb shl 4) or d.toLong()
     }
+    valid(msb, lsb)
+    return true
+  }
+
+  /** I lettori in blocco riusano lo stesso buffer per tutte le righe. */
+  fun parse(s: String, out: LongArray): Boolean = parse(s) { msb, lsb ->
     out[0] = msb
     out[1] = lsb
-    return true
   }
 
   fun toMediaId(msb: Long, lsb: Long): MediaId = MediaId(UUID(msb, lsb).toString())
@@ -82,8 +87,8 @@ internal class IdTable(private val msb: LongArray, private val lsb: LongArray, s
   }
 
   fun find(id: MediaId): Int {
-    val out = LongArray(2)
-    return if (Uuids.parse(id.value, out)) find(out[0], out[1]) else -1
+    Uuids.parse(id.value) { m, l -> return find(m, l) }
+    return -1
   }
 
   private companion object {

@@ -1,6 +1,8 @@
 package dev.pampa.mycloudgallery.feature.library.collections
 
 import com.google.common.truth.Truth.assertThat
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.testing.SyntheticLibrary
 import dev.pampa.mycloudgallery.core.model.MediaKind
@@ -93,6 +95,9 @@ class CollectionsStateTest {
     assertThat(calls).containsExactly(setOf(favoriteId) to false, setOf(favoriteId, plainId) to true).inOrder()
     assertThat(hides).containsExactly(setOf(plainId))
     assertThat(onlyFavorites.map { it.labelRes }).isNotEqualTo(mixed.map { it.labelRes })
+    // Il cuore dice lo stato, come nel visore e nella Libreria: pieno se sono gia' tutti preferiti (prima era al contrario).
+    assertThat(onlyFavorites[0].icon).isEqualTo(FluidIcons.Filled.Favorite)
+    assertThat(mixed[0].icon).isEqualTo(FluidIcons.Favorite)
   }
 
   @Test

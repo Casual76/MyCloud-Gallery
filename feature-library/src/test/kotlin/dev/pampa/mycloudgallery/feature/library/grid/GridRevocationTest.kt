@@ -148,7 +148,7 @@ class GridRevocationTest {
     val opened = mutableListOf<MediaId>()
     val shared = mutableListOf<MediaId>()
     compose.showThemed {
-      MediaGrid(state, onOpen = { opened += it }, cellActions = { id ->
+      MediaGrid(state, onOpen = { opened += it }, cellActions = { id, _ ->
         listOf(GalleryCellCustomAction("Condividi") { shared += id; true })
       })
     }
@@ -239,7 +239,7 @@ class GridRevocationTest {
     val opened = mutableListOf<MediaId>()
     val shared = mutableListOf<MediaId>()
     compose.showThemed {
-      MediaGrid(state, onOpen = { opened += it }, cellActions = { id ->
+      MediaGrid(state, onOpen = { opened += it }, cellActions = { id, _ ->
         listOf(GalleryCellCustomAction("Condividi") { shared += id; true })
       })
     }

@@ -123,6 +123,8 @@ class LibrarySelectionRestoreTest {
       second.grid.stopSelecting()
     }
     composeRule.runOnIdle { repository.publish(snapshot) }
+    // followViews prepara la vista fuori dal thread principale. Compose puo' essere inattivo prima della consegna.
+    composeRule.waitUntil { second.grid.view.snapshot === snapshot }
     composeRule.waitForIdle()
     assertThat(second.grid.view.size).isGreaterThan(0)
     assertThat(second.grid.selecting).isFalse()

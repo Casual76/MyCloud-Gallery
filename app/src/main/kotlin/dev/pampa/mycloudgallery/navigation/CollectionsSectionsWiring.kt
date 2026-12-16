@@ -216,12 +216,18 @@ class AppCollectionsLayoutStore(
   private val orderUndelivered = MutableStateFlow(false)
   private val hiddenUndelivered = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
+  // Review di Wave C (P2-1): i flussi dicono solo QUANDO ricalcolare. I valori si rileggono qui, prima le scelte non consegnate e poi il registro: la
+  // consegna scrive nel registro e solo dopo svuota le non consegnate, quindi con quest'ordine almeno uno dei due ha la scelta. Con i valori arrivati a
+  // `combine` lo svuotamento poteva precedere quello del registro, e per un attimo una sezione nascosta riappariva.
   override val order: StateFlow<List<String>> =
-    combine(synced.flatMapLatest { s -> s?.order ?: local.order }, local.order, orderUndelivered) { shared, mine, undelivered -> if (undelivered) mine else shared }
-      .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    combine(synced.flatMapLatest { s -> s?.order ?: local.order }, local.order, orderUndelivered) { _, _, _ ->
+      if (orderUndelivered.value) local.order.value else (synced.value?.order ?: local.order).value
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
   override val hidden: StateFlow<Set<String>> =
-    combine(synced.flatMapLatest { s -> s?.hidden ?: local.hidden }, hiddenUndelivered) { shared, undelivered ->
+    combine(synced.flatMapLatest { s -> s?.hidden ?: local.hidden }, hiddenUndelivered) { _, _ ->
+      val undelivered = hiddenUndelivered.value
+      val shared = (synced.value?.hidden ?: local.hidden).value
       if (undelivered.isEmpty()) shared else shared.filterTo(HashSet()) { it !in undelivered } + undelivered.filterValues { it }.keys
     }.stateIn(scope, SharingStarted.Eagerly, emptySet())
 

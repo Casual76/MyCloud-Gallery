@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -468,8 +470,8 @@ private fun NoticeChip(entry: CollectionEntry, family: CollectionArtFamily, onSe
 }
 
 /**
- * Le piastrelle compatte di una sezione senza foto (Utility, NAS, Nascosti): l'icona espressiva del componente condiviso e l'etichetta, due per riga sul
- * telefono (tante quante ne stanno sul tablet). La frase sotto il nome di prima la dice TalkBack; si vede solo un numero che conta qualcosa.
+ * Le piastrelle compatte di una sezione senza foto (Utility, NAS, Nascosti): l'icona espressiva del componente condiviso e l'etichetta. Il numero di colonne
+ * dipende dallo spazio e dalla dimensione effettiva del testo. La frase sotto il nome di prima la dice TalkBack; si vede solo un numero che conta qualcosa.
  */
 @Composable
 private fun TileGrid(
@@ -548,31 +550,37 @@ private fun CollectionTile(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(CollectionsDimens.TilePadding),
   ) {
-    GalleryIconTile(icon = icon, family = iconFamily, size = GalleryIconTileDefaults.Medium)
+    Box {
+      GalleryIconTile(icon = icon, family = iconFamily, size = GalleryIconTileDefaults.Medium)
+      if (badge > 0) {
+        // Il numero sta sull'icona e non conta nella larghezza della piastrella (`matchParentSize`): se no, quando parte un'operazione sul NAS, la
+        // larghezza minima cresce, le colonne passano da due a una e il contenuto sotto salta ([TileFlow]; review di Wave C, P2-3).
+        Box(Modifier.matchParentSize().wrapContentSize(Alignment.TopEnd, unbounded = true)) {
+          Text(
+            text = GalleryNumbers.format(badge),
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onPrimary,
+            maxLines = 1,
+            modifier = Modifier
+              .offset(x = CollectionsDimens.TileBadgeOverhang, y = -CollectionsDimens.TileBadgeOverhang)
+              .clip(FluidCapsuleShape)
+              .background(scheme.primary)
+              .padding(horizontal = CollectionsDimens.TileBadgeHorizontal, vertical = CollectionsDimens.TileBadgeVertical),
+          )
+        }
+      }
+    }
     Text(
       text = title,
       style = MaterialTheme.typography.titleSmall,
       color = scheme.onSurface,
-      maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
     )
-    if (badge > 0) {
-      Text(
-        text = GalleryNumbers.format(badge),
-        style = MaterialTheme.typography.labelMedium,
-        color = scheme.onPrimary,
-        modifier = Modifier
-          .clip(FluidCapsuleShape)
-          .background(scheme.primary)
-          .padding(horizontal = CollectionsDimens.TileBadgeHorizontal, vertical = CollectionsDimens.TileBadgeVertical),
-      )
-    }
   }
 }
 
 /**
- * La griglia delle piastrelle: tante colonne quante ne stanno con la larghezza minima ([CollectionsDimens.TileMinWidth]), la stessa altezza per tutte
+ * La griglia delle piastrelle: tante colonne quante ne stanno con le parole intere, la stessa altezza per tutte
  * quelle di una riga. Un `Layout` solo, senza sottocomposizione.
  */
 @Composable
@@ -580,7 +588,10 @@ private fun TileFlow(content: @Composable () -> Unit) {
   Layout(content = content) { measurables, constraints ->
     val gap = CollectionsDimens.CarouselGap.roundToPx()
     val width = if (constraints.hasBoundedWidth) constraints.maxWidth else CollectionsDimens.TileMinWidth.roundToPx() * 2 + gap
-    val columns = max(1, (width + gap) / (CollectionsDimens.TileMinWidth.roundToPx() + gap))
+    // La larghezza intrinseca minima della Row comprende icona, margini e la parola piu' larga del titolo, non il numero sull'icona.
+    // La tipografia effettiva decide quante colonne entrano, anche in un pannello stretto e al 200%.
+    val minCell = max(CollectionsDimens.TileMinWidth.roundToPx(), measurables.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0)
+    val columns = max(1, (width + gap) / (minCell + gap))
     val cell = (width - gap * (columns - 1)) / columns
     val rows = measurables.chunked(columns)
     val placed = rows.map { row ->

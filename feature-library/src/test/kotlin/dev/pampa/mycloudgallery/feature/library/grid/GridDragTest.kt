@@ -26,6 +26,8 @@ import dev.pampa.mycloudgallery.core.designsystem.adaptive.MediaDragStarter
 import dev.pampa.mycloudgallery.core.library.contract.DragOrigin
 import dev.pampa.mycloudgallery.core.library.contract.RowKind
 import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.feature.library.library.LibraryTab
+import dev.pampa.mycloudgallery.feature.library.library.testing.syntheticLibraryState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -33,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 /**
  * Fase 10 (P6, D20, E-T12, E-T18): il trascinamento verso un'altra app dalla griglia della Libreria, **senza il sistema che trascina** (porta e avvio finti che registrano). Col tocco si trascina
@@ -102,15 +105,15 @@ class GridDragTest {
   }
 
   /** La pressione lunga, nel tempo degli eventi (la griglia) e in quello delle coroutine (il trascinamento), e poi il dito si alza. */
-  private fun longPress(point: Offset, release: Boolean = true) {
+  private fun longPress(point: Offset) {
     composeRule.onRoot().performTouchInput {
       down(point)
       advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
       move()
     }
-    // Il dito resta giu' mentre il tempo passa (la griglia ha un ciclo di fotogrammi mentre seleziona: con il dito giu' Compose non e' mai fermo, quindi niente `waitForIdle` qui).
-    composeRule.mainClock.advanceTimeBy(700)
-    if (release) composeRule.onRoot().performTouchInput { up() }
+    // Con il dito giu' Compose non e' mai fermo. Lo alziamo appena parte il trascinamento o compare il rifiuto.
+    composeRule.mainClock.advanceTimeUntil { starter.shadows.isNotEmpty() || ShadowToast.getTextOfLatestToast() != null }
+    composeRule.onRoot().performTouchInput { up() }
     composeRule.waitForIdle()
   }
 
@@ -168,6 +171,24 @@ class GridDragTest {
     // La griglia non ha toccato la selezione (ne' l'ha tolta, ne' l'ha trattata come un tocco).
     assertThat(selected(state)).containsExactly(a, b, c)
     assertThat(state.selecting).isTrue()
+  }
+
+  @Test
+  fun laSelezioneSinteticaSpiegaCheMancanoIFileSenzaInterrogareIlCatalogoReale() {
+    val library = syntheticLibraryState(count = 400, debugSizes = listOf(0, 400))
+    composeRule.showThemed {
+      CompositionLocalProvider(LocalMediaDragPort provides port, LocalMediaDragStarter provides starter) {
+        LibraryTab(PaddingValues(bottom = 96.dp), {}, {}, {}, state = library)
+      }
+    }
+    val state = library.grid
+    val (id, point) = cell(state, column = 0)
+    select(state, listOf(id))
+    longPress(point)
+    assertThat(port.requests).isEmpty()
+    assertThat(starter.shadows).isEmpty()
+    assertThat(selected(state)).containsExactly(id)
+    assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("Gli elementi di prova non hanno file da trascinare.")
   }
 
   @Test

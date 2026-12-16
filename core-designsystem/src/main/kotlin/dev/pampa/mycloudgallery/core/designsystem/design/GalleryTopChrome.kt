@@ -115,10 +115,13 @@ fun rememberAdaptiveChromeStyle(
   val chooser = remember(palette) { AdaptiveChooser(AdaptiveMemo(palette)) }
   val moving = rememberUpdatedState(contentMoving)
   val choice by remember(content, bounds, veil, version, page, text, darkTheme, chooser) {
+    // Solo righe e movimento seguono lo scorrimento. Gli altri ingressi sono già chiavi di remember.
+    val inputs = Inputs(content, bounds, veil, version, page, text)
     derivedStateOf {
       chooser.choose(
-        inputs = Inputs(content, bounds, veil, version, page, text),
-        rows = if (content != null && bounds != null) content.chromeRowsUnder(bounds) else null,
+        inputs = inputs,
+        // Inputs distingue già il caso senza contenuto o limiti. La chiave resta un Long primitivo anche qui.
+        rows = if (content != null && bounds != null) content.chromeRowsUnder(bounds) else 0L,
         moving = moving.value(),
         defaultDark = !darkTheme,
       ) {
@@ -145,12 +148,12 @@ private data class Inputs(val content: Any?, val bounds: Rect?, val veil: Color?
  */
 private class AdaptiveChooser(private val memo: AdaptiveMemo) {
   private var inputs: Inputs? = null
-  private var rows: Long? = null
+  private var rows: Long = 0L
   private var moving = false
   private var choice: AdaptiveInk? = null
   private var dark: Boolean? = null
 
-  fun choose(inputs: Inputs, rows: Long?, moving: Boolean, defaultDark: Boolean, range: () -> ContentRange): AdaptiveInk {
+  fun choose(inputs: Inputs, rows: Long, moving: Boolean, defaultDark: Boolean, range: () -> ContentRange): AdaptiveInk {
     val last = choice
     if (last != null && inputs == this.inputs && rows == this.rows && moving == this.moving) return last
     val under = range()

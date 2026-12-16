@@ -3,6 +3,7 @@ package dev.pampa.mycloudgallery.feature.nas.ui
 import androidx.annotation.PluralsRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
+import dev.pampa.mycloudgallery.core.designsystem.text.italianPhrase
 import dev.pampa.mycloudgallery.core.library.text.GalleryDates
 import dev.pampa.mycloudgallery.core.library.text.GalleryNumbers
 import java.time.Instant
@@ -76,4 +77,4 @@ internal enum class FileKind { IMAGE, VIDEO, OTHER }
 
 /** Un conteggio scritto come in tutta la galleria: il numero con il punto delle migliaia, il plurale scelto dal numero vero. */
 @Composable
-internal fun countText(@PluralsRes plural: Int, count: Int): String = pluralStringResource(plural, count, GalleryNumbers.format(count))
+internal fun countText(@PluralsRes plural: Int, count: Int): String = italianPhrase(pluralStringResource(plural, count, GalleryNumbers.format(count)))

@@ -37,6 +37,7 @@ import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryWall
 import dev.pampa.mycloudgallery.core.designsystem.media.GalleryMediaCell
 import dev.pampa.mycloudgallery.core.designsystem.state.phoneTrashText
+import dev.pampa.mycloudgallery.core.designsystem.text.italianPhrase
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
@@ -189,7 +190,7 @@ private fun TrashCell(
 @Composable
 private fun DaysLeftPill(daysLeft: Int) {
   Text(
-    text = if (daysLeft <= 0) stringResource(R.string.trash_days_left_today) else pluralStringResource(R.plurals.trash_days_left, daysLeft, daysLeft),
+    text = if (daysLeft <= 0) stringResource(R.string.trash_days_left_today) else italianPhrase(pluralStringResource(R.plurals.trash_days_left, daysLeft, daysLeft)),
     modifier = Modifier
       .background(GalleryOnPhoto.scrim(), FluidCapsuleShape)
       .padding(horizontal = CollectionsDimens.DaysPillHorizontal, vertical = CollectionsDimens.DaysPillVertical),

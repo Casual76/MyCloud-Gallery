@@ -2,6 +2,8 @@ package dev.pampa.mycloudgallery.feature.viewer
 
 import dev.pampa.mycloudgallery.feature.viewer.info.stripColumns
 import android.app.Application
+import dev.antigravity.fluidengine.ui.fluid.icons.Favorite
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import android.net.Uri
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
@@ -165,6 +167,19 @@ class ViewerLogicTest {
     assertThat(ViewerCapabilities.of(full, MediaRef.Synthetic(1, 10, 10))).isEqualTo(ViewerCapabilities(true, true, share = false, copy = false, trash = false))
     assertThat(ViewerCapabilities.of(ViewerServices(), phone)).isEqualTo(ViewerCapabilities(false, false, false, false, false))
     assertThat(ViewerCapabilities.of(ViewerServices(intents = FakePhoneMediaIntents(canTrash = false)), phone).trash).isFalse()
+  }
+
+  @Test
+  fun nelMenuENellaBarraIlCuoreEPienoSoloSeLaFotoEPreferita() {
+    val caps = ViewerCapabilities(true, false, false, false, false)
+    for (preferita in listOf(false, true)) {
+      val voce = viewerMenuEntries(context.resources, caps, preferita, false, handlers).first() as GalleryMenuEntry.Item
+      val azione = viewerBarActions(context.resources, caps, preferita, handlers).first()
+      val cuore = if (preferita) FluidIcons.Filled.Favorite else FluidIcons.Favorite
+      assertThat(voce.label).isEqualTo(azione.contentDescription)
+      assertThat(azione.icon).isEqualTo(cuore)
+      assertThat(voce.icon).isEqualTo(cuore)
+    }
   }
 
   @Test

@@ -213,6 +213,13 @@ class MediaGridState(
 
   internal fun authorizes(id: MediaId): Boolean = authorizedView.viewIndexOf(id) >= 0
 
+  /** Durante il ritardo [RevokedCells] controlla la stessa posizione. Si applicano a parte solo eventuali esclusioni diverse. */
+  internal fun authorizedPlace(id: MediaId, excluded: ((Any) -> Boolean)?): Int {
+    val authorized = authorizedView
+    if (excluded != null && (excluded !is RevokedCells || excluded.authorized !== authorized) && excluded(id)) return -1
+    return authorized.viewIndexOf(id)
+  }
+
   /** Ultimo controllo sul comando, incluse le conferme che conservano la selezione di un istante precedente. */
   internal fun authorizedIds(ids: Set<MediaId>): Set<MediaId> =
     if (ids.all { authorizes(it) }) ids else ids.filterTo(LinkedHashSet()) { authorizes(it) }

@@ -1,5 +1,6 @@
 package dev.pampa.mycloudgallery.feature.library.library
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -32,9 +34,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarScrollConnection
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
@@ -56,6 +59,9 @@ import dev.antigravity.fluidengine.ui.fluid.icons.SwapVert
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.theme.LocalFluidRouteFront
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.DropTarget
+import dev.pampa.mycloudgallery.core.designsystem.adaptive.LocalMediaDragPort
+import dev.pampa.mycloudgallery.core.designsystem.adaptive.MediaDrag
+import dev.pampa.mycloudgallery.core.designsystem.adaptive.MediaDragPort
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.mediaDropTarget
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.designsystem.chrome.rememberGallerySearchLift
@@ -96,6 +102,7 @@ import dev.pampa.mycloudgallery.feature.library.grid.MediaGrid
 import dev.pampa.mycloudgallery.feature.library.grid.ProvideGridGlass
 import dev.pampa.mycloudgallery.feature.library.grid.shownDateUnder
 import dev.pampa.mycloudgallery.feature.library.grid.jumpToDay
+import dev.pampa.mycloudgallery.feature.library.grid.HeaderHandOver
 import dev.pampa.mycloudgallery.feature.library.grid.handOverLine
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeTitleAction
 import dev.pampa.mycloudgallery.feature.library.grid.MediaGridSection
@@ -131,7 +138,7 @@ internal fun LibraryScreen(
   onOpenViewer: (ViewerRequest) -> Unit,
   onOpenSettings: () -> Unit,
   state: LibraryTabState,
-  tabBarScroll: NestedScrollConnection?,
+  tabBarScroll: FluidFloatingTabBarScrollConnection?,
   network: LibraryNetworkStatus?,
   cloudActions: LibraryCloudActions,
   search: LibrarySearchLayer? = null,
@@ -177,11 +184,10 @@ internal fun LibraryScreen(
   // Wave B1 (F6B): sotto la riga in alto, a filtro attivo, la barra dei filtri; poi gli avvisi. La griglia comincia sotto tutti e due.
   val chipsBlock = if (chipsHeightPx > 0) GalleryChromeDefaults.Gap + chipsHeight else 0.dp
   val noticesTop = topChrome + chipsBlock + GalleryChromeDefaults.Gap
-  val topPadding = when {
-    noticesHeightPx > 0 -> noticesTop + noticesHeight + GalleryChromeDefaults.Gap
-    chipsHeightPx > 0 -> topChrome + chipsBlock + GalleryChromeDefaults.Gap
-    else -> topChrome
-  }
+  // Quando ci sono i filtri la dissolvenza delle date deve finire prima di entrare sotto le pillole.
+  // La stessa linea guida il disegno, il titolo e il mese di apertura del calendario.
+  val stickyTop = if (chipsHeightPx > 0) topChrome + chipsBlock + HeaderHandOver else topChrome
+  val topPadding = if (noticesHeightPx > 0) noticesTop + noticesHeight + GalleryChromeDefaults.Gap else stickyTop
 
   // Il posto della pillola (e della barra delle azioni, che lo prende in selezione): lo stesso nei due casi.
   val slotBottom = navBottom + FluidFloatingTabBarDefaults.BottomMargin
@@ -290,27 +296,29 @@ internal fun LibraryScreen(
                 bottomPadding = bottomPadding,
                 enabled = { !grid.selecting && !grid.pinching },
               ) {
-                MediaGrid(
-                  state = grid,
-                  modifier = if (tabBarScroll != null) Modifier.nestedScroll(tabBarScroll) else Modifier,
-                  contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
-                  onOpen = { id -> onOpenViewer(ViewerRequest(items = state.viewerItems, start = id, anchor = grid.viewerAnchor, secure = false)) },
-                  // CS-23 (giro 2): con la ricerca aperta il riepilogo in fondo («1.817 foto, 183 video») sfuma con i pezzi in alto; non resta a meta'
-                  // dietro la riga sopra la barra. Solo l'alfa nel disegno: il piede tiene il suo posto e la griglia non salta.
-                  footer = { Box(Modifier.graphicsLayer { alpha = 1f - searchTop.value }) { LibraryFooter(state, phone.value) } },
-                  stickyTop = topChrome,
-                  onLevelChanged = { level -> scope.launch { state.preferences.setLevel(level) } },
-                  // D15: Canc apre il foglio di conferma (lo stesso della barra delle azioni), mai un'eliminazione diretta.
-                  onDeleteKey = { requestPhoneDelete(state) { deleting = true } },
-                  // Fase 10 (P6, D20): le foto della Libreria (o la selezione) si trascinano verso un'altra app.
-                  dragOrigin = DragOrigin.LIBRARY,
-                  // Fase 10 P8 (D23): Preferito, Condividi, Nascondi, Elimina come azioni della cella, per TalkBack e Switch Access.
-                  cellActions = { id -> libraryCellActions(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
-                  // Il tiro (dai due bordi) e' del contenitore qui sopra ([GridPullRefreshBox]): la griglia non ne ha uno suo.
-                  onPullRefresh = null,
-                  // Wave B1 (R38): la pressione lunga ferma (fuori dalla selezione) apre il menu rapido della cella; quella che si muove seleziona.
-                  contextActions = { id -> libraryCellMenu(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
-                )
+                LibraryGridDrag(state.debug) {
+                  MediaGrid(
+                    state = grid,
+                    modifier = if (tabBarScroll != null) Modifier.nestedScroll(tabBarScroll) else Modifier,
+                    contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
+                    onOpen = { id -> onOpenViewer(ViewerRequest(items = state.viewerItems, start = id, anchor = grid.viewerAnchor, secure = false)) },
+                    // CS-23 (giro 2): con la ricerca aperta il riepilogo in fondo («1.817 foto, 183 video») sfuma con i pezzi in alto; non resta a meta'
+                    // dietro la riga sopra la barra. Solo l'alfa nel disegno: il piede tiene il suo posto e la griglia non salta.
+                    footer = { Box(Modifier.graphicsLayer { alpha = 1f - searchTop.value }) { LibraryFooter(state, phone.value) } },
+                    stickyTop = stickyTop,
+                    onLevelChanged = { level -> scope.launch { state.preferences.setLevel(level) } },
+                    // D15: Canc apre il foglio di conferma (lo stesso della barra delle azioni), mai un'eliminazione diretta.
+                    onDeleteKey = { requestPhoneDelete(state) { deleting = true } },
+                    // Fase 10 (P6, D20): le foto della Libreria (o la selezione) si trascinano verso un'altra app.
+                    dragOrigin = DragOrigin.LIBRARY,
+                    // Fase 10 P8 (D23): Preferito, Condividi, Nascondi, Elimina come azioni della cella, per TalkBack e Switch Access.
+                    cellActions = { id, favorite -> libraryCellActions(state, id, favorite, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
+                    // Il tiro (dai due bordi) e' del contenitore qui sopra ([GridPullRefreshBox]): la griglia non ne ha uno suo.
+                    onPullRefresh = null,
+                    // Wave B1 (R38): la pressione lunga ferma (fuori dalla selezione) apre il menu rapido della cella; quella che si muove seleziona.
+                    contextActions = { id -> libraryCellMenu(state, id, cellLabels, scope, onDelete = { requestPhoneDelete(state) { deleting = true } }, onHideGroups = { hidingGroups = true }) },
+                  )
+                }
               }
             }
           }
@@ -363,6 +371,12 @@ internal fun LibraryScreen(
           state = state,
           backdrop = backdrop,
           topChrome = topChrome,
+          stickyTop = stickyTop,
+          onJumpToNewest = {
+            // animateScrollToItem non invia alla pillola gli eventi di scorrimento del dito.
+            tabBarScroll?.expand()
+            scope.launch { grid.scrollToNewest() }
+          },
           permission = showPermission,
           empty = empty,
           onOpenSettings = onOpenSettings,
@@ -421,6 +435,28 @@ internal fun LibraryScreen(
   }
 }
 
+/**
+ * Solo le dimensioni positive del menu di debug indicano la Libreria sintetica senza file.
+ * I suoi id appartengono a un altro catalogo. Non mandarli al provider reale, che li rifiuterebbe come revocati.
+ */
+@Composable
+private fun LibraryGridDrag(debug: LibraryDebugHooks?, content: @Composable () -> Unit) {
+  if (debug == null || debug.current <= 0) {
+    content()
+    return
+  }
+  val context = LocalContext.current
+  val port = remember(context) {
+    object : MediaDragPort {
+      override suspend fun prepare(origin: String, ids: List<String>): MediaDrag? {
+        Toast.makeText(context, R.string.library_debug_drag_no_files, Toast.LENGTH_LONG).show()
+        return null
+      }
+    }
+  }
+  CompositionLocalProvider(LocalMediaDragPort provides port, content = content)
+}
+
 /** La prima lettura della Libreria vuota: legge lei l'avanzamento del telefono, che cambia a ogni passo, non la radice. */
 @Composable
 private fun PhoneFirstRead(phone: State<LibraryPhoneStatus>, modifier: Modifier = Modifier) {
@@ -463,6 +499,8 @@ private fun LibraryTopChrome(
   state: LibraryTabState,
   backdrop: GlassBackdropState,
   topChrome: Dp,
+  stickyTop: Dp,
+  onJumpToNewest: () -> Unit,
   permission: Boolean,
   empty: Boolean,
   onOpenSettings: () -> Unit,
@@ -473,7 +511,7 @@ private fun LibraryTopChrome(
   modifier: Modifier = Modifier,
 ) {
   val grid = state.grid
-  val section = rememberMediaGridSection(grid, topChrome)
+  val section = rememberMediaGridSection(grid, stickyTop)
   // B1: "torna in fondo" con un'isteresi (compare oltre 2 schermate dai piu' recenti, sparisce sotto 1,5): vicino alla soglia la
   // capsula non si allarga e si stringe a ogni riga.
   val todayShown = remember(grid) { mutableStateOf(false) }
@@ -496,13 +534,14 @@ private fun LibraryTopChrome(
     topChrome = topChrome,
     modifier = modifier,
     // H4: con la ricerca aperta il calendario non si apre (anche mentre questi pezzi escono in dissolvenza o tornano per una selezione).
-    titleAction = rememberDateJump(state, topChrome).takeIf { !permission && !empty && !grid.selecting && !searching },
+    titleAction = rememberDateJump(state, stickyTop).takeIf { !permission && !empty && !grid.selecting && !searching },
   ) {
     LibraryCommandsContent(
       state = state,
       permission = permission,
       showSelect = !empty,
       showToday = farFromToday && !empty,
+      onJumpToNewest = onJumpToNewest,
       onOpenSettings = onOpenSettings,
       onOpenTransfers = onOpenTransfers,
       activity = activity,
@@ -535,10 +574,10 @@ private fun LibraryTopChrome(
  * scende da Anni o Mesi a Giorni il livello si ricorda come quando lo si sceglie dal menu.
  */
 @Composable
-private fun rememberDateJump(state: LibraryTabState, topChrome: Dp): GalleryChromeTitleAction {
+private fun rememberDateJump(state: LibraryTabState, stickyTop: Dp): GalleryChromeTitleAction {
   val grid = state.grid
   val scope = rememberCoroutineScope()
-  val linePx = with(LocalDensity.current) { handOverLine(topChrome).roundToPx() }
+  val linePx = with(LocalDensity.current) { handOverLine(stickyTop).roundToPx() }
   val label = stringResource(R.string.library_date_jump)
   // H3, giro 1 (CU-10): i giorni con foto pronti prima del tocco, a griglia ferma da un po' e a priorita' minima; mai all'avvio ne' scorrendo.
   // Wave B1: solo con la Libreria davanti (`FluidTabPages` la tiene viva anche nascosta: li' non prepara niente).
@@ -612,6 +651,7 @@ private fun LibraryCommandsContent(
   permission: Boolean,
   showSelect: Boolean,
   showToday: Boolean,
+  onJumpToNewest: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenTransfers: (() -> Unit)?,
   activity: FluidActivity?,
@@ -619,7 +659,6 @@ private fun LibraryCommandsContent(
   cloud: @Composable (Modifier) -> Unit,
 ) {
   val grid = state.grid
-  val scope = rememberCoroutineScope()
   val lastActivity = rememberLastNonNull(activity)
   GalleryChromeSwap(state = grid.selecting && !permission) { selecting ->
     if (selecting) {
@@ -629,7 +668,7 @@ private fun LibraryCommandsContent(
         GalleryChromeIconButton(
           icon = FluidIcons.KeyboardDoubleArrowDown,
           contentDescription = stringResource(R.string.library_jump_today_description),
-          onClick = { scope.launch { grid.scrollToNewest() } },
+          onClick = onJumpToNewest,
           modifier = Modifier.galleryChromeTag("oggi"),
         )
       }

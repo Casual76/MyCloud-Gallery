@@ -55,6 +55,7 @@ import dev.pampa.mycloudgallery.core.designsystem.adaptive.mediaDragSource
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryGridInteractionState
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryWall
 import dev.pampa.mycloudgallery.core.designsystem.grid.rememberGalleryGridCellStyle
+import dev.pampa.mycloudgallery.core.designsystem.text.italianPhrase
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbBucket
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbKey
@@ -234,7 +235,7 @@ private fun LikelyBoundary() {
  */
 @Composable
 private fun LikelyHeader(count: Int) {
-  val countText = pluralStringResource(R.plurals.search_results_count, count, GalleryNumbers.format(count))
+  val countText = italianPhrase(pluralStringResource(R.plurals.search_results_count, count, GalleryNumbers.format(count)))
   Row(
     modifier = Modifier
       .fillMaxWidth()

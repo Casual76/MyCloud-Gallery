@@ -307,3 +307,65 @@
 - **Prossimo passo (Wave C):**
   - sessione sul Tab S9 con il `.debug` isolato (`dev.pampa.mycloudgallery.debug`), dopo il VIA dell'engine e con i suoi paletti (libreria sintetica, PampAI di Alessio mai aperto, testo e RTL ripristinati);
   - poi adozione della R39 (MG-25 `beforeSend`, MG-26 `beforeOpen`, togliere il `ContextWrapper`) e seguito L617 sul ritaglio.
+
+### 2026-12-16 — Wave C: collaudo sul Tab S9 (`.debug` di `0eb2925f`)
+
+- **Sessione:** 13:30–13:55, operatore Claude Opus 5.5 primario sul PC.
+  - Pre-check e post-check dell'engine: PASS.
+  - APK trasferito con una bozza di release, cancellata dopo lo scaricamento; nessun tag rimasto.
+  - Solo il pacchetto `dev.pampa.mycloudgallery.debug`, con la Libreria sintetica da 100.000 elementi e senza permesso sulle foto, disinstallato alla fine.
+  - Il MyCloud vero di Alessio (1.2.0-beta.01) e PampAI non sono stati aperti; impostazioni ripristinate.
+  - Nessun crash né ANR.
+- **OK:**
+  - avvio;
+  - cambio di scheda con `FluidTabPages` (7,1% di fotogrammi in ritardo, p90 16 ms);
+  - menu di vetro, filtri, menu della cella;
+  - «Nascondi» e azione sulla selezione: la foto nascosta non riappare e non riceve l'azione;
+  - RTL di chrome e menu;
+  - tema scuro dall'app.
+- **KO:**
+  - **Fluidità dello scorrimento:**
+    - scorrimento normale al 49% di fotogrammi in ritardo (p90 25 ms), contro il 26,6% del 10/12;
+    - 63,7% subito dopo il riempimento della sintetica;
+    - scroller al 65,5% (p90 121 ms), contro il 41,6% (p90 150 ms) del 10/12.
+
+    Tutti i ritardi sono del thread UI. Condizioni di disturbo: 366 MB di RAM liberi con 5,9 GB di swap, scrcpy acceso, iniezione dei tocchi in ritardo. A/B da rifare nella stessa sessione.
+  - **Testo al 200%:** parole spezzate nelle tessere Utility delle Raccolte.
+- **Anomalie da correggere:**
+  - chip dei filtri sopra l'intestazione di data;
+  - contatori rimescolati in RTL;
+  - pillola che resta ripiegata dopo «Torna ai più recenti»;
+  - cuore incoerente fra il menu ⋮ e la barra del visore;
+  - macchia sotto la maniglia dello scroller.
+- **Comportamenti confermati, non difetti** (già scelti in `docs/decisioni.md`): la scheda Ricerca apre subito la tastiera; in selezione la pressione lunga su una cella selezionata avvia il trascinamento.
+- **Non provati sul tablet:**
+  - editor, Live Text e tasti di Aria (la sintetica non li offre);
+  - salvataggio e accesso parziale (scriverebbero nel MediaStore o esporrebbero le foto vere di Alessio);
+  - `MediaStorePhoneMediaWriterDeviceTest` (no dell'engine sul tablet: da fare sull'emulatore).
+
+### 2026-12-16 — Wave C: correzioni dopo il collaudo (Astra; review Opus: approvata)
+
+- **Fluidità della griglia.** Causa trovata nel codice di Wave B: la semantica di ogni cella cercava la posizione della foto tre volte, e ogni ricerca creava un array.
+  - Ora la ricerca è una sola e non alloca. Su 100.000 elementi: 32 passi da 32 px da 258 a 86 ricerche, 10 salti da 80 righe da 2.529 a 843, come in Wave A.
+  - `GridSemanticsWorkTest` conta le ricerche e impedisce la regressione.
+  - Il guadagno in fotogrammi **non è ancora misurato**: serve l'A/B sul Tab S9.
+- **Interfaccia:** tessere delle Raccolte al 200% senza parole spezzate, data sotto i chip dei filtri, contatori in RTL, pillola riaperta da «Torna ai più recenti», cuore coerente nel visore, avviso al trascinamento nella Libreria sintetica.
+- **Non toccati:** disposizione della griglia in RTL (D11) e macchia sotto la maniglia dello scroller, che l'app non disegna (da riguardare sul tablet, poi eventuale richiesta all'engine).
+- **Review indipendente** (Claude Opus 5.5 xhigh, terziario): **approvata**, nessun P0/P1. La regola sulle foto nascoste regge. Sei P2, cinque corretti:
+  - **Raccolte:** una sezione appena nascosta poteva riapparire per un istante alla consegna della scelta. Ora `order` e `hidden` rileggono i valori dentro la `combine`. `allaConsegnaLaSezioneNascostaNonRiappareMai` (400 giri) fallisce sul codice di prima e passa su quello nuovo;
+  - **griglia:** l'azione «Preferito» della cella riceve la posizione già trovata e legge il cuore dalla vista autorizzata, senza altre ricerche;
+  - **tessere:** il numero delle operazioni sta sull'icona, così sul telefono non cambia il numero di colonne;
+  - **album:** cuori pieno e vuoto erano scambiati nell'azione sulla selezione;
+  - **RTL:** `italianPhrase` isola le frasi italiane anche in NAS, Cestino e risultati della Ricerca.
+- **Rischi noti, non corretti:**
+  - il trascinamento dal visore nella Libreria sintetica (solo debug) non mostra l'avviso (`ViewerPage.kt`);
+  - altri testi con `pluralStringResource` diretto non sono isolati in RTL; l'app è solo in italiano;
+  - all'avvio a freddo, finché il registro del NAS non è agganciato, le sezioni nascoste possono vedersi in Raccolte;
+  - secondo il revisore la correzione da sola difficilmente spiega i 22 punti di fotogrammi in ritardo: l'A/B sul Tab S9 confronta quindi tre build (10/12, Wave A, corretta).
+- **Verifica finale** (`mg-wavec-final-02`, 16/12):
+  - `galleryTest` su tutti i 48 moduli: 23.342 test, 0 falliti, 65 saltati;
+  - `:app:assembleDebug`, `:app:assembleRelease`, `:app:verifyReleaseManifest` e `:app:lintVitalRelease` verdi;
+  - APK di release (non firmato): `16KB_BAD=0` sulle `.so` `arm64-v8a`;
+  - `git diff --check` pulito, `SECRET_HITS=0`, `engine/` pulito a `2f13ea06`.
+- **Commit locale**, senza push.
+- **Prossimo passo:** A/B dello scorrimento sul Tab S9 (tre build alternate, criteri di lettura scritti prima), poi R39.

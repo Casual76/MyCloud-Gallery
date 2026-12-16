@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarScrollConnection
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
@@ -49,7 +49,7 @@ fun LibraryTab(
   onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
   state: LibraryTabState = rememberEmptyLibraryTabState(),
-  tabBarScroll: NestedScrollConnection? = null,
+  tabBarScroll: FluidFloatingTabBarScrollConnection? = null,
   onNasStatusClick: () -> Unit = {},
   onBackupStatusClick: () -> Unit = {},
   /** Pacchetto X: il tocco sulla riga dell'analisi nel pop-up della nuvola (la pagina "Analisi delle foto"). */

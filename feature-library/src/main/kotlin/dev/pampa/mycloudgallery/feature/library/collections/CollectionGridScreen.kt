@@ -97,8 +97,9 @@ internal fun CollectionGridScreen(
 
 /**
  * Le azioni della barra sulla selezione di una raccolta-filtro: **Preferito** (aggiunge, o toglie se sono tutti gia'
- * preferiti: nei Preferiti e' sempre "togli") e **Nascondi**. Condividi ed Elimina restano nel viewer (D13): questa
- * barra offre solo azioni che funzionano senza una schermata di sistema.
+ * preferiti: nei Preferiti e' sempre "togli"; il cuore e' pieno quando lo sono tutti, come nel visore e nella
+ * Libreria) e **Nascondi**. Condividi ed Elimina restano nel viewer (D13): questa barra offre solo azioni che
+ * funzionano senza una schermata di sistema.
  */
 internal fun collectionSelectionActions(
   view: TimelineView,
@@ -108,9 +109,9 @@ internal fun collectionSelectionActions(
 ): List<SelectionAction> {
   val allFavorite = selected.isNotEmpty() && selected.all { isFavorite(view, it) }
   val favorite = if (allFavorite) {
-    SelectionAction(FluidIcons.Favorite, R.string.selection_unfavorite) { onFavorite(it, false) }
+    SelectionAction(FluidIcons.Filled.Favorite, R.string.selection_unfavorite) { onFavorite(it, false) }
   } else {
-    SelectionAction(FluidIcons.Filled.Favorite, R.string.selection_favorite) { onFavorite(it, true) }
+    SelectionAction(FluidIcons.Favorite, R.string.selection_favorite) { onFavorite(it, true) }
   }
   return listOf(favorite, SelectionAction(FluidIcons.VisibilityOff, R.string.selection_hide) { onHide(it) })
 }

@@ -154,7 +154,7 @@ internal fun viewerMenuEntries(
         GalleryMenuEntry.Item(
           label = resources.getString(if (isFavorite) R.string.viewer_action_unfavorite else R.string.viewer_action_favorite),
           onClick = handlers.onToggleFavorite,
-          icon = if (isFavorite) FluidIcons.Favorite else FluidIcons.Filled.Favorite,
+          icon = favoriteIcon(isFavorite),
         ),
       )
     }
@@ -231,6 +231,9 @@ internal fun viewerMenuEntries(
   }
 }
 
+/** Il cuore indica lo stato corrente della foto sia nel menu sia nella barra. */
+private fun favoriteIcon(isFavorite: Boolean) = if (isFavorite) FluidIcons.Filled.Favorite else FluidIcons.Favorite
+
 /**
  * Le azioni rapide della capsula in basso: condividi, preferito, informazioni, elimina; e, con testo letto nella foto, il pulsante "Testo"
  * ([onText], Fase 6, P12, D43): il primo tocco evidenzia le righe, il secondo apre il foglio "Testo nella foto".
@@ -254,7 +257,7 @@ internal fun viewerBarActions(
   if (capabilities.favorite) {
     add(
       GalleryBarAction(
-        icon = if (isFavorite) FluidIcons.Filled.Favorite else FluidIcons.Favorite,
+        icon = favoriteIcon(isFavorite),
         contentDescription = resources.getString(if (isFavorite) R.string.viewer_action_unfavorite else R.string.viewer_action_favorite),
         onClick = handlers.onToggleFavorite,
       ),

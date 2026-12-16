@@ -34,6 +34,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarScrollConnection
 import dev.pampa.mycloudgallery.core.imaging.testing.FakePlaceholderCache
 import dev.pampa.mycloudgallery.core.imaging.testing.FakeThumbnailLoader
 import dev.pampa.mycloudgallery.core.imaging.testing.FakeViewerImageSource
@@ -404,6 +405,25 @@ class LibraryTabTest {
     assertThat(state.grid.level).isEqualTo(GridLevel.YEARS)
     assertThat(state.grid.layout!!.spec.columns).isEqualTo(7)
     assertThat(state.preferences.level.value).isEqualTo(GridLevel.YEARS)
+  }
+
+  @Test
+  fun tornaAiPiuRecentiRiapreLaPillolaRipiegata() {
+    val state = syntheticLibraryState(count = 2_000)
+    val pillola = FluidFloatingTabBarScrollConnection(scrollThresholdPx = 50f)
+    composeRule.showThemed {
+      LibraryTab(PaddingValues(bottom = 96.dp), {}, {}, {}, state = state, tabBarScroll = pillola)
+    }
+    composeRule.runOnIdle {
+      state.grid.listState.requestScrollToItem(0)
+      pillola.inline()
+    }
+    composeRule.waitForIdle()
+    assertThat(pillola.isInline).isTrue()
+    composeRule.onNodeWithContentDescription("Torna ai più recenti").performClick()
+    composeRule.waitForIdle()
+    assertThat(state.grid.listState.canScrollForward).isFalse()
+    assertThat(pillola.isInline).isFalse()
   }
 
   @Test

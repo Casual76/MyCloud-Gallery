@@ -25,6 +25,55 @@ class TimelineIndexTest {
   private val library = SyntheticLibrary(seed = 1, count = SyntheticLibrary.FULL_COUNT, placeIds = IntArray(40) { 3_000_000 + it })
 
   @Test
+  fun laRicercaPerIdNonAllocaPerChiamata() {
+    // Misura solo il thread del test, con tabella pronta e MediaId già costruiti. Il contatore è quello della JVM host.
+    val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
+    val counter = Class.forName("com.sun.management.ThreadMXBean").getMethod("getCurrentThreadAllocatedBytes")
+    fun bytes() = counter.invoke(bean) as Long
+    val a = MediaId(UUID(1, 3).toString())
+    val b = MediaId(UUID(2, 4).toString())
+    val missing = MediaId(UUID(1, 4).toString())
+    val rows = listOf(indexRow(a.value, 2), indexRow(b.value, 1))
+    val view = FilteredTimelineView(TimelineIndexReader.fromRows(rows, 1, emptyMap()), LibraryFilter.ALL)
+    fun lookups(): Int = view.viewIndexOf(a) + view.viewIndexOf(b) + view.viewIndexOf(missing)
+    repeat(100) { check(lookups() == 0) }
+    val before = bytes()
+    assertThat(before).isAtLeast(0L)
+    val start = bytes()
+    var sum = 0
+    repeat(10_000) { sum += lookups() }
+    val allocated = bytes() - start
+    println("viewIndexOf: $allocated byte per 30.000 ricerche")
+    assertThat(sum).isEqualTo(0)
+    // Margine per il contatore e il caricamento di classi. Bastano 512 LongArray(2) per esaurirlo su HotSpot a 64 bit.
+    assertThat(allocated).isLessThan(16L * 1024)
+  }
+
+  @Test
+  fun uuidDiCatalogoMaiuscoliBitDiSegnoEDatiNonValidi() {
+    val a = UUID(Long.MIN_VALUE, -1L).toString()
+    val b = UUID(Long.MIN_VALUE, 0L).toString()
+    val group = UUID(-1L, Long.MIN_VALUE).toString()
+    val rows = listOf(
+      indexRow(a.uppercase(), 9, group = group.uppercase()),
+      indexRow(b, 8, group = group.dropLast(1) + "g"),
+      indexRow(a.drop(1), 7),
+      indexRow(a.replace('-', '0'), 6),
+      indexRow("x" + a.drop(1), 5),
+      indexRow(a.dropLast(1) + "x", 4),
+    )
+    val snapshot = TimelineIndexReader.fromRows(rows, 1, mapOf(group.uppercase() to 3))
+    val view = FilteredTimelineView(snapshot, LibraryFilter.ALL)
+    assertThat(view.size).isEqualTo(2)
+    assertThat(view.viewIndexOf(MediaId(a))).isEqualTo(0)
+    assertThat(view.viewIndexOf(MediaId(b))).isEqualTo(1)
+    assertThat(view.viewIndexOf(MediaId(group))).isEqualTo(-1)
+    assertThat(snapshot.groupKeyAt(0)).isEqualTo(group)
+    assertThat(snapshot.groupSizeAt(0)).isEqualTo(3)
+    assertThat(snapshot.groupKeyAt(1)).isNull()
+  }
+
+  @Test
   fun lIndiceAColonneEUgualeAllaLibreriaSintetica() {
     val index = library.index()
     assertSameIndex(index, library.snapshot)

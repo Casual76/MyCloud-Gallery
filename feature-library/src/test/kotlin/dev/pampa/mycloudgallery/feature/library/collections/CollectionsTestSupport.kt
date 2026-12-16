@@ -83,13 +83,20 @@ class FakeAuthenticator(
  */
 class RecordingLoader(private val inner: ThumbnailLoader) : ThumbnailLoader by inner {
 
-  val seen: MutableSet<MediaId> = linkedSetOf()
+  // Le celle e la finestra possono registrare la stessa miniatura contemporaneamente.
+  // Alle asserzioni diamo una copia stabile, anche se la prossima finestra e' gia' in arrivo.
+  private val requested = linkedSetOf<MediaId>()
+  val seen: Set<MediaId> get() = synchronized(requested) { requested.toSet() }
 
-  override fun image(key: ThumbKey, ref: MediaRef) = inner.image(key, ref).also { seen += key.mediaId }
+  override fun image(key: ThumbKey, ref: MediaRef) = inner.image(key, ref).also {
+    synchronized(requested) { requested += key.mediaId }
+  }
 
   override fun window(visible: List<ThumbRequest>, ahead: List<ThumbRequest>) {
-    visible.forEach { seen += it.key.mediaId }
-    ahead.forEach { seen += it.key.mediaId }
+    synchronized(requested) {
+      visible.forEach { requested += it.key.mediaId }
+      ahead.forEach { requested += it.key.mediaId }
+    }
     inner.window(visible, ahead)
   }
 }

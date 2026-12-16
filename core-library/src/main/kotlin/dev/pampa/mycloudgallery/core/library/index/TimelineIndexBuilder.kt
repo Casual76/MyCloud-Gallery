@@ -101,17 +101,22 @@ class TimelineIndexBuilder(initialCapacity: Int = 1024) {
    * telefono, o in sua mancanza il NAS).
    */
   fun add(row: IndexRow, groupSizes: Map<String, Int>, ref: MediaRef.Phone?, nasRef: MediaRef.Nas? = null) {
-    val id = LongArray(2)
-    if (!Uuids.parse(row.mediaId, id)) return
-    val group = LongArray(2)
-    val hasGroup = row.groupId != null && Uuids.parse(row.groupId!!, group)
-    add(
-      msb = id[0], lsb = id[1], sortTimeMs = row.sortTime, localDay = row.localDay,
-      kind = Codes.kind(row.kind), source = Codes.source(row.source), flags = row.cellFlags, aspectMilli = row.aspectMilli,
-      durationMs = row.durationMs ?: 0L, placeId = row.placeId ?: 0, thumbHash = row.thumbHash,
-      groupSize = if (hasGroup) groupSizes[row.groupId] ?: 1 else 1,
-      groupMsb = if (hasGroup) group[0] else 0L, groupLsb = if (hasGroup) group[1] else 0L, ref = ref, nasRef = nasRef,
-    )
+    Uuids.parse(row.mediaId) { msb, lsb ->
+      val groupId = row.groupId
+      var groupHigh = 0L
+      var groupLow = 0L
+      val hasGroup = groupId != null && Uuids.parse(groupId) { high, low ->
+        groupHigh = high
+        groupLow = low
+      }
+      add(
+        msb = msb, lsb = lsb, sortTimeMs = row.sortTime, localDay = row.localDay,
+        kind = Codes.kind(row.kind), source = Codes.source(row.source), flags = row.cellFlags, aspectMilli = row.aspectMilli,
+        durationMs = row.durationMs ?: 0L, placeId = row.placeId ?: 0, thumbHash = row.thumbHash,
+        groupSize = if (hasGroup) groupSizes[groupId] ?: 1 else 1,
+        groupMsb = groupHigh, groupLsb = groupLow, ref = ref, nasRef = nasRef,
+      )
+    }
   }
 
   /** Il riferimento ai byte della riga [i] gia' aggiunta (la lettura completa li legge dopo le righe). */

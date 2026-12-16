@@ -297,14 +297,17 @@ class GalleryGridInteractionState {
 }
 
 /**
- * Le azioni e la voce di una cella, per l'accessibilita' (i tocchi veri li riconosce la griglia). Una sola istanza per
- * griglia: nessuna lambda per cella.
+ * Le azioni e la voce di una cella, per l'accessibilità. Una sola istanza per griglia.
+ * Compose può ricostruire la semantica già all'invalidazione, anche senza un lettore di schermo attivo.
  */
 @Stable
 interface GalleryGridCellActions {
 
-  /** La descrizione per il lettore di schermo, costruita **solo quando serve** ("Foto, 12 marzo 2024, 10:15, Oslo"). */
+  /** La descrizione per il lettore di schermo ("Foto, 12 marzo 2024, 10:15, Oslo"). */
   fun describe(key: Any): String
+
+  /** La griglia con una raccolta può riusare la posizione già risolta per questa costruzione della semantica. */
+  fun describeAt(key: Any, place: Int): String = describe(key)
 
   /** Il tocco: apre, o in modalita' selezione seleziona. */
   fun click(key: Any)
@@ -318,16 +321,25 @@ interface GalleryGridCellActions {
 
   /**
    * Fase 10 P8 (D23): le azioni **personalizzate** della cella per i lettori di schermo e per Switch Access ("Preferito",
-   * "Condividi", "Nascondi", "Elimina"), costruite **solo quando il lettore chiede il nodo**. Vuote di serie. Ogni azione fa quello
+   * "Condividi", "Nascondi", "Elimina"), costruite insieme alla descrizione. Vuote di serie. Ogni azione fa quello
    * che farebbe il gesto equivalente e ritorna vero se l'ha eseguita.
    */
   fun customActions(key: Any): List<GalleryCellCustomAction> = emptyList()
 
-  /**
-   * Fase 10 P8 (D23): il posto della cella nella raccolta (0 = il primo elemento), per dire "elemento 12 di 500"; -1 se la
-   * griglia non lo sa. La raccolta la dichiara chi posa la griglia (`collectionInfo` sulla lista).
-   */
-  fun place(key: Any): Int = -1
+  /** Come [describeAt]: le azioni con la posizione già risolta, senza cercarla di nuovo. */
+  fun customActionsAt(key: Any, place: Int): List<GalleryCellCustomAction> = customActions(key)
+
+  /** Ricontrolla al comando eventuali permessi cambiati da quando il servizio ha letto il nodo. */
+  fun runCustomAction(key: Any, action: GalleryCellCustomAction): Boolean = action.run()
+
+  /** Posizione nella raccolta (da zero), [NoCollection] senza raccolta, [Excluded] per un nodo da omettere del tutto. */
+  fun place(key: Any, excluded: ((Any) -> Boolean)?): Int =
+    if (excluded?.invoke(key) == true) Excluded else NoCollection
+
+  companion object {
+    const val Excluded = -1
+    const val NoCollection = -2
+  }
 }
 
 /** Un'azione personalizzata di una cella: l'etichetta che il lettore pronuncia e cio' che fa. */
@@ -675,10 +687,10 @@ private class GalleryGridCellNode(
     actions: GalleryGridCellActions,
   ) {
     val newItem = key != this.key || image !== this.image
-    // Cio' che il lettore di schermo legge cambia con un'altra cella, con i segni (preferito, presenza, illeggibile...) e con la miniatura (o il ripiego) che c'e' o non
+    // Cio' che il lettore di schermo legge cambia con un'altra cella, con le azioni, con i segni e con la miniatura (o il ripiego) che c'e' o non
     // c'e': per il resto (la stessa cella che si ridisegna) la semantica non si invalida. Ogni invalidazione costa una chiamata al sistema se un servizio di
     // accessibilita' (o UiAutomation) e' acceso: sul Tab S9 erano ~0,13 ms a cella, 98 celle in un cambio di livello.
-    val semanticsChanged = newItem || badges != this.badges || (fallback == null) != (this.fallback == null)
+    val semanticsChanged = newItem || actions !== this.actions || badges != this.badges || (fallback == null) != (this.fallback == null)
     // Cantiere 5B: la cache del disegno si rifa' solo se cambia cio' che `buildDraw` mette dentro (la foto mostrata, il segnaposto, i segni, lo
     // stile) e il disegno si ripete solo se cambia cio' che legge al momento (l'interazione). Prima ogni `update` (un ripiego che se ne va dopo
     // l'arrivo della miniatura, delle azioni nuove, una riga ricomposta per il flag di un'altra cella) rifaceva tutto.
@@ -806,9 +818,11 @@ private class GalleryGridCellNode(
   override fun SemanticsPropertyReceiver.applySemantics() {
     // Wave B (B8) · la cella esclusa e' un posto vuoto: niente descrizione (data, luogo) e niente tocco, pressione lunga o azioni sul media revocato.
     val target = key
-    if (interaction.excluded?.invoke(target) == true) return
+    val source = actions
+    val place = source.place(target, interaction.excluded)
+    if (place == GalleryGridCellActions.Excluded) return
     val s = style
-    contentDescription = actions.describe(key)
+    contentDescription = source.describeAt(target, place)
     val chosen = isSelected
     if (inSelectionMode) {
       role = Role.Checkbox
@@ -830,12 +844,13 @@ private class GalleryGridCellNode(
       actions.longClick(target)
       true
     }
-    // Fase 10 P8: il posto nella raccolta e le azioni al posto dei gesti. Si costruiscono qui, cioe' solo quando il lettore di
-    // schermo (o un test) chiede i nodi: senza, nessun costo per cella.
-    val place = actions.place(key)
     if (place >= 0) collectionItemInfo = CollectionItemInfo(rowIndex = place, rowSpan = 1, columnIndex = 0, columnSpan = 1)
-    val extra = actions.customActions(key)
-    if (extra.isNotEmpty()) customActions = extra.map { CustomAccessibilityAction(it.label, it.run) }
+    val extra = source.customActionsAt(target, place)
+    if (extra.isNotEmpty()) customActions = extra.map { action ->
+      CustomAccessibilityAction(action.label) {
+        key == target && source === actions && interaction.excluded?.invoke(target) != true && source.runCustomAction(target, action)
+      }
+    }
   }
 
   private fun CacheDrawScope.buildDraw(): DrawResult {

@@ -3,6 +3,7 @@ package dev.pampa.mycloudgallery.navigation
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import dev.pampa.mycloudgallery.core.albums.noop.NoAlbums
 import dev.pampa.mycloudgallery.core.albums.noop.NoTrips
 import dev.pampa.mycloudgallery.core.designsystem.state.PhoneTrash
@@ -209,6 +210,41 @@ class CollectionsWiringTest {
     work.cancel()
   }
 
+  /**
+   * Review di Wave C (P2-1): allo svuotamento delle scelte consegnate `combine` poteva ricevere prima quello e poi il registro, e la sezione nascosta
+   * riappariva per un attimo. La corsa si vede una volta ogni tanto (una su molti lotti nella prova qui sopra): qui si ripete la consegna molte volte.
+   */
+  @Test
+  fun allaConsegnaLaSezioneNascostaNonRiappareMai() = runBlocking<Unit> {
+    val mine = listOf(CollectionSections.UTILITY, CollectionSections.ALBUMS)
+    val hidden = setOf(CollectionSections.TRIPS)
+    var nasNow = 1_760_000_000_000L
+    repeat(CONSEGNE) { round ->
+      val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+      val stores = MutableStateFlow<PersonalStore?>(null)
+      val layout = AppCollectionsLayoutStore(stores, work, retryMs = 10L)
+      layout.setOrder(mine)
+      layout.setHidden(CollectionSections.TRIPS, true)
+      withTimeout(Attese.TETTO) { layout.order.first { it == mine } }
+      withTimeout(Attese.TETTO) { layout.hidden.first { it == hidden } }
+      val wrong = java.util.concurrent.CopyOnWriteArrayList<Any>()
+      work.launch(Dispatchers.Unconfined) { layout.order.collect { if (it != mine) wrong.add(it) } }
+      work.launch(Dispatchers.Unconfined) { layout.hidden.collect { if (it != hidden) wrong.add(it) } }
+      val store = InMemoryPersonalStore(TrustIds.random(), nasNow = { nasNow++ })
+      stores.value = store
+      val synced = SyncedCollectionsSettings(store, work)
+      withTimeout(Attese.TETTO) { synced.hidden.first { it == hidden } }
+      // Una seconda scelta tiene in vita l'osservatore oltre lo svuotamento della prima.
+      layout.setHidden(CollectionSections.UTILITY, true)
+      withTimeout(Attese.TETTO) { layout.hidden.first { CollectionSections.UTILITY in it } }
+      assertWithMessage("consegna $round").that(wrong.filter { it != hidden + CollectionSections.UTILITY }).isEmpty()
+      work.cancel()
+    }
+  }
+
+  private companion object {
+    const val CONSEGNE = 400
+  }
 }
 
 /** Un registro che rifiuta le prime [failures] scritture (disco pieno) e poi funziona. */

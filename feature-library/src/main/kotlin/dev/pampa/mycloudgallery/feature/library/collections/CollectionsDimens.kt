@@ -117,6 +117,9 @@ internal object CollectionsDimens {
   val TileBadgeHorizontal: Dp = 8.dp
   val TileBadgeVertical: Dp = 2.dp
 
+  /** Quanto il numero sporge dall'angolo dell'icona: resta dentro il margine della piastrella. */
+  val TileBadgeOverhang: Dp = 6.dp
+
   /** Un segno di stato sotto un carosello (Altri volti, Senza posizione): la capsula, il suo margine e l'icona. */
   val ChipHeight: Dp = 40.dp
   val ChipPadding: Dp = 14.dp

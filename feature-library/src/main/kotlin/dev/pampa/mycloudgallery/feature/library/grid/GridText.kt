@@ -173,8 +173,8 @@ internal object GridText {
 
   /**
    * La descrizione di una cella per il lettore di schermo: "Foto, 12 marzo 2024, 10:15, Oslo, preferita, solo sul NAS"
-   * (la presenza in fondo: e' cio' che il disco in alto a destra dice, `PresenceBadge` dell'indice). Si costruisce
-   * **solo quando qualcuno la chiede** (la semantica della cella la calcola su richiesta), mai durante lo scorrimento.
+   * (la presenza in fondo: e' cio' che il disco in alto a destra dice, `PresenceBadge` dell'indice). Compose la
+   * costruisce quando aggiorna la semantica di una cella: succede **anche scorrendo** e senza un lettore di schermo, quindi deve restare leggera.
    *
    * L'ora e' quella del fuso del telefono: l'indice tiene il giorno nell'ora del posto (E-P5) ma non il fuso. Se le due
    * non concordano sul giorno (uno scatto in viaggio), l'ora si omette invece di contraddire la data.

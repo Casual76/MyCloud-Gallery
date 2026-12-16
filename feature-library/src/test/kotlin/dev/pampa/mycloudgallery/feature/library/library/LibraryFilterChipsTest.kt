@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +20,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidFilterSelection
 import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarPriority
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeTagPrefix
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
+import dev.pampa.mycloudgallery.core.library.text.GalleryDates
+import dev.pampa.mycloudgallery.feature.library.grid.GridText
 import dev.pampa.mycloudgallery.feature.library.grid.RegisterComponentActivity
 import dev.pampa.mycloudgallery.feature.library.grid.showThemed
 import dev.pampa.mycloudgallery.feature.library.library.testing.syntheticLibraryState
@@ -121,6 +126,24 @@ class LibraryFilterChipsTest {
     composeRule.runOnIdle {
       assertThat(state.grid.viewport.padTop.toFloat()).isAtLeast(bar.bottom)
     }
+  }
+
+  @Test
+  @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+  fun neiPreferitiLaPrimaDataPassaAlTitoloQuandoRaggiungeIFiltri() {
+    val state = syntheticLibraryState(count = 2_000, filter = LibraryFilter.FAVORITES)
+    show(state)
+    val bar = composeRule.onNodeWithTag(chipsTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val title = hasAnyAncestor(hasTestTag("${GalleryChromeTagPrefix}titolo")) and hasText("Libreria")
+    composeRule.runOnIdle { state.grid.listState.requestScrollToItem(0) }
+    composeRule.onNode(title, useUnmergedTree = true).assertExists()
+    // La prima intestazione arriverebbe a meta' della fila. Deve gia' aver ceduto la data alla barra in alto.
+    composeRule.runOnIdle { state.grid.listState.requestScrollToItem(0, state.grid.viewport.padTop - bar.center.y.toInt()) }
+    composeRule.waitForIdle()
+    composeRule.onNode(title, useUnmergedTree = true).assertDoesNotExist()
+    val first = GridText.date(checkNotNull(state.grid.layout).sections.first().firstDay)
+    val day = GalleryDates.weekdayTitle(first, withYear = first.year != state.grid.currentDay.year)
+    composeRule.onNode(hasAnyAncestor(hasTestTag("${GalleryChromeTagPrefix}titolo")) and hasText(day), useUnmergedTree = true).assertExists()
   }
 
   @Test

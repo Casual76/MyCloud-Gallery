@@ -134,7 +134,8 @@ import kotlinx.coroutines.withContext
  * @param gap la fessura fra le celle: di serie quella della parete (1 dp).
  * @param dragOrigin Fase 10 (P6, D20): da dove parte un trascinamento verso un'altra app (la Libreria); null = questa griglia non trascina (i Nascosti, gli Eliminati di recente: mai, E-T18). Cosa si trascina lo decide [gridDragSubject].
  * @param cellActions Fase 10 P8 (D23): le azioni personalizzate di una cella per TalkBack e Switch Access (Preferito, Condividi, Nascondi,
- *   Elimina...), chieste **solo quando il lettore chiede il nodo**. Null: la griglia non ne offre.
+ *   Elimina...), costruite quando Compose aggiorna la semantica, quindi anche scorrendo: ricevono se il media e' un preferito (letto alla posizione già
+ *   trovata) e non devono cercarlo di nuovo. Null: la griglia non ne offre.
  * @param onPullRefresh fase H (D10): tirare oltre il fondo (i piu' recenti) aggiorna; il lavoro, sospeso finche' dura (lo spazio resta aperto,
  *   al piu' 2,5 s). Null: il gesto non c'e' e il fondo si comporta come prima ([GridPullState]).
  * @param contextActions Wave B1 (R38): le voci del menu contestuale rapido di una cella (Seleziona, Preferito, Condividi, Nascondi, Elimina...),
@@ -157,7 +158,7 @@ fun MediaGrid(
   gap: Dp = GalleryWall.Gap,
   onDeleteKey: (() -> Unit)? = null,
   dragOrigin: DragOrigin? = null,
-  cellActions: ((MediaId) -> List<GalleryCellCustomAction>)? = null,
+  cellActions: ((id: MediaId, favorite: Boolean) -> List<GalleryCellCustomAction>)? = null,
   onPullRefresh: (suspend () -> Unit)? = null,
   contextActions: ((MediaId) -> List<FluidContextAction>)? = null,
 ) {
@@ -233,7 +234,7 @@ fun MediaGrid(
     val style = rememberGalleryGridCellStyle(cellCornerScale)
     val strings = rememberGridStrings()
     val currentCellActions by rememberUpdatedState(cellActions)
-    val actions = remember(state, strings) { GridCellActions(state, strings, { currentOnOpen(it) }, { id -> currentCellActions?.invoke(id).orEmpty() }) }
+    val actions = remember(state, strings) { GridCellActions(state, strings, { currentOnOpen(it) }, { id, favorite -> currentCellActions?.invoke(id, favorite).orEmpty() }) }
     // FAB-1: "oggi" e' uno stato della griglia (cambia una volta al giorno), non una lettura fatta alla prima composizione. Chiave del contesto delle righe.
     val today = state.currentDay
     val stickyTopPx = with(density) { stickyTop.roundToPx() }
@@ -796,17 +797,28 @@ private class GridCellActions(
   private val state: MediaGridState,
   private val strings: GridStrings,
   private val open: (MediaId) -> Unit,
-  private val extra: (MediaId) -> List<GalleryCellCustomAction>,
+  private val extra: (MediaId, Boolean) -> List<GalleryCellCustomAction>,
 ) : GalleryGridCellActions {
 
   private val zone: ZoneId = ZoneId.systemDefault()
 
-  override fun describe(key: Any): String {
+  override fun place(key: Any, excluded: ((Any) -> Boolean)?): Int {
+    val id = key as? MediaId ?: return GalleryGridCellActions.Excluded
+    val position = state.authorizedPlace(id, excluded)
+    return if (position < 0) GalleryGridCellActions.Excluded else position
+  }
+
+  override fun describe(key: Any): String = describeAt(key, place(key, state.interaction.excluded))
+
+  override fun describeAt(key: Any, place: Int): String {
     val id = key as? MediaId ?: return ""
-    if (!state.authorizes(id)) return ""
-    val index = state.indexOf(id)
+    if (place < 0) return ""
+    val authorized = state.authorizedView
+    val shown = state.shownView.snapshot
+    // Durante il ritardo la posizione è nella raccolta autorizzata. La descrizione resta quella del media mostrato.
+    val index = if (shown === authorized.snapshot) authorized.snapshotIndex(place) else state.indexOf(id)
     if (index < 0) return ""
-    return GridText.describe(state.shownView.snapshot, index, strings, state.placeNames, zone)
+    return GridText.describe(shown, index, strings, state.placeNames, zone)
   }
 
   override fun click(key: Any) {
@@ -822,19 +834,17 @@ private class GridCellActions(
     if (id !in state.selection.selected.value) state.selection.toggle(id)
   }
 
-  /** Fase 10 P8 (D23): il posto nella vista ("elemento 12 di 500": la lista dichiara il numero degli elementi). */
-  override fun place(key: Any): Int {
-    val id = key as? MediaId ?: return -1
-    return state.authorizedView.viewIndexOf(id)
+  override fun customActions(key: Any): List<GalleryCellCustomAction> = customActionsAt(key, place(key, state.interaction.excluded))
+
+  override fun customActionsAt(key: Any, place: Int): List<GalleryCellCustomAction> {
+    if (key !is MediaId || place < 0) return emptyList()
+    // La posizione è nella vista autorizzata: i segni si leggono da quella, come fa [isFavorite] (FAB-2), non dall'istantanea mostrata.
+    val view = state.authorizedView
+    return extra(key, CellFlags.has(view.snapshot.flagsAt(view.snapshotIndex(place)), CellFlags.FAVORITE))
   }
 
-  override fun customActions(key: Any): List<GalleryCellCustomAction> {
-    val id = key as? MediaId ?: return emptyList()
-    if (!state.authorizes(id)) return emptyList()
-    return extra(id).map { action ->
-      GalleryCellCustomAction(action.label) { state.authorizes(id) && action.run() }
-    }
-  }
+  override fun runCustomAction(key: Any, action: GalleryCellCustomAction): Boolean =
+    key is MediaId && state.authorizes(key) && action.run()
 
   override val clickLabel: String get() = if (state.selecting) strings.select else strings.open
   override val longClickLabel: String get() = strings.select
@@ -861,4 +871,4 @@ internal const val SectionCheckLimit = 600
  * La strada in cui un'intestazione della lista sfuma salendo sopra la linea della chrome: li' sta sotto la sfumatura di
  * bordo e accanto al fondo dell'etichetta, che la dice appena e' sparita.
  */
-private val HeaderHandOver: Dp = 20.dp
+internal val HeaderHandOver: Dp = 20.dp

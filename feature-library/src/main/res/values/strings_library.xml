@@ -145,6 +145,7 @@
   </plurals>
 
   <!-- Solo debug: la Libreria sintetica di M1 (docs/bench/M1.md). -->
+  <string name="library_debug_drag_no_files">Gli elementi di prova non hanno file da trascinare.</string>
   <string name="library_debug_synthetic">Sintetica: %1$s elementi</string>
   <!-- Solo debug (P11): torna alla Libreria vera del telefono. -->
   <string name="library_debug_phone">Libreria del telefono</string>

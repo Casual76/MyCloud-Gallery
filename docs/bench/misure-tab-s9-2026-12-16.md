@@ -59,6 +59,7 @@ griglia non tornava del tutto ai più recenti. Per rifarla servono più memoria 
 
 ## 6. Da fare
 
-- Misurare A e la build corrente in `benchmarkRelease` con Macrobenchmark: dice se il costo del thread dell'interfaccia resta
-  nell'app vera.
-- Se resta, separare l'engine dalla Wave A prima di cercare la causa.
+- L'engine misura la sua parte da solo, con l'app di esempio in release (R36.1, R38, R39) sullo stesso tablet: lì il nostro
+  codice non c'è. Fino a quel risultato non si fanno build apposta per separare engine e Wave A.
+- Dopo l'adozione della R39, misurare A e la build corrente in `benchmarkRelease` con Macrobenchmark: dice se il costo del
+  thread dell'interfaccia resta nell'app vera.

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -95,19 +96,20 @@ class CollectionsLayoutController(
   private var orderSeq: Long = 0L
   private var hiddenSeq: Long = 0L
   // L'ultima scelta chiesta che ha anche finito (salvata o rifiutata): uguale a `…Seq` quando non c'e' niente in volo.
-  private var orderDone: Long = 0L
-  private var hiddenDone: Long = 0L
+  private val orderDone = MutableStateFlow(0L)
+  private val hiddenDone = MutableStateFlow(0L)
   // Un salvataggio della visibilita' rifiutato dall'ultima volta che la scheda si e' riallineata (letto e scritto solo sotto `hiddenMutex`).
   private var hiddenRefused: Boolean = false
 
   // Review di Wave C (16/12): con delle scelte ancora in volo il deposito conferma la prima, che non sa della seconda. Mostrarla faceva riapparire per
-  // un attimo la seconda sezione nascosta (e rimbalzare l'ordine): la scheda si riallinea quando l'ultima scelta ha finito.
+  // un attimo la seconda sezione nascosta (e rimbalzare l'ordine): la scheda si riallinea quando l'ultima scelta ha finito. Il deposito si legge solo qui, e
+  // a ogni fine si ricomincia ad ascoltarlo da capo (17/12): chi ha gia' visto un valore non lo risente se il deposito, dopo la scelta, e' tornato a quello.
   init {
     scope.launch {
-      store.order.collect { if (orderDone == orderSeq) savedOrder.value = it }
+      orderDone.collectLatest { done -> store.order.collect { if (done == orderSeq) savedOrder.value = it } }
     }
     scope.launch {
-      store.hidden.collect { if (hiddenDone == hiddenSeq) hiddenCodes.value = it }
+      hiddenDone.collectLatest { done -> store.hidden.collect { if (done == hiddenSeq) hiddenCodes.value = it } }
     }
   }
 
@@ -179,9 +181,8 @@ class CollectionsLayoutController(
       orderMutex.withLock {
         val stored = attempt { store.setOrder(toSave) }
         if (seq == orderSeq) {
-          // Cio' che il deposito dice adesso, non `toSave`: nel frattempo puo' essere arrivato l'ordine di un altro dispositivo.
-          orderDone = seq
-          savedOrder.value = store.order.value
+          // La scheda rilegge il deposito (sopra), non `toSave`: nel frattempo puo' essere arrivato l'ordine di un altro dispositivo.
+          orderDone.value = seq
           outcome.update { if (stored) it.saved() else it.refused() }
         }
       }
@@ -201,10 +202,9 @@ class CollectionsLayoutController(
       hiddenMutex.withLock {
         if (!attempt { store.setHidden(code, hidden) }) hiddenRefused = true
         if (seq == hiddenSeq) {
-          // L'ultima modifica chiesta: quelle prima sono gia' finite (il lock le mette in fila). La scheda mostra cio' che e' salvato davvero (non `next`,
+          // L'ultima modifica chiesta: quelle prima sono gia' finite (il lock le mette in fila). La scheda rilegge cio' che e' salvato davvero (non `next`,
           // che puo' contenere una modifica fallita di un'altra sezione), e un rifiuto di una qualunque di loro si dice una volta.
-          hiddenDone = seq
-          hiddenCodes.value = store.hidden.value
+          hiddenDone.value = seq
           val refused = hiddenRefused
           hiddenRefused = false
           outcome.update { if (refused) it.refused() else it.saved() }

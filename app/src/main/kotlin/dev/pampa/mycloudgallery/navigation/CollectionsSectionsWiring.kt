@@ -45,12 +45,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -202,7 +202,7 @@ class AppCollectionsSections(
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppCollectionsLayoutStore(
   stores: StateFlow<PersonalStore?>,
-  private val scope: CoroutineScope,
+  scope: CoroutineScope,
   /** Ogni quanto si ritenta una consegna fallita (la prova lo accorcia). */
   private val retryMs: Long = RETRY_MS,
 ) : CollectionsLayoutStore {
@@ -210,38 +210,45 @@ class AppCollectionsLayoutStore(
     .map { store -> store?.let { SyncedCollectionsSettings(it, scope) } }
     .stateIn(scope, SharingStarted.Eagerly, null)
   private val local = MemoryCollectionsLayoutStore()
-  private val pending = Mutex()
 
-  /** Una scrittura alla volta nel registro, fra la consegna e le scelte nuove; si prende sempre **prima** di [pending]. */
+  /** Una scrittura alla volta nel registro, fra la consegna e le scelte nuove. */
   private val writes = Mutex()
 
   /**
-   * Le scelte non ancora nel registro: prevalgono su quello che il registro dice. Si sostituisce sotto [pending], a **ogni** scelta e consegna. Non e' una
-   * `data class` apposta: due istanze non sono mai uguali, quindi chi ascolta ricalcola sempre, anche se era in ritardo e ne ha saltate alcune (con un
-   * valore tornato uguale a prima lo schermo restava fermo sull'ordine vecchio: ricontrollo del 17/12).
+   * Tutto cio' che decide lo schermo, in **un valore solo**: quello che il registro [source] (o, senza, la memoria) ha detto per ultimo, e le scelte
+   * dell'utente non ancora consegnate ([myOrder], [myHidden]), che prevalgono. Il registro entra da un punto solo (il primo `launch` di `init`) e una
+   * scelta si toglie dalle non consegnate solo quando **qui** il registro la dice: nessuno legge il registro per conto suo, quindi lo schermo non puo'
+   * mescolare due momenti diversi (revisioni di Wave C, 16 e 17/12: lampi della scelta vecchia, e lo schermo fermo su un valore superato).
    */
-  private class Undelivered(val order: List<String>?, val hidden: Map<String, Boolean>)
+  private data class Known(
+    val source: SyncedCollectionsSettings? = null,
+    val order: List<String> = emptyList(),
+    val hidden: Set<String> = emptySet(),
+    val myOrder: List<String>? = null,
+    val myHidden: Map<String, Boolean> = emptyMap(),
+  ) {
+    val shownOrder: List<String> get() = myOrder ?: order
+    val shownHidden: Set<String>
+      get() = if (myHidden.isEmpty()) hidden else hidden.filterTo(HashSet()) { it !in myHidden } + myHidden.filterValues { it }.keys
+    val allDelivered: Boolean get() = myOrder == null && myHidden.isEmpty()
+  }
 
-  private val undelivered = MutableStateFlow(Undelivered(order = null, hidden = emptyMap()))
+  private val known = MutableStateFlow(Known())
 
-  // Review di Wave C (P2-1): i flussi dicono solo QUANDO ricalcolare. I valori si rileggono qui, prima le scelte non consegnate e poi il registro: chi
-  // scrive (la consegna e le scelte dirette) toglie la scelta dalle non consegnate solo dopo che il registro l'ha riletta, quindi almeno uno dei due ce
-  // l'ha. Con i valori arrivati a `combine` quel passo poteva vedersi prima del registro, e per un attimo una sezione nascosta riappariva.
-  override val order: StateFlow<List<String>> =
-    combine(synced.flatMapLatest { s -> s?.order ?: local.order }, undelivered) { _, _ ->
-      undelivered.value.order ?: (synced.value?.order ?: local.order).value
-    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+  override val order: StateFlow<List<String>> = known.map { it.shownOrder }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-  override val hidden: StateFlow<Set<String>> =
-    combine(synced.flatMapLatest { s -> s?.hidden ?: local.hidden }, undelivered) { _, _ ->
-      val mine = undelivered.value.hidden
-      val shared = (synced.value?.hidden ?: local.hidden).value
-      if (mine.isEmpty()) shared else shared.filterTo(HashSet()) { it !in mine } + mine.filterValues { it }.keys
-    }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+  override val hidden: StateFlow<Set<String>> = known.map { it.shownHidden }.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
   init {
-    // Le scelte fatte prima del registro vi entrano appena c'e' (una volta: poi si scrive direttamente li'); una consegna che non riesce si ritenta.
-    scope.launch { synced.filterNotNull().collect { deliverUntilDone(it) } }
+    scope.launch {
+      synced.flatMapLatest { s -> combine(s?.order ?: local.order, s?.hidden ?: local.hidden) { order, hidden -> Triple(s, order, hidden) } }
+        .collect { (source, order, hidden) -> known.update { it.copy(source = source, order = order, hidden = hidden) } }
+    }
+    // Con il registro e qualcosa da consegnare si consegna. Riparte a ogni cambio: il registro che compare mentre l'utente sceglie non lascia indietro
+    // niente, e dopo troppi tentativi falliti la scelta successiva fa riprovare anche quelle vecchie.
+    scope.launch {
+      combine(synced, known) { settings, now -> settings.takeUnless { now.allDelivered } }.collect { if (it != null) deliverUntilDone(it) }
+    }
   }
 
   /**
@@ -250,26 +257,23 @@ class AppCollectionsLayoutStore(
    * scelto se ne va (scheda chiusa): se no la scelta vecchia in attesa rientrerebbe nel registro sopra questa.
    */
   override suspend fun setOrder(codes: List<String>) {
+    val clean = codes.filter(CollectionSections::isValidCode).distinct().take(CollectionSections.MAX_SECTIONS)
     val settings = synced.value
     if (settings != null) {
-      val clean = codes.filter(CollectionSections::isValidCode).distinct().take(CollectionSections.MAX_SECTIONS)
       withContext(NonCancellable) {
         writes.withLock {
+          val older = known.value.myOrder
           settings.setOrder(clean)
-          // Come nella consegna: una scelta vecchia non riuscita a entrare cede il posto solo quando il registro ha riletto questa.
-          settings.order.settle { it == clean }
-          pending.withLock { undelivered.value = Undelivered(order = null, undelivered.value.hidden) }
+          // Come nella consegna: una scelta vecchia non riuscita a entrare cede il posto solo quando il registro dice questa.
+          known.settle { it.source === settings && it.order == clean }
+          known.update { if (it.myOrder === older) it.copy(myOrder = null) else it }
         }
       }
-      order.settle { it == clean }
-      return
+    } else {
+      local.setOrder(clean)
+      known.update { it.copy(myOrder = clean) }
     }
-    pending.withLock {
-      local.setOrder(codes)
-      undelivered.value = Undelivered(local.order.value, undelivered.value.hidden)
-    }
-    deliverIfArrived()
-    order.settle { it == local.order.value }
+    order.settle { it == clean }
   }
 
   /** Come [setOrder]. */
@@ -280,36 +284,31 @@ class AppCollectionsLayoutStore(
     if (settings != null) {
       withContext(NonCancellable) {
         writes.withLock {
+          val older = known.value.myHidden[code]
           settings.setHidden(code, hidden)
-          settings.hidden.settle { (code in it) == hidden }
-          pending.withLock { undelivered.value = Undelivered(undelivered.value.order, undelivered.value.hidden - code) }
+          known.settle { it.source === settings && (code in it.hidden) == hidden }
+          known.update { if (it.myHidden[code] == older) it.copy(myHidden = it.myHidden - code) else it }
         }
       }
-      this.hidden.settle { (code in it) == hidden }
-      return
-    }
-    pending.withLock {
+    } else {
       local.setHidden(code, hidden)
-      undelivered.value = Undelivered(undelivered.value.order, undelivered.value.hidden + (code to hidden))
+      known.update { it.copy(myHidden = it.myHidden + (code to hidden)) }
     }
-    deliverIfArrived()
     this.hidden.settle { (code in it) == hidden }
   }
 
-  /** Il registro puo' comparire mentre la scelta entra fra quelle in attesa: si consegna, senza far aspettare chi ha scelto (la scelta vale gia'). */
-  private fun deliverIfArrived() {
-    synced.value?.let { scope.launch { deliverUntilDone(it) } }
-  }
-
-  /** Aspetta che il flusso dica la scelta appena scritta, al piu' [SETTLE_MS]. */
+  /** Aspetta che il flusso dica la scelta appena fatta, al piu' [SETTLE_MS]. */
   private suspend fun <T> StateFlow<T>.settle(chosen: (T) -> Boolean) {
     withTimeoutOrNull(SETTLE_MS) { first(chosen) }
   }
 
-  /** Consegna finche' riesce (al piu' [MAX_ATTEMPTS] volte, ogni [RETRY_MS]): una scelta che non entra nel registro resta quella dell'utente. */
+  /**
+   * Consegna a [settings] finche' riesce (al piu' [MAX_ATTEMPTS] volte, ogni [RETRY_MS]) e finche' il registro e' quello: una scelta che non vi entra
+   * resta quella dell'utente.
+   */
   private suspend fun deliverUntilDone(settings: SyncedCollectionsSettings) {
     var attempt = 0
-    while (attempt++ < MAX_ATTEMPTS) {
+    while (attempt++ < MAX_ATTEMPTS && synced.value === settings) {
       if (deliver(settings)) return
       delay(retryMs)
     }
@@ -323,20 +322,19 @@ class AppCollectionsLayoutStore(
   private suspend fun deliver(settings: SyncedCollectionsSettings): Boolean {
     try {
       writes.withLock {
-        val order = undelivered.value.order ?: return@withLock
-        settings.setOrder(order)
-        // La scelta dell'utente cede il posto al registro solo quando il registro l'ha riletta: se no per un attimo si vedrebbe il valore di prima.
-        settings.order.settle { it == order }
-        pending.withLock { if (undelivered.value.order == order) undelivered.value = Undelivered(order = null, undelivered.value.hidden) }
+        val mine = known.value.myOrder ?: return@withLock
+        settings.setOrder(mine)
+        // La scelta dell'utente cede il posto al registro solo quando il registro la dice: se no per un attimo si vedrebbe il valore di prima. Se intanto
+        // il registro e' un altro, resta in attesa per quello nuovo.
+        known.settle { it.source === settings && it.order == mine }
+        known.update { if (it.source === settings && it.myOrder === mine) it.copy(myOrder = null) else it }
       }
-      for (code in undelivered.value.hidden.keys) {
+      for (code in known.value.myHidden.keys) {
         writes.withLock {
-          val value = undelivered.value.hidden[code] ?: return@withLock
-          settings.setHidden(code, value)
-          settings.hidden.settle { (code in it) == value }
-          pending.withLock {
-            if (undelivered.value.hidden[code] == value) undelivered.value = Undelivered(undelivered.value.order, undelivered.value.hidden - code)
-          }
+          val mine = known.value.myHidden[code] ?: return@withLock
+          settings.setHidden(code, mine)
+          known.settle { it.source === settings && (code in it.hidden) == mine }
+          known.update { if (it.source === settings && it.myHidden[code] == mine) it.copy(myHidden = it.myHidden - code) else it }
         }
       }
     } catch (e: CancellationException) {
@@ -345,7 +343,7 @@ class AppCollectionsLayoutStore(
       GalleryLog.w(TAG) { "scelte delle Raccolte non ancora nel registro: ${e.javaClass.simpleName}" }
       return false
     }
-    return undelivered.value.let { it.order == null && it.hidden.isEmpty() }
+    return known.value.allDelivered
   }
 
   private companion object {

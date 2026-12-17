@@ -2,8 +2,10 @@ package dev.pampa.mycloudgallery.navigation
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import dev.pampa.mycloudgallery.core.personal.contract.PersonalFields
 import dev.pampa.mycloudgallery.core.personal.contract.PersonalFingerprint
 import dev.pampa.mycloudgallery.core.personal.contract.PersonalKey
+import dev.pampa.mycloudgallery.core.personal.contract.PersonalKind
 import dev.pampa.mycloudgallery.core.personal.contract.PersonalStore
 import dev.pampa.mycloudgallery.core.personal.contract.PersonalValue
 import dev.pampa.mycloudgallery.core.personal.testing.InMemoryPersonalStore
@@ -12,10 +14,14 @@ import dev.pampa.mycloudgallery.feature.library.collections.CollectionSections
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Delay
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -23,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -158,32 +165,45 @@ class CollectionsLayoutStoreRaceTest {
 
   // --- Un flusso in ritardo ------------------------------------------------------------------------------------------------------------------
 
-  /** Trattiene i passi della coroutine numero [target] (nell'ordine in cui compaiono) finche' non la si rilascia: un collettore rimasto indietro. */
-  private class Late(private val inner: CoroutineDispatcher, private val target: Int) : CoroutineDispatcher() {
+  /** Un dispatcher che decide quando far girare i passi, ma conta il tempo finto della prova (senza, le attese del deposito userebbero quello vero). */
+  @OptIn(InternalCoroutinesApi::class)
+  private abstract class Stepped(private val clock: TestDispatcher) : CoroutineDispatcher(), Delay {
+    override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) = clock.scheduleResumeAfterDelay(timeMillis, continuation)
+
+    override fun invokeOnTimeout(timeMillis: Long, block: Runnable, context: CoroutineContext): DisposableHandle = clock.invokeOnTimeout(timeMillis, block, context)
+  }
+
+  /** Trattiene i passi delle coroutine numero [targets] (nell'ordine in cui compaiono) finche' non le si rilascia: collettori rimasti indietro. */
+  private class Late(private val inner: TestDispatcher, private vararg val targets: Int) : Stepped(inner) {
     private val seen = ArrayList<Job>()
-    private val waiting = ArrayList<Pair<CoroutineContext, Runnable>>()
-    private var held = false
+    private val held = HashSet<Int>()
+    private val waiting = ArrayList<Triple<Int, CoroutineContext, Runnable>>()
     val count: Int get() = seen.size
+
+    /** Il collettore trattenuto aveva davvero qualcosa da fare. */
+    val wasLate: Boolean get() = waiting.isNotEmpty()
 
     override fun dispatch(context: CoroutineContext, block: Runnable) {
       val job = context[Job]
       if (job != null && job !in seen) seen += job
-      if (held && seen.getOrNull(target) === job) waiting += context to block else inner.dispatch(context, block)
+      val number = seen.indexOf(job)
+      if (number in held) waiting += Triple(number, context, block) else inner.dispatch(context, block)
     }
 
     fun hold() {
-      held = true
+      held += targets.toSet()
     }
 
-    fun release() {
-      held = false
-      waiting.forEach { (context, block) -> inner.dispatch(context, block) }
-      waiting.clear()
+    fun release(target: Int = targets.single()) {
+      held -= target
+      val ready = waiting.filter { it.first == target }
+      waiting -= ready.toSet()
+      ready.forEach { (_, context, block) -> inner.dispatch(context, block) }
     }
   }
 
   /** Esegue i passi solo quando glielo si dice: chi sceglie resta indietro rispetto al deposito. */
-  private class ByHand : CoroutineDispatcher() {
+  private class ByHand(clock: TestDispatcher) : Stepped(clock) {
     private val steps = ConcurrentLinkedQueue<Runnable>()
     override fun dispatch(context: CoroutineContext, block: Runnable) {
       steps += block
@@ -206,6 +226,7 @@ class CollectionsLayoutStoreRaceTest {
     new: suspend AppCollectionsLayoutStore.() -> Unit,
   ) {
     var target = 0
+    var lateOnes = 0
     do {
       val late = Late(StandardTestDispatcher(testScheduler), target)
       val work = CoroutineScope(SupervisorJob() + late)
@@ -215,7 +236,7 @@ class CollectionsLayoutStoreRaceTest {
       val seen = mutableListOf<T>()
       val watcher = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { layout.shown().collect { seen += it } }
       late.hold()
-      val hand = ByHand()
+      val hand = ByHand(StandardTestDispatcher(testScheduler))
       val caller = CoroutineScope(SupervisorJob() + hand)
       fun steps() = repeat(6) {
         hand.run()
@@ -229,6 +250,7 @@ class CollectionsLayoutStoreRaceTest {
       registry.full = false
       caller.launch { layout.new() }
       steps()
+      if (late.wasLate) lateOnes++
       late.release()
       steps()
       assertWithMessage("collettore $target in ritardo, visti $seen").that(layout.shown().value).isEqualTo(expected)
@@ -240,8 +262,8 @@ class CollectionsLayoutStoreRaceTest {
       testScheduler.runCurrent()
       target++
     } while (target < late.count)
-    // Il deposito ha almeno i due flussi, le loro sorgenti e la consegna: se no la prova non ha provato niente.
-    assertThat(target).isAtLeast(6)
+    // I due flussi, le loro sorgenti e la consegna: se nessuno era davvero in ritardo la prova non ha provato niente.
+    assertThat(lateOnes).isAtLeast(5)
   }
 
   @Test
@@ -257,5 +279,183 @@ class CollectionsLayoutStoreRaceTest {
   @Test
   fun unCollettoreInRitardoNonTieneNascostaLaSezioneRimostrata() = runTest {
     eachCollectorLate(setOf(setOf(trips), emptySet()), emptySet(), { hidden }, { setHidden(trips, true) }, { setHidden(trips, false) })
+  }
+
+  /**
+   * La consegna riesce subito, ma due collettori (ogni coppia, in ogni ordine) restano indietro e recuperano uno alla volta. La scelta [chosen] si vede gia' e
+   * non deve sparire mai, nemmeno mentre il deposito passa dalla memoria al registro, che all'inizio non la conosce.
+   */
+  private fun <T> TestScope.eachPairLate(chosen: T, shown: AppCollectionsLayoutStore.() -> StateFlow<T>, choose: suspend AppCollectionsLayoutStore.() -> Unit) {
+    var count: Int
+    var one = 0
+    do {
+      var two = 0
+      do {
+        val late = Late(StandardTestDispatcher(testScheduler), one, two)
+        val work = CoroutineScope(SupervisorJob() + late)
+        val stores = MutableStateFlow<PersonalStore?>(null)
+        val layout = AppCollectionsLayoutStore(stores, work)
+        testScheduler.runCurrent()
+        launch { layout.choose() }
+        testScheduler.runCurrent()
+        val seen = mutableListOf<T>()
+        val watcher = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { layout.shown().collect { seen += it } }
+        late.hold()
+        val registry = registry()
+        stores.value = registry
+        testScheduler.runCurrent()
+        late.release(one)
+        testScheduler.runCurrent()
+        late.release(two)
+        testScheduler.runCurrent()
+        assertWithMessage("collettori $one e $two in ritardo").that(seen.distinct()).containsExactly(chosen)
+        assertThat(registry.written).hasSize(1)
+        watcher.cancel()
+        work.cancel()
+        testScheduler.runCurrent()
+        count = late.count
+        two++
+      } while (two < count)
+      one++
+    } while (one < count)
+    assertThat(count).isAtLeast(10)
+  }
+
+  @Test
+  fun lOrdineSceltoNonSpariscePassandoAlRegistro() = runTest { eachPairLate(second, { order }, { setOrder(second) }) }
+
+  @Test
+  fun laSezioneNascostaNonRicomparePassandoAlRegistro() = runTest { eachPairLate(setOf(trips), { hidden }, { setHidden(trips, true) }) }
+
+  /**
+   * Il registro dice [before], l'utente sceglie altro ([mine]) e subito un altro dispositivo rimette [before]: con un collettore in ritardo il valore torna
+   * uguale all'ultimo che ha visto, e per lui non e' cambiato niente. Lo schermo deve finire comunque su cio' che dice il registro.
+   */
+  private suspend fun <T> TestScope.putBackElsewhere(
+    field: String,
+    before: PersonalValue,
+    expected: T,
+    shown: AppCollectionsLayoutStore.() -> StateFlow<T>,
+    mine: suspend AppCollectionsLayoutStore.() -> Unit,
+  ) {
+    val key = PersonalKey(PersonalKind.SETTING, PersonalFields.SETTINGS_SUBJECT, field)
+    var target = 0
+    var lateOnes = 0
+    do {
+      val registry = registry()
+      registry.set(key, before)
+      val late = Late(StandardTestDispatcher(testScheduler), target)
+      val work = CoroutineScope(SupervisorJob() + late)
+      val layout = AppCollectionsLayoutStore(MutableStateFlow<PersonalStore?>(registry), work)
+      testScheduler.runCurrent()
+      assertThat(layout.shown().value).isEqualTo(expected)
+      late.hold()
+      val user = backgroundScope.launch { layout.mine() }
+      testScheduler.runCurrent()
+      registry.set(key, before)
+      testScheduler.runCurrent()
+      if (late.wasLate) lateOnes++
+      late.release()
+      testScheduler.advanceTimeBy(60_000)
+      testScheduler.runCurrent()
+      assertWithMessage("collettore $target in ritardo").that(layout.shown().value).isEqualTo(expected)
+      assertThat(user.isCompleted).isTrue()
+      work.cancel()
+      testScheduler.runCurrent()
+      target++
+    } while (target < late.count)
+    assertThat(lateOnes).isAtLeast(5)
+  }
+
+  @Test
+  fun lOrdineRimessoSubitoDaUnAltroDispositivoSiVede() = runTest {
+    putBackElsewhere(PersonalFields.SETTING_COLLECTIONS_ORDER, text(first), first, { order }, { setOrder(second) })
+  }
+
+  @Test
+  fun laSezioneRimostrataSubitoDaUnAltroDispositivoSiVede() = runTest {
+    putBackElsewhere(PersonalFields.collectionsHidden(trips), PersonalValue.Flag(false), emptySet(), { hidden }, { setHidden(trips, true) })
+  }
+
+  // --- La scelta aspetta il suo turno, o il registro se ne va ------------------------------------------------------------------------------------
+
+  /** La consegna sta scrivendo la scelta vecchia, quella nuova aspetta il suo turno e la scheda si chiude: deve entrare lo stesso. */
+  @Test
+  fun laSceltaInFilaEntraAncheSeLaSchedaSiChiude() = runTest {
+    val registry = registry()
+    val gate = CompletableDeferred<Unit>()
+    registry.hold = gate
+    val stores = MutableStateFlow<PersonalStore?>(null)
+    val layout = AppCollectionsLayoutStore(stores, backgroundScope, retryMs = 50L)
+    launch { layout.setOrder(first) }
+    testScheduler.runCurrent()
+    stores.value = registry
+    testScheduler.runCurrent()
+    val user = launch { layout.setOrder(second) }
+    testScheduler.runCurrent()
+    user.cancel()
+    testScheduler.runCurrent()
+    gate.complete(Unit)
+    testScheduler.advanceTimeBy(10_000)
+    testScheduler.runCurrent()
+    assertThat(registry.written).containsExactly(text(first), text(second)).inOrder()
+    assertThat(layout.order.value).isEqualTo(second)
+  }
+
+  /** Il registro si sgancia mentre una scrittura e' in corso, l'utente sceglie ancora, il registro torna: vale l'ultima scelta. */
+  private fun TestScope.chosenWhileDetached(waiting: Boolean, third: List<String>) {
+    val registry = registry()
+    val gate = CompletableDeferred<Unit>()
+    val stores = MutableStateFlow<PersonalStore?>(if (waiting) null else registry)
+    val layout = AppCollectionsLayoutStore(stores, backgroundScope, retryMs = 50L)
+    testScheduler.runCurrent()
+    registry.hold = gate
+    // In volo c'e' la consegna di una scelta in attesa, oppure una scelta scritta direttamente.
+    launch { layout.setOrder(first) }
+    testScheduler.runCurrent()
+    stores.value = registry
+    testScheduler.runCurrent()
+    assertThat(registry.attempts).isEqualTo(1)
+    stores.value = null
+    testScheduler.runCurrent()
+    launch { layout.setOrder(third) }
+    testScheduler.runCurrent()
+    gate.complete(Unit)
+    testScheduler.advanceTimeBy(10_000)
+    assertThat(layout.order.value).isEqualTo(third)
+    stores.value = registry
+    testScheduler.advanceTimeBy(10_000)
+    testScheduler.runCurrent()
+    assertThat(registry.written.last()).isEqualTo(text(third))
+    assertThat(layout.order.value).isEqualTo(third)
+  }
+
+  @Test
+  fun laConsegnaFinitaDopoLoSganciamentoNonToglieLaSceltaNuova() = runTest { chosenWhileDetached(waiting = true, third = second) }
+
+  @Test
+  fun laScritturaFinitaDopoLoSganciamentoNonToglieLaSceltaNuova() = runTest { chosenWhileDetached(waiting = false, third = second) }
+
+  /** Disco pieno a lungo: la consegna smette di provare, ma la prima scelta che riesce a entrare porta con se' anche quelle rimaste indietro. */
+  @Test
+  fun dopoTroppiTentativiUnaSceltaNuovaFaRiprovareAncheLeVecchie() = runTest {
+    val registry = registry().apply { full = true }
+    val stores = MutableStateFlow<PersonalStore?>(null)
+    val layout = AppCollectionsLayoutStore(stores, backgroundScope, retryMs = 50L)
+    launch { layout.setOrder(first) }
+    testScheduler.runCurrent()
+    stores.value = registry
+    testScheduler.advanceTimeBy(60_000)
+    val tried = registry.attempts
+    testScheduler.advanceTimeBy(60_000)
+    assertThat(registry.attempts).isEqualTo(tried)
+    assertThat(layout.order.value).isEqualTo(first)
+    registry.full = false
+    launch { layout.setHidden(trips, true) }
+    testScheduler.advanceTimeBy(1_000)
+    testScheduler.runCurrent()
+    assertThat(registry.written).containsExactly(PersonalValue.Flag(true), text(first)).inOrder()
+    assertThat(layout.order.value).isEqualTo(first)
+    assertThat(layout.hidden.value).containsExactly(trips)
   }
 }

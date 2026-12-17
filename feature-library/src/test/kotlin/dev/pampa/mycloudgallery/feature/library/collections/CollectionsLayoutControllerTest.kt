@@ -528,4 +528,24 @@ class CollectionsLayoutControllerTest {
     assertThat(c.inputs.value.hidden).isEmpty()
     assertThat(c.inputs.value.saveFailed).isFalse()
   }
+
+  /**
+   * 17/12: la mia scelta entra, e prima che la scheda senta il deposito un altro dispositivo rimette il valore di prima. Per chi ascoltava da prima non e'
+   * cambiato niente: la scheda deve mostrare lo stesso cio' che il deposito dice alla fine.
+   */
+  @Test
+  fun ilValoreDiPrimaRimessoSubitoDaUnAltroDispositivoSiVede() = runTest {
+    val before = listOf("hidden", "nas", "people", "trips", "safe", "utility")
+    val store = MemoryCollectionsLayoutStore(order = before)
+    val c = controller(CollectionsSectionSamples.all(), store)
+    testScheduler.runCurrent()
+    c.reorder(listOf("people", "trips", "nas", "safe", "utility", "hidden"))
+    launch { store.setOrder(before) }
+    c.setShown("trips", false)
+    launch { store.setHidden("trips", false) }
+    testScheduler.advanceTimeBy(1_000)
+    testScheduler.runCurrent()
+    assertThat(c.inputs.value.saved).isEqualTo(before)
+    assertThat(c.inputs.value.hidden).isEmpty()
+  }
 }

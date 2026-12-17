@@ -457,3 +457,19 @@
   - **P2, Raccolte:** con il registro lento, la seconda di due scelte fatte di fila si perde se l'app si chiude mentre aspetta il suo turno. Vale per la visibilità (`CollectionsLayoutViewModel.kt:180`) e per l'ordine (`:201`). Probabilità molto bassa;
   - **P3, Raccolte:** con il registro sganciato si torna all'ordine locale, e una scelta uguale a quella vecchia in attesa può sparire. Oggi non succede: il registro si sgancia solo nell'azzeramento.
 - **Protezioni senza un test proprio:** il revisore ne ha trovate alcune. Aggiunti i test per le due che contano: la rilettura della configurazione sotto lucchetto e la rilettura dell'ordine delle Raccolte in fila dietro a una scelta nuova. Falliscono senza la protezione e passano con il codice vero (`mg-wcr10`); il codice dell'app non è cambiato dopo `mg-wcr-final-05`. Restano scoperti i confronti che contano solo con lo sgancio del registro e il secondo `assembled()` di `BackupGraph`, ridondante.
+
+### 2026-12-17 — I tasti si trasformano: la Libreria (richiesta di Alessio)
+
+- **Richiesta:** usare la trasformazione dei tasti dell'engine quando un tasto si aggiunge, si toglie o si mette in risalto, «al posto di fare roba semplice e brutta come un tasto che arriva dal niente». Scelta di Alessio: **prima la Libreria**; le altre pagine dopo che l'ha vista.
+- **Fatto:** «Torna ai più recenti» è un tasto a sé che nasce dalla capsula dei comandi e ci rientra; in selezione la stessa capsula diventa «Fine». Regola e casi senza il piano in `docs/grafica-progetto.md` §12.2; codice in `GalleryChromePlane.kt`.
+- **Prima revisione** (`225d71b1c`, agente nuovo Claude Opus 5.5 xhigh, terziario): **da correggere**, un difetto bloccante. Corretti:
+  - la capsula scivolava di lato da 60 a 145 dp a ogni cambio, perché il contenitore del vetro si spostava con la sua larghezza. Adesso è largo sempre uguale e fermo contro il bordo destro;
+  - con quella correzione il tasto svaniva sul posto entrando in selezione: ora ha il suo turno, 400 ms dopo la capsula (provato con due, tre e quattro icone);
+  - l'inchiostro poteva cambiare prima della pellicola per 848 ms: ora cambiano insieme all'arrivo, e nel mezzo il contrasto non scende sotto 3,36:1;
+  - le animazioni ridotte accese a pagina aperta ricreavano i comandi; col testo oltre 1,3x su un telefono il tasto staccato toglieva spazio alla data.
+- **Limiti noti (P3):**
+  - se la GPU rifiuta gli shader su Android 13 o successivi, il tasto compare staccato senza viaggio. Funziona; l'engine non dà ancora un segnale pubblico da osservare;
+  - se durante il movimento (circa un secondo) sotto i comandi arriva una foto di tono opposto, il contrasto resta fra 3,36:1 e 4,5:1 fino all'arrivo;
+  - a 360 dp con cinque tasti, quando c'è anche un'attività in corso, l'etichetta a sinistra è troppo stretta per leggersi (c'era già).
+- **Richieste all'engine, registrate per la R40:** **MG-28** (una pagina senza `FluidScreen` può dare le azioni di selezione alla barra delle schede) e **MG-29** (un contenitore che resta sul lato del tema, senza sonda né dissolvenza del contenuto).
+- **Da fare:** video e misura della fluidità sul Tab S9, poi la scelta di Alessio sulle altre pagine.

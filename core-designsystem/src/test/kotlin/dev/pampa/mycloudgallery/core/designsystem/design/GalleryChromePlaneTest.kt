@@ -13,15 +13,19 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -90,7 +94,14 @@ class GalleryChromePlaneTest {
 
   private val detached = mutableStateOf(false)
   private val extra = mutableStateOf(false)
+  private val another = mutableStateOf(false)
   private val selecting = mutableStateOf(false)
+  private val reduced = mutableStateOf(false)
+  private val ink = mutableStateOf<Color?>(null)
+
+  /** L'inchiostro che i comandi ricevono, e quante volte il loro contenuto e' nato. */
+  private var shownInk = Color.Unspecified
+  private var born = 0
 
   @Before
   fun start() {
@@ -106,27 +117,36 @@ class GalleryChromePlaneTest {
     FluidGlassContainerDiagnostics.resetForTesting()
   }
 
-  private fun show(glass: Boolean = true, reduced: Boolean = false, model: FluidGlassModel = FluidGlassModel.Liquid) {
+  private fun show(glass: Boolean = true, fontScale: Float = 1f, model: FluidGlassModel = FluidGlassModel.Liquid) {
     composeRule.setContent {
       MyCloudGalleryTheme(settings = EngineSettings()) {
         val source = rememberGlassBackdrop()
-        val policy = if (reduced) FluidMotionPolicy(durationScale = 0f) else FluidMotionPolicy.Default
-        CompositionLocalProvider(LocalFluidMotionPolicy provides policy, LocalFluidGlassModel provides model) {
+        val policy = if (reduced.value) FluidMotionPolicy(durationScale = 0f) else FluidMotionPolicy.Default
+        CompositionLocalProvider(
+          LocalFluidMotionPolicy provides policy,
+          LocalFluidGlassModel provides model,
+          LocalDensity provides Density(LocalDensity.current.density, fontScale),
+        ) {
           Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().glassBackdropSource(source).background(MaterialTheme.colorScheme.tertiary))
             val palette = GalleryChromeStyles.adaptivePalette()
+            val style = GalleryChromeStyles.adaptive(GalleryLegibility.adapt(palette.unknown, palette))
             GalleryChromeCommands(
-              style = GalleryChromeStyles.adaptive(GalleryLegibility.adapt(palette.unknown, palette)),
+              style = ink.value?.let { style.copy(ink = it) } ?: style,
               backdrop = if (glass) source else null,
               modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).testTag(Group),
-              detached = GalleryChromeDetachedCommand(detached.value) {
+              detached = GalleryChromeDetachedCommand(detached.value, selecting.value) {
                 GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = {}, modifier = Modifier.testTag(Detached))
               },
             ) {
+              remember { born++ }
+              val now = LocalGalleryChromeInk.current
+              SideEffect { shownInk = now!! }
               GalleryChromeSwap(state = selecting.value) { choosing ->
                 if (choosing) {
                   GalleryChromeTextButton(label = "Fine", onClick = {}, modifier = Modifier.testTag(Done))
                 } else {
+                  GalleryChromeSlot(visible = another.value) { GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Nuvola", onClick = {}) }
                   GalleryChromeSlot(visible = extra.value) { GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Attivita", onClick = {}) }
                   GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Seleziona", onClick = {}, modifier = Modifier.testTag(Select))
                   GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Vista", onClick = {}, modifier = Modifier.testTag(View))
@@ -138,6 +158,8 @@ class GalleryChromePlaneTest {
       }
     }
     composeRule.waitForIdle()
+    // Da qui il tempo passa solo con [advance]: aspettare «che sia tutto fermo» farebbe finire i viaggi e i turni che si vogliono guardare a meta'.
+    composeRule.mainClock.autoAdvance = false
     advance(SettleMillis)
   }
 
@@ -179,7 +201,7 @@ class GalleryChromePlaneTest {
     val alone = rest.single { it.id == Alone }.bounds
     val commands = rest.single { it.id == Commands }.bounds
     assertWithMessage("tondo: $alone").that(alone.width).isWithin(1f).of(alone.height)
-    assertWithMessage("a 8 dp dalla capsula: $alone, $commands").that(commands.left - alone.right).isWithin(1f).of(GalleryChromeDefaults.Gap.value * Density)
+    assertWithMessage("a 8 dp dalla capsula: $alone, $commands").that(commands.left - alone.right).isWithin(1f).of(GalleryChromeDefaults.Gap.value * Px)
     assertThat(bounds(View)).isEqualTo(view)
 
     change { detached.value = false }
@@ -206,25 +228,139 @@ class GalleryChromePlaneTest {
     assertWithMessage("nessun viaggio ripartito a meta'").that(retargets).isEqualTo(0)
   }
 
+  /**
+   * La regia della selezione: la capsula si stringe su «Fine» col tasto che le scorre accanto, e quando e' arrivata lui ci rientra; uscendo si riapre,
+   * e il tasto ne nasce. Nello stesso momento l'engine, che unisce solo i vetri vicini, lo farebbe svanire e ricomparire sul posto.
+   */
   @Test
-  fun entrandoInSelezioneIComandiDiventanoFineNelloStessoVetro() {
+  fun inSelezioneIlTastoRientraDopoLaCapsulaEUscendoNeRinasce() {
     detached.value = true
     show()
-    change {
-      selecting.value = true
-      detached.value = false
+    // Due, tre e quattro icone nella capsula: piu' ce ne sono, piu' strada fa fino a «Fine».
+    for (icons in 2..4) {
+      change {
+        extra.value = icons > 2
+        another.value = icons > 3
+      }
+      advance(SettleMillis)
+      val before = journeys
+      val turned = retargets
+      change { selecting.value = true }
+      assertWithMessage("la capsula parte subito: $journey").that(journey.single { it.toId == Commands }.fromId).isEqualTo(Commands)
+      assertWithMessage("il tasto le scorre accanto: $journey").that(journey.single { it.toId == Alone }.fromId).isEqualTo(Alone)
+      advance(TurnMillis)
+      assertWithMessage("$icons icone: $journey").that(journey.any { it.fromId == Alone && it.change == "MergeIntoNeighbour" && it.mergesIntoId == Commands }).isTrue()
+      advance(SettleMillis)
+      assertWithMessage("viaggi per entrare in selezione").that(journeys - before).isEqualTo(1)
+      assertWithMessage("ripartenze: solo il turno del tasto").that(retargets - turned).isEqualTo(1)
+      val piece = rest.single()
+      assertThat(piece.id).isEqualTo(Commands)
+      assertWithMessage("il vetro avvolge «Fine»").that(piece.bounds.width)
+        .isWithin(1f).of(bounds(Done).width + 2 * GalleryChromeDefaults.CapsulePadding.value * Px)
+      assertThat(composeRule.onAllNodes(hasTestTag(Select)).fetchSemanticsNodes()).isEmpty()
+
+      change { selecting.value = false }
+      assertWithMessage("prima si riapre la capsula: $journey").that(journey.map { it.toId }).containsExactly(Commands)
+      advance(TurnMillis)
+      assertWithMessage("$icons icone: $journey").that(journey.any { it.toId == Alone && it.change == "BornFromNeighbour" && it.bornFromId == Commands }).isTrue()
+      advance(SettleMillis)
+      assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
     }
-    assertWithMessage("$journey").that(journey.single { it.toId == Commands }.fromId).isEqualTo(Commands)
-    assertWithMessage("$journey").that(journey.any { it.fromId == Alone && it.mergesIntoId == Commands }).isTrue()
+  }
+
+  @Test
+  fun unaSelezioneAnnullataSubitoNonToglieIlTasto() {
+    detached.value = true
+    show()
+    change { selecting.value = true }
+    change { selecting.value = false }
     advance(SettleMillis)
-    assertWithMessage("viaggi per entrare in selezione").that(journeys).isEqualTo(1)
-    // Il tasto staccato se ne va nel fotogramma del cambio, la capsula prende la misura di «Fine» in quello dopo: una ripartenza sola, mai una per fotogramma.
-    assertWithMessage("ripartenze entrando in selezione").that(retargets).isAtMost(1)
-    val piece = rest.single()
-    assertThat(piece.id).isEqualTo(Commands)
-    assertWithMessage("il vetro avvolge «Fine»").that(piece.bounds.width)
-      .isWithin(1f).of(bounds(Done).width + 2 * GalleryChromeDefaults.CapsulePadding.value * Density)
-    assertThat(composeRule.onAllNodes(hasTestTag(Select)).fetchSemanticsNodes()).isEmpty()
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+    assertWithMessage("$journey").that(journey.none { it.change == "BornFromNeighbour" || it.change == "Materialize" }).isTrue()
+  }
+
+  /**
+   * L'engine muove i vetri nelle coordinate del contenitore. Se il suo bordo finale si spostasse quando i comandi cambiano larghezza, la capsula
+   * scivolerebbe via di quel tanto e poi tornerebbe, con le icone ferme (il difetto della prima versione: da 60 a 145 dp). Quindi a ogni cambio il
+   * bordo destro della capsula e' lo stesso **nel contenitore** (niente viaggio di lato) e **sullo schermo** (il contenitore non si e' mosso).
+   */
+  @Test
+  fun aOgniCambioIlBordoDellaCapsulaRestaFermo() {
+    show()
+    val glass = rest.single().bounds.right
+    val screen = bounds(Group).right
+    val changes = listOf<Pair<String, () -> Unit>>(
+      "nasce il tasto" to { detached.value = true },
+      "un'icona in piu'" to { extra.value = true },
+      "si entra in selezione" to { selecting.value = true },
+      "si esce dalla selezione" to { selecting.value = false },
+      "un'icona in meno" to { extra.value = false },
+      "rientra il tasto" to { detached.value = false },
+    )
+    for ((name, block) in changes) {
+      change(block)
+      advance(SettleMillis)
+      assertWithMessage("$name, nel contenitore").that(rest.single { it.id == Commands }.bounds.right).isWithin(0.5f).of(glass)
+      assertWithMessage("$name, sullo schermo").that(bounds(Group).right).isWithin(0.5f).of(screen)
+      // Per la riga che lo ospita il gruppo e' largo quanto i vetri: l'etichetta accanto tiene tutto il resto.
+      assertWithMessage("$name, la larghezza del gruppo").that(bounds(Group).width).isWithin(1f).of(glass - rest.minOf { it.bounds.left })
+    }
+    assertThat(journeys).isEqualTo(changes.size.toLong())
+  }
+
+  /** Il vetro in viaggio tiene la pellicola della partenza: un inchiostro nuovo aspetta con lei l'arrivo, e da fermo non aspetta niente. */
+  @Test
+  fun lInchiostroNuovoAspettaLArrivoDelVetro() {
+    ink.value = Color.Black
+    show()
+    change { ink.value = Color.White }
+    assertWithMessage("da fermo cambia subito").that(shownInk).isEqualTo(Color.White)
+
+    change { detached.value = true }
+    val arrivals = FluidGlassContainerDiagnostics.totalArrivals
+    change { ink.value = Color.Black }
+    var waited = 0L
+    while (FluidGlassContainerDiagnostics.totalArrivals == arrivals && waited < SettleMillis) {
+      assertWithMessage("in viaggio da $waited ms").that(shownInk).isEqualTo(Color.White)
+      advance(Frame)
+      waited += Frame
+    }
+    assertWithMessage("il vetro e' arrivato").that(FluidGlassContainerDiagnostics.totalArrivals).isGreaterThan(arrivals)
+    advance(SettleMillis)
+    assertWithMessage("dopo l'arrivo").that(shownInk).isEqualTo(Color.Black)
+  }
+
+  /** Le animazioni ridotte accese a pagina aperta tolgono il piano: i comandi sono gli stessi, e un pannello aperto da uno di loro resta aperto. */
+  @Test
+  fun seIlPianoSeNeVaIComandiNonRinascono() {
+    show()
+    change { reduced.value = true }
+    advance(SettleMillis)
+    assertWithMessage("il piano non c'e' piu'").that(FluidGlassContainerDiagnostics.liveContainers).isEqualTo(0)
+    change { reduced.value = false }
+    advance(SettleMillis)
+    assertWithMessage("il piano e' tornato").that(FluidGlassContainerDiagnostics.liveContainers).isEqualTo(1)
+    assertThat(born).isEqualTo(1)
+  }
+
+  /** Testo ingrandito su un telefono: i 12 dp del tasto staccato servono alla data, e il tasto entra nella capsula, che si allarga nello stesso vetro. */
+  @Test
+  fun colTestoGrandeSuUnTelefonoIlTastoEntraNellaCapsula() {
+    show(fontScale = 1.5f)
+    val alone = bounds(Group).width
+    change { detached.value = true }
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+    assertWithMessage("un viaggio solo: $journey").that(journeys).isEqualTo(1)
+    assertThat(bounds(Group).width - alone).isWithin(1f).of(bounds(Detached).width)
+    assertThat(bounds(Detached).right).isWithin(1f).of(bounds(Select).left)
+  }
+
+  @Test
+  fun ilTastoSiStaccaDoveCEPosto() {
+    assertThat(galleryChromeDetachedFits(fontScale = 1.3f, windowWidthDp = 360)).isTrue()
+    assertThat(galleryChromeDetachedFits(fontScale = 1.31f, windowWidthDp = 412)).isFalse()
+    assertThat(galleryChromeDetachedFits(fontScale = 2f, windowWidthDp = 480)).isTrue()
   }
 
   @Test
@@ -303,7 +439,8 @@ class GalleryChromePlaneTest {
 
   @Test
   fun conLeAnimazioniRidotteIlTastoRestaDentroLaCapsula() {
-    show(reduced = true)
+    reduced.value = true
+    show()
     assertInsideTheCapsule()
   }
 
@@ -315,10 +452,10 @@ class GalleryChromePlaneTest {
 
   @Test
   fun ilPianoChiedeTutteLeCondizioni() {
-    fun available(sdk: Int = 33, backdrop: Boolean = true, model: FluidGlassModel = FluidGlassModel.Liquid, solid: Boolean = false, reduced: Boolean = false) =
-      galleryChromePlaneAvailable(sdk = sdk, hasBackdrop = backdrop, model = model, solidSurfaces = solid, reducedMotion = reduced)
+    fun available(shaders: Boolean = true, backdrop: Boolean = true, model: FluidGlassModel = FluidGlassModel.Liquid, solid: Boolean = false, reduced: Boolean = false) =
+      galleryChromePlaneAvailable(shaders = shaders, hasBackdrop = backdrop, model = model, solidSurfaces = solid, reducedMotion = reduced)
     assertThat(available()).isTrue()
-    assertThat(available(sdk = 32)).isFalse()
+    assertThat(available(shaders = false)).isFalse()
     assertThat(available(backdrop = false)).isFalse()
     assertThat(available(model = FluidGlassModel.Classic)).isFalse()
     assertThat(available(solid = true)).isFalse()
@@ -336,7 +473,7 @@ class GalleryChromePlaneTest {
     const val Commands = "comandi"
     const val Alone = "staccato"
 
-    const val Density = 2f
+    const val Px = 2f
     const val Frame = 16L
     const val StartMillis = 128L
     const val SettleMillis = 1_200L

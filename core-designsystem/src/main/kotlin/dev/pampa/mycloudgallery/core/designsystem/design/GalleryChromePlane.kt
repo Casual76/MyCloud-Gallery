@@ -1,6 +1,5 @@
 package dev.pampa.mycloudgallery.core.designsystem.design
 
-import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -12,11 +11,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentWithReceiverOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.constrainWidth
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassAppearance
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassContainer
@@ -34,19 +48,28 @@ import dev.antigravity.fluidengine.ui.fluid.fluidGlassId
 import dev.antigravity.fluidengine.ui.fluid.fluidGlassPanel
 import dev.antigravity.fluidengine.ui.fluid.fluidGlassTouchShield
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
+import dev.antigravity.fluidengine.ui.glass.backdrop.isRuntimeShaderSupported
 import dev.pampa.mycloudgallery.core.designsystem.a11y.LocalGalleryAccessibility
+import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
+import kotlinx.coroutines.delay
 
 // I COMANDI SUL PIANO DI VETRO DELL'ENGINE (richiesta di Alessio del 17/12/2026: un tasto nuovo nasce da quello accanto, mai dal niente).
 // La capsula dei comandi e il tasto che le sta accanto sono due pezzi dello stesso `FluidGlassContainer`: quando il tasto arriva esce dalla
 // capsula col collo di vetro, quando se ne va ci rientra, e la capsula che guadagna o perde un'icona si allarga e si stringe nello stesso vetro.
 // Le buone pratiche vengono prima dell'effetto: i comandi che servono sempre restano uniti in una capsula, si stacca solo quello che va e viene.
 
-/** Il tasto che va e viene accanto alla capsula dei comandi: nasce da lei ([visible] diventa vero) e vi confluisce. */
+/**
+ * Il tasto che va e viene accanto alla capsula dei comandi: nasce da lei ([visible] diventa vero) e vi confluisce. Con [selecting] vero la pagina e'
+ * in selezione: la capsula e' diventata «Fine» e il tasto non c'e'.
+ */
 @Immutable
 class GalleryChromeDetachedCommand(
   val visible: Boolean,
+  val selecting: Boolean = false,
   val content: @Composable () -> Unit,
-)
+) {
+  internal val shown: Boolean get() = visible && !selecting
+}
 
 /**
  * Vero dentro una capsula il cui vetro lo muove il piano dell'engine: li' una misura che cambia a ogni fotogramma farebbe ripartire il viaggio a
@@ -62,7 +85,7 @@ internal val LocalGalleryChromeOnPlane = staticCompositionLocalOf { false }
 @ReadOnlyComposable
 internal fun galleryChromePlaneAvailable(backdrop: GlassBackdropState?): Boolean =
   galleryChromePlaneAvailable(
-    sdk = Build.VERSION.SDK_INT,
+    shaders = isRuntimeShaderSupported(),
     hasBackdrop = backdrop != null,
     model = LocalFluidGlassModel.current,
     solidSurfaces = LocalGalleryAccessibility.current.solidSurfaces,
@@ -71,12 +94,19 @@ internal fun galleryChromePlaneAvailable(backdrop: GlassBackdropState?): Boolean
 
 /** [galleryChromePlaneAvailable] fuori dalla composizione. Pura. */
 internal fun galleryChromePlaneAvailable(
-  sdk: Int,
+  shaders: Boolean,
   hasBackdrop: Boolean,
   model: FluidGlassModel,
   solidSurfaces: Boolean,
   reducedMotion: Boolean,
-): Boolean = sdk >= Build.VERSION_CODES.TIRAMISU && hasBackdrop && model == FluidGlassModel.Liquid && !solidSurfaces && !reducedMotion
+): Boolean = shaders && hasBackdrop && model == FluidGlassModel.Liquid && !solidSurfaces && !reducedMotion
+
+/**
+ * Se c'e' posto per il tasto staccato: fuori dalla capsula occupa 12 dp in piu' (il varco e i suoi margini), e li toglie all'etichetta. Su un telefono
+ * stretto con il testo oltre [RoomyFontScale] sarebbero proprio quelli che fanno stare la data: li' il tasto resta in testa alla capsula. Pura.
+ */
+internal fun galleryChromeDetachedFits(fontScale: Float, windowWidthDp: Int): Boolean =
+  fontScale <= RoomyFontScale || windowWidthDp >= RoomyWidthDp
 
 /**
  * I comandi di una riga di chrome: la capsula con [commands] e, a sinistra, il tasto [detached] che va e viene. Lo stile e' uno solo per i due pezzi
@@ -92,29 +122,132 @@ fun GalleryChromeCommands(
   modifier: Modifier = Modifier,
   commands: @Composable RowScope.() -> Unit,
 ) {
+  // Gli stessi comandi nei due rami: se il piano va via a caldo (le animazioni ridotte accese dai comandi rapidi) non rinascono, e un pannello aperto
+  // da uno di loro resta aperto.
+  val latest = rememberUpdatedState(commands)
+  val kept = remember { movableContentWithReceiverOf<RowScope> { latest.value(this) } }
   if (backdrop == null || !galleryChromePlaneAvailable(backdrop)) {
     GalleryChromeCapsule(style = style, backdrop = backdrop, modifier = modifier) {
-      GalleryChromeSlot(visible = detached.visible) { detached.content() }
-      commands()
+      GalleryChromeSlot(visible = detached.shown) { detached.content() }
+      kept()
     }
     return
   }
   val namespace = rememberFluidGlassNamespace()
   val side = chromeThemeSide()
-  // Lo scudo: mentre il vetro viaggia il contenuto e' gia' al posto d'arrivo, e un tocco sul vetro che si vede ancora non deve aprire la foto sotto.
-  FluidGlassContainer(modifier = modifier.fluidGlassTouchShield()) {
-    side.Provide(style) {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(GalleryChromeDefaults.Gap),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (detached.visible) {
-          ChromePiece(DetachedPiece, namespace, style, backdrop) { detached.content() }
+  val plane = remember { ChromePlane() }
+  val shown = plane.steady(style)
+  val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp)
+  val shownApart = detached.shownInTurn()
+  ChromePlaneBox(plane, modifier) {
+    // Lo scudo: mentre il vetro viaggia il contenuto e' gia' al posto d'arrivo, e un tocco sul vetro che si vede ancora non deve aprire la foto sotto.
+    // Vale sulle sagome di vetro e basta: il resto del contenitore, che passa sopra l'etichetta, lascia passare i tocchi.
+    FluidGlassContainer(modifier = Modifier.fluidGlassTouchShield()) {
+      side.Provide(shown) {
+        Row(
+          modifier = Modifier.againstTheEnd(plane),
+          horizontalArrangement = Arrangement.spacedBy(GalleryChromeDefaults.Gap),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (apart && shownApart) {
+            ChromePiece(DetachedPiece, namespace, shown, backdrop) { detached.content() }
+          }
+          ChromePiece(CommandsPiece, namespace, shown, backdrop) {
+            if (!apart) GalleryChromeSlot(visible = detached.shown) { detached.content() }
+            kept()
+          }
         }
-        ChromePiece(CommandsPiece, namespace, style, backdrop, content = commands)
       }
     }
   }
+}
+
+/**
+ * Se il tasto staccato si vede, **un passo dopo** la capsula quando e' la selezione a cambiarla. L'engine fa nascere e rientrare un vetro solo da un
+ * vicino a 16 dp: nello stesso momento in cui la capsula si stringe su «Fine» il tasto resterebbe lontano e svanirebbe sul posto. Cosi' invece entrando
+ * in selezione le scorre accanto e rientra quando lei e' arrivata; uscendo la capsula si riapre, e il tasto ne nasce.
+ */
+@Composable
+private fun GalleryChromeDetachedCommand.shownInTurn(): Boolean {
+  var settled by remember { mutableStateOf(selecting) }
+  val scale = LocalFluidMotionPolicy.current.durationScale
+  LaunchedEffect(selecting, scale) {
+    if (settled != selecting) {
+      delay((TurnMillis * scale).toLong())
+      settled = selecting
+    }
+  }
+  return visible && !settled
+}
+
+/** Cio' che il layout dei comandi sa e la composizione no: quanto sono larghi adesso, e quante volte sono cambiati (ogni cambio e' un viaggio). */
+@Stable
+private class ChromePlane {
+  var width by mutableIntStateOf(0)
+    private set
+  private var trips by mutableIntStateOf(0)
+  private var arrived by mutableIntStateOf(0)
+
+  /** La larghezza di [width] senza osservarla: la scrive la misura, che non deve dipendere da se stessa. */
+  private var last = 0
+  private var count = 0
+  private var resting: GalleryChromeStyle? = null
+
+  fun measured(width: Int) {
+    if (width == last) return
+    if (last != 0) trips = ++count
+    last = width
+    this.width = width
+  }
+
+  /**
+   * Lo stile da mostrare: [style], ma **mentre il vetro viaggia quello con cui e' partito**. L'engine tiene la pellicola della partenza fino all'arrivo;
+   * un inchiostro nuovo sopra la pellicola vecchia potrebbe essere scuro su scuro. Cosi' i due restano la coppia scelta insieme, e cambiano insieme
+   * all'arrivo. Nel mezzo una coppia tiene almeno 3:1 su qualunque foto (il minimo della pellicola), la soglia delle icone.
+   */
+  @Composable
+  fun steady(style: GalleryChromeStyle): GalleryChromeStyle {
+    val trip = trips
+    val travelling = trip != arrived
+    // Le animazioni rallentate dal sistema rallentano anche il viaggio dell'engine.
+    val scale = LocalFluidMotionPolicy.current.durationScale
+    LaunchedEffect(trip, scale) {
+      if (trip != arrived) {
+        delay((JourneyMillis * scale).toLong())
+        arrived = trip
+      }
+    }
+    SideEffect { if (!travelling) resting = style }
+    if (!travelling) return style
+    return remember(trip) {
+      val start = resting ?: style
+      Snapshot.withoutReadObservation { start.copy(tint = start.shownTint(), filmAlpha = null) }
+    }
+  }
+}
+
+/**
+ * Il posto del contenitore: **largo sempre uguale e fermo contro il bordo finale**, mentre per la riga che lo ospita e' largo quanto i comandi. L'engine
+ * muove i vetri nelle coordinate del contenitore: se l'origine si spostasse quando un tasto entra o esce (un contenitore stretto sui comandi, allineato
+ * a destra), lui animerebbe uno spostamento che sullo schermo non c'e', e la capsula scivolerebbe via di 60 dp e piu' a ogni cambio.
+ */
+@Composable
+private fun ChromePlaneBox(plane: ChromePlane, modifier: Modifier, content: @Composable () -> Unit) {
+  Layout(content = content, modifier = modifier) { measurables, constraints ->
+    val bounded = constraints.hasBoundedWidth
+    val container = measurables.single().measure(constraints.copy(minWidth = if (bounded) constraints.maxWidth else 0, minHeight = 0))
+    // Letta dopo la misura dei comandi, che l'ha appena scritta.
+    val width = if (bounded) plane.width else container.width
+    layout(constraints.constrainWidth(width), container.height) { container.placeRelative(width - container.width, 0) }
+  }
+}
+
+/** I comandi contro il bordo finale del contenitore, e la loro larghezza a chi lo posa ([ChromePlaneBox]). */
+private fun Modifier.againstTheEnd(plane: ChromePlane): Modifier = layout { measurable, constraints ->
+  val row = measurable.measure(constraints.copy(minWidth = 0))
+  plane.measured(row.width)
+  val room = if (constraints.hasBoundedWidth) constraints.maxWidth else row.width
+  layout(room, row.height) { row.placeRelative(room - row.width, 0) }
 }
 
 /**
@@ -172,6 +305,19 @@ private fun ChromePiece(
     content = content,
   )
 }
+
+/** Quanto dura un viaggio del vetro fino all'arrivo vero, coda compresa (a vista ~540 ms): fin li' l'engine non cambia pellicola. */
+internal const val JourneyMillis = 1_000L
+
+/**
+ * Il turno del tasto staccato: dopo quanto la capsula che cambia per la selezione e' a meno di 8 dp dall'arrivo, la distanza a cui l'engine unisce i
+ * due vetri. Misurato fotogramma per fotogramma: 300 ms bastano con due icone, 360 con tre; quattro, il massimo della Libreria, stanno nei 400.
+ */
+internal const val TurnMillis = 400L
+
+/** Fin dove il testo lascia posto al tasto staccato anche a 360 dp: la data ha forme corte che entrano (`LibraryChromeDateFitTest`). */
+private const val RoomyFontScale = 1.3f
+private const val RoomyWidthDp = 480
 
 private const val CommandsPiece = "comandi"
 private const val DetachedPiece = "staccato"

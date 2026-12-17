@@ -125,11 +125,19 @@ class LibraryCommandsMorphTest {
 
     composeRule.runOnIdle { state.grid.startSelecting() }
     Snapshot.sendApplyNotifications()
-    advance(StartMillis)
+    // La capsula si stringe su «Fine» col tasto accanto, che ci rientra quando e' arrivata.
+    advance(TurnMillis)
     assertWithMessage("$journey").that(journey.any { it.change == "MergeIntoNeighbour" && it.mergesIntoId == "comandi" }).isTrue()
     advance(SettleMillis)
     assertThat(tagged("oggi")).isEmpty()
     assertThat(tagged("fine")).hasSize(1)
+
+    composeRule.runOnIdle { state.grid.stopSelecting() }
+    Snapshot.sendApplyNotifications()
+    advance(TurnMillis)
+    assertWithMessage("$journey").that(journey.any { it.change == "BornFromNeighbour" && it.bornFromId == "comandi" }).isTrue()
+    advance(SettleMillis)
+    assertThat(tagged("oggi")).hasSize(1)
   }
 
   @Test
@@ -168,6 +176,9 @@ class LibraryCommandsMorphTest {
     const val Frame = 16L
     const val StartMillis = 160L
     const val SettleMillis = 1_500L
+
+    /** Oltre il turno del tasto staccato (400 ms, `GalleryChromePlane.kt`), prima che il suo viaggio finisca. */
+    const val TurnMillis = 560L
     const val JumpMillis = 3_000L
   }
 }

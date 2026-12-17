@@ -446,8 +446,13 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
   dell'engine (`GalleryChromeCommands`, `FluidGlassContainer`). Nella capsula restano uniti i comandi di sempre: l'attività in
   corso, la nuvola, «Seleziona», i tre puntini. Se ne stacca solo **«Torna ai più recenti»**, l'unico che va e viene: un tondo a 8 dp
   che esce dalla capsula col collo di vetro e ci rientra tornando in fondo o entrando in selezione. In selezione la stessa
-  capsula diventa «Fine». Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo. Senza il
+  capsula diventa «Fine» e il tasto ha il **suo turno**, 400 ms dopo: le scorre accanto e rientra quando lei è arrivata; uscendo lei
+  si riapre e il tasto ne nasce. L'engine unisce solo vetri a 16 dp: nello stesso istante svanirebbe sul posto. Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo. Senza il
   piano (Android 12 e prima, vetro di prima, superfici piene, animazioni ridotte) il tasto torna in testa alla capsula, com'era.
+  Anche col testo oltre 1,3x in una finestra sotto i 480 dp resta nella capsula: staccato occupa 12 dp in più, e lì servono alla
+  data. Il contenitore del piano è **largo sempre uguale e fermo contro il bordo destro**: l'engine muove i vetri nelle sue
+  coordinate, e un contenitore stretto sui comandi farebbe scivolare la capsula a ogni cambio. Mentre il vetro viaggia i comandi
+  tengono la coppia pellicola e inchiostro della partenza (almeno 3:1); la coppia nuova arriva con lui.
   Regola per i tasti nuovi: si stacca solo chi va e viene; chi serve sempre resta nella capsula. Per ora solo nella Libreria: le
   altre pagine hanno la capsula di sempre finché Alessio non l'ha vista.
 - **Etichetta e capsula sono gemelle**: due capsule della stessa altezza (52 dp, o le due righe del testo grande), il

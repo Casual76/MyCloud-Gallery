@@ -88,12 +88,10 @@ class CollectionsLayoutController(
   // TalkBack di fila) partono ognuna da quella precedente. Il deposito la riallinea a ogni suo cambiamento (un altro dispositivo).
   private val savedOrder = MutableStateFlow(store.order.value)
   private val hiddenCodes = MutableStateFlow(store.hidden.value)
-  // M6 (revisione Wave B): l'ultimo stato davvero confermato dal deposito e un lock per serializzare le scritture:
-  // due salvataggi sovrapposti entrambi falliti (A -> B -> C) tornano ad A, mai al B mai confermato.
+  // M6 (revisione Wave B): un lock per serializzare le scritture, e finita l'ultima la scheda rilegge il deposito: due salvataggi sovrapposti entrambi
+  // falliti (A -> B -> C) tornano ad A, mai al B mai confermato.
   private val orderMutex = Mutex()
   private val hiddenMutex = Mutex()
-  private var committedOrder: List<String> = store.order.value
-  private var committedHidden: Set<String> = store.hidden.value
   private var orderSeq: Long = 0L
   private var hiddenSeq: Long = 0L
   // L'ultima scelta chiesta che ha anche finito (salvata o rifiutata): uguale a `…Seq` quando non c'e' niente in volo.
@@ -103,19 +101,13 @@ class CollectionsLayoutController(
   private var hiddenRefused: Boolean = false
 
   // Review di Wave C (16/12): con delle scelte ancora in volo il deposito conferma la prima, che non sa della seconda. Mostrarla faceva riapparire per
-  // un attimo la seconda sezione nascosta (e rimbalzare l'ordine): si prende nota, e la scheda si riallinea quando l'ultima scelta ha finito.
+  // un attimo la seconda sezione nascosta (e rimbalzare l'ordine): la scheda si riallinea quando l'ultima scelta ha finito.
   init {
     scope.launch {
-      store.order.collect {
-        committedOrder = it
-        if (orderDone == orderSeq) savedOrder.value = it
-      }
+      store.order.collect { if (orderDone == orderSeq) savedOrder.value = it }
     }
     scope.launch {
-      store.hidden.collect {
-        committedHidden = it
-        if (hiddenDone == hiddenSeq) hiddenCodes.value = it
-      }
+      store.hidden.collect { if (hiddenDone == hiddenSeq) hiddenCodes.value = it }
     }
   }
 
@@ -186,10 +178,10 @@ class CollectionsLayoutController(
     scope.launch {
       orderMutex.withLock {
         val stored = attempt { store.setOrder(toSave) }
-        if (stored) committedOrder = toSave
         if (seq == orderSeq) {
+          // Cio' che il deposito dice adesso, non `toSave`: nel frattempo puo' essere arrivato l'ordine di un altro dispositivo.
           orderDone = seq
-          savedOrder.value = committedOrder
+          savedOrder.value = store.order.value
           outcome.update { if (stored) it.saved() else it.refused() }
         }
       }
@@ -207,18 +199,12 @@ class CollectionsLayoutController(
     hiddenCodes.value = next
     scope.launch {
       hiddenMutex.withLock {
-        if (attempt { store.setHidden(code, hidden) }) {
-          // M6 (sign-off Wave B, round 3): si conferma solo il codice salvato davvero. `next` puo' contenere una modifica ottimistica di
-          // un'altra sezione ancora in volo o gia' fallita, che il deposito non ha mai scritto.
-          committedHidden = if (hidden) committedHidden + code else committedHidden - code
-        } else {
-          hiddenRefused = true
-        }
+        if (!attempt { store.setHidden(code, hidden) }) hiddenRefused = true
         if (seq == hiddenSeq) {
-          // L'ultima modifica chiesta: quelle prima sono gia' finite (il lock le mette in fila). La scheda mostra cio' che e' salvato davvero,
-          // e un rifiuto di una qualunque di loro si dice una volta.
+          // L'ultima modifica chiesta: quelle prima sono gia' finite (il lock le mette in fila). La scheda mostra cio' che e' salvato davvero (non `next`,
+          // che puo' contenere una modifica fallita di un'altra sezione), e un rifiuto di una qualunque di loro si dice una volta.
           hiddenDone = seq
-          hiddenCodes.value = committedHidden
+          hiddenCodes.value = store.hidden.value
           val refused = hiddenRefused
           hiddenRefused = false
           outcome.update { if (refused) it.refused() else it.saved() }

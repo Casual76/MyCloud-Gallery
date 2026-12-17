@@ -416,8 +416,9 @@ class CollectionsLayoutControllerTest {
           gateTrips.await()
           throw java.io.IOException("disco pieno")
         }
-        // Il deposito sincronizzato scrive; il suo flusso arriva a un giro successivo della sincronizzazione (qui mai).
+        // Come vuole il contratto del deposito: torna quando il suo flusso dice la scelta (solo questa, non quella fallita).
         written += code to hidden
+        hiddenFlow.value = if (hidden) hiddenFlow.value + code else hiddenFlow.value - code
       }
     }
     val c = CollectionsLayoutController(
@@ -495,5 +496,36 @@ class CollectionsLayoutControllerTest {
     store.setOrder(first)
     testScheduler.runCurrent()
     assertThat(c.inputs.value.saved).isEqualTo(first)
+  }
+
+  /** Ricontrollo del 17/12: il deposito dice la mia scelta, poi quella piu' recente di un altro dispositivo, e solo dopo torna. Vale l'ultima. */
+  @Test
+  fun laSceltaDiUnAltroDispositivoArrivataMentreSiSalvaSiVede() = runTest {
+    val real = MemoryCollectionsLayoutStore()
+    val remote = listOf("hidden", "nas", "people", "trips", "safe", "utility")
+    val store = object : CollectionsLayoutStore by real {
+      override suspend fun setOrder(codes: List<String>) {
+        real.setOrder(codes)
+        delay(1)
+        real.setOrder(remote)
+        delay(1)
+      }
+
+      override suspend fun setHidden(code: String, hidden: Boolean) {
+        real.setHidden(code, hidden)
+        delay(1)
+        real.setHidden(code, !hidden)
+        delay(1)
+      }
+    }
+    val c = controller(CollectionsSectionSamples.all(), store)
+    testScheduler.runCurrent()
+    c.reorder(listOf("people", "trips", "nas", "safe", "utility", "hidden"))
+    c.setShown("trips", false)
+    testScheduler.advanceTimeBy(1_000)
+    testScheduler.runCurrent()
+    assertThat(c.inputs.value.saved).isEqualTo(remote)
+    assertThat(c.inputs.value.hidden).isEmpty()
+    assertThat(c.inputs.value.saveFailed).isFalse()
   }
 }

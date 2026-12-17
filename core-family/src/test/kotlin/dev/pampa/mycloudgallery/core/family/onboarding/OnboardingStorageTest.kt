@@ -17,6 +17,7 @@ import dev.pampa.mycloudgallery.core.network.contract.NasAddress
 import dev.pampa.mycloudgallery.core.rules.Preset
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -25,11 +26,13 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -196,6 +199,48 @@ class OnboardingStorageTest {
     next() // La prima scrittura e' stata consegnata: l'osservatore e' gia' al valore dopo, che resta fermo qui.
 
     assertThat(store.ready()).isEqualTo(full())
+  }
+
+  /** [delegate] con una rilettura dell'osservatore (ogni raccolta dopo la prima) che si ferma con il valore gia' in mano, finche' il test non la lascia andare. */
+  private class HeldRereadDataStore(private val delegate: DataStore<Preferences>) : DataStore<Preferences> by delegate {
+    /** Le raccolte cominciate: l'osservatore, poi una per ogni rilettura. */
+    val readers = AtomicInteger()
+    @Volatile var hold: CompletableDeferred<Unit>? = null
+    val holding = CompletableDeferred<Unit>()
+    override val data: Flow<Preferences> = flow {
+      val observer = readers.getAndIncrement() == 0
+      delegate.data.collect { prefs ->
+        if (!observer) hold?.let { gate ->
+          hold = null
+          holding.complete(Unit)
+          gate.await()
+        }
+        emit(prefs)
+      }
+    }
+  }
+
+  /** L'osservatore ha riletto il file e un `update` arriva prima che lo scriva nello stato: i due non si mescolano, e lo stato non torna indietro. */
+  @Test
+  fun laRiletturaElAggiornamentoNonSiMescolano() = runBlocking {
+    val held = HeldRereadDataStore(dataStore())
+    val store = DataStoreOnboardingStateStore(held, scope)
+    store.ready()
+    val gate = CompletableDeferred<Unit>()
+    held.hold = gate
+    store.update { it.copy(finishedAt = 1L) }
+    withTimeout(10_000) { held.holding.await() } // L'osservatore ha letto "1" e non l'ha ancora scritto.
+    val second = async(Dispatchers.Default) { store.update { it.copy(finishedAt = 2L) } }
+    delay(300) // Senza il lucchetto l'aggiornamento qui ha gia' finito, e la rilettura lo ricopre.
+    val seen = CopyOnWriteArrayList<Long>()
+    val watcher = scope.launch(Dispatchers.Unconfined) { store.state.collect { state -> (state as? StoreState.Ready)?.snapshot?.finishedAt?.let { seen += it } } }
+    gate.complete(Unit)
+    withTimeout(10_000) { second.await() }
+    // Osservatore, rilettura iniziale, quella trattenuta, e quella di "2": quando questa comincia la trattenuta ha gia' scritto.
+    withTimeout(10_000) { while (held.readers.get() < 4) delay(5) }
+    withTimeout(10_000) { store.state.first { (it as? StoreState.Ready)?.snapshot?.finishedAt == 2L } }
+    watcher.cancel()
+    assertThat(seen).isInOrder()
   }
 
   @Test

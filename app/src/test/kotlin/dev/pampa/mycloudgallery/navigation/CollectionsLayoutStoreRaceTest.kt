@@ -141,6 +141,34 @@ class CollectionsLayoutStoreRaceTest {
     assertThat(layout.hidden.value).isEmpty()
   }
 
+  // --- La consegna che riprova aspetta il suo turno dietro a una scelta nuova: quella vecchia si rilegge, e non c'e' piu' ----------------------
+
+  /** Solo l'ordine: la consegna comincia da li' e aspetta li' il suo turno. Per la visibilita' c'e' `laConsegnaNonRicopreUnaSceltaPiuNuova` di [CollectionsWiringTest]. */
+  @Test
+  fun laConsegnaInFilaNonRicopreLOrdineNuovo() = runTest {
+    val registry = registry().apply { full = true }
+    val stores = MutableStateFlow<PersonalStore?>(null)
+    val layout = AppCollectionsLayoutStore(stores, backgroundScope, retryMs = 50L)
+    launch { layout.setOrder(first) }
+    testScheduler.runCurrent()
+    stores.value = registry
+    testScheduler.runCurrent()
+    assertThat(registry.attempts).isEqualTo(1)
+    registry.full = false
+    val gate = CompletableDeferred<Unit>()
+    registry.hold = gate
+    launch { layout.setOrder(second) }
+    testScheduler.runCurrent()
+    assertThat(registry.attempts).isEqualTo(2)
+    testScheduler.advanceTimeBy(60) // La consegna riprova adesso, e la scelta nuova e' ancora dentro la scrittura.
+    testScheduler.runCurrent()
+    gate.complete(Unit)
+    testScheduler.advanceTimeBy(10_000)
+    testScheduler.runCurrent()
+    assertThat(registry.written).containsExactly(text(second))
+    assertThat(layout.order.value).isEqualTo(second)
+  }
+
   // --- Il contratto di `CollectionsLayoutStore`: chi sceglie torna quando il flusso lo dice ----------------------------------------------------
 
   @Test

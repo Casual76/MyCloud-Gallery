@@ -11,7 +11,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.input.pointer.pointerInput
@@ -569,6 +571,19 @@ private const val LabelFadeInMillis = 180
 private const val LabelFadeOutMillis = 120
 
 /**
+ * Le dissolvenze dentro la capsula quando il vetro lo muove il piano dell'engine: **prima se ne va il vecchio, poi arriva il nuovo**. Le misure
+ * scattano e il vetro le raggiunge dopo: uscendo dalla selezione scopre il posto dell'icona piu' a sinistra fra 225 ms (due icone) e 335 ms
+ * (quattro), e un'icona gia' piena li' si vedeva tagliata dal suo bordo (video del Tab S9, 17/12/2026). Cosi' in mezzo non si sovrappongono neanche
+ * «Fine» e i tre puntini.
+ */
+private fun planeFadeOut(): FiniteAnimationSpec<Float> = FluidMotion.fadeOut(PlaneFadeOutMillis)
+private fun planeFadeIn(): FiniteAnimationSpec<Float> = tween(PlaneFadeInMillis, delayMillis = PlaneFadeInDelayMillis, easing = FluidMotion.EaseIn)
+
+private const val PlaneFadeOutMillis = 90
+private const val PlaneFadeInDelayMillis = 160
+private const val PlaneFadeInMillis = 180
+
+/**
  * Un tasto (o un gruppo) della capsula dei comandi che **compare e scompare allargando e stringendo la capsula** (B1 della beta: la
  * nuvola): si apre dal suo bordo con la molla di `FluidMotion` e sfuma, e il vetro della capsula, che lo avvolge, si muove con lui. Con le
  * animazioni ridotte compare e scompare di colpo.
@@ -585,12 +600,12 @@ fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, 
     modifier = modifier,
     enter = when {
       reduced -> EnterTransition.None
-      onPlane -> expandHorizontally(snap(), Alignment.End, clip = false) + fadeIn(FluidMotion.fadeIn())
+      onPlane -> expandHorizontally(snap(), Alignment.End, clip = false) + fadeIn(planeFadeIn())
       else -> expandHorizontally(FluidMotion.intSize(), Alignment.End) + fadeIn(FluidMotion.fadeIn())
     },
     exit = when {
       reduced -> ExitTransition.None
-      onPlane -> shrinkHorizontally(snap(), Alignment.End, clip = false) + fadeOut(FluidMotion.fadeOut())
+      onPlane -> shrinkHorizontally(snap(), Alignment.End, clip = false) + fadeOut(planeFadeOut())
       else -> shrinkHorizontally(FluidMotion.intSize(), Alignment.End) + fadeOut(FluidMotion.fadeOut())
     },
     label = "tasto della capsula",
@@ -616,7 +631,7 @@ fun <S> GalleryChromeSwap(state: S, modifier: Modifier = Modifier, content: @Com
       if (reduced) {
         (EnterTransition.None togetherWith ExitTransition.None).using(null)
       } else {
-        (fadeIn(FluidMotion.fadeIn()) togetherWith fadeOut(FluidMotion.fadeOut()))
+        (fadeIn(if (onPlane) planeFadeIn() else FluidMotion.fadeIn()) togetherWith fadeOut(if (onPlane) planeFadeOut() else FluidMotion.fadeOut()))
           .using(SizeTransform(clip = false) { _, _ -> if (onPlane) snap() else FluidMotion.intSize() })
       }
     },

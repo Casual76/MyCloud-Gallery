@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentWithReceiverOf
@@ -146,7 +147,7 @@ fun GalleryChromeCommands(
   val side = chromeThemeSide()
   val plane = remember { ChromePlane() }
   val shown = plane.steady(style)
-  val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp, detached.crowded)
+  val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp, detached.crowdedBeforeSelecting())
   val shownApart = detached.shownInTurn()
   ChromePlaneBox(plane, modifier) {
     // Lo scudo: mentre il vetro viaggia il contenuto e' gia' al posto d'arrivo, e un tocco sul vetro che si vede ancora non deve aprire la foto sotto.
@@ -172,6 +173,17 @@ fun GalleryChromeCommands(
       }
     }
   }
+}
+
+/**
+ * [GalleryChromeDetachedCommand.crowded] com'era quando e' cominciata la selezione. In selezione la capsula porta solo «Fine»: un'attivita' che
+ * comincia o finisce li' non deve spostare il tasto che sta rientrando (finendo lo farebbe uscire per 400 ms, cominciando lo farebbe svanire).
+ */
+@Composable
+private fun GalleryChromeDetachedCommand.crowdedBeforeSelecting(): Boolean {
+  val before = remember { booleanArrayOf(crowded) }
+  SideEffect { if (!selecting) before[0] = crowded }
+  return if (selecting) before[0] else crowded
 }
 
 /**
@@ -347,8 +359,11 @@ internal const val TurnMillis = 400L
 private const val RoomyFontScale = 1.3f
 private const val RoomyWidthDp = 480
 
-/** Sotto questa larghezza la capsula piena e il tasto staccato lascerebbero alla data 36 dp, e ne servono 48. */
-private const val CrowdedWidthDp = 400
+/**
+ * Sotto questa larghezza la capsula piena e il tasto staccato toglierebbero alla data il posto che le serve: a 360 dp le resterebbero 36 dp e ne
+ * vuole 48, a 400 dp col testo a 1,3x «20 ott 11» finiva coi puntini. A 411 dp le date provate stanno intere a 1x e a 1,3x.
+ */
+private const val CrowdedWidthDp = 411
 
 private const val CommandsPiece = "comandi"
 private const val DetachedPiece = "staccato"

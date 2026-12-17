@@ -445,15 +445,18 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
 - **I tasti si trasformano, non compaiono dal niente** (17/12/2026, richiesta di Alessio). I comandi stanno su un piano di vetro
   dell'engine (`GalleryChromeCommands`, `FluidGlassContainer`). Nella capsula restano uniti i comandi di sempre: l'attività in
   corso, la nuvola, «Seleziona», i tre puntini. Se ne stacca solo **«Torna ai più recenti»**, l'unico che va e viene: un tondo a 8 dp
-  che esce dalla capsula col collo di vetro e ci rientra tornando in fondo o entrando in selezione. In selezione la stessa
+  che esce dalla capsula col collo di vetro e ci rientra tornando in fondo o entrando in selezione. Nasce e rientra **a griglia ferma**
+  (da 120 ms): finché si scorre la capsula non cambia, perché sul Tab S9 un viaggio del vetro durante lo scorrimento costava 5,6 punti
+  di fotogrammi in ritardo, e un tasto per tornare serve quando ci si ferma. In selezione la stessa
   capsula diventa «Fine» e il tasto ha il **suo turno**, 400 ms dopo: le scorre accanto e rientra quando lei è arrivata; uscendo lei
-  si riapre e il tasto ne nasce. L'engine unisce solo vetri a 16 dp: nello stesso istante svanirebbe sul posto. Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo. Senza il
+  si riapre e il tasto ne nasce. L'engine unisce solo vetri a 16 dp: nello stesso istante svanirebbe sul posto. Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo; i tasti che
+  cambiano passano **in fila**, prima via quelli di prima (90 ms) e poi, quando il vetro ha scoperto il loro posto (dopo 160 ms), i nuovi. Senza il
   piano (Android 12 e prima, vetro di prima, superfici piene, animazioni ridotte) il tasto torna in testa alla capsula, com'era.
-  Anche in una finestra sotto i 480 dp col testo oltre 1,3x, o sotto i 400 dp con la capsula piena (un'attività in corso), resta nella
+  Anche in una finestra sotto i 480 dp col testo oltre 1,3x, o sotto i 411 dp con la capsula piena (un'attività in corso), resta nella
   capsula: staccato occupa 12 dp in più, e lì servono alla data. Il contenitore del piano è **largo sempre uguale e fermo contro il bordo destro**: l'engine muove i vetri nelle sue
   coordinate, e un contenitore stretto sui comandi farebbe scivolare la capsula a ogni cambio. Mentre il vetro viaggia i comandi
   tengono la coppia pellicola e inchiostro della partenza (almeno 3:1); la coppia nuova arriva 0,2–0,3 s dopo di lui.
-  Regola per i tasti nuovi: si stacca solo chi va e viene; chi serve sempre resta nella capsula. Per ora solo nella Libreria: le
+  Regola per i tasti nuovi: si stacca solo chi va e viene, e mai mentre la pagina scorre; chi serve sempre resta nella capsula. Per ora solo nella Libreria: le
   altre pagine hanno la capsula di sempre finché Alessio non l'ha vista.
 - **Etichetta e capsula sono gemelle**: due capsule della stessa altezza (52 dp, o le due righe del testo grande), il
   titolo in 15 sp grassetto e il luogo in 13 sp medio (nel prototipo 15 e 15: la seconda riga pesava come la prima).

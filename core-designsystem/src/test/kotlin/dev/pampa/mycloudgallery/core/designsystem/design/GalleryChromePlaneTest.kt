@@ -2,7 +2,10 @@ package dev.pampa.mycloudgallery.core.designsystem.design
 
 import android.app.Application
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -14,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
@@ -25,6 +29,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -109,11 +114,13 @@ class GalleryChromePlaneTest {
   private val crowded = mutableStateOf(false)
   private val reduced = mutableStateOf(false)
   private val ink = mutableStateOf<Color?>(null)
+  private val film = mutableStateOf<State<Float>?>(null)
 
   /** L'inchiostro che i comandi ricevono, e quante volte il loro contenuto e' nato. */
   private var shownInk = Color.Unspecified
   private var born = 0
   private var recents = 0
+  private var host: View? = null
 
   @Before
   fun start() {
@@ -145,7 +152,7 @@ class GalleryChromePlaneTest {
             val palette = GalleryChromeStyles.adaptivePalette()
             val style = GalleryChromeStyles.adaptive(GalleryLegibility.adapt(palette.unknown, palette))
             GalleryChromeCommands(
-              style = ink.value?.let { style.copy(ink = it) } ?: style,
+              style = ink.value?.let { style.copy(ink = it, filmAlpha = film.value) } ?: style,
               backdrop = if (glass) source else null,
               modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).testTag(Group),
               detached = GalleryChromeDetachedCommand(detached.value, selecting.value, crowded.value) {
@@ -281,6 +288,61 @@ class GalleryChromePlaneTest {
     }
   }
 
+  /**
+   * Nel video del Tab S9 (17/12/2026), uscendo dalla selezione, le icone erano gia' piene mentre il vetro doveva ancora scoprire il loro posto, e il
+   * suo bordo le tagliava: con quattro arriva alla piu' a sinistra dopo 335 ms. Adesso aspettano lui. Qui ci sono solo i tasti, senza il vetro:
+   * Robolectric non sa disegnarlo.
+   */
+  @Test
+  fun uscendoDallaSelezioneLeIconeAspettanoIlVetro() {
+    selecting.value = true
+    composeRule.setContent {
+      MyCloudGalleryTheme(settings = EngineSettings()) {
+        host = LocalView.current
+        Box(Modifier.fillMaxSize().background(Color.White)) {
+          CompositionLocalProvider(LocalGalleryChromeOnPlane provides true, LocalGalleryChromeInk provides Color.Black) {
+            GalleryChromeSwap(state = selecting.value, modifier = Modifier.align(Alignment.TopEnd)) { choosing ->
+              if (choosing) {
+                GalleryChromeTextButton(label = "Fine", onClick = {}, modifier = Modifier.testTag(Done))
+              } else {
+                GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Nuvola", onClick = {}, modifier = Modifier.testTag(First))
+                GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Vista", onClick = {}, modifier = Modifier.testTag(View))
+              }
+            }
+          }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.mainClock.autoAdvance = false
+    change { selecting.value = false }
+    advance(GlassStillFarMillis - StartMillis)
+    assertWithMessage("a $GlassStillFarMillis ms il vetro e' lontano").that(contrast(bounds(First))).isAtMost(8)
+    advance(GlassThereMillis - GlassStillFarMillis)
+    assertWithMessage("a $GlassThereMillis ms e' arrivato").that(contrast(bounds(First))).isGreaterThan(200)
+  }
+
+  /** «Fine» e i tre puntini stanno nello stesso posto: il primo se ne va prima che l'altro arrivi. */
+  @Test
+  fun entrandoInSelezioneITastiNonSiSovrappongono() {
+    show()
+    change { selecting.value = true }
+    advance(OldCommandsGoneMillis - StartMillis)
+    assertThat(composeRule.onAllNodes(hasTestTag(View)).fetchSemanticsNodes()).isEmpty()
+    assertThat(composeRule.onAllNodes(hasTestTag(Done)).fetchSemanticsNodes()).hasSize(1)
+  }
+
+  /** Quanto si stacca il punto piu' diverso di [area], da 0 a 255 (la vista si disegna su un `Bitmap`). */
+  private fun contrast(area: Rect): Int {
+    val view = host!!
+    val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+    view.draw(Canvas(bitmap))
+    val greens = buildList {
+      for (y in area.top.toInt() until area.bottom.toInt()) for (x in area.left.toInt() until area.right.toInt()) add((bitmap.getPixel(x, y) shr 8) and 0xFF)
+    }
+    return greens.max() - greens.min()
+  }
+
   @Test
   fun unaSelezioneAnnullataSubitoNonToglieIlTasto() {
     detached.value = true
@@ -342,6 +404,33 @@ class GalleryChromePlaneTest {
     change { detached.value = true }
     change { ink.value = Color.Black }
     assertInkWaitsForTheGlass(arrivals, before = Color.White, after = Color.Black)
+  }
+
+  /** Da fermo l'engine mette una pellicola nuova al fotogramma dopo: l'inchiostro la segue di uno, e non si vede mai su quella di prima. */
+  @Test
+  fun daFermoLInchiostroArrivaConLaSuaPellicola() {
+    class Film : State<Float> {
+      var read = false
+      override val value: Float get() = 0.5f.also { read = true }
+    }
+    ink.value = Color.Black
+    film.value = Film()
+    show()
+    val next = Film()
+    composeRule.runOnIdle {
+      ink.value = Color.White
+      film.value = next
+    }
+    Snapshot.sendApplyNotifications()
+    var filmAt = 0
+    var inkAt = 0
+    for (frame in 1..10) {
+      advance(Frame)
+      if (filmAt == 0 && next.read) filmAt = frame
+      if (inkAt == 0 && shownInk == Color.White) inkAt = frame
+    }
+    assertWithMessage("la pellicola nuova e' arrivata").that(filmAt).isGreaterThan(0)
+    assertWithMessage("l'inchiostro un fotogramma dopo la pellicola").that(inkAt).isEqualTo(filmAt + 1)
   }
 
   /** Con le animazioni del sistema a meta' velocita' il viaggio dura il doppio, e l'attesa anche. */
@@ -438,6 +527,32 @@ class GalleryChromePlaneTest {
     assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
   }
 
+  /** Un'attivita' che comincia o finisce appena entrati in selezione, su un telefono stretto: il tasto rientra lo stesso, o non esce affatto. */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun inSelezioneLaCapsulaPienaNonSpostaIlTasto() {
+    detached.value = true
+    show()
+    change { selecting.value = true }
+    change { crowded.value = true }
+    advance(TurnMillis)
+    assertWithMessage("comincia: $journey").that(journey.any { it.fromId == Alone && it.change == "MergeIntoNeighbour" && it.mergesIntoId == Commands }).isTrue()
+    advance(SettleMillis)
+    change { selecting.value = false }
+    advance(SettleMillis)
+    assertWithMessage("uscendo entra nella capsula, che e' piena: $rest").that(rest.map { it.id }).containsExactly(Commands)
+    assertThat(bounds(Detached).right).isWithin(1f).of(bounds(Select).left)
+
+    change { selecting.value = true }
+    change { crowded.value = false }
+    var left = SettleMillis
+    while (left > 0) {
+      assertWithMessage("finisce, a $left ms dalla fine: $journey").that(journey.none { it.toId == Alone || it.fromId == Alone }).isTrue()
+      advance(Frame)
+      left -= Frame
+    }
+  }
+
   /** Le animazioni ridotte accese a pagina aperta tolgono il piano: i comandi sono gli stessi, e un pannello aperto da uno di loro resta aperto. */
   @Test
   fun seIlPianoSeNeVaIComandiNonRinascono() {
@@ -469,8 +584,8 @@ class GalleryChromePlaneTest {
     assertThat(galleryChromeDetachedFits(fontScale = 1.3f, windowWidthDp = 360)).isTrue()
     assertThat(galleryChromeDetachedFits(fontScale = 1.31f, windowWidthDp = 412)).isFalse()
     assertThat(galleryChromeDetachedFits(fontScale = 2f, windowWidthDp = 480)).isTrue()
-    assertThat(galleryChromeDetachedFits(fontScale = 1f, windowWidthDp = 399, crowded = true)).isFalse()
-    assertThat(galleryChromeDetachedFits(fontScale = 1.3f, windowWidthDp = 400, crowded = true)).isTrue()
+    assertThat(galleryChromeDetachedFits(fontScale = 1f, windowWidthDp = 410, crowded = true)).isFalse()
+    assertThat(galleryChromeDetachedFits(fontScale = 1.3f, windowWidthDp = 411, crowded = true)).isTrue()
   }
 
   @Test
@@ -578,6 +693,7 @@ class GalleryChromePlaneTest {
     const val Select = "seleziona"
     const val View = "vista"
     const val Done = "fine"
+    const val First = "nuvola"
 
     /** Gli `id` dei due pezzi sul piano (`GalleryChromePlane.kt`). */
     const val Commands = "comandi"
@@ -589,5 +705,8 @@ class GalleryChromePlaneTest {
     const val SettleMillis = 1_200L
     const val WatchedMillis = 500L
     const val FlipMillis = 3_000L
+    const val GlassStillFarMillis = 176L
+    const val GlassThereMillis = 400L
+    const val OldCommandsGoneMillis = 144L
   }
 }

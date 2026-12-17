@@ -98,6 +98,7 @@ import dev.pampa.mycloudgallery.feature.library.grid.GridSelectionBar
 import dev.pampa.mycloudgallery.feature.library.grid.GridScrubber
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopChrome
 import dev.pampa.mycloudgallery.feature.library.grid.GridTopEdgeScrim
+import dev.pampa.mycloudgallery.feature.library.grid.MediaGridState
 import dev.pampa.mycloudgallery.feature.library.grid.gridTopChromeHeight
 import dev.pampa.mycloudgallery.feature.library.grid.MediaGrid
 import dev.pampa.mycloudgallery.feature.library.grid.ProvideGridGlass
@@ -110,6 +111,7 @@ import dev.pampa.mycloudgallery.feature.library.grid.MediaGridSection
 import dev.pampa.mycloudgallery.feature.library.grid.rememberMediaGridSection
 import dev.pampa.mycloudgallery.feature.library.photoVideoSummary
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -513,13 +515,7 @@ private fun LibraryTopChrome(
 ) {
   val grid = state.grid
   val section = rememberMediaGridSection(grid, stickyTop)
-  // B1: "torna in fondo" con un'isteresi (compare oltre 2 schermate dai piu' recenti, sparisce sotto 1,5): vicino alla soglia la
-  // capsula non si allarga e si stringe a ogni riga.
-  val todayShown = remember(grid) { mutableStateOf(false) }
-  val farFromToday by remember(grid) {
-    derivedStateOf { grid.screensFromNewest() > if (todayShown.value) TodayHideBelowScreens else TodayAfterScreens }
-  }
-  SideEffect { todayShown.value = farFromToday }
+  val farFromNewest = rememberFarFromNewest(grid)
   val nas = state.nas.collectAsState()
   val backup = state.backup.collectAsState()
   // Pacchetto XN (decisione dell'utente): dalla Libreria l'analisi non si vede; il tasto della nuvola e' solo di rete, NAS e backup.
@@ -538,14 +534,15 @@ private fun LibraryTopChrome(
     titleAction = rememberDateJump(state, stickyTop).takeIf { !permission && !empty && !grid.selecting && !searching },
     // Il solo comando che va e viene: esce dalla capsula come tasto tondo e, tornando ai recenti o entrando in selezione, ci rientra.
     detachedCommand = GalleryChromeDetachedCommand(
-      visible = farFromToday && !empty && !permission,
+      visible = farFromNewest && !empty && !permission,
       selecting = grid.selecting,
       crowded = activity != null,
     ) {
       GalleryChromeIconButton(
         icon = FluidIcons.KeyboardDoubleArrowDown,
         contentDescription = stringResource(R.string.library_jump_today_description),
-        onClick = onJumpToNewest,
+        // Entrando in selezione il tasto si vede ancora per un attimo: il dito gia' appoggiato, o Invio, non devono portare via dalle foto da scegliere.
+        onClick = { if (!grid.selecting) onJumpToNewest() },
         modifier = Modifier.galleryChromeTag("oggi"),
       )
     },
@@ -577,6 +574,28 @@ private fun LibraryTopChrome(
       }
     }
   }
+}
+
+/**
+ * Se la griglia e' lontana dai piu' recenti, deciso **a griglia ferma** ([NewestRestMillis]): finche' scorre (dito, lancio, maniglia, pinch) la
+ * risposta resta quella di prima. Un tasto che nasce o rientra e' un viaggio del vetro, e misurato sul Tab S9 il 17/12/2026 mentre la griglia
+ * scorre costava 5,6 punti di fotogrammi in ritardo; e un tasto per tornare serve quando ci si ferma, non mentre si va.
+ *
+ * Con un'isteresi (B1): vero oltre [TodayAfterScreens] schermate, falso sotto [TodayHideBelowScreens].
+ */
+@Composable
+private fun rememberFarFromNewest(grid: MediaGridState): Boolean {
+  var far by remember(grid) { mutableStateOf(false) }
+  LaunchedEffect(grid) {
+    snapshotFlow { if (grid.inMotion) null else grid.screensFromNewest() > if (far) TodayHideBelowScreens else TodayAfterScreens }
+      .collectLatest { now ->
+        if (now != null && now != far) {
+          delay(NewestRestMillis)
+          far = now
+        }
+      }
+  }
+  return far
 }
 
 /**
@@ -838,3 +857,6 @@ private const val TodayAfterScreens = 2f
 
 /** Sotto quante schermate sparisce di nuovo (l'isteresi di "vai a oggi"). */
 private const val TodayHideBelowScreens = 1.5f
+
+/** Quanto la griglia deve stare ferma perche' il tasto dei recenti nasca o rientri: piu' della pausa fra due strisciate, meno di un'attesa. */
+private const val NewestRestMillis = 120L

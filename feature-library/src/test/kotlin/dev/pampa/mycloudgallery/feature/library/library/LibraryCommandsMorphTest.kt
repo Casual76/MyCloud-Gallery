@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -19,6 +20,9 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassContainerDiagnostics
+import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivity
+import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityHost
+import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityHostState
 import dev.antigravity.fluidengine.ui.glass.backdrop.FluidGlassDiagnostics
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeTagPrefix
 import dev.pampa.mycloudgallery.core.library.contract.GridLevel
@@ -44,7 +48,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * La Libreria vera col morph dell'engine (richiesta di Alessio del 17/12/2026): lontano dai piu' recenti il tasto per tornarci **esce dalla capsula
- * dei comandi**, e ci **rientra** tornando in fondo o entrando in selezione. I comandi di sempre non si spostano mai, e scorrendo non parte altro.
+ * dei comandi**, e ci **rientra** tornando in fondo o entrando in selezione. I comandi di sempre non si spostano mai, e finche' la griglia si muove
+ * non parte niente.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -69,17 +74,21 @@ class LibraryCommandsMorphTest {
     FluidGlassContainerDiagnostics.resetForTesting()
   }
 
-  private fun show(): LibraryTabState {
+  private fun show(activity: FluidActivity? = null): LibraryTabState {
+    val activities = FluidActivityHostState()
+    activity?.let(activities::publish)
     val state = syntheticLibraryState(level = GridLevel.DAYS, nas = LibraryNasStatus.UpToDate(atNasMillis = 1_000L))
     composeRule.showThemed {
-      Box(modifier = Modifier.fillMaxSize()) {
-        LibraryTab(
-          contentPadding = PaddingValues(bottom = FluidFloatingTabBarDefaults.ContentInset),
-          backdropOut = {},
-          onOpenViewer = {},
-          onOpenSettings = {},
-          state = state,
-        )
+      FluidActivityHost(activities) {
+        Box(modifier = Modifier.fillMaxSize()) {
+          LibraryTab(
+            contentPadding = PaddingValues(bottom = FluidFloatingTabBarDefaults.ContentInset),
+            backdropOut = {},
+            onOpenViewer = {},
+            onOpenSettings = {},
+            state = state,
+          )
+        }
       }
     }
     advance(SettleMillis)
@@ -154,6 +163,55 @@ class LibraryCommandsMorphTest {
     assertWithMessage("$journey").that(journey.any { it.change == "MergeIntoNeighbour" && it.mergesIntoId == "comandi" }).isTrue()
   }
 
+  /**
+   * La misura sul Tab S9 del 17/12/2026: un viaggio del vetro mentre la griglia scorre costa 5,6 punti di fotogrammi in ritardo. Finche' il dito
+   * la muove (e nelle pause brevi fra una strisciata e l'altra) la capsula non cambia: il tasto nasce, e rientra, a griglia ferma.
+   */
+  @Test
+  fun mentreSiScorreLaCapsulaNonCambia() {
+    val state = show()
+    composeRule.mainClock.autoAdvance = false
+    val still = journeys
+    drags(1)
+    assertWithMessage("schermate dai piu' recenti").that(state.grid.screensFromNewest()).isGreaterThan(2.5f)
+    advance(HoldMillis)
+    assertWithMessage("col dito giu'").that(tagged("oggi")).isEmpty()
+    assertThat(journeys).isEqualTo(still)
+    composeRule.onRoot().performTouchInput { up() }
+    advance(StartMillis)
+    assertWithMessage("a griglia ferma: $journey").that(journey.any { it.change == "BornFromNeighbour" && it.bornFromId == "comandi" }).isTrue()
+    advance(SettleMillis)
+    assertThat(journeys - still).isEqualTo(1)
+
+    drags(-1)
+    assertWithMessage("schermate dai piu' recenti").that(state.grid.screensFromNewest()).isLessThan(1f)
+    advance(HoldMillis)
+    assertWithMessage("col dito giu'").that(tagged("oggi")).hasSize(1)
+    assertThat(journeys - still).isEqualTo(1)
+    composeRule.onRoot().performTouchInput { up() }
+    advance(StartMillis)
+    assertWithMessage("a griglia ferma: $journey").that(journey.any { it.change == "MergeIntoNeighbour" && it.mergesIntoId == "comandi" }).isTrue()
+    advance(SettleMillis)
+    assertThat(tagged("oggi")).isEmpty()
+  }
+
+  /** Sei strisciate di mezzo schermo con pause piu' brevi di un riposo; l'ultima resta col dito giu'. [way] 1 = verso le foto vecchie. */
+  private fun drags(way: Int) {
+    repeat(6) { n ->
+      if (n > 0) {
+        composeRule.onRoot().performTouchInput { up() }
+        advance(PauseMillis)
+      }
+      composeRule.onRoot().performTouchInput { down(Offset(width * 0.4f, height * if (way > 0) 0.25f else 0.8f)) }
+      repeat(12) {
+        composeRule.onRoot().performTouchInput { moveBy(Offset(0f, way * height / 22f)) }
+        advance(Frame)
+      }
+      // Il dito si ferma prima di alzarsi: nessun lancio.
+      advance(PauseMillis)
+    }
+  }
+
   /** Un doppio tocco su «Seleziona»: il secondo cade sul tasto che sta rientrando, e la griglia deve restare dov'e'. */
   @Test
   fun ilDoppioToccoSuSelezionaNonPortaInFondo() {
@@ -170,6 +228,35 @@ class LibraryCommandsMorphTest {
     advance(JumpMillis)
     assertThat(state.grid.selecting).isTrue()
     assertThat(state.grid.listState.firstVisibleItemIndex).isEqualTo(10)
+  }
+
+  /** Il dito gia' appoggiato sul tasto quando comincia la selezione (dalla tastiera, o con un altro dito): alzarlo non porta via dalle foto. */
+  @Test
+  fun ilDitoGiaSulTastoNonPortaInFondo() {
+    val state = show()
+    scrollTo(state, 10)
+    advance(SettleMillis)
+    composeRule.mainClock.autoAdvance = false
+    val at = tagged("oggi").single().boundsInRoot.center
+    composeRule.onRoot().performTouchInput { down(at) }
+    advance(StartMillis)
+    composeRule.runOnUiThread { state.grid.startSelecting() }
+    Snapshot.sendApplyNotifications()
+    composeRule.onRoot().performTouchInput { up() }
+    advance(JumpMillis)
+    assertThat(state.grid.selecting).isTrue()
+    assertThat(state.grid.listState.firstVisibleItemIndex).isEqualTo(10)
+  }
+
+  /** Con un'attivita' in corso la capsula ha tutti i suoi tasti: a 360 dp quello dei recenti resta dentro, e la data si legge intera. */
+  @Test
+  fun conUnAttivitaInCorsoIlTastoRestaNellaCapsula() {
+    val state = show(FluidActivity.sync(id = "backup", title = "Backup"))
+    assertThat(tagged("attivita")).hasSize(1)
+    scrollTo(state, 0)
+    advance(SettleMillis)
+    assertThat(tagged("oggi")).hasSize(1)
+    assertThat(FluidGlassContainerDiagnostics.lastRest.map { it.id }).containsExactly("comandi")
   }
 
   /** Alessio vuole vedere prima la Libreria: le altre pagine a griglia tengono la capsula di sempre. */
@@ -195,7 +282,12 @@ class LibraryCommandsMorphTest {
 
   private companion object {
     const val Frame = 16L
-    const val StartMillis = 160L
+    /** Oltre il riposo della griglia (`NewestRestMillis`), a viaggio appena partito. */
+    const val StartMillis = 240L
+
+    /** Una pausa fra due strisciate, piu' breve del riposo. */
+    const val PauseMillis = 64L
+    const val HoldMillis = 600L
     const val SettleMillis = 1_500L
 
     /** Oltre il turno del tasto staccato (400 ms, `GalleryChromePlane.kt`), prima che il suo viaggio finisca. */

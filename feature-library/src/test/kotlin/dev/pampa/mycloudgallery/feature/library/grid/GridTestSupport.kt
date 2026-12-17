@@ -98,6 +98,13 @@ class CountingProbe : GridProbe {
     cells.merge(position, 1, Int::plus)
   }
 
+  /** L'ultima alfa con cui si e' disegnata l'intestazione di ogni riga. */
+  val headers = HashMap<Int, Float>()
+
+  override fun headerDrawn(row: Int, alpha: Float) {
+    headers[row] = alpha
+  }
+
   fun snapshotRows(): Map<Int, Int> = HashMap(rows)
 
   fun snapshotCells(): Map<Int, Int> = HashMap(cells)

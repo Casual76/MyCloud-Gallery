@@ -599,6 +599,7 @@ private fun HeaderRow(context: GridRenderContext, layout: GridLayout, row: Int) 
       // intestazione che sfuma (S25, 15/10: memoria GPU riallocata a ogni passaggio, docs/bench/misure-s25-2026-10-15.md).
       .graphicsLayer {
         alpha = headerAlpha(state, layout, row, context.stickyTopPx, context.handOverPx)
+        state.probe?.headerDrawn(row, alpha)
         compositingStrategy = CompositingStrategy.ModulateAlpha
       },
   ) {

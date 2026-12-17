@@ -13,6 +13,7 @@ import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.designsystem.grid.GalleryCellCustomAction
 import dev.pampa.mycloudgallery.core.library.contract.GridLevel
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
+import dev.pampa.mycloudgallery.core.library.contract.TimelineSnapshot
 import dev.pampa.mycloudgallery.core.library.contract.TimelineView
 import dev.pampa.mycloudgallery.core.library.index.FilteredTimelineView
 import dev.pampa.mycloudgallery.core.library.testing.InMemoryTimelineView
@@ -39,8 +40,17 @@ class GridSemanticsWorkTest {
   @get:Rule
   val rules: RuleChain = RuleChain.outerRule(RegisterComponentActivity()).around(compose)
 
+  /** Conta le ricerche per id dalle due porte: il posto nella vista e il posto nell'istantanea (`MediaGridState.indexOf`). */
   private class CountingView(private val base: TimelineView) : TimelineView by base {
     var lookups = 0
+    var snapshotLookups = 0
+
+    override val snapshot: TimelineSnapshot = object : TimelineSnapshot by base.snapshot {
+      override fun indexOf(id: MediaId): Int {
+        snapshotLookups++
+        return base.snapshot.indexOf(id)
+      }
+    }
 
     override fun viewIndexOf(id: MediaId): Int {
       lookups++
@@ -115,6 +125,8 @@ class GridSemanticsWorkTest {
     assertThat(jumpCells).isEqualTo(454)
     assertThat(steps).isAtMost(91)
     assertThat(jumps).isAtMost(886)
+    // Con la vista mostrata in pari la posizione nell'istantanea si ricava da quella già trovata: nessuna ricerca, senza margine.
+    assertThat(view.snapshotLookups).isEqualTo(0)
     assertThat(first).isEqualTo(1)
     assertThat(replacement).isEqualTo(0)
   }

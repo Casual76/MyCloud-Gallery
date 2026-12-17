@@ -209,6 +209,9 @@ class AppCollectionsLayoutStore(
     .stateIn(scope, SharingStarted.Eagerly, null)
   private val local = MemoryCollectionsLayoutStore()
   private val pending = Mutex()
+
+  /** Una scrittura alla volta nel registro, fra la consegna e le scelte nuove; si prende sempre **prima** di [pending]. */
+  private val writes = Mutex()
   private var pendingOrder: List<String>? = null
   private val pendingHidden = LinkedHashMap<String, Boolean>()
 
@@ -216,8 +219,8 @@ class AppCollectionsLayoutStore(
   private val orderUndelivered = MutableStateFlow(false)
   private val hiddenUndelivered = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
-  // Review di Wave C (P2-1): i flussi dicono solo QUANDO ricalcolare. I valori si rileggono qui, prima le scelte non consegnate e poi il registro: la
-  // consegna scrive nel registro e solo dopo svuota le non consegnate, quindi con quest'ordine almeno uno dei due ha la scelta. Con i valori arrivati a
+  // Review di Wave C (P2-1): i flussi dicono solo QUANDO ricalcolare. I valori si rileggono qui, prima le scelte non consegnate e poi il registro: chi
+  // scrive (la consegna e le scelte dirette) svuota le non consegnate solo dopo che il registro ha riletto, quindi almeno uno dei due ha la scelta. Con i valori arrivati a
   // `combine` lo svuotamento poteva precedere quello del registro, e per un attimo una sezione nascosta riappariva.
   override val order: StateFlow<List<String>> =
     combine(synced.flatMapLatest { s -> s?.order ?: local.order }, local.order, orderUndelivered) { _, _, _ ->
@@ -236,14 +239,24 @@ class AppCollectionsLayoutStore(
     scope.launch { synced.filterNotNull().collect { deliverUntilDone(it) } }
   }
 
+  /**
+   * Con il registro la scelta vi entra subito e, se non riesce, l'eccezione arriva a chi chiama. Torna quando [order] la dice: chi ne ha altre in
+   * volo (`CollectionsLayoutController`) non si vede ripassare davanti quella di prima.
+   */
   override suspend fun setOrder(codes: List<String>) {
-    synced.value?.let { settings ->
-      settings.setOrder(codes)
-      // Una scelta nuova nel registro scavalca quella vecchia che non era riuscita a entrarci.
-      pending.withLock {
-        pendingOrder = null
-        orderUndelivered.value = false
+    val settings = synced.value
+    if (settings != null) {
+      val clean = codes.filter(CollectionSections::isValidCode).distinct().take(CollectionSections.MAX_SECTIONS)
+      writes.withLock {
+        settings.setOrder(clean)
+        // Come nella consegna: una scelta vecchia non riuscita a entrare cede il posto solo quando il registro ha riletto questa.
+        settings.order.settle { it == clean }
+        pending.withLock {
+          pendingOrder = null
+          orderUndelivered.value = false
+        }
       }
+      order.settle { it == clean }
       return
     }
     pending.withLock {
@@ -251,18 +264,25 @@ class AppCollectionsLayoutStore(
       pendingOrder = local.order.value
       orderUndelivered.value = true
     }
-    synced.value?.let { deliverUntilDone(it) }
+    deliverIfArrived()
+    order.settle { it == local.order.value }
   }
 
+  /** Come [setOrder]. */
   override suspend fun setHidden(code: String, hidden: Boolean) {
     // Come il deposito in memoria e il registro: un codice sconosciuto e le sezioni che non si nascondono mai (Album, D33) non entrano da nessuna parte.
     if (!CollectionSections.isValidCode(code) || code in CollectionSections.neverHidden) return
-    synced.value?.let { settings ->
-      settings.setHidden(code, hidden)
-      pending.withLock {
-        pendingHidden.remove(code)
-        hiddenUndelivered.value = pendingHidden.toMap()
+    val settings = synced.value
+    if (settings != null) {
+      writes.withLock {
+        settings.setHidden(code, hidden)
+        settings.hidden.settle { (code in it) == hidden }
+        pending.withLock {
+          pendingHidden.remove(code)
+          hiddenUndelivered.value = pendingHidden.toMap()
+        }
       }
+      this.hidden.settle { (code in it) == hidden }
       return
     }
     pending.withLock {
@@ -270,7 +290,18 @@ class AppCollectionsLayoutStore(
       pendingHidden[code] = hidden
       hiddenUndelivered.value = pendingHidden.toMap()
     }
-    synced.value?.let { deliverUntilDone(it) }
+    deliverIfArrived()
+    this.hidden.settle { (code in it) == hidden }
+  }
+
+  /** Il registro puo' comparire mentre la scelta entra fra quelle in attesa: si consegna, senza far aspettare chi ha scelto (la scelta vale gia'). */
+  private fun deliverIfArrived() {
+    synced.value?.let { scope.launch { deliverUntilDone(it) } }
+  }
+
+  /** Aspetta che il flusso dica la scelta appena scritta, al piu' [SETTLE_MS]. */
+  private suspend fun <T> StateFlow<T>.settle(chosen: (T) -> Boolean) {
+    withTimeoutOrNull(SETTLE_MS) { first(chosen) }
   }
 
   /** Consegna finche' riesce (al piu' [MAX_ATTEMPTS] volte, ogni [RETRY_MS]): una scelta che non entra nel registro resta quella dell'utente. */
@@ -282,14 +313,18 @@ class AppCollectionsLayoutStore(
     }
   }
 
-  /** Consegna le scelte in attesa; vero se non resta niente (quelle che il registro non ha scritto restano in attesa per il tentativo dopo). */
+  /**
+   * Consegna le scelte in attesa; vero se non resta niente (quelle che il registro non ha scritto restano in attesa per il tentativo dopo). Ogni scelta
+   * si rilegge **sotto [writes]**, appena prima di scriverla: se nel frattempo l'utente ne ha scritta una piu' nuova, quella in attesa non c'e' piu'
+   * e non la ricopre (review di Wave C, 16/12: una sezione rimostrata e poi nascosta durante la consegna tornava visibile, su tutti i dispositivi).
+   */
   private suspend fun deliver(settings: SyncedCollectionsSettings): Boolean {
-    val (order, hidden) = pending.withLock { pendingOrder to pendingHidden.toMap() }
     try {
-      if (order != null) {
+      writes.withLock {
+        val order = pending.withLock { pendingOrder } ?: return@withLock
         settings.setOrder(order)
         // La scelta dell'utente cede il posto al registro solo quando il registro l'ha riletta: se no per un attimo si vedrebbe il valore di prima.
-        withTimeoutOrNull(SETTLE_MS) { settings.order.first { it == order } }
+        settings.order.settle { it == order }
         pending.withLock {
           if (pendingOrder === order) {
             pendingOrder = null
@@ -297,13 +332,16 @@ class AppCollectionsLayoutStore(
           }
         }
       }
-      for ((code, value) in hidden) {
-        settings.setHidden(code, value)
-        withTimeoutOrNull(SETTLE_MS) { settings.hidden.first { (code in it) == value } }
-        pending.withLock {
-          if (pendingHidden[code] == value) {
-            pendingHidden.remove(code)
-            hiddenUndelivered.value = pendingHidden.toMap()
+      for (code in pending.withLock { pendingHidden.keys.toList() }) {
+        writes.withLock {
+          val value = pending.withLock { pendingHidden[code] } ?: return@withLock
+          settings.setHidden(code, value)
+          settings.hidden.settle { (code in it) == value }
+          pending.withLock {
+            if (pendingHidden[code] == value) {
+              pendingHidden.remove(code)
+              hiddenUndelivered.value = pendingHidden.toMap()
+            }
           }
         }
       }

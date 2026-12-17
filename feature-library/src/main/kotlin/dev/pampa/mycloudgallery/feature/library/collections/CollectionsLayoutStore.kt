@@ -26,10 +26,13 @@ interface CollectionsLayoutStore {
   /** I codici delle sezioni nascoste dall'utente. */
   val hidden: StateFlow<Set<String>>
 
-  /** Salva l'ordine; senza codici validi torna al predefinito. Puo' sollevare (disco pieno): la scheda lo dice. */
+  /**
+   * Salva l'ordine; senza codici validi torna al predefinito. Puo' sollevare (disco pieno): la scheda lo dice. Chi lo fa in un altro filo torna quando
+   * [order] dice la scelta: se no, finita l'ultima, la scheda potrebbe ancora ricevere quella di prima.
+   */
   suspend fun setOrder(codes: List<String>)
 
-  /** Nasconde o mostra la sezione [code]. */
+  /** Nasconde o mostra la sezione [code]; come [setOrder], torna quando [hidden] lo dice. */
   suspend fun setHidden(code: String, hidden: Boolean)
 }
 

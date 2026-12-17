@@ -5,9 +5,13 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.pampa.mycloudgallery.feature.library.collections.testing.CollectionsSectionSamples
 import dev.pampa.mycloudgallery.feature.library.collections.testing.FakeCollectionsWorld
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -440,5 +444,56 @@ class CollectionsLayoutControllerTest {
     assertThat(visible).contains("trips")
     assertThat(visible).doesNotContain("people")
     assertThat(c.inputs.value.saveFailed).isTrue()
+  }
+
+  // --- Due scelte di fila, con un deposito che ci mette a scrivere (review critica di Wave C, 16/12) -------------------------------------------
+
+  /** Come il registro su disco: una scrittura alla volta, e ognuna ci mette un po'. */
+  private class SlowStore(private val real: MemoryCollectionsLayoutStore = MemoryCollectionsLayoutStore()) : CollectionsLayoutStore by real {
+    private val lock = Mutex()
+    override suspend fun setOrder(codes: List<String>) = lock.withLock { delay(20); real.setOrder(codes) }
+    override suspend fun setHidden(code: String, hidden: Boolean) = lock.withLock { delay(20); real.setHidden(code, hidden) }
+  }
+
+  @Test
+  fun dueSezioniNascosteDiFilaNonRiappaionoMentreLaPrimaSiSalva() = runTest {
+    val store = SlowStore()
+    val c = controller(CollectionsSectionSamples.all(), store)
+    testScheduler.runCurrent()
+    c.setShown("trips", false)
+    c.setShown("people", false)
+    testScheduler.runCurrent()
+    val seen = mutableListOf<Set<String>>()
+    backgroundScope.launch { c.inputs.collect { seen += it.hidden } }
+    testScheduler.advanceTimeBy(1_000)
+    testScheduler.runCurrent()
+    assertThat(seen.distinct()).containsExactly(setOf("trips", "people"))
+    assertThat(store.hidden.value).containsExactly("trips", "people")
+    // Finite le scelte la scheda torna a seguire il deposito (un altro dispositivo).
+    store.setHidden("trips", false)
+    testScheduler.runCurrent()
+    assertThat(c.inputs.value.hidden).containsExactly("people")
+  }
+
+  @Test
+  fun dueRiordiniDiFilaNonTornanoIndietroMentreIlPrimoSiSalva() = runTest {
+    val store = SlowStore()
+    val c = controller(CollectionsSectionSamples.all(), store)
+    testScheduler.runCurrent()
+    val first = listOf("people", "trips", "nas", "safe", "utility", "hidden")
+    val second = listOf("nas", "people", "trips", "safe", "utility", "hidden")
+    c.reorder(first)
+    c.reorder(second)
+    testScheduler.runCurrent()
+    val seen = mutableListOf<List<String>>()
+    // L'ordine salvato tiene anche il posto delle sezioni che oggi non ci sono: qui contano quelle scelte.
+    backgroundScope.launch { c.inputs.collect { seen += it.saved.filter(second::contains) } }
+    testScheduler.advanceTimeBy(1_000)
+    testScheduler.runCurrent()
+    assertThat(seen.distinct()).containsExactly(second)
+    assertThat(store.order.value.filter(second::contains)).isEqualTo(second)
+    store.setOrder(first)
+    testScheduler.runCurrent()
+    assertThat(c.inputs.value.saved).isEqualTo(first)
   }
 }

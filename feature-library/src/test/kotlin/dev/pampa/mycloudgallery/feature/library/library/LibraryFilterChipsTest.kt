@@ -21,6 +21,7 @@ import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarPriority
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeTagPrefix
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.text.GalleryDates
+import dev.pampa.mycloudgallery.feature.library.grid.CountingProbe
 import dev.pampa.mycloudgallery.feature.library.grid.GridText
 import dev.pampa.mycloudgallery.feature.library.grid.RegisterComponentActivity
 import dev.pampa.mycloudgallery.feature.library.grid.showThemed
@@ -144,6 +145,44 @@ class LibraryFilterChipsTest {
     val first = GridText.date(checkNotNull(state.grid.layout).sections.first().firstDay)
     val day = GalleryDates.weekdayTitle(first, withYear = first.year != state.grid.currentDay.year)
     composeRule.onNode(hasAnyAncestor(hasTestTag("${GalleryChromeTagPrefix}titolo")) and hasText(day), useUnmergedTree = true).assertExists()
+  }
+
+  /** Review critica di Wave C (16/12): il titolo cede la data, ma e' la griglia che deve smettere di disegnarla sotto le pillole. */
+  @Test
+  @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+  fun sottoIFiltriLIntestazioneDellaGrigliaNonSiDisegna() {
+    val state = syntheticLibraryState(count = 2_000, filter = LibraryFilter.FAVORITES)
+    val probe = CountingProbe()
+    state.grid.probe = probe
+    show(state)
+    val bar = composeRule.onNodeWithTag(chipsTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    composeRule.runOnIdle { state.grid.listState.requestScrollToItem(0) }
+    composeRule.waitForIdle()
+    assertThat(probe.headers[0]).isEqualTo(1f)
+    // La prima intestazione arriva al bordo basso della fila: non deve gia' piu' vedersi.
+    composeRule.runOnIdle { state.grid.listState.requestScrollToItem(0, state.grid.viewport.padTop - bar.bottom.toInt()) }
+    composeRule.waitForIdle()
+    assertThat(probe.headers[0]).isEqualTo(0f)
+  }
+
+  /** La stessa linea guida il calendario: con i filtri si apre sul mese che il titolo dice, non su quello gia' passato sotto le pillole. */
+  @Test
+  @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+  fun conIFiltriIlCalendarioSiApreSulMeseDelTitolo() {
+    val state = syntheticLibraryState(count = 2_000, filter = LibraryFilter.FAVORITES)
+    show(state)
+    val bar = composeRule.onNodeWithTag(chipsTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val layout = checkNotNull(state.grid.layout)
+    // Il primo giorno di un mese nuovo, con la sua intestazione sotto la fila dei filtri e il mese prima ancora visibile sopra.
+    val section = (1 until layout.sections.size).first { layout.sections[it].firstDay / 100 != layout.sections[it - 1].firstDay / 100 }
+    val row = (0 until layout.rowCount).first { layout.sectionOfRow(it) == section }
+    composeRule.runOnIdle { state.grid.listState.requestScrollToItem(row, state.grid.viewport.padTop - bar.center.y.toInt()) }
+    composeRule.waitForIdle()
+    val day = GridText.date(layout.sections[section].firstDay)
+    composeRule.onNodeWithTag("${GalleryChromeTagPrefix}titolo").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(CalendarTag).assertExists()
+    composeRule.onNodeWithTag(dayTag(day)).assertExists()
   }
 
   @Test

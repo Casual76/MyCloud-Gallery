@@ -11,7 +11,11 @@ import dev.pampa.mycloudgallery.core.library.testing.SyntheticLibrary
 import dev.pampa.mycloudgallery.core.library.testing.viewerItems
 import dev.pampa.mycloudgallery.core.personal.settings.SyncedCollectionsSettings
 import dev.pampa.mycloudgallery.core.personal.testing.InMemoryPersonalStore
+import dev.pampa.mycloudgallery.core.personal.contract.PersonalFields
+import dev.pampa.mycloudgallery.core.personal.contract.PersonalFingerprint
+import dev.pampa.mycloudgallery.core.personal.contract.PersonalKey
 import dev.pampa.mycloudgallery.core.personal.contract.PersonalStore
+import dev.pampa.mycloudgallery.core.personal.contract.PersonalValue
 import dev.pampa.mycloudgallery.feature.albums.contract.AccountNamesAsIs
 import dev.pampa.mycloudgallery.feature.albums.contract.FixedAlbumScreensClock
 import dev.pampa.mycloudgallery.feature.albums.sections.AlbumEntryTarget
@@ -24,6 +28,7 @@ import dev.pampa.mycloudgallery.feature.nas.contract.NasScreen
 import dev.pampa.mycloudgallery.core.trust.crypto.TrustIds
 import dev.pampa.mycloudgallery.integration.Attese
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,8 +36,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
@@ -242,8 +250,87 @@ class CollectionsWiringTest {
     }
   }
 
+  /**
+   * Review critica di Wave C (16/12): la consegna lavorava su una copia delle scelte in attesa, e ricopriva con quella vecchia una scelta scritta nel
+   * frattempo. Il valore sbagliato finiva nel registro, quindi su tutti i dispositivi.
+   */
+  @Test
+  fun laConsegnaNonRicopreUnaSceltaPiuNuova() = runBlocking<Unit> {
+    val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val stores = MutableStateFlow<PersonalStore?>(null)
+    val layout = AppCollectionsLayoutStore(stores, work, retryMs = 10L)
+    // Prima del registro: nasconde Viaggi, ci ripensa, riordina.
+    layout.setHidden(CollectionSections.TRIPS, true)
+    layout.setHidden(CollectionSections.TRIPS, false)
+    layout.setOrder(listOf(CollectionSections.UTILITY, CollectionSections.ALBUMS))
+    var nasNow = 1_760_000_000_000L
+    val gate = CompletableDeferred<Unit>()
+    val store = GatedPersonalStore(InMemoryPersonalStore(TrustIds.random(), nasNow = { nasNow++ })).apply { holdOrder = gate }
+    stores.value = store
+    withTimeout(Attese.TETTO) { store.attempts.first { it > 0 } }
+    // Mentre l'ordine si salva nasconde di nuovo Viaggi: e' l'ultima parola dell'utente. Parte subito e arriva fino alla scrittura, prima del cancello.
+    val user = work.launch(Dispatchers.Unconfined) { layout.setHidden(CollectionSections.TRIPS, true) }
+    gate.complete(Unit)
+    withTimeout(Attese.TETTO) { user.join() }
+    // Una scelta dopo passa in fondo alla fila: quando e' entrata, la consegna ha finito.
+    withTimeout(Attese.TETTO) { layout.setHidden(CollectionSections.UTILITY, true) }
+    withTimeout(Attese.TETTO) { store.hiddenWrites.first { it >= 2 } }
+    val expected = setOf(CollectionSections.TRIPS, CollectionSections.UTILITY)
+    assertThat(SyncedCollectionsSettings(store, work).hidden.value).isEqualTo(expected)
+    assertThat(layout.hidden.value).isEqualTo(expected)
+    work.cancel()
+  }
+
+  /** RC-2 vale anche per la strada diretta: l'ordine A non e' entrato (disco pieno), poi B entra subito. Non si rivede mai l'ordine che il registro aveva. */
+  @Test
+  fun unOrdineNuovoDopoUnaConsegnaFallitaNonMostraMaiQuelloDelRegistro() = runBlocking<Unit> {
+    val first = listOf(CollectionSections.UTILITY, CollectionSections.ALBUMS)
+    val second = listOf(CollectionSections.NAS, CollectionSections.UTILITY, CollectionSections.ALBUMS)
+    var nasNow = 1_760_000_000_000L
+    // Il contratto del deposito (chi sceglie torna quando il flusso lo dice) si guarda alla fine: non deve coprire il lampo.
+    val staleOnReturn = mutableListOf<Int>()
+    repeat(CONSEGNE) { round ->
+      val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+      val stores = MutableStateFlow<PersonalStore?>(null)
+      val layout = AppCollectionsLayoutStore(stores, work, retryMs = 60_000L)
+      layout.setOrder(first)
+      val store = GatedPersonalStore(InMemoryPersonalStore(TrustIds.random(), nasNow = { nasNow++ })).apply { full = true }
+      stores.value = store
+      withTimeout(Attese.TETTO) { store.attempts.first { it > 0 } }
+      val wrong = java.util.concurrent.CopyOnWriteArrayList<List<String>>()
+      work.launch(Dispatchers.Unconfined) { layout.order.collect { if (it != first && it != second) wrong.add(it) } }
+      store.full = false
+      layout.setOrder(second)
+      if (layout.order.value != second) staleOnReturn += round
+      withTimeout(Attese.TETTO) { layout.order.first { it == second } }
+      assertWithMessage("consegna $round").that(wrong).isEmpty()
+      work.cancel()
+    }
+    assertThat(staleOnReturn).isEmpty()
+  }
+
   private companion object {
     const val CONSEGNE = 400
+  }
+}
+
+/** Un registro come quello vero, una scrittura alla volta, che si puo' riempire ([full]) e che puo' trattenere la scrittura dell'ordine ([holdOrder]). */
+private class GatedPersonalStore(private val inner: PersonalStore) : PersonalStore by inner {
+  private val lock = Mutex()
+  val attempts = MutableStateFlow(0)
+  val hiddenWrites = MutableStateFlow(0)
+
+  @Volatile var full = false
+
+  @Volatile var holdOrder: CompletableDeferred<Unit>? = null
+
+  override suspend fun set(key: PersonalKey, value: PersonalValue, fingerprint: PersonalFingerprint?) = lock.withLock {
+    attempts.update { it + 1 }
+    if (full) throw java.io.IOException("disco pieno")
+    val order = key.field == PersonalFields.SETTING_COLLECTIONS_ORDER
+    if (order) holdOrder?.await()
+    inner.set(key, value, fingerprint)
+    if (!order) hiddenWrites.update { it + 1 }
   }
 }
 

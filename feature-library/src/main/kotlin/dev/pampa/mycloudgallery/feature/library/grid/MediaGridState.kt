@@ -953,11 +953,14 @@ internal fun nearestByTime(view: TimelineView, sortTime: Long): Int {
   return lo
 }
 
-/** Solo per i test: conta le composizioni delle righe e delle celle (budget di ricomposizione, §2.6). */
+/** Solo per i test: conta le composizioni delle righe e delle celle (budget di ricomposizione, §2.6) e dice quanto si vede un'intestazione. */
 internal interface GridProbe {
   fun rowComposed(row: Int)
 
   fun cellComposed(position: Int)
+
+  /** L'alfa con cui si disegna l'intestazione della riga [row] ([headerAlpha]). */
+  fun headerDrawn(row: Int, alpha: Float) = Unit
 }
 
 /** Wave 3 (Cantiere 8): la vista ha un filtro attivo (tutto tranne «Tutto»): la griglia mostra i dischi «solo sul telefono» e «solo sul NAS». */

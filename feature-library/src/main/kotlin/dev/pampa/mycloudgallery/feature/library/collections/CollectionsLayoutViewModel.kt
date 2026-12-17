@@ -96,20 +96,25 @@ class CollectionsLayoutController(
   private var committedHidden: Set<String> = store.hidden.value
   private var orderSeq: Long = 0L
   private var hiddenSeq: Long = 0L
+  // L'ultima scelta chiesta che ha anche finito (salvata o rifiutata): uguale a `…Seq` quando non c'e' niente in volo.
+  private var orderDone: Long = 0L
+  private var hiddenDone: Long = 0L
   // Un salvataggio della visibilita' rifiutato dall'ultima volta che la scheda si e' riallineata (letto e scritto solo sotto `hiddenMutex`).
   private var hiddenRefused: Boolean = false
 
+  // Review di Wave C (16/12): con delle scelte ancora in volo il deposito conferma la prima, che non sa della seconda. Mostrarla faceva riapparire per
+  // un attimo la seconda sezione nascosta (e rimbalzare l'ordine): si prende nota, e la scheda si riallinea quando l'ultima scelta ha finito.
   init {
     scope.launch {
       store.order.collect {
         committedOrder = it
-        savedOrder.value = it
+        if (orderDone == orderSeq) savedOrder.value = it
       }
     }
     scope.launch {
       store.hidden.collect {
         committedHidden = it
-        hiddenCodes.value = it
+        if (hiddenDone == hiddenSeq) hiddenCodes.value = it
       }
     }
   }
@@ -180,14 +185,12 @@ class CollectionsLayoutController(
     savedOrder.value = toSave
     scope.launch {
       orderMutex.withLock {
-        if (attempt { store.setOrder(toSave) }) {
-          committedOrder = toSave
-          if (seq == orderSeq) outcome.update { it.saved() }
-        } else {
-          if (seq == orderSeq) {
-            savedOrder.value = committedOrder
-            outcome.update { it.refused() }
-          }
+        val stored = attempt { store.setOrder(toSave) }
+        if (stored) committedOrder = toSave
+        if (seq == orderSeq) {
+          orderDone = seq
+          savedOrder.value = committedOrder
+          outcome.update { if (stored) it.saved() else it.refused() }
         }
       }
     }
@@ -214,6 +217,7 @@ class CollectionsLayoutController(
         if (seq == hiddenSeq) {
           // L'ultima modifica chiesta: quelle prima sono gia' finite (il lock le mette in fila). La scheda mostra cio' che e' salvato davvero,
           // e un rifiuto di una qualunque di loro si dice una volta.
+          hiddenDone = seq
           hiddenCodes.value = committedHidden
           val refused = hiddenRefused
           hiddenRefused = false

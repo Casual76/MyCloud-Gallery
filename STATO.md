@@ -1,6 +1,6 @@
 # Stato Migrazione — MyCloud Gallery → Fluid Engine 4.0 (R38)
 
-**Ultimo aggiornamento:** 2026-12-16
+**Ultimo aggiornamento:** 2026-12-17
 **Ramo:** `t3/fluid-engine-r35-migration`
 **Submodule `engine/`:** aggiornato al commit **R38** `2f13ea06dbc5c6c8df4698e2e7cc7b3566fdca45` (`v4.0.0-r38`, 14/12; prima R36 `9ef28de4`, R35 `5616b73c`).
 **`gradlew`:** verificato e normalizzato LF (`chmod +x`); `.gitattributes` contiene già `gradlew text eol=lf`.
@@ -26,6 +26,7 @@
 | **Fase 7** | Verifica finale, collaudo e video README | **Verificata per il ramo** | Collaudo PC concluso il 10/12; correzioni su VM con Codex GPT-6.3 Astra | Tre revisioni indipendenti Astra; ultimo rilievo corretto e provato sulla VM | `galleryTest`, `galleryLint`, debug, release e manifest verdi. Limiti del collaudo e prove mancanti prima del rilascio nel diario. |
 | **Wave A** | Bump R36 → **R38** `2f13ea06` + prestazioni su librerie da 13.500+ elementi (griglia a 120 Hz, cache su disco delle miniature, niente tempeste di lavoro in background) | **Completata** (`fed32007`) | Cantieri delegati (coordinatore Gemini 4 Neon) | Codex GPT-6.3 Astra (`xhigh`) — **Approvato** (0 bloccanti residui) | Moduli toccati + `:app` (2.181/2.181) + `verifyReleaseManifest` verdi, `SECRET_HITS=0`, `engine/` fermo a `2f13ea06` |
 | **Wave B** | «Il vetro ma soprattutto le funzioni» (R38): `FluidTabPages`, menu e contenitori di vetro, molle, Live Text e Aria di seconda generazione (MG-01 `ScopeFile`, MG-09 `ToolCard`, «Modifica con Aria»), condivisione e ricezione di vetro, `fluidReorderable`, `FluidAmbient` | **Completata** (commit locale del 16/12) | Claude Opus 5.5 (`xhigh`, cantieri WB-1/2/3 e correzioni dei giri 1–4) + Codex GPT-6.3 Astra (`xhigh`, correzioni dei giri 5–7) | Codex GPT-6.3 Astra (`xhigh`) sul lavoro di Claude, Claude Opus 5.5 (`xhigh`) sul lavoro di Astra — 8 giri, **Approvato** (nessun P0/P1) | `galleryTest` (48 moduli, 23.325 test, 0 falliti) + `assembleDebug`/`assembleRelease` + `verifyReleaseManifest` + `lintVitalRelease` verdi, `16KB_BAD=0`, `WEBVIEW=0` in release, `SECRET_HITS=0`; limiti L617–L620; MG-25/MG-26 in R39 |
+| **Wave C** | Correzioni dopo il collaudo sul Tab S9 (griglia senza ricerche ripetute, Raccolte, filtri, testo grande) e A/B dello scorrimento | **Completata** (`b6a6b1e03` e correzioni del 17/12, commit locali) | Codex GPT-6.3 Astra; correzioni della revisione critica: coordinatore Claude Opus 5.5 | Claude Opus 5.5 (`xhigh`): approvata, poi revisione critica **da correggere** (0 P0/P1; tre P2 corretti) — ricontrollo delle correzioni in corso | 23.348 test, 0 falliti; release, manifest e lint verdi. Limiti noti nel diario |
 
 ---
 
@@ -347,7 +348,7 @@
 
 - **Fluidità della griglia.** Trovata una ricerca ripetuta nel codice di Wave B: la semantica di ogni cella cercava la posizione della foto tre volte, e ogni ricerca creava un array.
   - Ora la ricerca è una sola e non alloca. Su 100.000 elementi: 32 passi da 32 px da 258 a 86 ricerche, 10 salti da 80 righe da 2.529 a 843, come in Wave A.
-  - `GridSemanticsWorkTest` conta le ricerche e impedisce la regressione.
+  - `GridSemanticsWorkTest` conta le ricerche. La prima versione non vedeva quelle che passano da `snapshot.indexOf`: completato dopo la revisione critica (sotto).
   - Nei fotogrammi la correzione **non si vede** (41,25% → 41,50%, una sola coppia): vedi l'A/B qui sotto.
 - **Interfaccia:** tessere delle Raccolte al 200% senza parole spezzate, data sotto i chip dei filtri, contatori in RTL, pillola riaperta da «Torna ai più recenti», cuore coerente nel visore, avviso al trascinamento nella Libreria sintetica.
 - **Non toccati:** disposizione della griglia in RTL (D11) e macchia sotto la maniglia dello scroller, che l'app non disegna (da riguardare sul tablet, poi eventuale richiesta all'engine).
@@ -355,8 +356,8 @@
   - **Raccolte:** una sezione appena nascosta poteva riapparire per un istante alla consegna della scelta. Ora `order` e `hidden` rileggono i valori dentro la `combine`. `allaConsegnaLaSezioneNascostaNonRiappareMai` (400 giri) fallisce sul codice di prima e passa su quello nuovo;
   - **griglia:** l'azione «Preferito» della cella riceve la posizione già trovata e legge il cuore dalla vista autorizzata, senza altre ricerche;
   - **tessere:** il numero delle operazioni sta sull'icona, così sul telefono non cambia il numero di colonne;
-  - **album:** cuori pieno e vuoto erano scambiati nell'azione sulla selezione;
-  - **RTL:** `italianPhrase` isola le frasi italiane anche in NAS, Cestino e risultati della Ricerca.
+  - **Raccolte:** cuori pieno e vuoto erano scambiati nell'azione sulla selezione;
+  - **RTL:** `italianPhrase` isola le frasi italiane anche in NAS, Cestino e risultati della Ricerca. L'effetto **non è dimostrato** sugli stili veri (P3-5 della revisione critica): da guardare sul tablet.
 - **Rischi noti, non corretti:**
   - il trascinamento dal visore nella Libreria sintetica (solo debug) non mostra l'avviso (`ViewerPage.kt`);
   - altri testi con `pluralStringResource` diretto non sono isolati in RTL; l'app è solo in italiano;
@@ -380,7 +381,29 @@
 - **Il 49% del collaudo di oggi** veniva in buona parte dalle condizioni (poca memoria, scrcpy acceso): la stessa build, stasera, dà il 41%.
 - **Maniglia dello scorrimento rapido:** nessuna conclusione, giri non validi per memoria.
 - **Prossimi passi:**
-  - revisione di `0eb2925f3..b6a6b1e03` con le regole nuove: le correzioni fatte dopo la prima revisione non le ha ancora viste nessuno;
+  - revisione di `0eb2925f3..b6a6b1e03` con le regole nuove: fatta, vedi sotto;
   - costo sul thread dell'interfaccia: **l'engine è escluso** nelle sue scene (app di esempio ottimizzata, la R38 vale la R36.1). Resta la build debug oppure la nostra Wave A;
   - misura nostra in `benchmarkRelease`, A contro la build corrente, **dopo** l'adozione della R39;
   - adozione della R39 quando esce.
+
+### 2026-12-16 — Revisione critica di Wave C (`b6a6b1e03`) e correzioni
+
+- **Revisore:** Claude Opus 5.5 xhigh (terziario), agente nuovo, con il mandato di rompere. Esito **da correggere**: nessun P0/P1, la regola sulle foto nascoste regge.
+- **Corretti, ciascuno con un test:**
+  - **P2-1, Raccolte:** la consegna delle scelte in attesa poteva ricoprire nel registro una scelta più nuova, su tutti i dispositivi. Ora scrive una sola strada alla volta, e ogni scelta in attesa si rilegge appena prima di scriverla;
+  - **P2-2, Raccolte:** dopo una consegna fallita, un ordine nuovo lasciava vedere per un attimo quello vecchio. La scelta in attesa cede il posto solo quando il registro ha riletto quella nuova;
+  - **P2-3, Raccolte:** nascondendo due sezioni di fila la seconda riappariva per un attimo, e due riordini rimbalzavano. La scheda si riallinea solo quando l'ultima scelta ha finito;
+  - **P3-1 e P3-3, Libreria:** mancavano i test sull'intestazione della griglia sotto i chip dei filtri e sul mese con cui si apre il calendario;
+  - **P3-2, griglia:** `GridSemanticsWorkTest` ora conta anche `snapshot.indexOf`.
+- **Accettati come limiti noti:**
+  - **P3-4:** a 220 dp di larghezza e testo al 200% alcune parole si spezzano e il numero «1.240» è tagliato;
+  - **P3-5:** in RTL il conteggio isolato si allinea a destra mentre il titolo, non isolato, resta a sinistra (da guardare sul tablet; l'app è solo in italiano);
+  - all'avvio a freddo, o con il registro del NAS sganciato, le sezioni nascoste possono vedersi in Raccolte: riguarda le **sezioni**, non le foto nascoste;
+  - alcune protezioni ridondanti non hanno un test proprio.
+- **Prova dei test nuovi:** rimesso il codice di prima, falliscono tutti, ciascuno per il suo motivo; con le correzioni passano. Passano anche i due test del revisore sul deposito delle Raccolte, che prima fallivano.
+- **Verifica finale** (`mg-wcr-final-01`, 17/12):
+  - `galleryTest` su tutti i 48 moduli: 23.348 test, 0 falliti, 65 saltati (in 41 moduli senza cambiamenti Gradle ha riusato l'esito già valido);
+  - `:app:assembleDebug`, `:app:assembleRelease`, `:app:verifyReleaseManifest` e `:app:lintVitalRelease` verdi;
+  - APK di release (non firmato): `16KB_BAD=0` sulle 15 `.so` `arm64-v8a`;
+  - `git diff --check` pulito, `SECRET_HITS=0`, `engine/` pulito a `2f13ea06`.
+- **Da fare:** ricontrollo delle sole correzioni da parte di un revisore nuovo. Commit locale, senza push.

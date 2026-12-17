@@ -442,6 +442,14 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
   luogo), in cima "Libreria" e il riepilogo, in selezione "N selezionati"; un filtro attivo si dice davanti al luogo
   ("Video · Oslo"). Nelle Raccolte sotto la data c'è il nome della raccolta ("Preferiti · Firenze"), così si sa sempre
   dove si è; in cima, il nome e quanti sono.
+- **I tasti si trasformano, non compaiono dal niente** (17/12/2026, richiesta di Alessio). I comandi stanno su un piano di vetro
+  dell'engine (`GalleryChromeCommands`, `FluidGlassContainer`). Nella capsula restano uniti i comandi di sempre: l'attività in
+  corso, la nuvola, «Seleziona», i tre puntini. Se ne stacca solo **«Torna ai più recenti»**, l'unico che va e viene: un tondo a 8 dp
+  che esce dalla capsula col collo di vetro e ci rientra tornando in fondo o entrando in selezione. In selezione la stessa
+  capsula diventa «Fine». Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo. Senza il
+  piano (Android 12 e prima, vetro di prima, superfici piene, animazioni ridotte) il tasto torna in testa alla capsula, com'era.
+  Regola per i tasti nuovi: si stacca solo chi va e viene; chi serve sempre resta nella capsula. Per ora solo nella Libreria: le
+  altre pagine hanno la capsula di sempre finché Alessio non l'ha vista.
 - **Etichetta e capsula sono gemelle**: due capsule della stessa altezza (52 dp, o le due righe del testo grande), il
   titolo in 15 sp grassetto e il luogo in 13 sp medio (nel prototipo 15 e 15: la seconda riga pesava come la prima).
 - **L'altezza della riga non si misura più**: `chromeRowHeight()` la calcola dalla tipografia. Nel prototipo la riga era

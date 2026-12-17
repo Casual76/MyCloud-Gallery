@@ -1,0 +1,345 @@
+package dev.pampa.mycloudgallery.core.designsystem.design
+
+import android.app.Application
+import android.content.pm.ActivityInfo
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import dev.antigravity.fluidengine.foundation.EngineSettings
+import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassAppearance
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassContainer
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassContainerDiagnostics
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassModel
+import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassAppearance
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModel
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidSurfaceSide
+import dev.antigravity.fluidengine.ui.fluid.fluidGlass
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import dev.antigravity.fluidengine.ui.fluid.icons.Add
+import dev.antigravity.fluidengine.ui.fluid.icons.Check
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
+import dev.antigravity.fluidengine.ui.glass.backdrop.FluidGlassDiagnostics
+import dev.antigravity.fluidengine.ui.glass.field.FluidGlassProbeDiagnostics
+import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
+import java.time.Duration
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * I comandi sul piano di vetro dell'engine (richiesta di Alessio del 17/12/2026): il tasto che va e viene **nasce dalla capsula** accanto e ci
+ * **rientra**, la capsula che cambia contenuto resta **lo stesso vetro** con un viaggio solo, e dove il piano non c'e' tutto resta com'era.
+ *
+ * Robolectric non disegna il vetro: si guarda chi nasce da chi nella diagnostica dell'engine. L'aspetto si guarda sul Tab S9.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xhdpi")
+class GalleryChromePlaneTest {
+
+  val composeRule = createComposeRule()
+
+  @get:Rule
+  val rules: RuleChain = RuleChain.outerRule(RegisterComponentActivity()).around(composeRule)
+
+  private class RegisterComponentActivity : TestWatcher() {
+    override fun starting(description: Description) {
+      val app = ApplicationProvider.getApplicationContext<Application>()
+      val info = ActivityInfo().apply {
+        name = ComponentActivity::class.java.name
+        packageName = app.packageName
+        flags = flags or ActivityInfo.FLAG_HARDWARE_ACCELERATED
+      }
+      shadowOf(app.packageManager).addOrUpdateActivity(info)
+    }
+  }
+
+  private val detached = mutableStateOf(false)
+  private val extra = mutableStateOf(false)
+  private val selecting = mutableStateOf(false)
+
+  @Before
+  fun start() {
+    FluidGlassDiagnostics.resetForTesting()
+    FluidGlassContainerDiagnostics.resetForTesting()
+    FluidGlassDiagnostics.forceShaderVerdictsForTesting(accept = true)
+  }
+
+  @After
+  fun stop() {
+    FluidGlassProbeDiagnostics.readerForTesting = null
+    FluidGlassDiagnostics.resetForTesting()
+    FluidGlassContainerDiagnostics.resetForTesting()
+  }
+
+  private fun show(glass: Boolean = true, reduced: Boolean = false, model: FluidGlassModel = FluidGlassModel.Liquid) {
+    composeRule.setContent {
+      MyCloudGalleryTheme(settings = EngineSettings()) {
+        val source = rememberGlassBackdrop()
+        val policy = if (reduced) FluidMotionPolicy(durationScale = 0f) else FluidMotionPolicy.Default
+        CompositionLocalProvider(LocalFluidMotionPolicy provides policy, LocalFluidGlassModel provides model) {
+          Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().glassBackdropSource(source).background(MaterialTheme.colorScheme.tertiary))
+            val palette = GalleryChromeStyles.adaptivePalette()
+            GalleryChromeCommands(
+              style = GalleryChromeStyles.adaptive(GalleryLegibility.adapt(palette.unknown, palette)),
+              backdrop = if (glass) source else null,
+              modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).testTag(Group),
+              detached = GalleryChromeDetachedCommand(detached.value) {
+                GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = {}, modifier = Modifier.testTag(Detached))
+              },
+            ) {
+              GalleryChromeSwap(state = selecting.value) { choosing ->
+                if (choosing) {
+                  GalleryChromeTextButton(label = "Fine", onClick = {}, modifier = Modifier.testTag(Done))
+                } else {
+                  GalleryChromeSlot(visible = extra.value) { GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Attivita", onClick = {}) }
+                  GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Seleziona", onClick = {}, modifier = Modifier.testTag(Select))
+                  GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Vista", onClick = {}, modifier = Modifier.testTag(View))
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    advance(SettleMillis)
+  }
+
+  /** Fa passare [millis] a fotogrammi da 16 ms, col filo principale al passo (il viaggio dell'engine parte da li'). */
+  private fun advance(millis: Long) {
+    var left = millis
+    while (left > 0) {
+      composeRule.mainClock.advanceTimeBy(Frame)
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Frame))
+      left -= Frame
+    }
+  }
+
+  /** Scrive lo stato e lo consegna **subito** alla composizione: senza, dopo altre classi della suite, la scrittura poteva non arrivare. */
+  private fun change(block: () -> Unit) {
+    composeRule.runOnIdle(block)
+    Snapshot.sendApplyNotifications()
+    advance(StartMillis)
+  }
+
+  private fun bounds(tag: String) = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+  private val journey get() = FluidGlassContainerDiagnostics.lastJourney
+  private val rest get() = FluidGlassContainerDiagnostics.lastRest
+  private val journeys get() = FluidGlassContainerDiagnostics.totalJourneys
+  private val retargets get() = FluidGlassContainerDiagnostics.totalRetargets
+
+  @Test
+  fun ilTastoCheArrivaNasceDallaCapsulaECiRientra() {
+    show()
+    assertWithMessage("a riposo c'e' solo la capsula: $rest").that(rest.map { it.id }).containsExactly(Commands)
+    val view = bounds(View)
+
+    change { detached.value = true }
+    assertWithMessage("$journey").that(journey.any { it.change == "BornFromNeighbour" && it.bornFromId == Commands && it.toId == Alone }).isTrue()
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+    // Le buone pratiche delle misure: un tasto tondo a se', alla distanza dei pezzi di chrome, coi comandi di sempre fermi al loro posto.
+    val alone = rest.single { it.id == Alone }.bounds
+    val commands = rest.single { it.id == Commands }.bounds
+    assertWithMessage("tondo: $alone").that(alone.width).isWithin(1f).of(alone.height)
+    assertWithMessage("a 8 dp dalla capsula: $alone, $commands").that(commands.left - alone.right).isWithin(1f).of(GalleryChromeDefaults.Gap.value * Density)
+    assertThat(bounds(View)).isEqualTo(view)
+
+    change { detached.value = false }
+    assertWithMessage("$journey").that(journey.any { it.fromId == Alone && it.change == "MergeIntoNeighbour" && it.mergesIntoId == Commands }).isTrue()
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+    assertThat(composeRule.onAllNodes(hasTestTag(Detached)).fetchSemanticsNodes()).isEmpty()
+  }
+
+  /** Una misura che cambia a ogni fotogramma farebbe ripartire il viaggio a ogni passo: qui ogni cambio e' un viaggio solo. */
+  @Test
+  fun laCapsulaCheGuadagnaUnTastoFaUnViaggioSoloNelloStessoVetro() {
+    show()
+    val view = bounds(View)
+    change { extra.value = true }
+    advance(SettleMillis)
+    assertWithMessage("viaggi per un tasto in piu': $journey").that(journeys).isEqualTo(1)
+    assertWithMessage("$journey").that(journey.single { it.toId == Commands }.fromId).isEqualTo(Commands)
+    assertThat(bounds(View)).isEqualTo(view)
+
+    change { extra.value = false }
+    advance(SettleMillis)
+    assertWithMessage("viaggi per un tasto in meno: $journey").that(journeys).isEqualTo(2)
+    assertWithMessage("nessun viaggio ripartito a meta'").that(retargets).isEqualTo(0)
+  }
+
+  @Test
+  fun entrandoInSelezioneIComandiDiventanoFineNelloStessoVetro() {
+    detached.value = true
+    show()
+    change {
+      selecting.value = true
+      detached.value = false
+    }
+    assertWithMessage("$journey").that(journey.single { it.toId == Commands }.fromId).isEqualTo(Commands)
+    assertWithMessage("$journey").that(journey.any { it.fromId == Alone && it.mergesIntoId == Commands }).isTrue()
+    advance(SettleMillis)
+    assertWithMessage("viaggi per entrare in selezione").that(journeys).isEqualTo(1)
+    // Il tasto staccato se ne va nel fotogramma del cambio, la capsula prende la misura di «Fine» in quello dopo: una ripartenza sola, mai una per fotogramma.
+    assertWithMessage("ripartenze entrando in selezione").that(retargets).isAtMost(1)
+    val piece = rest.single()
+    assertThat(piece.id).isEqualTo(Commands)
+    assertWithMessage("il vetro avvolge «Fine»").that(piece.bounds.width)
+      .isWithin(1f).of(bounds(Done).width + 2 * GalleryChromeDefaults.CapsulePadding.value * Density)
+    assertThat(composeRule.onAllNodes(hasTestTag(Select)).fetchSemanticsNodes()).isEmpty()
+  }
+
+  @Test
+  fun lIdentitaEScrittaPrimaDelVetro() {
+    detached.value = true
+    show()
+    assertThat(FluidGlassContainerDiagnostics.totalOrderWarnings).isEqualTo(0)
+  }
+
+  /**
+   * Il contenitore dell'engine misura cio' che passa sotto e, sopra il nero, da' al contenuto i colori del lato scuro. Qui no: l'inchiostro e i segni
+   * della nuvola sono calcolati sui colori del tema, e il pannello che si apre da un tasto deve averli uguali. Accanto, un contenitore nudo dimostra
+   * che il giro c'e' stato davvero.
+   */
+  @Test
+  fun sopraIlNeroIComandiTengonoIColoriDelTema() {
+    FluidGlassProbeDiagnostics.readerForTesting = { Color.Black }
+    var outside: Sides? = null
+    var inside: Sides? = null
+    var bare: Sides? = null
+    composeRule.setContent {
+      MyCloudGalleryTheme(settings = EngineSettings(themeMode = ThemeMode.LIGHT)) {
+        val source = rememberGlassBackdrop()
+        outside = sidesHere()
+        Box(Modifier.fillMaxSize()) {
+          Box(Modifier.fillMaxSize().glassBackdropSource(source).background(MaterialTheme.colorScheme.scrim))
+          val palette = GalleryChromeStyles.adaptivePalette()
+          GalleryChromeCommands(
+            style = GalleryChromeStyles.adaptive(GalleryLegibility.adapt(palette.unknown, palette)),
+            backdrop = source,
+            detached = GalleryChromeDetachedCommand(visible = false) {},
+            modifier = Modifier.align(Alignment.TopEnd).testTag(Group),
+          ) {
+            inside = sidesHere()
+            GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Seleziona", onClick = {})
+          }
+          FluidGlassContainer(Modifier.align(Alignment.BottomEnd)) {
+            bare = sidesHere()
+            Box(Modifier.size(48.dp).fluidGlass(backdrop = source))
+          }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    advance(FlipMillis)
+    assertWithMessage("il contenitore nudo ha girato").that(bare?.scheme).isNotEqualTo(outside?.scheme)
+    assertThat(inside?.scheme).isEqualTo(outside?.scheme)
+    assertThat(inside?.content).isEqualTo(outside?.content)
+    assertThat(inside?.surfaceSide).isEqualTo(outside?.surfaceSide)
+    assertThat(inside?.appearance).isEqualTo(outside?.appearance)
+  }
+
+  private class Sides(val scheme: Color, val content: Color, val surfaceSide: Boolean?, val appearance: FluidGlassAppearance?)
+
+  @Composable
+  private fun sidesHere() =
+    Sides(MaterialTheme.colorScheme.onSurface, LocalContentColor.current, LocalFluidSurfaceSide.current, LocalFluidGlassAppearance.current)
+
+  // --- Dove il piano non c'e' ----------------------------------------------------------------------------------------------
+
+  private fun assertInsideTheCapsule() {
+    assertThat(FluidGlassContainerDiagnostics.liveContainers).isEqualTo(0)
+    val alone = bounds(Group).width
+    change { detached.value = true }
+    advance(SettleMillis)
+    // Il tasto torna in testa alla capsula, senza spazio fra lui e gli altri.
+    assertThat(bounds(Group).width - alone).isWithin(1f).of(bounds(Detached).width)
+    assertThat(bounds(Detached).right).isWithin(1f).of(bounds(Select).left)
+  }
+
+  @Test
+  fun senzaVetroIlTastoRestaDentroLaCapsula() {
+    show(glass = false)
+    assertInsideTheCapsule()
+  }
+
+  @Test
+  fun conLeAnimazioniRidotteIlTastoRestaDentroLaCapsula() {
+    show(reduced = true)
+    assertInsideTheCapsule()
+  }
+
+  @Test
+  fun colVetroDiPrimaIlTastoRestaDentroLaCapsula() {
+    show(model = FluidGlassModel.Classic)
+    assertInsideTheCapsule()
+  }
+
+  @Test
+  fun ilPianoChiedeTutteLeCondizioni() {
+    fun available(sdk: Int = 33, backdrop: Boolean = true, model: FluidGlassModel = FluidGlassModel.Liquid, solid: Boolean = false, reduced: Boolean = false) =
+      galleryChromePlaneAvailable(sdk = sdk, hasBackdrop = backdrop, model = model, solidSurfaces = solid, reducedMotion = reduced)
+    assertThat(available()).isTrue()
+    assertThat(available(sdk = 32)).isFalse()
+    assertThat(available(backdrop = false)).isFalse()
+    assertThat(available(model = FluidGlassModel.Classic)).isFalse()
+    assertThat(available(solid = true)).isFalse()
+    assertThat(available(reduced = true)).isFalse()
+  }
+
+  private companion object {
+    const val Group = "gruppo"
+    const val Detached = "recenti"
+    const val Select = "seleziona"
+    const val View = "vista"
+    const val Done = "fine"
+
+    /** Gli `id` dei due pezzi sul piano (`GalleryChromePlane.kt`). */
+    const val Commands = "comandi"
+    const val Alone = "staccato"
+
+    const val Density = 2f
+    const val Frame = 16L
+    const val StartMillis = 128L
+    const val SettleMillis = 1_200L
+    const val FlipMillis = 3_000L
+  }
+}

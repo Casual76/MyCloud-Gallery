@@ -57,6 +57,9 @@ object GalleryDates {
   /** "Mar 2024": [monthYear] con il mese abbreviato. */
   fun monthYearShort(month: YearMonth): String = ShortMonths[month.monthValue - 1].capitalized() + " " + month.year
 
+  /** "3/2024": la forma piu' stretta del mese, l'ultima prima dei puntini. L'anno resta intero: "3/24" si leggerebbe come un giorno. */
+  fun numericMonth(month: YearMonth): String = month.monthValue.toString() + "/" + month.year
+
   private fun twoDigits(year: Int): String = (year % 100).toString().padStart(2, '0')
 
   /** "12 marzo 2024": la data di una cella per il lettore di schermo, il titolo del viewer. */

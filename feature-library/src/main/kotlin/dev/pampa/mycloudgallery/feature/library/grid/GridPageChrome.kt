@@ -22,6 +22,7 @@ import dev.pampa.mycloudgallery.core.designsystem.chrome.TakeGalleryTabBarSlot
 import dev.pampa.mycloudgallery.core.designsystem.design.ContentRange
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeActionBar
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeContent
+import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeDetachedCommand
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeStyle
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeTitleAction
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryTopChrome
@@ -107,7 +108,7 @@ internal fun gridTopChromeHeight(): Dp = galleryTopChromeHeight()
 
 /**
  * La riga di chrome in alto di una pagina a griglia (`GalleryTopChrome` di core-designsystem) sulla griglia [grid]: indietro,
- * etichetta con [label], capsula dei comandi.
+ * etichetta con [label], capsula dei comandi e, se c'e', il comando che va e viene ([detachedCommand]).
  */
 @Composable
 internal fun GridTopChrome(
@@ -119,6 +120,7 @@ internal fun GridTopChrome(
   onBack: (() -> Unit)? = null,
   showCommands: Boolean = true,
   titleAction: GalleryChromeTitleAction? = null,
+  detachedCommand: GalleryChromeDetachedCommand? = null,
   commands: @Composable RowScope.() -> Unit,
 ) {
   // P2: mentre la griglia si muove per un gesto l'etichetta non anima la larghezza (vedi `MediaGridState.inMotion`).
@@ -137,6 +139,7 @@ internal fun GridTopChrome(
     shorterSubtitles = label.shorterSubtitles,
     contentMoving = contentMoving,
     titleAction = titleAction,
+    detachedCommand = detachedCommand,
     commands = commands,
   )
 }

@@ -66,9 +66,9 @@ class GridTextEnglishDeviceTest {
     assertThat(GridText.sectionShorterTitles(section(GridLevel.DAYS, 20261010), today)).containsExactly("Sab 10 ott", "10 ott").inOrder()
     assertThat(GridText.sectionShorterTitles(section(GridLevel.DAYS, 20261013), today)).isEmpty()
     assertThat(GridText.sectionShorterTitles(section(GridLevel.DAYS, 20261012), today)).isEmpty()
-    assertThat(GridText.sectionShorterTitles(section(GridLevel.MONTHS, 20240912), today)).containsExactly("Set 2024")
-    assertThat(GridText.sectionShorterTitles(section(GridLevel.ALL, 20240912), today)).containsExactly("Set 2024")
-    assertThat(GridText.shorterMonths(YearMonth.of(2024, 9))).containsExactly("Set 2024")
+    assertThat(GridText.sectionShorterTitles(section(GridLevel.MONTHS, 20240912), today)).containsExactly("Set 2024", "9/2024").inOrder()
+    assertThat(GridText.sectionShorterTitles(section(GridLevel.ALL, 20240912), today)).containsExactly("Set 2024", "9/2024").inOrder()
+    assertThat(GridText.shorterMonths(YearMonth.of(2024, 9))).containsExactly("Set 2024", "9/2024").inOrder()
     assertThat(GridText.sectionShorterTitles(section(GridLevel.YEARS, 20240912), today)).isEmpty()
   }
 }

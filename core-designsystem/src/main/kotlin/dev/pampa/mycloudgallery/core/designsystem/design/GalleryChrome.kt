@@ -569,18 +569,30 @@ private const val LabelFadeInMillis = 180
 private const val LabelFadeOutMillis = 120
 
 /**
- * Un tasto (o un gruppo) della capsula dei comandi che **compare e scompare allargando e stringendo la capsula** (B1 della beta: il
- * tasto "torna in fondo" che compare scorrendo, la nuvola): si apre dal suo bordo con la molla di `FluidMotion` e sfuma, e il vetro
- * della capsula, che lo avvolge, si muove con lui. Con le animazioni ridotte compare e scompare di colpo.
+ * Un tasto (o un gruppo) della capsula dei comandi che **compare e scompare allargando e stringendo la capsula** (B1 della beta: la
+ * nuvola): si apre dal suo bordo con la molla di `FluidMotion` e sfuma, e il vetro della capsula, che lo avvolge, si muove con lui. Con le
+ * animazioni ridotte compare e scompare di colpo.
+ *
+ * Sul piano dell'engine ([LocalGalleryChromeOnPlane]) il posto si apre e si chiude **subito** e il tasto sfuma soltanto: la larghezza la porta il
+ * vetro, in un viaggio solo. Senza ritaglio: un tasto che se ne va sfuma dov'era, mentre la capsula gli si chiude addosso.
  */
 @Composable
 fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val reduced = LocalFluidMotionPolicy.current.reducedMotion
+  val onPlane = LocalGalleryChromeOnPlane.current
   AnimatedVisibility(
     visible = visible,
     modifier = modifier,
-    enter = if (reduced) EnterTransition.None else expandHorizontally(FluidMotion.intSize(), Alignment.End) + fadeIn(FluidMotion.fadeIn()),
-    exit = if (reduced) ExitTransition.None else shrinkHorizontally(FluidMotion.intSize(), Alignment.End) + fadeOut(FluidMotion.fadeOut()),
+    enter = when {
+      reduced -> EnterTransition.None
+      onPlane -> expandHorizontally(snap(), Alignment.End, clip = false) + fadeIn(FluidMotion.fadeIn())
+      else -> expandHorizontally(FluidMotion.intSize(), Alignment.End) + fadeIn(FluidMotion.fadeIn())
+    },
+    exit = when {
+      reduced -> ExitTransition.None
+      onPlane -> shrinkHorizontally(snap(), Alignment.End, clip = false) + fadeOut(FluidMotion.fadeOut())
+      else -> shrinkHorizontally(FluidMotion.intSize(), Alignment.End) + fadeOut(FluidMotion.fadeOut())
+    },
     label = "tasto della capsula",
   ) { content() }
 }
@@ -590,10 +602,13 @@ fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, 
  * tasti di [state] passano in dissolvenza incrociata e la capsula va dalla larghezza vecchia alla nuova con la molla di
  * `FluidMotion`, allineata a destra (il bordo che sta fermo, contro il margine dello schermo). Senza ritaglio: un tasto premuto cresce
  * oltre il suo bersaglio, e un ritaglio lo taglierebbe. Con le animazioni ridotte cambia di colpo.
+ *
+ * Sul piano dell'engine ([LocalGalleryChromeOnPlane]) la misura e' subito quella d'arrivo e la larghezza la porta il vetro.
  */
 @Composable
 fun <S> GalleryChromeSwap(state: S, modifier: Modifier = Modifier, content: @Composable RowScope.(S) -> Unit) {
   val reduced = LocalFluidMotionPolicy.current.reducedMotion
+  val onPlane = LocalGalleryChromeOnPlane.current
   AnimatedContent(
     targetState = state,
     modifier = modifier,
@@ -601,7 +616,8 @@ fun <S> GalleryChromeSwap(state: S, modifier: Modifier = Modifier, content: @Com
       if (reduced) {
         (EnterTransition.None togetherWith ExitTransition.None).using(null)
       } else {
-        (fadeIn(FluidMotion.fadeIn()) togetherWith fadeOut(FluidMotion.fadeOut())).using(SizeTransform(clip = false) { _, _ -> FluidMotion.intSize() })
+        (fadeIn(FluidMotion.fadeIn()) togetherWith fadeOut(FluidMotion.fadeOut()))
+          .using(SizeTransform(clip = false) { _, _ -> if (onPlane) snap() else FluidMotion.intSize() })
       }
     },
     contentAlignment = Alignment.CenterEnd,

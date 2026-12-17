@@ -68,6 +68,7 @@ import dev.pampa.mycloudgallery.core.designsystem.chrome.rememberGallerySearchLi
 import dev.pampa.mycloudgallery.core.designsystem.design.ActionBarHeight
 import dev.pampa.mycloudgallery.core.designsystem.design.ContentRange
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeDefaults
+import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeDetachedCommand
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeIconButton
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeMenuAnchor
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeSlot
@@ -535,13 +536,20 @@ private fun LibraryTopChrome(
     modifier = modifier,
     // H4: con la ricerca aperta il calendario non si apre (anche mentre questi pezzi escono in dissolvenza o tornano per una selezione).
     titleAction = rememberDateJump(state, stickyTop).takeIf { !permission && !empty && !grid.selecting && !searching },
+    // Il solo comando che va e viene: esce dalla capsula come tasto tondo e, tornando ai recenti o entrando in selezione, ci rientra.
+    detachedCommand = GalleryChromeDetachedCommand(visible = farFromToday && !empty && !permission && !grid.selecting) {
+      GalleryChromeIconButton(
+        icon = FluidIcons.KeyboardDoubleArrowDown,
+        contentDescription = stringResource(R.string.library_jump_today_description),
+        onClick = onJumpToNewest,
+        modifier = Modifier.galleryChromeTag("oggi"),
+      )
+    },
   ) {
     LibraryCommandsContent(
       state = state,
       permission = permission,
       showSelect = !empty,
-      showToday = farFromToday && !empty,
-      onJumpToNewest = onJumpToNewest,
       onOpenSettings = onOpenSettings,
       onOpenTransfers = onOpenTransfers,
       activity = activity,
@@ -637,10 +645,11 @@ private fun libraryLabel(state: LibraryTabState, section: MediaGridSection?): Ch
 }
 
 /**
- * Dentro la capsula dei comandi: oggi (se lontani), la nuvola, seleziona, la vista; in selezione solo "Fine". Senza il permesso dei
- * media solo la nuvola.
+ * Dentro la capsula dei comandi: l'attivita' in corso, la nuvola, seleziona, la vista; in selezione solo "Fine". Senza il permesso dei
+ * media solo la nuvola. Il ritorno ai recenti sta fuori: va e viene scorrendo, ed e' un tasto a se' che nasce da questa capsula
+ * (`detachedCommand` di [GridTopChrome]).
  *
- * B1 della beta: la capsula **non cambia misura di colpo**. "Oggi", la nuvola e "seleziona" compaiono e scompaiono aprendo e
+ * B1 della beta: la capsula **non cambia misura di colpo**. L'attivita', la nuvola e "seleziona" compaiono e scompaiono aprendo e
  * chiudendo il loro posto ([GalleryChromeSlot]); entrando e uscendo dalla selezione i comandi diventano "Fine" (e viceversa) in
  * dissolvenza mentre la capsula va dalla larghezza vecchia alla nuova ([GalleryChromeSwap]). Il vetro avvolge i tasti, quindi si
  * muove con loro.
@@ -650,8 +659,6 @@ private fun LibraryCommandsContent(
   state: LibraryTabState,
   permission: Boolean,
   showSelect: Boolean,
-  showToday: Boolean,
-  onJumpToNewest: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenTransfers: (() -> Unit)?,
   activity: FluidActivity?,
@@ -664,14 +671,6 @@ private fun LibraryCommandsContent(
     if (selecting) {
       GalleryChromeTextButton(label = stringResource(R.string.library_done), onClick = { grid.stopSelecting() }, modifier = Modifier.galleryChromeTag("fine"))
     } else {
-      GalleryChromeSlot(visible = showToday && !permission) {
-        GalleryChromeIconButton(
-          icon = FluidIcons.KeyboardDoubleArrowDown,
-          contentDescription = stringResource(R.string.library_jump_today_description),
-          onClick = onJumpToNewest,
-          modifier = Modifier.galleryChromeTag("oggi"),
-        )
-      }
       GalleryChromeSlot(visible = activity != null) {
         val current = lastActivity
         if (current != null) {

@@ -127,7 +127,7 @@ internal object GridText {
    * Le forme **piu' corte** di [sectionTitle], dalla piu' lunga alla piu' stretta (GF-2, review della beta): sul telefono stretto, con i
    * quattro tasti nella capsula, la data lunga non entra nell'etichetta in alto, che mostra la prima forma che entra invece dei puntini.
    * Giorni: «Mer 20 nov 2024», «20 nov 2024» e, per il testo grande, «20 nov 24» e «20/11/24» (nell'anno in corso «Mer 20 nov» e
-   * «20 nov»). Mesi e "Tutte": «Nov 2024». "Oggi", "Ieri" e gli anni non hanno forme piu' corte. Le intestazioni della lista, che hanno
+   * «20 nov»). Mesi e "Tutte": «Nov 2024» e «11/2024». "Oggi", "Ieri" e gli anni non hanno forme piu' corte. Le intestazioni della lista, che hanno
    * tutta la larghezza, restano lunghe; TalkBack legge sempre [sectionTitle].
    */
   fun sectionShorterTitles(section: SectionInfo, today: LocalDate): List<String> = when (section.level) {
@@ -148,8 +148,8 @@ internal object GridText {
     }
   }
 
-  /** Le forme piu' corte di [month]: «Nov 2024». */
-  fun shorterMonths(month: YearMonth): List<String> = listOf(GalleryDates.monthYearShort(month))
+  /** Le forme piu' corte di [month]: «Nov 2024» e, per il testo grande accanto a tutti i tasti, «11/2024». */
+  fun shorterMonths(month: YearMonth): List<String> = listOf(GalleryDates.monthYearShort(month), GalleryDates.numericMonth(month))
 
   /** Il luogo sotto il titolo: per Mesi e Giorni il riassunto dei luoghi della sezione; Anni dice solo l'anno. */
   fun sectionPlace(section: SectionInfo, names: PlaceNames): String? =

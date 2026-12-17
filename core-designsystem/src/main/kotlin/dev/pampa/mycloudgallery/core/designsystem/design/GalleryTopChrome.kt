@@ -266,7 +266,9 @@ fun galleryTopChromeHeight(): Dp = WindowInsets.statusBars.asPaddingValues().cal
  * sotto (null = caso peggiore). [topChrome] e' [galleryTopChromeHeight]. [shorterTitles]: le forme piu' corte di [title], per
  * quando la riga e' stretta ([GalleryChromeLabel]). [shorterSubtitles]: se [subtitle] e' un riepilogo da mostrare intero o niente (GF-22),
  * le sue forme piu' corte; null = il sottotitolo si tronca con i puntini (il luogo). [contentMoving]: il contenuto sotto si muove per un
- * gesto (pinch, scorrimento); mentre e' vero l'etichetta non anima la larghezza ([GalleryChromeLabel]).
+ * gesto (pinch, scorrimento); mentre e' vero l'etichetta non anima la larghezza ([GalleryChromeLabel]). [detachedCommand]: il comando che va e viene
+ * (il ritorno ai recenti della Libreria), un tasto a se' che nasce dalla capsula e ci rientra ([GalleryChromeCommands]). Chi lo passa mette i
+ * comandi sul piano di vetro dell'engine; null = la capsula di sempre (le altre pagine, finche' Alessio non ha visto la Libreria).
  *
  * Le icone della barra di stato seguono il tema: la sfumatura di bordo ([GalleryTopEdgeScrim]) e' densa proprio li'.
  */
@@ -285,6 +287,7 @@ fun GalleryTopChrome(
   shorterSubtitles: List<String>? = null,
   contentMoving: () -> Boolean = { false },
   titleAction: GalleryChromeTitleAction? = null,
+  detachedCommand: GalleryChromeDetachedCommand? = null,
   commands: @Composable RowScope.() -> Unit,
 ) {
   val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -349,12 +352,12 @@ fun GalleryTopChrome(
     }
     if (showCommands) {
       Spacer(Modifier.width(GalleryChromeDefaults.Gap))
-      GalleryChromeCapsule(
-        style = capsuleStyle,
-        backdrop = backdrop,
-        modifier = Modifier.onGloballyPositioned { capsuleBounds.settle(it.inChromeContent(content), slack) }.galleryChromeTag("comandi"),
-        content = commands,
-      )
+      val bounds = Modifier.onGloballyPositioned { capsuleBounds.settle(it.inChromeContent(content), slack) }.galleryChromeTag("comandi")
+      if (detachedCommand != null) {
+        GalleryChromeCommands(style = capsuleStyle, backdrop = backdrop, modifier = bounds, detached = detachedCommand, commands = commands)
+      } else {
+        GalleryChromeCapsule(style = capsuleStyle, backdrop = backdrop, modifier = bounds, content = commands)
+      }
     }
   }
 }

@@ -149,6 +149,12 @@ class BackupGraph(
   private val foreground: () -> Boolean = { false },
   /** L'ora del dispositivo (ms): solo per "da quando il backup e' attivo" (E-P15); mai per decidere su file o scadenze. */
   private val deviceNow: () -> Long = { System.currentTimeMillis() },
+  /**
+   * Ritorna quando chi ci ha creati ha finito di costruirsi: [catalogProvider] e [phoneProvider] leggono i suoi campi, e prima di allora non ci sono.
+   * Il primo calcolo dello stato lo aspetta: senza, girava a meta' costruzione, falliva in silenzio e, se nessun altro evento arrivava, lo stato
+   * restava quello iniziale (`ConfiguraDiNuovoDatabaseTest`, 17/12/2026).
+   */
+  private val assembled: suspend () -> Unit = {},
 ) {
 
   private val noBackup: File = context.noBackupFilesDir
@@ -1039,6 +1045,7 @@ class BackupGraph(
     runCatching { appContext.registerComponentCallbacks(memoryCallbacks) }
     // A5 (audit 1): i conteggi dello stato leggono il catalogo e il diario: su `Dispatchers.IO`, non sui thread di calcolo.
     refresher = scope.launch(Dispatchers.IO) {
+      assembled()
       kicks.receiveAsFlow().collect {
         try {
           recompute()
@@ -1059,6 +1066,7 @@ class BackupGraph(
       }
     }
     scope.launch {
+      assembled()
       // Una cartella appena scelta dall'utente (`revision > 0`) deve chiedere gli stessi lavori di una nuova lettura del telefono.
       // Il caricamento iniziale dal DataStore resta a `revision == 0` (CA-1: niente lavori a vuoto senza lettura), mentre una scelta
       // fatta in concorrenza con l'avvio del grafo viene conservata dallo `StateFlow` senza mai andare persa.

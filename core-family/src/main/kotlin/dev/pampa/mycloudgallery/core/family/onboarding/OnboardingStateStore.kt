@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -79,9 +80,11 @@ class DataStoreOnboardingStateStore(
     var attempt = 0
     while (true) {
       try {
-        dataStore.data.collect { prefs ->
+        dataStore.data.collect {
           attempt = 0
-          mutable.value = StoreState.Ready(effective(prefs[KEY]))
+          // Il valore consegnato puo' essere di prima di un [update] gia' finito (il telefono e' carico e questa raccolta resta indietro): nello stato va
+          // cio' che il file dice adesso, e mentre [writes] e' tenuto nessuno lo cambia.
+          writes.withLock { mutable.value = StoreState.Ready(effective(dataStore.data.first()[KEY])) }
         }
         return
       } catch (e: CancellationException) {
@@ -123,7 +126,7 @@ class DataStoreOnboardingStateStore(
         }
         // Scritto: [state] lo dice subito, senza aspettare che l'osservatore del file lo rilegga. Chi legge lo stato
         // subito dopo (il coordinatore al passo dopo, P9: due input dello stesso passo uno dietro l'altro) non vede
-        // l'avanzamento di prima. L'osservatore poi riemette lo stesso valore.
+        // l'avanzamento di prima. L'osservatore poi rilegge il file e riemette lo stesso valore.
         encoded?.let { mutable.value = StoreState.Ready(effective(it)) }
         result
       } catch (e: IOException) {

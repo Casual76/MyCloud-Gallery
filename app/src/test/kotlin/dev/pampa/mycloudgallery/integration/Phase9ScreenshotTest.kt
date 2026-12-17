@@ -74,7 +74,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -198,7 +200,8 @@ class Phase9ScreenshotTest(private val dark: Boolean) {
   @Test
   fun unRicordo() {
     val w = world()
-    val card = w.stack.engine.shelf.value.items.first()
+    // Lo scaffale si ricalcola su un altro filo dopo il giro dei ricordi (17/12: con la macchina carica qui era ancora vuoto).
+    val card = runBlocking { withTimeout(Attese.TETTO) { w.stack.engine.shelf.first { it.items.isNotEmpty() } } }.items.first()
     val deps = MemoriesDependencies(
       Optional.of(w.stack.engine), Optional.of(w.stack.people), Optional.of(MemoryPlaceNames { ids -> ids.mapNotNull { NAMES[it] } }), w.stack.mask,
       Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),

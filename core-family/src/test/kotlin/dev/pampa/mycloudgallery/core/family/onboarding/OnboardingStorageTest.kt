@@ -17,6 +17,8 @@ import dev.pampa.mycloudgallery.core.network.contract.NasAddress
 import dev.pampa.mycloudgallery.core.rules.Preset
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -24,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -156,6 +159,43 @@ class OnboardingStorageTest {
     assertThat((store.state.value as StoreState.Ready).snapshot).isEqualTo(full())
     store.update { it.copy(finished = true) }
     assertThat((store.state.value as StoreState.Ready).snapshot.finished).isTrue()
+  }
+
+  /** [delegate] con la prima raccolta (l'osservatore) che consegna i valori solo quando il test li lascia passare: il telefono e' carico e la rilettura resta indietro. */
+  private class LateObserverDataStore(private val delegate: DataStore<Preferences>) : DataStore<Preferences> by delegate {
+    val passed = Channel<CompletableDeferred<Unit>>(Channel.UNLIMITED)
+    private val readers = AtomicInteger()
+    override val data: Flow<Preferences> = flow {
+      val observer = readers.getAndIncrement() == 0
+      delegate.data.collect { prefs ->
+        if (observer) CompletableDeferred<Unit>().also { passed.send(it) }.await()
+        emit(prefs)
+      }
+    }
+  }
+
+  /**
+   * La rilettura del file arriva tardi, con l'avanzamento di **prima**: non deve coprire quello appena scritto. Succedeva con la macchina carica: il passo
+   * dell'indirizzo leggeva lo stato senza la casa appena confermata e rispondeva "non sei sul Wi-Fi" (`NasOrganizeIntegrationTest`, 17/12/2026).
+   */
+  @Test
+  fun unaRiletturaInRitardoNonRimetteLAvanzamentoDiPrima() = runBlocking {
+    val late = LateObserverDataStore(dataStore())
+    val store = DataStoreOnboardingStateStore(late, scope)
+    suspend fun next() = withTimeout(10_000) { late.passed.receive() }
+    next().complete(Unit)
+    assertThat(store.ready()).isEqualTo(OnboardingSnapshot.EMPTY)
+
+    val first = full().copy(homeConfirmed = null)
+    store.update { first }
+    val stale = next() // L'osservatore ha in mano la prima scrittura e non l'ha ancora data.
+    store.update { it.copy(homeConfirmed = full().homeConfirmed) }
+    assertThat(store.ready()).isEqualTo(full())
+
+    stale.complete(Unit)
+    next() // La prima scrittura e' stata consegnata: l'osservatore e' gia' al valore dopo, che resta fermo qui.
+
+    assertThat(store.ready()).isEqualTo(full())
   }
 
   @Test

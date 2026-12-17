@@ -26,7 +26,7 @@
 | **Fase 7** | Verifica finale, collaudo e video README | **Verificata per il ramo** | Collaudo PC concluso il 10/12; correzioni su VM con Codex GPT-6.3 Astra | Tre revisioni indipendenti Astra; ultimo rilievo corretto e provato sulla VM | `galleryTest`, `galleryLint`, debug, release e manifest verdi. Limiti del collaudo e prove mancanti prima del rilascio nel diario. |
 | **Wave A** | Bump R36 → **R38** `2f13ea06` + prestazioni su librerie da 13.500+ elementi (griglia a 120 Hz, cache su disco delle miniature, niente tempeste di lavoro in background) | **Completata** (`fed32007`) | Cantieri delegati (coordinatore Gemini 4 Neon) | Codex GPT-6.3 Astra (`xhigh`) — **Approvato** (0 bloccanti residui) | Moduli toccati + `:app` (2.181/2.181) + `verifyReleaseManifest` verdi, `SECRET_HITS=0`, `engine/` fermo a `2f13ea06` |
 | **Wave B** | «Il vetro ma soprattutto le funzioni» (R38): `FluidTabPages`, menu e contenitori di vetro, molle, Live Text e Aria di seconda generazione (MG-01 `ScopeFile`, MG-09 `ToolCard`, «Modifica con Aria»), condivisione e ricezione di vetro, `fluidReorderable`, `FluidAmbient` | **Completata** (commit locale del 16/12) | Claude Opus 5.5 (`xhigh`, cantieri WB-1/2/3 e correzioni dei giri 1–4) + Codex GPT-6.3 Astra (`xhigh`, correzioni dei giri 5–7) | Codex GPT-6.3 Astra (`xhigh`) sul lavoro di Claude, Claude Opus 5.5 (`xhigh`) sul lavoro di Astra — 8 giri, **Approvato** (nessun P0/P1) | `galleryTest` (48 moduli, 23.325 test, 0 falliti) + `assembleDebug`/`assembleRelease` + `verifyReleaseManifest` + `lintVitalRelease` verdi, `16KB_BAD=0`, `WEBVIEW=0` in release, `SECRET_HITS=0`; limiti L617–L620; MG-25/MG-26 in R39 |
-| **Wave C** | Correzioni dopo il collaudo sul Tab S9 (griglia senza ricerche ripetute, Raccolte, filtri, testo grande) e A/B dello scorrimento | **Completata** (`b6a6b1e03` e correzioni del 17/12, commit locali) | Codex GPT-6.3 Astra; correzioni della revisione critica: coordinatore Claude Opus 5.5 | Claude Opus 5.5 (`xhigh`): approvata, poi revisione critica **da correggere** (0 P0/P1; tre P2 corretti) — ricontrollo delle correzioni in corso | 23.348 test, 0 falliti; release, manifest e lint verdi. Limiti noti nel diario |
+| **Wave C** | Correzioni dopo il collaudo sul Tab S9 (griglia senza ricerche ripetute, Raccolte, filtri, testo grande) e A/B dello scorrimento | **Completata** (`b6a6b1e03` e correzioni del 17/12, commit locali) | Codex GPT-6.3 Astra; correzioni della revisione critica: coordinatore Claude Opus 5.5 | Claude Opus 5.5 (`xhigh`): approvata, poi revisione critica **da correggere** (0 P0/P1; tre P2 corretti) ; due ricontrolli, ciascuno con un P2 raro poi corretto. L'ultima correzione (stato unico) è provata con le campagne dei revisori ma non riletta da un revisore nuovo | 23.368 test, 0 falliti; release, manifest e lint verdi. Limiti noti nel diario |
 
 ---
 
@@ -389,7 +389,7 @@
 ### 2026-12-16 — Revisione critica di Wave C (`b6a6b1e03`) e correzioni
 
 - **Revisore:** Claude Opus 5.5 xhigh (terziario), agente nuovo, con il mandato di rompere. Esito **da correggere**: nessun P0/P1, la regola sulle foto nascoste regge.
-- **Corretti, ciascuno con un test:**
+- **Corretti** (i test più severi sono arrivati con il ricontrollo, sotto):
   - **P2-1, Raccolte:** la consegna delle scelte in attesa poteva ricoprire nel registro una scelta più nuova, su tutti i dispositivi. Ora scrive una sola strada alla volta, e ogni scelta in attesa si rilegge appena prima di scriverla;
   - **P2-2, Raccolte:** dopo una consegna fallita, un ordine nuovo lasciava vedere per un attimo quello vecchio. La scelta in attesa cede il posto solo quando il registro ha riletto quella nuova;
   - **P2-3, Raccolte:** nascondendo due sezioni di fila la seconda riappariva per un attimo, e due riordini rimbalzavano. La scheda si riallinea solo quando l'ultima scelta ha finito;
@@ -399,11 +399,52 @@
   - **P3-4:** a 220 dp di larghezza e testo al 200% alcune parole si spezzano e il numero «1.240» è tagliato;
   - **P3-5:** in RTL il conteggio isolato si allinea a destra mentre il titolo, non isolato, resta a sinistra (da guardare sul tablet; l'app è solo in italiano);
   - all'avvio a freddo, o con il registro del NAS sganciato, le sezioni nascoste possono vedersi in Raccolte: riguarda le **sezioni**, non le foto nascoste;
-  - alcune protezioni ridondanti non hanno un test proprio.
+  - alcune protezioni ridondanti della griglia non hanno un test proprio.
 - **Prova dei test nuovi:** rimesso il codice di prima, falliscono tutti, ciascuno per il suo motivo; con le correzioni passano. Passano anche i due test del revisore sul deposito delle Raccolte, che prima fallivano.
 - **Verifica finale** (`mg-wcr-final-01`, 17/12):
   - `galleryTest` su tutti i 48 moduli: 23.348 test, 0 falliti, 65 saltati (in 41 moduli senza cambiamenti Gradle ha riusato l'esito già valido);
   - `:app:assembleDebug`, `:app:assembleRelease`, `:app:verifyReleaseManifest` e `:app:lintVitalRelease` verdi;
   - APK di release (non firmato): `16KB_BAD=0` sulle 15 `.so` `arm64-v8a`;
   - `git diff --check` pulito, `SECRET_HITS=0`, `engine/` pulito a `2f13ea06`.
-- **Da fare:** ricontrollo delle sole correzioni da parte di un revisore nuovo. Commit locale, senza push.
+- **Commit locale** `0ced8ffee`, senza push.
+
+### 2026-12-17 — Ricontrollo delle correzioni (`0ced8ffee`)
+
+- **Revisore:** un altro agente nuovo (Claude Opus 5.5 xhigh, terziario). Esito **da correggere**: nessun P0/P1, i difetti di partenza sono chiusi.
+- **Corretti in `51b2278d9`:**
+  - **schermo fermo sull'ordine vecchio (P2):** un collettore in ritardo non vedeva che la scelta vecchia era stata superata. Era il motivo per cui un test nuovo si bloccava 3 volte su 123; il difetto c'era già prima, e valeva anche per le sezioni nascoste. Le scelte in attesa stanno ora in un solo valore che cambia a ogni passo;
+  - **lucchetto delle scelte dirette senza un test affidabile (P2):** due prove senza caso, una per l'ordine e una per la visibilità;
+  - **ordine di un altro dispositivo coperto durante il salvataggio (P3, nostra regressione):** finita l'ultima scelta la scheda mostra ciò che dice il deposito;
+  - **scheda chiusa subito dopo la scrittura (P3, nostra regressione):** scrittura e passaggio di consegne arrivano comunque in fondo.
+- **`CollectionsLayoutStoreRaceTest`** riproduce ogni corsa in tempo virtuale. Tolta una protezione alla volta (lucchetto, attesa finale con e senza registro, rilettura del registro), ogni volta fallisce il test giusto.
+- **Prove del revisore** rifatte sul codice corretto: 50.000 giri senza stalli e 2.100 giri casuali con guasti e altri dispositivi, 0 errori.
+- **Accettati come limiti noti (P3):**
+  - se il registro non rilegge la scelta (un altro dispositivo la supera nello stesso istante), le scelte successive entrano nel registro dopo 3–6 secondi. Lo schermo non si blocca;
+  - una scelta ancora in coda si perde se la scheda si chiude (c'era già);
+  - la sonda delle intestazioni costa un controllo di null a ogni aggiornamento del livello, come quelle che c'erano già.
+- **Verifica finale** (`mg-wcr-final-02`, 17/12):
+  - `galleryTest` su tutti i 48 moduli: 23.357 test, 0 falliti, 65 saltati (in 41 moduli senza cambiamenti Gradle ha riusato l'esito già valido);
+  - `:app:assembleDebug`, `:app:assembleRelease`, `:app:verifyReleaseManifest` e `:app:lintVitalRelease` verdi;
+  - APK di release (non firmato): `16KB_BAD=0` sulle 15 `.so` `arm64-v8a`;
+  - `git diff --check` pulito, `SECRET_HITS=0`, `engine/` pulito a `2f13ea06`.
+- **Commit locale** `51b2278d9`, senza push.
+
+### 2026-12-17 — Ricontrollo di `51b2278d9` e stato unico delle Raccolte
+
+- **Revisore:** un altro agente nuovo (Claude Opus 5.5 xhigh, terziario). Esito **da correggere**: un solo P2, raro. Se un altro dispositivo rimetteva il valore di prima nello stesso istante del salvataggio, lo schermo restava sulla scelta locale.
+- **Correzione:** invece di un'altra pezza, `AppCollectionsLayoutStore` è riscritto intorno a **un solo stato** (registro e scelte in attesa insieme), con una sola strada di consegna. Lo stesso difetto c'era, da prima, nel controllore della scheda: corretto anche lì. Chiusi nello stesso passo due limiti del giro precedente: la strada di consegna senza test e il «dopo 20 tentativi non si ritenta».
+- **Prove:**
+  - `CollectionsLayoutStoreRaceTest` ha 16 casi in tempo virtuale; tolta una protezione alla volta, ogni volta fallisce il test giusto, e il codice di prima non li passa;
+  - le campagne dei due revisori, rifatte sul codice nuovo: 8.000 giri per scenario e 24.000 su thread veri, 0 errori, 0 scelte perse. Restano lampi momentanei solo forzando la scadenza dell'attesa di 3 secondi;
+  - **non ancora riletto da un revisore nuovo.**
+- **Limiti noti (P3):** con il telefono bloccato per più di 3 secondi durante un salvataggio si può vedere un lampo del valore vecchio; con il registro sganciato si vede l'ultimo ordine locale.
+- **Difetti trovati dalla verifica completa, che c'erano già prima di questo lavoro:**
+  - **configurazione iniziale:** una rilettura del file in ritardo poteva rimettere lo stato del passo prima, e il passo dell'indirizzo rispondeva «non sei sul Wi-Fi». `DataStoreOnboardingStateStore` adesso rilegge il valore corrente;
+  - **stato del backup:** il primo calcolo partiva a metà costruzione di `GalleryGraph`, trovava un campo vuoto e falliva in silenzio; se restava l'unico, lo stato non si aggiornava fino all'evento dopo. Adesso `BackupGraph` aspetta la galleria costruita;
+  - entrambi hanno un test che fallisce senza la correzione.
+- **Test instabili sistemati, senza togliere controlli:** `LibraryTabTest` e `Phase9ScreenshotTest` leggevano un dato asincrono senza aspettarlo.
+- **Verifica finale** (`mg-wcr-final-05`, 17/12; `-03` e `-04` erano fallite, due test ciascuna, per i motivi qui sopra):
+  - `galleryTest` su tutti i 48 moduli: 23.368 test, 0 falliti, 65 saltati (in 43 moduli senza cambiamenti Gradle ha riusato l'esito già valido);
+  - `:app:assembleDebug`, `:app:assembleRelease`, `:app:verifyReleaseManifest` e `:app:lintVitalRelease` verdi;
+  - APK di release (non firmato): `16KB_BAD=0` sulle 15 `.so` `arm64-v8a`;
+  - `git diff --check` pulito, `SECRET_HITS=0`, `engine/` pulito a `2f13ea06`.

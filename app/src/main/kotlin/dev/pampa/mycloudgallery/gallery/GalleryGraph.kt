@@ -105,6 +105,7 @@ import java.io.File
 import java.time.ZoneId
 import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -244,6 +245,9 @@ class GalleryGraph(
   /** Il lavoro di cui sono figli catalogo, repository, scrittore e sincronizzazione agganciata: [shutdown] lo cancella e lo aspetta. */
   private val galleryJob = SupervisorJob(scope.coroutineContext[Job])
   private val galleryScope = CoroutineScope(scope.coroutineContext + galleryJob)
+
+  /** Completato dall'ultima riga del costruttore: chi nasce prima ([backup]) e lavora su un altro thread aspetta qui i campi dichiarati dopo. */
+  private val assembled = CompletableDeferred<Unit>()
 
   /** Serializza [shutdown] con le scritture brevi che toccano i file (`flush`, nascondi/preferito). */
   private val lifecycle = Mutex()
@@ -390,6 +394,7 @@ class GalleryGraph(
       fiveBInputs = parts.backup.fiveB ?: androidFiveBInputs(),
       foreground = { foreground },
       deviceNow = { System.currentTimeMillis() },
+      assembled = { assembled.await() },
     )
   } else {
     null
@@ -1314,6 +1319,11 @@ class GalleryGraph(
     neighbors = null,
     clock = clock,
   )
+
+  // L'ultima riga del costruttore: ogni campo nuovo va dichiarato prima di qui.
+  init {
+    assembled.complete(Unit)
+  }
 
   companion object {
     private const val TAG = "Gallery"

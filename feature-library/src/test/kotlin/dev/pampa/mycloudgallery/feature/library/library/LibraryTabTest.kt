@@ -268,7 +268,8 @@ class LibraryTabTest {
 
     val wasFavorite = state.grid.isFavorite(id)
     composeRule.onNodeWithContentDescription(if (wasFavorite) "Togli dai preferiti" else "Aggiungi ai preferiti").performClick()
-    composeRule.waitForIdle()
+    // La vista nuova arriva da un altro filo, che `waitForIdle` non aspetta (17/12: con la macchina carica qui si leggeva ancora quella di prima).
+    composeRule.waitUntil(10_000) { state.grid.isFavorite(id) != wasFavorite }
     val snapshot = state.grid.view.snapshot
     assertThat(CellFlags.has(snapshot.flagsAt(snapshot.indexOf(id)), CellFlags.FAVORITE)).isEqualTo(!wasFavorite)
     composeRule.onNodeWithContentDescription(if (wasFavorite) "Aggiungi ai preferiti" else "Togli dai preferiti").assertExists()

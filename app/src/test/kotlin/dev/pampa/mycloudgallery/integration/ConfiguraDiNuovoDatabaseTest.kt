@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.pampa.mycloudgallery.core.common.featureflags.FeatureFlags
+import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.family.contract.SetupState
 import dev.pampa.mycloudgallery.di.GalleryModule
@@ -16,6 +17,7 @@ import dev.pampa.mycloudgallery.graph.GalleryStopper
 import dev.pampa.mycloudgallery.root.ProcessRestart
 import java.io.File
 import java.util.Optional
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
@@ -37,6 +39,7 @@ class ConfiguraDiNuovoDatabaseTest {
 
   @After
   fun tearDown() {
+    GalleryLog.uninstall()
     try {
       device?.close()
     } finally {
@@ -56,9 +59,13 @@ class ConfiguraDiNuovoDatabaseTest {
     val graph = phone.graph
     graph.start()
     graph.awaitSetup { it == SetupState.NotConfigured }
+    // Il primo calcolo non gira a meta' costruzione della galleria: falliva in silenzio, e se restava l'unico Room non si apriva mai (17/12/2026).
+    val failed = CopyOnWriteArrayList<String>()
+    GalleryLog.install { _, _, message, _ -> if ("stato del backup non calcolato" in message) failed += message }
     // Lo stesso montaggio di MyCloudGalleryApp: NAS e backup veri, nessun accesso diretto al database dal test.
     val g = GalleryModule.gallery(phone.context, graph, graph.setup, Optional.empty()).also { gallery = it }
     until("il ricalcolo iniziale del backup apre Room") { g.database.isOpen }
+    assertThat(failed).isEmpty()
     assertThat(graph.galleryMayRun()).isFalse()
     assertThat(g.started.value).isFalse()
     assertThat(g.coreIfReady()).isNull()

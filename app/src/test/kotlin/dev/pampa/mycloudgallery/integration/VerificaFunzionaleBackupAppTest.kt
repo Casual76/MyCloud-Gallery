@@ -138,6 +138,74 @@ class VerificaFunzionaleBackupAppTest {
     assertThat(jobs.started.get()).isEqualTo(0)
   }
 
+  /** Cio' che la Fase 5B riceve dall'app, per un `BackupGraph` costruito dal test accanto a quello di [rig]. */
+  private fun isolatedFiveBInputs(rig: BackupRig) = dev.pampa.mycloudgallery.backup.FiveBInputs(
+    intents = dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaIntents(),
+    rewriter = { dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaRewriter(rig.store) },
+    fileCheck = {
+      dev.pampa.mycloudgallery.core.metadata.write.WrittenFileCheck { _, _, _ ->
+        dev.pampa.mycloudgallery.core.metadata.write.WrittenCheck.VALID
+      }
+    },
+    bootCounter = dev.pampa.mycloudgallery.core.backup.free.BootCounter { 1L },
+    rowFolders = null,
+  )
+
+  /**
+   * Il primo calcolo dello stato parte da un altro thread appena il `BackupGraph` nasce, e la galleria che lo crea ha ancora campi da inizializzare: deve
+   * aspettare che abbia finito. Prima leggeva un campo vuoto, falliva in silenzio e lo stato restava quello iniziale finche' non arrivava un altro evento.
+   */
+  @Test
+  fun ilPrimoCalcoloDelloStatoAspettaCheLaGalleriaSiaCostruita() = runBlocking<Unit> {
+    val rig = openRig(photos = 1)
+    val core = rig.gallery.core()
+    val built = CompletableDeferred<Unit>()
+    val early = AtomicInteger()
+    val reads = AtomicInteger()
+    fun read() {
+      if (!built.isCompleted) early.incrementAndGet()
+      reads.incrementAndGet()
+    }
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+    val fiveBInputs = isolatedFiveBInputs(rig)
+    val graph = BackupGraph(
+      context = rig.device.context,
+      scope = scope,
+      database = rig.gallery.database,
+      nas = rig.nas,
+      nasInputs = rig.device.graph.nasInputs,
+      inputs = dev.pampa.mycloudgallery.backup.BackupInputs(
+        settingsStorage = rig.device.graph.backupSettingsStorage,
+        ruleSettings = rig.device.graph.ruleSettings,
+        shareProbe = rig.device.graph.shareProbe,
+        deviceName = { "Pixel di prova" },
+        fence = null,
+        jobs = RecordingJobs(),
+        fiveB = fiveBInputs,
+      ),
+      catalogProvider = { read(); core.catalog },
+      phoneProvider = { read(); core.phone },
+      similar = checkNotNull(rig.gallery.similarCopies),
+      familyReady = { true },
+      monotonicMs = { System.nanoTime() / 1_000_000 },
+      fiveBInputs = fiveBInputs,
+      assembled = { built.await() },
+    )
+    try {
+      graph.settings.awaitLoaded()
+      graph.kick()
+      delay(300) // Un'assenza: il calcolo era chiesto gia' dal costruttore, e senza l'attesa qui ha gia' letto.
+      assertThat(early.get()).isEqualTo(0)
+
+      built.complete(Unit)
+
+      until("il calcolo tenuto fermo parte da solo, senza un altro evento") { reads.get() > 0 }
+    } finally {
+      graph.stop()
+      scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+  }
+
   /**
    * Prova isolata da `GalleryGraph` (nessun evento `SyncStatus.Idle` iniziale a mascherare il risultato):
    * 1. Controllo negativo: un `BackupGraph` avviato a freddo con sorgenti gia' salvate sul magazzino NON chiede lavori di backup (`revision == 0`, CA-1).
@@ -150,17 +218,7 @@ class VerificaFunzionaleBackupAppTest {
     val rig = openRig(photos = 1)
     val core = rig.gallery.core()
     val album = dev.pampa.mycloudgallery.core.backup.contract.BackupSource.Folder(BackupRig.PRIMARY, "DCIM/Camera/")
-    val fiveBInputs = dev.pampa.mycloudgallery.backup.FiveBInputs(
-      intents = dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaIntents(),
-      rewriter = { dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaRewriter(rig.store) },
-      fileCheck = {
-        dev.pampa.mycloudgallery.core.metadata.write.WrittenFileCheck { _, _, _ ->
-          dev.pampa.mycloudgallery.core.metadata.write.WrittenCheck.VALID
-        }
-      },
-      bootCounter = dev.pampa.mycloudgallery.core.backup.free.BootCounter { 1L },
-      rowFolders = null,
-    )
+    val fiveBInputs = isolatedFiveBInputs(rig)
     class DelayedStorage(
       initial: dev.pampa.mycloudgallery.core.backup.settings.StoredBackupSettings,
       private val gate: CompletableDeferred<Unit>,

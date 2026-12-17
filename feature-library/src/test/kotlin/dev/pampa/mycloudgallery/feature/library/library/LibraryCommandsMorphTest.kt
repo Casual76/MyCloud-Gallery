@@ -5,12 +5,17 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -20,6 +25,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassContainerDiagnostics
+import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivity
 import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityHost
 import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityHostState
@@ -74,8 +80,24 @@ class LibraryCommandsMorphTest {
     FluidGlassContainerDiagnostics.resetForTesting()
   }
 
+  private val activities = FluidActivityHostState()
+
+  /** La ricerca aperta senza risultati: i pezzi in alto della Libreria lasciano il posto ai suoi. */
+  private class Search : LibrarySearchLayer {
+    override var active by mutableStateOf(false)
+    override val showsResults get() = false
+    override val coversLibrary get() = false
+
+    @Composable
+    override fun Top(backdrop: GlassBackdropState, modifier: Modifier) = Box(modifier)
+
+    @Composable
+    override fun Results(contentPadding: PaddingValues, modifier: Modifier) = Box(modifier)
+  }
+
+  private val search = Search()
+
   private fun show(activity: FluidActivity? = null): LibraryTabState {
-    val activities = FluidActivityHostState()
     activity?.let(activities::publish)
     val state = syntheticLibraryState(level = GridLevel.DAYS, nas = LibraryNasStatus.UpToDate(atNasMillis = 1_000L))
     composeRule.showThemed {
@@ -87,6 +109,7 @@ class LibraryCommandsMorphTest {
             onOpenViewer = {},
             onOpenSettings = {},
             state = state,
+            search = search,
           )
         }
       }
@@ -259,6 +282,131 @@ class LibraryCommandsMorphTest {
     assertThat(FluidGlassContainerDiagnostics.lastRest.map { it.id }).containsExactly("comandi")
   }
 
+  /** Scrive lo stato col tempo in mano al test: aspettare «che sia tutto fermo» farebbe finire lo scorrimento che si vuole guardare. */
+  private fun change(block: () -> Unit) {
+    composeRule.mainClock.autoAdvance = false
+    composeRule.runOnUiThread(block)
+    Snapshot.sendApplyNotifications()
+  }
+
+  /** Un dito che porta la griglia e resta giu'. */
+  private fun drag(way: Int) {
+    composeRule.onRoot().performTouchInput { down(Offset(width * 0.4f, height * if (way > 0) 0.3f else 0.75f)) }
+    repeat(5) {
+      composeRule.onRoot().performTouchInput { moveBy(Offset(0f, way * height / 20f)) }
+      advance(Frame)
+    }
+  }
+
+  /** «Fine» e subito una strisciata: il turno del tasto finisce a griglia in moto, e lui aspetta che si fermi. */
+  @Test
+  fun dopoFineIlTastoNonNasceScorrendo() {
+    val state = show()
+    scrollTo(state, 60)
+    advance(SettleMillis)
+    change { state.grid.startSelecting() }
+    advance(SettleMillis)
+    change { state.grid.stopSelecting() }
+    advance(PauseMillis)
+    drag(-1)
+    advance(SettleMillis)
+    assertThat(state.grid.inMotion).isTrue()
+    assertThat(tagged("seleziona")).hasSize(1)
+    assertWithMessage("col dito giu'").that(tagged("oggi")).isEmpty()
+    composeRule.onRoot().performTouchInput { up() }
+    advance(StartMillis)
+    assertWithMessage("a griglia ferma: $journey").that(journey.any { it.change == "BornFromNeighbour" && it.bornFromId == "comandi" }).isTrue()
+  }
+
+  /** Un backup che comincia o finisce mentre si scorre: la capsula gli apre e chiude il posto quando la griglia si ferma. A 360 dp vale due viaggi. */
+  @Test
+  fun unAttivitaCheVaEVieneScorrendoNonMuoveLaCapsula() {
+    val state = show()
+    scrollTo(state, 60)
+    advance(SettleMillis)
+    for (running in listOf(true, false)) {
+      composeRule.mainClock.autoAdvance = false
+      drag(-1)
+      val still = journeys
+      change { if (running) activities.publish(FluidActivity.sync(id = "backup", title = "Backup")) else activities.remove("backup") }
+      advance(SettleMillis)
+      assertThat(state.grid.inMotion).isTrue()
+      assertWithMessage("col dito giu', attivita' $running").that(journeys).isEqualTo(still)
+      assertThat(tagged("attivita")).hasSize(if (running) 0 else 1)
+      composeRule.onRoot().performTouchInput { up() }
+      advance(SettleMillis)
+      assertThat(tagged("attivita")).hasSize(if (running) 1 else 0)
+      assertThat(journeys).isGreaterThan(still)
+    }
+  }
+
+  /** La ricerca aperta e richiusa lontano dai recenti: il tasto c'era, e torna insieme agli altri senza nascere di nuovo. */
+  @Test
+  fun chiudendoLaRicercaIlTastoCeGia() {
+    val state = show()
+    scrollTo(state, 60)
+    advance(SettleMillis)
+    change { search.active = true }
+    advance(SettleMillis)
+    assertThat(tagged("oggi")).isEmpty()
+    val still = journeys
+    change { search.active = false }
+    advance(3 * Frame)
+    assertThat(tagged("seleziona")).hasSize(1)
+    assertThat(tagged("oggi")).hasSize(1)
+    advance(SettleMillis)
+    assertThat(journeys).isEqualTo(still)
+  }
+
+  /** Un livello scelto dal menu e subito la selezione: il salto arriva in fondo, e per la pagina la griglia torna ferma. */
+  @Test
+  fun unLivelloSceltoPrimaDellaSelezioneArrivaInFondo() {
+    val state = show()
+    composeRule.mainClock.autoAdvance = false
+    composeRule.onRoot().performTouchInput { click(tagged("vista").single().boundsInRoot.center) }
+    advance(SettleMillis)
+    val months = composeRule.onAllNodes(hasText("Mesi"), useUnmergedTree = true).fetchSemanticsNodes().last()
+    composeRule.onRoot().performTouchInput { click(months.boundsInRoot.center) }
+    advance(PauseMillis)
+    assertThat(state.grid.level).isEqualTo(GridLevel.MONTHS)
+    change { state.grid.startSelecting() }
+    advance(SettleMillis)
+    assertThat(state.grid.pinch.scale.value).isEqualTo(1f)
+    assertThat(state.grid.inMotion).isFalse()
+  }
+
+  /** Con due dita giu' la griglia si muove anche senza scorrere: il tasto aspetta anche loro. */
+  @Test
+  fun conLeDitaCheNePizzicanoIlTastoNonNasce() {
+    val state = show()
+    change { state.grid.pinching = true }
+    scrollTo(state, 0)
+    advance(SettleMillis)
+    assertThat(tagged("oggi")).isEmpty()
+    change { state.grid.pinching = false }
+    advance(StartMillis)
+    assertThat(tagged("oggi")).hasSize(1)
+  }
+
+  /** Fra una schermata e mezza e due il tasto resta com'era: chi si ferma li' non lo vede andare e venire. */
+  @Test
+  fun fraUnaSchermataEMezzaEDueIlTastoRestaComEra() {
+    val state = show()
+    val between = (state.grid.listState.layoutInfo.totalItemsCount downTo 0).first { row ->
+      scrollTo(state, row)
+      state.grid.screensFromNewest() > 1.6f
+    }
+    assertThat(state.grid.screensFromNewest()).isLessThan(2f)
+    advance(SettleMillis)
+    assertWithMessage("salendo").that(tagged("oggi")).isEmpty()
+    scrollTo(state, 0)
+    advance(SettleMillis)
+    assertThat(tagged("oggi")).hasSize(1)
+    scrollTo(state, between)
+    advance(SettleMillis)
+    assertWithMessage("scendendo").that(tagged("oggi")).hasSize(1)
+  }
+
   /** Alessio vuole vedere prima la Libreria: le altre pagine a griglia tengono la capsula di sempre. */
   @Test
   fun leAltrePagineTengonoLaCapsulaDiSempre() {
@@ -282,7 +430,7 @@ class LibraryCommandsMorphTest {
 
   private companion object {
     const val Frame = 16L
-    /** Oltre il riposo della griglia (`NewestRestMillis`), a viaggio appena partito. */
+    /** Oltre il riposo della griglia (`ChromeRestMillis`), a viaggio appena partito. */
     const val StartMillis = 240L
 
     /** Una pausa fra due strisciate, piu' breve del riposo. */

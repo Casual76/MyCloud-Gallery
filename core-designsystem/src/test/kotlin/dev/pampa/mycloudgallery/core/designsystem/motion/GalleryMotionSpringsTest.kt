@@ -86,6 +86,10 @@ class GalleryMotionSpringsTest {
     assertThat(tween.easing).isEqualTo(FluidMotion.EaseInOut)
   }
 
+  /**
+   * Una sola eccezione, dichiarata: l'attesa del vetro in [GalleryMotion.chromeUncoveredSpec]. L'engine ha la stessa dissolvenza
+   * (`FluidMotion.shapeFirstFadeIn`) ma con l'attesa fissa a 90 ms; quando la dara' regolabile (chiesta per la R40) si toglie anche questa.
+   */
   @Test
   fun nessunaTweenScrittaAManoInGalleryMotion() {
     val source = File("src/main/kotlin/dev/pampa/mycloudgallery/core/designsystem/motion/GalleryMotion.kt")
@@ -93,7 +97,8 @@ class GalleryMotionSpringsTest {
       .map { it.substringBefore("//") }
       .filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("/**") }
       .joinToString("\n")
-    assertThat(Regex("""\btween\s*[<(]""").containsMatchIn(code)).isFalse()
+    val tweens = Regex("""\btween\s*[<(].*""").findAll(code).map { it.value }.toList()
+    assertThat(tweens).containsExactly("tween(ChromeUncoveredFadeMillis, delayMillis = ChromeUncoveredDelayMillis, easing = FluidMotion.EaseIn)")
     assertThat(Regex("""\binfiniteRepeatable\s*\(""").containsMatchIn(code)).isFalse()
   }
 

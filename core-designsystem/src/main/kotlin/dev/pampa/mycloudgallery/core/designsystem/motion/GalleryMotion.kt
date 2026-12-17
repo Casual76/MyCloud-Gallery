@@ -10,6 +10,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -30,7 +31,7 @@ import kotlinx.coroutines.launch
 /**
  * Le specifiche di movimento della galleria: tutte le curve vengono da [FluidMotion].
  *
- * Qui non c'e' una `tween` scritta a mano (Wave B, R38, «il vetro ma soprattutto le funzioni»): tutto quello che *viaggia*
+ * Qui non c'e' una `tween` scritta a mano, tranne l'attesa di [chromeUncoveredSpec] (Wave B, R38, «il vetro ma soprattutto le funzioni»): tutto quello che *viaggia*
  * (la miniatura che diventa il viewer, il riflesso che percorre una barra, un gesto che torna a posto) e' una **molla fisica**
  * dell'engine, criticamente smorzata dove la cosa che si muove e' grande quanto una pagina, e parte e arriva ferma; restano a
  * durata solo le dissolvenze del chrome (l'opacita' non ha quantita' di moto da conservare) e il luccichio infinito, che e' un
@@ -133,6 +134,18 @@ object GalleryMotion {
    * piano (quel fotogramma pesante cade quasi trasparente) e arriva insieme all'assestamento della foto.
    */
   fun <T> chromeAppearSpec(): FiniteAnimationSpec<T> = FluidMotion.crossFade(FluidMotion.DurationExpand)
+
+  /**
+   * L'arrivo dei tasti in una capsula che **si allarga** sul piano di vetro dell'engine: aspettano che il vetro abbia scoperto il loro posto. Le
+   * misure scattano e il vetro le raggiunge dopo: scopre l'icona piu' a sinistra a 225 ms (due icone), 305 (tre) e 335 (quattro), e un'icona gia'
+   * piena li' si vedeva tagliata dal suo bordo (video del Tab S9, 17/12/2026). `FluidMotion.shapeFirstFadeIn` fa lo stesso mestiere ma parte dopo 90 ms:
+   * va bene dove il vetro e' gia' largo.
+   */
+  fun <T> chromeUncoveredSpec(): FiniteAnimationSpec<T> =
+    tween(ChromeUncoveredFadeMillis, delayMillis = ChromeUncoveredDelayMillis, easing = FluidMotion.EaseIn)
+
+  private const val ChromeUncoveredDelayMillis = 270
+  private const val ChromeUncoveredFadeMillis = 110
 
   /**
    * La soglia di visibilita' di un progresso 0..1 guidato da una molla (l'espansione del viewer): mezzo pixel su uno schermo di

@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -56,6 +57,8 @@ import dev.antigravity.fluidengine.ui.glass.backdrop.isRuntimeShaderSupported
 import dev.pampa.mycloudgallery.core.designsystem.a11y.LocalGalleryAccessibility
 import dev.pampa.mycloudgallery.core.designsystem.adaptive.rememberGalleryWindow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 // I COMANDI SUL PIANO DI VETRO DELL'ENGINE (richiesta di Alessio del 17/12/2026: un tasto nuovo nasce da quello accanto, mai dal niente).
 // La capsula dei comandi e il tasto che le sta accanto sono due pezzi dello stesso `FluidGlassContainer`: quando il tasto arriva esce dalla
@@ -65,13 +68,15 @@ import kotlinx.coroutines.delay
 /**
  * Il tasto che va e viene accanto alla capsula dei comandi: nasce da lei ([visible] diventa vero) e vi confluisce. Con [selecting] vero la pagina e'
  * in selezione: la capsula e' diventata «Fine» e il tasto non c'e'. [crowded]: la capsula ha tutti i suoi tasti, e su un telefono stretto non resta
- * posto per staccarne un altro ([galleryChromeDetachedFits]).
+ * posto per staccarne un altro ([galleryChromeDetachedFits]). [moving]: la pagina scorre, e il tasto non nasce finche' non si ferma
+ * ([awaitGalleryChromeRest]).
  */
 @Immutable
 class GalleryChromeDetachedCommand(
   val visible: Boolean,
   val selecting: Boolean = false,
   val crowded: Boolean = false,
+  val moving: () -> Boolean = { false },
   val content: @Composable () -> Unit,
 ) {
   internal val shown: Boolean get() = visible && !selecting
@@ -82,6 +87,31 @@ class GalleryChromeDetachedCommand(
  * ogni passo, quindi [GalleryChromeSlot] e [GalleryChromeSwap] prendono subito la misura d'arrivo e animano solo l'opacita'.
  */
 internal val LocalGalleryChromeOnPlane = staticCompositionLocalOf { false }
+
+/**
+ * Sospende finche' la pagina e' ferma da [ChromeRestMillis] (le pause fra una strisciata e l'altra sono piu' brevi). La capsula dei comandi cambia forma
+ * **solo a pagina ferma**: ogni cambio e' un viaggio del vetro, e misurato sul Tab S9 il 17/12/2026 mentre la griglia scorreva costava 5,6 punti di
+ * fotogrammi in ritardo. Fa eccezione cio' che risponde a un tocco: «Seleziona» e «Fine» non aspettano.
+ */
+suspend fun awaitGalleryChromeRest(moving: () -> Boolean) {
+  do {
+    snapshotFlow(moving).first { !it }
+  } while (withTimeoutOrNull(ChromeRestMillis) { snapshotFlow(moving).first { it } } != null)
+}
+
+/** [value], cambiato solo a pagina ferma ([awaitGalleryChromeRest]): per i tasti che compaiono nella capsula da soli, come un'attivita' che comincia. */
+@Composable
+fun <T> rememberAtGalleryChromeRest(value: T, moving: () -> Boolean): T {
+  var held by remember { mutableStateOf(value) }
+  val latest = rememberUpdatedState(moving)
+  LaunchedEffect(value) {
+    if (value != held) {
+      awaitGalleryChromeRest { latest.value() }
+      held = value
+    }
+  }
+  return held
+}
 
 /**
  * Se qui il piano dell'engine disegna e anima i vetri: il materiale nuovo (Android 13, nessuno ha chiesto quello di prima), un fondale da
@@ -147,7 +177,7 @@ fun GalleryChromeCommands(
   val side = chromeThemeSide()
   val plane = remember { ChromePlane() }
   val shown = plane.steady(style)
-  val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp, detached.crowdedBeforeSelecting())
+  val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp, detached.beforeSelecting().crowded)
   val shownApart = detached.shownInTurn()
   ChromePlaneBox(plane, modifier) {
     // Lo scudo: mentre il vetro viaggia il contenuto e' gia' al posto d'arrivo, e un tocco sul vetro che si vede ancora non deve aprire la foto sotto.
@@ -176,32 +206,42 @@ fun GalleryChromeCommands(
 }
 
 /**
- * [GalleryChromeDetachedCommand.crowded] com'era quando e' cominciata la selezione. In selezione la capsula porta solo «Fine»: un'attivita' che
- * comincia o finisce li' non deve spostare il tasto che sta rientrando (finendo lo farebbe uscire per 400 ms, cominciando lo farebbe svanire).
+ * Il comando com'era quando e' cominciata la selezione, finche' dura. In selezione la capsula porta solo «Fine», e il tasto deve soltanto rientrarci:
+ * un'attivita' che comincia o finisce li' ([GalleryChromeDetachedCommand.crowded]) lo farebbe svanire o uscire per 400 ms, e la griglia che si ferma in
+ * fondo un attimo dopo il tocco ([GalleryChromeDetachedCommand.visible]) lo toglierebbe mentre la capsula e' lontana.
  */
 @Composable
-private fun GalleryChromeDetachedCommand.crowdedBeforeSelecting(): Boolean {
-  val before = remember { booleanArrayOf(crowded) }
-  SideEffect { if (!selecting) before[0] = crowded }
-  return if (selecting) before[0] else crowded
+private fun GalleryChromeDetachedCommand.beforeSelecting(): GalleryChromeDetachedCommand {
+  val before = remember { arrayOf(this) }
+  SideEffect { if (!selecting) before[0] = this }
+  return if (selecting) before[0] else this
 }
 
 /**
  * Se il tasto staccato si vede, **un passo dopo** la capsula quando e' la selezione a cambiarla. L'engine fa nascere e rientrare un vetro solo da un
  * vicino a 16 dp: nello stesso momento in cui la capsula si stringe su «Fine» il tasto resterebbe lontano e svanirebbe sul posto. Cosi' invece entrando
- * in selezione le scorre accanto e rientra quando lei e' arrivata; uscendo la capsula si riapre, e il tasto ne nasce.
+ * in selezione le scorre accanto e rientra quando lei e' arrivata; uscendo la capsula si riapre, e il tasto ne nasce. Se intanto la pagina ha ripreso a
+ * scorrere, nasce quando si ferma.
  */
 @Composable
 private fun GalleryChromeDetachedCommand.shownInTurn(): Boolean {
   var settled by remember { mutableStateOf(selecting) }
   val scale = LocalFluidMotionPolicy.current.durationScale
+  val latest = rememberUpdatedState(moving)
   LaunchedEffect(selecting, scale) {
     if (settled != selecting) {
-      delay((TurnMillis * scale).toLong())
+      val turn = (TurnMillis * scale).toLong()
+      if (selecting) {
+        delay(turn)
+      } else {
+        // La pagina ferma da [ChromeRestMillis] e il turno finiscono insieme: da fermi il tasto nasce dopo il turno, non piu' tardi.
+        delay(turn - ChromeRestMillis)
+        awaitGalleryChromeRest { latest.value() }
+      }
       settled = selecting
     }
   }
-  return visible && !settled
+  return beforeSelecting().visible && !settled
 }
 
 /** Cio' che il layout dei comandi sa e la composizione no: quanto sono larghi adesso, e quante volte sono cambiati (ogni cambio e' un viaggio). */
@@ -354,6 +394,9 @@ internal const val JourneyMillis = 1_100L
  * due vetri. Misurato fotogramma per fotogramma: 300 ms bastano con due icone, 360 con tre; quattro, il massimo della Libreria, stanno nei 400.
  */
 internal const val TurnMillis = 400L
+
+/** Da quanto la pagina dev'essere ferma perche' la capsula cambi forma ([awaitGalleryChromeRest]): piu' di una pausa fra due strisciate. */
+const val ChromeRestMillis = 120L
 
 /** Fin dove il testo lascia posto al tasto staccato anche a 360 dp: la data ha forme corte che entrano (`LibraryChromeDateFitTest`). */
 private const val RoomyFontScale = 1.3f

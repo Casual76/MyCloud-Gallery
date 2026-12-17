@@ -11,9 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.input.pointer.pointerInput
@@ -101,6 +99,7 @@ import dev.pampa.mycloudgallery.core.designsystem.a11y.gallerySolidSurface
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuLegibility
 import dev.pampa.mycloudgallery.core.designsystem.chrome.toContextActions
+import dev.pampa.mycloudgallery.core.designsystem.motion.GalleryMotion
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryDimens
 import dev.pampa.mycloudgallery.core.designsystem.theme.GalleryOnPhoto
 import kotlinx.coroutines.delay
@@ -571,17 +570,18 @@ private const val LabelFadeInMillis = 180
 private const val LabelFadeOutMillis = 120
 
 /**
- * Le dissolvenze dentro la capsula quando il vetro lo muove il piano dell'engine: **prima se ne va il vecchio, poi arriva il nuovo**. Le misure
- * scattano e il vetro le raggiunge dopo: uscendo dalla selezione scopre il posto dell'icona piu' a sinistra fra 225 ms (due icone) e 335 ms
- * (quattro), e un'icona gia' piena li' si vedeva tagliata dal suo bordo (video del Tab S9, 17/12/2026). Cosi' in mezzo non si sovrappongono neanche
- * «Fine» e i tre puntini.
+ * Le dissolvenze dentro la capsula quando il vetro lo muove il piano dell'engine: **prima se ne va il vecchio, poi arriva il nuovo**, cosi' in mezzo non
+ * si sovrappongono neanche «Fine» e i tre puntini. Chi arriva in una capsula che si allarga aspetta il vetro ([GalleryMotion.chromeUncoveredSpec]); chi
+ * arriva in una che si stringe ([covered]) ha gia' il vetro sopra, e aspetta solo che il vecchio se ne sia andato.
+ *
+ * Parte da [PresentAlpha] e non da zero: per TalkBack un tasto del tutto trasparente non c'e', e nell'attesa non troverebbe nessun comando.
  */
-private fun planeFadeOut(): FiniteAnimationSpec<Float> = FluidMotion.fadeOut(PlaneFadeOutMillis)
-private fun planeFadeIn(): FiniteAnimationSpec<Float> = tween(PlaneFadeInMillis, delayMillis = PlaneFadeInDelayMillis, easing = FluidMotion.EaseIn)
+private fun planeFadeIn(covered: Boolean = false): EnterTransition =
+  fadeIn(if (covered) FluidMotion.shapeFirstFadeIn() else GalleryMotion.chromeUncoveredSpec(), initialAlpha = PresentAlpha)
 
-private const val PlaneFadeOutMillis = 90
-private const val PlaneFadeInDelayMillis = 160
-private const val PlaneFadeInMillis = 180
+private fun planeFadeOut(): ExitTransition = fadeOut(FluidMotion.shapeFirstFadeOut())
+
+private const val PresentAlpha = 0.01f
 
 /**
  * Un tasto (o un gruppo) della capsula dei comandi che **compare e scompare allargando e stringendo la capsula** (B1 della beta: la
@@ -600,12 +600,12 @@ fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, 
     modifier = modifier,
     enter = when {
       reduced -> EnterTransition.None
-      onPlane -> expandHorizontally(snap(), Alignment.End, clip = false) + fadeIn(planeFadeIn())
+      onPlane -> expandHorizontally(snap(), Alignment.End, clip = false) + planeFadeIn()
       else -> expandHorizontally(FluidMotion.intSize(), Alignment.End) + fadeIn(FluidMotion.fadeIn())
     },
     exit = when {
       reduced -> ExitTransition.None
-      onPlane -> shrinkHorizontally(snap(), Alignment.End, clip = false) + fadeOut(planeFadeOut())
+      onPlane -> shrinkHorizontally(snap(), Alignment.End, clip = false) + planeFadeOut()
       else -> shrinkHorizontally(FluidMotion.intSize(), Alignment.End) + fadeOut(FluidMotion.fadeOut())
     },
     label = "tasto della capsula",
@@ -618,10 +618,16 @@ fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, 
  * `FluidMotion`, allineata a destra (il bordo che sta fermo, contro il margine dello schermo). Senza ritaglio: un tasto premuto cresce
  * oltre il suo bersaglio, e un ritaglio lo taglierebbe. Con le animazioni ridotte cambia di colpo.
  *
- * Sul piano dell'engine ([LocalGalleryChromeOnPlane]) la misura e' subito quella d'arrivo e la larghezza la porta il vetro.
+ * Sul piano dell'engine ([LocalGalleryChromeOnPlane]) la misura e' subito quella d'arrivo e la larghezza la porta il vetro. [compact] dice per quali
+ * stati la capsula e' piu' stretta degli altri: i loro tasti hanno gia' il vetro sopra, e non lo aspettano.
  */
 @Composable
-fun <S> GalleryChromeSwap(state: S, modifier: Modifier = Modifier, content: @Composable RowScope.(S) -> Unit) {
+fun <S> GalleryChromeSwap(
+  state: S,
+  modifier: Modifier = Modifier,
+  compact: (S) -> Boolean = { false },
+  content: @Composable RowScope.(S) -> Unit,
+) {
   val reduced = LocalFluidMotionPolicy.current.reducedMotion
   val onPlane = LocalGalleryChromeOnPlane.current
   AnimatedContent(
@@ -631,8 +637,8 @@ fun <S> GalleryChromeSwap(state: S, modifier: Modifier = Modifier, content: @Com
       if (reduced) {
         (EnterTransition.None togetherWith ExitTransition.None).using(null)
       } else {
-        (fadeIn(if (onPlane) planeFadeIn() else FluidMotion.fadeIn()) togetherWith fadeOut(if (onPlane) planeFadeOut() else FluidMotion.fadeOut()))
-          .using(SizeTransform(clip = false) { _, _ -> if (onPlane) snap() else FluidMotion.intSize() })
+        val fades = if (onPlane) planeFadeIn(covered = compact(targetState)) togetherWith planeFadeOut() else fadeIn(FluidMotion.fadeIn()) togetherWith fadeOut(FluidMotion.fadeOut())
+        fades.using(SizeTransform(clip = false) { _, _ -> if (onPlane) snap() else FluidMotion.intSize() })
       }
     },
     contentAlignment = Alignment.CenterEnd,

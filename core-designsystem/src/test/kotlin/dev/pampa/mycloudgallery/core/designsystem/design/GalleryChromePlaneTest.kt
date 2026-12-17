@@ -112,6 +112,7 @@ class GalleryChromePlaneTest {
   private val another = mutableStateOf(false)
   private val selecting = mutableStateOf(false)
   private val crowded = mutableStateOf(false)
+  private val moving = mutableStateOf(false)
   private val reduced = mutableStateOf(false)
   private val ink = mutableStateOf<Color?>(null)
   private val film = mutableStateOf<State<Float>?>(null)
@@ -155,14 +156,14 @@ class GalleryChromePlaneTest {
               style = ink.value?.let { style.copy(ink = it, filmAlpha = film.value) } ?: style,
               backdrop = if (glass) source else null,
               modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).testTag(Group),
-              detached = GalleryChromeDetachedCommand(detached.value, selecting.value, crowded.value) {
+              detached = GalleryChromeDetachedCommand(detached.value, selecting.value, crowded.value, { moving.value }) {
                 GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = { recents++ }, modifier = Modifier.testTag(Detached))
               },
             ) {
               remember { born++ }
               val now = LocalGalleryChromeInk.current
               SideEffect { shownInk = now!! }
-              GalleryChromeSwap(state = selecting.value) { choosing ->
+              GalleryChromeSwap(state = selecting.value, compact = { it }) { choosing ->
                 if (choosing) {
                   GalleryChromeTextButton(label = "Fine", onClick = {}, modifier = Modifier.testTag(Done))
                 } else {
@@ -290,22 +291,58 @@ class GalleryChromePlaneTest {
 
   /**
    * Nel video del Tab S9 (17/12/2026), uscendo dalla selezione, le icone erano gia' piene mentre il vetro doveva ancora scoprire il loro posto, e il
-   * suo bordo le tagliava: con quattro arriva alla piu' a sinistra dopo 335 ms. Adesso aspettano lui. Qui ci sono solo i tasti, senza il vetro:
-   * Robolectric non sa disegnarlo.
+   * suo bordo le tagliava: alla piu' a sinistra arriva dopo 225 ms con due icone, 305 con tre, 335 con quattro. Adesso aspettano lui, ma senza essere
+   * del tutto trasparenti: per TalkBack, che non vede cio' che ha opacita' zero, in quell'attesa non ci sarebbe nessun comando.
    */
   @Test
   fun uscendoDallaSelezioneLeIconeAspettanoIlVetro() {
+    extra.value = true
     selecting.value = true
+    showBare()
+    change { selecting.value = false }
+    assertWaitsForTheGlass()
+  }
+
+  /** Lo stesso per un tasto che arriva da solo in una capsula che si allarga (un'attivita' che comincia). */
+  @Test
+  fun unTastoCheArrivaNellaCapsulaAspettaIlVetro() {
+    showBare()
+    change { extra.value = true }
+    assertWaitsForTheGlass()
+  }
+
+  private fun assertWaitsForTheGlass() {
+    val waiting = contrast(bounds(First))
+    assertWithMessage("nell'attesa si trova, ma non si vede").that(waiting).isIn(1..8)
+    advance(GlassStillFarMillis - StartMillis)
+    assertWithMessage("a $GlassStillFarMillis ms il bordo del vetro e' ancora sopra").that(contrast(bounds(First))).isAtMost(25)
+    advance(GlassThereMillis - GlassStillFarMillis)
+    assertWithMessage("a $GlassThereMillis ms e' arrivato").that(contrast(bounds(First))).isGreaterThan(200)
+  }
+
+  /** «Fine» sta in una capsula che si stringe, e il vetro l'ha gia' sopra: aspetta solo che i tasti di prima se ne vadano. */
+  @Test
+  fun entrandoInSelezioneFineNonAspettaIlVetro() {
+    showBare()
+    change { selecting.value = true }
+    advance(DoneThereMillis - StartMillis)
+    assertThat(contrast(bounds(Done))).isGreaterThan(200)
+  }
+
+  /** Solo i tasti, come stanno sul piano ma senza il vetro: Robolectric non sa disegnarlo, e di questi si vuole leggere l'opacita'. */
+  private fun showBare() {
     composeRule.setContent {
       MyCloudGalleryTheme(settings = EngineSettings()) {
         host = LocalView.current
         Box(Modifier.fillMaxSize().background(Color.White)) {
           CompositionLocalProvider(LocalGalleryChromeOnPlane provides true, LocalGalleryChromeInk provides Color.Black) {
-            GalleryChromeSwap(state = selecting.value, modifier = Modifier.align(Alignment.TopEnd)) { choosing ->
+            GalleryChromeSwap(state = selecting.value, modifier = Modifier.align(Alignment.TopEnd), compact = { it }) { choosing ->
               if (choosing) {
                 GalleryChromeTextButton(label = "Fine", onClick = {}, modifier = Modifier.testTag(Done))
               } else {
-                GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Nuvola", onClick = {}, modifier = Modifier.testTag(First))
+                GalleryChromeSlot(visible = extra.value) {
+                  GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Nuvola", onClick = {}, modifier = Modifier.testTag(First))
+                }
                 GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Vista", onClick = {}, modifier = Modifier.testTag(View))
               }
             }
@@ -315,11 +352,7 @@ class GalleryChromePlaneTest {
     }
     composeRule.waitForIdle()
     composeRule.mainClock.autoAdvance = false
-    change { selecting.value = false }
-    advance(GlassStillFarMillis - StartMillis)
-    assertWithMessage("a $GlassStillFarMillis ms il vetro e' lontano").that(contrast(bounds(First))).isAtMost(8)
-    advance(GlassThereMillis - GlassStillFarMillis)
-    assertWithMessage("a $GlassThereMillis ms e' arrivato").that(contrast(bounds(First))).isGreaterThan(200)
+    advance(SettleMillis)
   }
 
   /** «Fine» e i tre puntini stanno nello stesso posto: il primo se ne va prima che l'altro arrivi. */
@@ -330,6 +363,58 @@ class GalleryChromePlaneTest {
     advance(OldCommandsGoneMillis - StartMillis)
     assertThat(composeRule.onAllNodes(hasTestTag(View)).fetchSemanticsNodes()).isEmpty()
     assertThat(composeRule.onAllNodes(hasTestTag(Done)).fetchSemanticsNodes()).hasSize(1)
+  }
+
+  /** «Fine» e subito una strisciata: il turno finisce a pagina in moto, e il tasto aspetta che si fermi (il suo viaggio scorrendo costa fotogrammi). */
+  @Test
+  fun uscendoDallaSelezioneIlTastoNonNasceScorrendo() {
+    detached.value = true
+    selecting.value = true
+    show()
+    change { selecting.value = false }
+    change { moving.value = true }
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+    // Una pausa piu' breve del riposo, e si ricomincia.
+    composeRule.runOnIdle { moving.value = false }
+    Snapshot.sendApplyNotifications()
+    advance(ChromeRestMillis / 2)
+    change { moving.value = true }
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+    change { moving.value = false }
+    advance(StartMillis)
+    assertWithMessage("$journey").that(journey.any { it.change == "BornFromNeighbour" && it.bornFromId == Commands }).isTrue()
+  }
+
+  /** Da fermi il tasto non aspetta due volte: il riposo della pagina sta dentro il turno. */
+  @Test
+  fun uscendoDallaSelezioneDaFermiIlTastoNasceDopoIlTurno() {
+    detached.value = true
+    selecting.value = true
+    show()
+    change { selecting.value = false }
+    advance(TurnMillis + 3 * Frame - StartMillis)
+    assertWithMessage("$journey").that(journey.any { it.change == "BornFromNeighbour" && it.bornFromId == Commands }).isTrue()
+  }
+
+  /** La griglia si ferma in fondo un attimo dopo il tocco su «Seleziona»: il tasto rientra al suo turno invece di svanire mentre la capsula e' lontana. */
+  @Test
+  fun ilTastoNonPiuVolutoInSelezioneRientraAlSuoTurno() {
+    detached.value = true
+    show()
+    change { selecting.value = true }
+    change { detached.value = false }
+    // I comandi si ricompongono ancora prima del turno: quello che conta resta com'era al tocco.
+    change { crowded.value = true }
+    val changes = ArrayList<String>()
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).contains("MergeIntoNeighbour")
+    assertThat(changes).doesNotContain("Dematerialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands)
   }
 
   /** Quanto si stacca il punto piu' diverso di [area], da 0 a 255 (la vista si disegna su un `Bitmap`). */
@@ -705,8 +790,9 @@ class GalleryChromePlaneTest {
     const val SettleMillis = 1_200L
     const val WatchedMillis = 500L
     const val FlipMillis = 3_000L
-    const val GlassStillFarMillis = 176L
+    const val GlassStillFarMillis = 288L
     const val GlassThereMillis = 400L
     const val OldCommandsGoneMillis = 144L
+    const val DoneThereMillis = 320L
   }
 }

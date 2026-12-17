@@ -475,11 +475,21 @@
 - **Ricontrollo finale** (`2cb3146c5`, un altro agente nuovo Claude Opus 5.5 xhigh, terziario): **non blocca**, il P2 è chiuso. Cinque sequenze casuali (circa 82.000 fotogrammi) senza coppie vecchie o stati appesi.
 - **Sul Tab S9** (17/12, 20:18–20:50, [verbale](docs/bench/misure-tab-s9-2026-12-17.md)): video in chiaro e scuro riusciti, il tasto nasce e rientra col collo di vetro. La nascita **durante lo scorrimento** costa 5,6 punti di fotogrammi in ritardo sulle due coppie valide (3,8 su tutte e tre), oltre il limite di 5 fissato prima: si cambia.
 - **Ritocchi dopo il video:**
-  - il tasto nasce e rientra a griglia ferma, da 120 ms; finché si scorre la capsula non cambia;
-  - uscendo dalla selezione le icone erano già piene mentre il vetro doveva ancora scoprire il loro posto (fra 225 e 335 ms), e il bordo le tagliava: ora i tasti di prima se ne vanno in 90 ms e i nuovi arrivano dopo 160. «Fine» e i tre puntini non si sovrappongono più;
+  - il tasto nasce e rientra a griglia ferma, da 120 ms;
+  - uscendo dalla selezione le icone erano già piene mentre il vetro doveva ancora scoprire il loro posto (fra 225 e 335 ms), e il bordo le tagliava: ora i tasti di prima se ne vanno in 90 ms e i nuovi aspettano il vetro. «Fine» e i tre puntini non si sovrappongono più;
   - un'attività che comincia o finisce in selezione non sposta più il tasto; con la capsula piena il tasto si stacca da 411 dp (era 400);
   - «Invio», o il dito già appoggiato sul tasto quando comincia la selezione, non portano più in fondo;
   - prove aggiunte: scorrimento col dito giù, attività in corso nella Libreria, inchiostro un fotogramma dopo la pellicola.
+- **Revisione dei ritocchi** (`9702835c3`, agente nuovo Claude Opus 5.5 xhigh, terziario): **non blocca**, due P2 e otto P3. Corretti:
+  - **P2:** la dissolvenza nuova stava fuori da `GalleryMotion.kt`, e il test che lo vieta (`NoHandWrittenStyleTest`) era rosso: prima della revisione avevo rifatto solo i test della capsula. Ora si rifanno i moduli interi. Spostata in `GalleryMotion.chromeUncoveredSpec`, è l'**unica eccezione** alla regola «nessuna dissolvenza scritta a mano» (`GalleryMotionSpringsTest` la nomina): l'engine ha la stessa, `shapeFirstFadeIn`, ma con l'attesa fissa a 90 ms. Da chiedere per la R40;
+  - **P2:** dopo «Fine», una strisciata entro 400 ms faceva nascere il tasto mentre si scorreva. Ora il turno aspetta anche la griglia ferma;
+  - un'attività o la nuvola che cominciano o finiscono durante lo scorrimento muovevano la capsula: aspettano anche loro;
+  - con tre e quattro icone la più a sinistra era ancora tagliata: compare fra 270 e 380 ms, quando il vetro l'ha scoperta;
+  - chiudendo la ricerca il tasto mancava e poi rinasceva: ora è già al suo posto;
+  - un livello scelto da «Vista» e interrotto dalla selezione lasciava la griglia a metà scala, e il tasto non nasceva più: il salto ora arriva in fondo;
+  - scegliendo entro 120 ms dall'arrivo in fondo il tasto svaniva sul posto: ora rientra al suo turno;
+  - per TalkBack la capsula restava senza comandi per 80 ms: ora i tasti in arrivo si trovano subito.
+- **Restano (P3), rari:** scegliendo fra 120 e 320 ms dopo l'arrivo in fondo il tasto, che sta già rientrando, svanisce sul posto (il vetro in viaggio è dell'engine); con la maniglia dello scorrimento rapido tenuta ferma per più di 370 ms il tasto nasce col dito ancora giù (la griglia è ferma, non costa fotogrammi); un doppio tocco su «Fine» può aprire «Vista» prima che si veda (c'era già).
 - **Resta (P3), lo chiude MG-31:** tema scuro, se il tono cambia **due** fotogrammi prima che il tasto nasca o rientri (uno in selezione), la pellicola si mescola poco a poco e l'inchiostro cambia subito: fino a 1,11:1 per 224 ms. Raro: in pratica il tono gira una volta per apertura della pagina.
 - **Voluto dall'engine:** nel tema chiaro il vetro va verso il bianco durante il viaggio («luce del viaggio», F3.9). Uscendo dalla selezione dura il doppio, perché i viaggi sono due di fila; con MG-30 il turno si toglie e torna uno.
 - **Limiti noti (P3):**
@@ -490,4 +500,4 @@
 - **Verifica completa** (`mcg-morph-full-2` su `2cb3146c5`): 23.394 test sui 48 moduli, 65 saltati, uno fallito a macchina carica (`FacesStorePerformanceTest`, 53 ms contro 50, modulo non toccato) e passato rifacendolo (28 ms, `mcg-morph-faces`). `assembleDebug`, `assembleRelease`, `verifyReleaseManifest` e `lintVitalRelease` verdi; release `16KB_BAD=0` sulle 15 `.so`; `SECRET_HITS=0`; `engine/` pulito. Delle 15 rotture fatte apposta nelle correzioni i test le scoprono tutte. Dopo quella verifica sono cambiati solo un test, un commento e i documenti.
 - **Richieste all'engine, registrate per la R40:** **MG-28** (una pagina senza `FluidScreen` può dare le azioni di selezione alla barra delle schede) e **MG-29** (un contenitore che resta sul lato del tema, senza sonda né dissolvenza del contenuto).
   - Il 17/12 sera l'engine ha registrato per la R40 anche **MG-30** (un tasto che parte da lontano si fonde lo stesso, misurando dalla partenza o da un arrivo dichiarato), **MG-31** (la tinta del vetro cambia in viaggio, o un segnale pubblico d'arrivo) e **MG-32** (un segnale pubblico quando lo shader viene rifiutato). Lo scivolamento del contenitore è **CV-20**, aperto da ClasseViva con lo stesso difetto.
-- **Da fare:** revisione dei ritocchi, nuova misura sul Tab S9 con le stesse coppie, poi la scelta di Alessio sulle altre pagine e sulla pubblicazione.
+- **Da fare:** ricontrollo delle correzioni, verifica completa, nuova misura sul Tab S9 con le stesse coppie, poi la scelta di Alessio sulle altre pagine e sulla pubblicazione.

@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -82,7 +83,9 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w412dp-h915dp-xhdpi")
 class GalleryChromePlaneTest {
 
-  val composeRule = createComposeRule()
+  /** La «Durata animazione» del sistema: la leggono sia l'engine per il viaggio sia il tema per la sua policy. */
+  private var systemScale = 1f
+  val composeRule = createComposeRule(effectContext = object : MotionDurationScale { override val scaleFactor: Float get() = systemScale })
 
   @get:Rule
   val rules: RuleChain = RuleChain.outerRule(RegisterComponentActivity()).around(composeRule)
@@ -105,7 +108,6 @@ class GalleryChromePlaneTest {
   private val selecting = mutableStateOf(false)
   private val crowded = mutableStateOf(false)
   private val reduced = mutableStateOf(false)
-  private val slow = mutableStateOf(1f)
   private val ink = mutableStateOf<Color?>(null)
 
   /** L'inchiostro che i comandi ricevono, e quante volte il loro contenuto e' nato. */
@@ -131,7 +133,7 @@ class GalleryChromePlaneTest {
     composeRule.setContent {
       MyCloudGalleryTheme(settings = EngineSettings()) {
         val source = rememberGlassBackdrop()
-        val policy = if (reduced.value) FluidMotionPolicy(durationScale = 0f) else FluidMotionPolicy(durationScale = slow.value)
+        val policy = if (reduced.value) FluidMotionPolicy(durationScale = 0f) else LocalFluidMotionPolicy.current
         CompositionLocalProvider(
           LocalFluidMotionPolicy provides policy,
           LocalFluidGlassModel provides model,
@@ -340,13 +342,19 @@ class GalleryChromePlaneTest {
     change { detached.value = true }
     change { ink.value = Color.Black }
     assertInkWaitsForTheGlass(arrivals, before = Color.White, after = Color.Black)
+  }
 
-    // Lo stesso con le animazioni del sistema a meta' velocita': il viaggio dura il doppio, e l'attesa anche.
-    val slower = FluidGlassContainerDiagnostics.totalArrivals
-    change { slow.value = 2f }
-    change { detached.value = false }
+  /** Con le animazioni del sistema a meta' velocita' il viaggio dura il doppio, e l'attesa anche. */
+  @Test
+  fun conLeAnimazioniRallentateLInchiostroAspettaDiPiu() {
+    systemScale = 2f
+    ink.value = Color.Black
+    show()
+    advance(SettleMillis)
+    val arrivals = FluidGlassContainerDiagnostics.totalArrivals
+    change { detached.value = true }
     change { ink.value = Color.White }
-    assertInkWaitsForTheGlass(slower, before = Color.Black, after = Color.White)
+    assertInkWaitsForTheGlass(arrivals, before = Color.Black, after = Color.White)
   }
 
   /** Il tono che cambia nello stesso fotogramma dei comandi: il vetro parte con la pellicola di prima, e l'inchiostro anche. */
@@ -372,13 +380,15 @@ class GalleryChromePlaneTest {
 
   private fun assertInkWaitsForTheGlass(arrivals: Long, before: Color, after: Color) {
     var waited = 0L
-    val longest = (SettleMillis * slow.value).toLong()
+    val longest = (SettleMillis * systemScale).toLong()
     while (FluidGlassContainerDiagnostics.totalArrivals == arrivals && waited < longest) {
       assertWithMessage("in viaggio da $waited ms").that(shownInk).isEqualTo(before)
       advance(Frame)
       waited += Frame
     }
     assertWithMessage("il vetro e' arrivato").that(FluidGlassContainerDiagnostics.totalArrivals).isGreaterThan(arrivals)
+    // Un arrivo contato subito non sarebbe quello di questo viaggio, e qui sopra non si sarebbe guardato niente.
+    assertWithMessage("il viaggio e' stato guardato").that(waited).isAtLeast((WatchedMillis * systemScale).toLong())
     advance(longest)
     assertWithMessage("dopo l'arrivo").that(shownInk).isEqualTo(after)
   }
@@ -577,6 +587,7 @@ class GalleryChromePlaneTest {
     const val Frame = 16L
     const val StartMillis = 128L
     const val SettleMillis = 1_200L
+    const val WatchedMillis = 500L
     const val FlipMillis = 3_000L
   }
 }

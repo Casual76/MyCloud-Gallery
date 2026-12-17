@@ -469,13 +469,21 @@
   - le animazioni ridotte accese a pagina aperta ricreavano i comandi; col testo oltre 1,3x su un telefono il tasto staccato toglieva spazio alla data.
 - **Ricontrollo** (`8dfc3611e`, un altro agente nuovo Claude Opus 5.5 xhigh, terziario): **non blocca**; chiuso il difetto bloccante. Corretti anche i suoi rilievi:
   - **P2:** un doppio tocco su «Seleziona» portava la griglia in fondo, perché nel suo turno il tasto che rientra sta sotto il dito. Ora non prende tocchi e TalkBack non lo trova;
-  - inchiostro e pellicola si separavano se il tono cambiava nello stesso fotogramma in cui nasce il tasto (320 ms), e per un fotogramma a ogni cambio di tono;
+  - inchiostro e pellicola si separavano se il tono cambiava nello stesso fotogramma in cui nasce il tasto (240 ms sotto 3:1), e per un fotogramma a ogni cambio di tono. Resta scoperto un altro fotogramma, vedi sotto;
   - a 360 dp con un'attività in corso (cinque tasti) l'etichetta era 12 dp più stretta di prima: in quel caso il tasto resta nella capsula;
   - aggiunte le prove che mancavano: scrittura da destra, animazioni rallentate, tocco durante il turno. Le 51 sonde del revisore passano tutte (`mcg-morph-10` e `-13`).
+- **Ricontrollo finale** (`2cb3146c5`, un altro agente nuovo Claude Opus 5.5 xhigh, terziario): **non blocca**, il P2 è chiuso. Cinque sequenze casuali (circa 82.000 fotogrammi) senza coppie vecchie o stati appesi.
+- **Da correggere con i ritocchi dopo il video (P3, dal ricontrollo finale):**
+  - tema scuro: se il tono cambia **due** fotogrammi prima che il tasto nasca o rientri (uno in selezione), la pellicola si mescola poco a poco e l'inchiostro cambia subito: fino a 1,11:1 per 224 ms. Raro: in pratica il tono gira una volta per apertura della pagina;
+  - sotto i 400 dp, se l'attività in corso finisce nei 400 ms dopo «Seleziona», il tasto esce dalla capsula e ci rientra (se comincia, svanisce sul posto). Rimedio: tenere fermo `crowded` in selezione;
+  - a 400 dp con un'attività in corso e il testo a 1,3x alcune date finiscono coi puntini: la soglia va un po' più su;
+  - nei 400 ms del rientro «Invio» da tastiera, o il dito già appoggiato sul tasto, portano ancora in fondo;
+  - senza una prova propria: `inkAfterTheGlass` e il collegamento di `crowded` nella Libreria.
 - **Limiti noti (P3):**
   - se la GPU rifiuta gli shader su Android 13 o successivi, il tasto compare staccato senza viaggio. Funziona; l'engine non dà ancora un segnale pubblico da osservare;
   - se durante il movimento sotto i comandi arriva una foto di tono opposto, il contrasto scende a 3,36:1 fino all'arrivo: circa 1,2 s quando il tasto nasce, 1,6 s in selezione, il doppio con le animazioni a 2x, di più se il tasto continua ad andare e venire. Resta sopra la soglia delle icone (3:1) ma sotto quella del testo («Fine», 4,5:1);
-  - a 360 dp con cinque tasti le date più lunghe («29/11/12») finiscono coi puntini (c'era già);
+  - a 360 dp con cinque tasti finiscono coi puntini le date più lunghe («29/11/12»), alcuni mesi («2/2013») e tutte quelle provate col testo a 1,3x (c'era già);
   - entrando in selezione l'icona che esce e «Fine» si sovrappongono per circa 190 ms: è la dissolvenza incrociata.
+- **Verifica completa** (`mcg-morph-full-2` su `2cb3146c5`): 23.394 test sui 48 moduli, 65 saltati, uno fallito a macchina carica (`FacesStorePerformanceTest`, 53 ms contro 50, modulo non toccato) e passato rifacendolo (28 ms, `mcg-morph-faces`). `assembleDebug`, `assembleRelease`, `verifyReleaseManifest` e `lintVitalRelease` verdi; release `16KB_BAD=0` sulle 15 `.so`; `SECRET_HITS=0`; `engine/` pulito. Delle 15 rotture fatte apposta nelle correzioni i test le scoprono tutte. Dopo quella verifica sono cambiati solo un test, un commento e i documenti.
 - **Richieste all'engine, registrate per la R40:** **MG-28** (una pagina senza `FluidScreen` può dare le azioni di selezione alla barra delle schede) e **MG-29** (un contenitore che resta sul lato del tema, senza sonda né dissolvenza del contenuto).
 - **Da fare:** video e misura della fluidità sul Tab S9, poi la scelta di Alessio sulle altre pagine.

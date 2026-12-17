@@ -452,7 +452,7 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
   Anche in una finestra sotto i 480 dp col testo oltre 1,3x, o sotto i 400 dp con la capsula piena (un'attività in corso), resta nella
   capsula: staccato occupa 12 dp in più, e lì servono alla data. Il contenitore del piano è **largo sempre uguale e fermo contro il bordo destro**: l'engine muove i vetri nelle sue
   coordinate, e un contenitore stretto sui comandi farebbe scivolare la capsula a ogni cambio. Mentre il vetro viaggia i comandi
-  tengono la coppia pellicola e inchiostro della partenza (almeno 3:1); la coppia nuova arriva con lui.
+  tengono la coppia pellicola e inchiostro della partenza (almeno 3:1); la coppia nuova arriva 0,2–0,3 s dopo di lui.
   Regola per i tasti nuovi: si stacca solo chi va e viene; chi serve sempre resta nella capsula. Per ora solo nella Libreria: le
   altre pagine hanno la capsula di sempre finché Alessio non l'ha vista.
 - **Etichetta e capsula sono gemelle**: due capsule della stessa altezza (52 dp, o le due righe del testo grande), il

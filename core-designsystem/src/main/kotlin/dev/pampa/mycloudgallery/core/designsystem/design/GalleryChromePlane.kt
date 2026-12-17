@@ -334,7 +334,7 @@ private fun ChromePiece(
   )
 }
 
-/** Quanto dura un viaggio del vetro fino all'arrivo vero, coda compresa (a vista ~540 ms, l'arrivo entro 950): fin li' l'engine non cambia pellicola. */
+/** Quanto dura un viaggio del vetro fino all'arrivo vero, coda compresa (a vista ~540 ms, l'arrivo entro 1.010): fin li' l'engine non cambia pellicola. */
 internal const val JourneyMillis = 1_100L
 
 /**

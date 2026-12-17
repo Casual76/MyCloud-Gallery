@@ -19,13 +19,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -96,12 +103,15 @@ class GalleryChromePlaneTest {
   private val extra = mutableStateOf(false)
   private val another = mutableStateOf(false)
   private val selecting = mutableStateOf(false)
+  private val crowded = mutableStateOf(false)
   private val reduced = mutableStateOf(false)
+  private val slow = mutableStateOf(1f)
   private val ink = mutableStateOf<Color?>(null)
 
   /** L'inchiostro che i comandi ricevono, e quante volte il loro contenuto e' nato. */
   private var shownInk = Color.Unspecified
   private var born = 0
+  private var recents = 0
 
   @Before
   fun start() {
@@ -117,14 +127,15 @@ class GalleryChromePlaneTest {
     FluidGlassContainerDiagnostics.resetForTesting()
   }
 
-  private fun show(glass: Boolean = true, fontScale: Float = 1f, model: FluidGlassModel = FluidGlassModel.Liquid) {
+  private fun show(glass: Boolean = true, fontScale: Float = 1f, rtl: Boolean = false, model: FluidGlassModel = FluidGlassModel.Liquid) {
     composeRule.setContent {
       MyCloudGalleryTheme(settings = EngineSettings()) {
         val source = rememberGlassBackdrop()
-        val policy = if (reduced.value) FluidMotionPolicy(durationScale = 0f) else FluidMotionPolicy.Default
+        val policy = if (reduced.value) FluidMotionPolicy(durationScale = 0f) else FluidMotionPolicy(durationScale = slow.value)
         CompositionLocalProvider(
           LocalFluidMotionPolicy provides policy,
           LocalFluidGlassModel provides model,
+          LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
           LocalDensity provides Density(LocalDensity.current.density, fontScale),
         ) {
           Box(Modifier.fillMaxSize()) {
@@ -135,8 +146,8 @@ class GalleryChromePlaneTest {
               style = ink.value?.let { style.copy(ink = it) } ?: style,
               backdrop = if (glass) source else null,
               modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).testTag(Group),
-              detached = GalleryChromeDetachedCommand(detached.value, selecting.value) {
-                GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = {}, modifier = Modifier.testTag(Detached))
+              detached = GalleryChromeDetachedCommand(detached.value, selecting.value, crowded.value) {
+                GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = { recents++ }, modifier = Modifier.testTag(Detached))
               },
             ) {
               remember { born++ }
@@ -282,13 +293,20 @@ class GalleryChromePlaneTest {
   /**
    * L'engine muove i vetri nelle coordinate del contenitore. Se il suo bordo finale si spostasse quando i comandi cambiano larghezza, la capsula
    * scivolerebbe via di quel tanto e poi tornerebbe, con le icone ferme (il difetto della prima versione: da 60 a 145 dp). Quindi a ogni cambio il
-   * bordo destro della capsula e' lo stesso **nel contenitore** (niente viaggio di lato) e **sullo schermo** (il contenitore non si e' mosso).
+   * bordo finale della capsula e' lo stesso **nel contenitore** (niente viaggio di lato) e **sullo schermo**, col tasto che ci sta contro.
    */
   @Test
-  fun aOgniCambioIlBordoDellaCapsulaRestaFermo() {
-    show()
-    val glass = rest.single().bounds.right
-    val screen = bounds(Group).right
+  fun aOgniCambioIlBordoDellaCapsulaRestaFermo() = assertStill(rtl = false)
+
+  @Test
+  fun scrivendoDaDestraIlBordoDellaCapsulaRestaFermo() = assertStill(rtl = true)
+
+  private fun assertStill(rtl: Boolean) {
+    show(rtl = rtl)
+    fun Rect.end() = if (rtl) left else right
+    val glass = rest.single().bounds.end()
+    val screen = bounds(Group).end()
+    val button = bounds(View).end()
     val changes = listOf<Pair<String, () -> Unit>>(
       "nasce il tasto" to { detached.value = true },
       "un'icona in piu'" to { extra.value = true },
@@ -300,10 +318,12 @@ class GalleryChromePlaneTest {
     for ((name, block) in changes) {
       change(block)
       advance(SettleMillis)
-      assertWithMessage("$name, nel contenitore").that(rest.single { it.id == Commands }.bounds.right).isWithin(0.5f).of(glass)
-      assertWithMessage("$name, sullo schermo").that(bounds(Group).right).isWithin(0.5f).of(screen)
+      assertWithMessage("$name, nel contenitore").that(rest.single { it.id == Commands }.bounds.end()).isWithin(0.5f).of(glass)
+      assertWithMessage("$name, sullo schermo").that(bounds(Group).end()).isWithin(0.5f).of(screen)
+      assertWithMessage("$name, il tasto contro il bordo").that(bounds(if (selecting.value) Done else View).end()).isWithin(0.5f).of(button)
       // Per la riga che lo ospita il gruppo e' largo quanto i vetri: l'etichetta accanto tiene tutto il resto.
-      assertWithMessage("$name, la larghezza del gruppo").that(bounds(Group).width).isWithin(1f).of(glass - rest.minOf { it.bounds.left })
+      assertWithMessage("$name, la larghezza del gruppo").that(bounds(Group).width).isWithin(1f)
+        .of(rest.maxOf { it.bounds.right } - rest.minOf { it.bounds.left })
     }
     assertThat(journeys).isEqualTo(changes.size.toLong())
   }
@@ -316,18 +336,96 @@ class GalleryChromePlaneTest {
     change { ink.value = Color.White }
     assertWithMessage("da fermo cambia subito").that(shownInk).isEqualTo(Color.White)
 
-    change { detached.value = true }
     val arrivals = FluidGlassContainerDiagnostics.totalArrivals
+    change { detached.value = true }
     change { ink.value = Color.Black }
+    assertInkWaitsForTheGlass(arrivals, before = Color.White, after = Color.Black)
+
+    // Lo stesso con le animazioni del sistema a meta' velocita': il viaggio dura il doppio, e l'attesa anche.
+    val slower = FluidGlassContainerDiagnostics.totalArrivals
+    change { slow.value = 2f }
+    change { detached.value = false }
+    change { ink.value = Color.White }
+    assertInkWaitsForTheGlass(slower, before = Color.Black, after = Color.White)
+  }
+
+  /** Il tono che cambia nello stesso fotogramma dei comandi: il vetro parte con la pellicola di prima, e l'inchiostro anche. */
+  @Test
+  fun lInchiostroCheCambiaColTastoParteDaQuelloDiPrima() = assertInkStartsFromBefore { detached.value = true }
+
+  /** In selezione la capsula parte un fotogramma dopo, quando «Fine» ha preso la sua misura. */
+  @Test
+  fun lInchiostroCheCambiaConLaSelezioneParteDaQuelloDiPrima() = assertInkStartsFromBefore { selecting.value = true }
+
+  private fun assertInkStartsFromBefore(commands: () -> Unit) {
+    ink.value = Color.Black
+    show()
+    val arrivals = FluidGlassContainerDiagnostics.totalArrivals
+    composeRule.runOnIdle {
+      commands()
+      ink.value = Color.White
+    }
+    Snapshot.sendApplyNotifications()
+    advance(Frame)
+    assertInkWaitsForTheGlass(arrivals, before = Color.Black, after = Color.White)
+  }
+
+  private fun assertInkWaitsForTheGlass(arrivals: Long, before: Color, after: Color) {
     var waited = 0L
-    while (FluidGlassContainerDiagnostics.totalArrivals == arrivals && waited < SettleMillis) {
-      assertWithMessage("in viaggio da $waited ms").that(shownInk).isEqualTo(Color.White)
+    val longest = (SettleMillis * slow.value).toLong()
+    while (FluidGlassContainerDiagnostics.totalArrivals == arrivals && waited < longest) {
+      assertWithMessage("in viaggio da $waited ms").that(shownInk).isEqualTo(before)
       advance(Frame)
       waited += Frame
     }
     assertWithMessage("il vetro e' arrivato").that(FluidGlassContainerDiagnostics.totalArrivals).isGreaterThan(arrivals)
+    advance(longest)
+    assertWithMessage("dopo l'arrivo").that(shownInk).isEqualTo(after)
+  }
+
+  /**
+   * Il doppio tocco su «Seleziona» (trovato dal ricontrollo del 17/12/2026): nel suo turno il tasto che rientra sta proprio sotto il dito, e il secondo
+   * tocco portava la griglia in fondo. Si vede ancora, ma non prende tocchi e TalkBack non lo trova.
+   */
+  @Test
+  fun ilTastoCheRientraNonPrendeTocchi() {
+    detached.value = true
+    show()
+    fun tapAlone() {
+      val group = bounds(Group)
+      composeRule.onRoot().performTouchInput { click(Offset(group.left + group.height / 2f, group.center.y)) }
+      advance(Frame)
+    }
+    tapAlone()
+    assertWithMessage("da fermo il tasto si tocca").that(recents).isEqualTo(1)
+    change { selecting.value = true }
+    assertWithMessage("si vede ancora: $journey").that(journey.any { it.toId == Alone }).isTrue()
+    assertThat(composeRule.onAllNodes(hasTestTag(Detached)).fetchSemanticsNodes()).isEmpty()
+    tapAlone()
+    assertWithMessage("mentre rientra no").that(recents).isEqualTo(1)
     advance(SettleMillis)
-    assertWithMessage("dopo l'arrivo").that(shownInk).isEqualTo(Color.Black)
+    change { selecting.value = false }
+    advance(TurnMillis + SettleMillis)
+    tapAlone()
+    assertWithMessage("rinato si tocca di nuovo").that(recents).isEqualTo(2)
+  }
+
+  /** Cinque tasti su un telefono stretto: quello che va e viene entra nella capsula quando si riempie, e ne riesce quando si libera. */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun conLaCapsulaPienaSuUnTelefonoStrettoIlTastoRientra() {
+    detached.value = true
+    show()
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+    change { crowded.value = true }
+    assertWithMessage("$journey").that(journey.any { it.fromId == Alone && it.mergesIntoId == Commands }).isTrue()
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+    assertThat(bounds(Detached).right).isWithin(1f).of(bounds(Select).left)
+    change { crowded.value = false }
+    assertWithMessage("$journey").that(journey.any { it.toId == Alone && it.bornFromId == Commands }).isTrue()
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
   }
 
   /** Le animazioni ridotte accese a pagina aperta tolgono il piano: i comandi sono gli stessi, e un pannello aperto da uno di loro resta aperto. */
@@ -361,6 +459,8 @@ class GalleryChromePlaneTest {
     assertThat(galleryChromeDetachedFits(fontScale = 1.3f, windowWidthDp = 360)).isTrue()
     assertThat(galleryChromeDetachedFits(fontScale = 1.31f, windowWidthDp = 412)).isFalse()
     assertThat(galleryChromeDetachedFits(fontScale = 2f, windowWidthDp = 480)).isTrue()
+    assertThat(galleryChromeDetachedFits(fontScale = 1f, windowWidthDp = 399, crowded = true)).isFalse()
+    assertThat(galleryChromeDetachedFits(fontScale = 1.3f, windowWidthDp = 400, crowded = true)).isTrue()
   }
 
   @Test

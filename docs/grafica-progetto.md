@@ -449,8 +449,8 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
   capsula diventa «Fine» e il tasto ha il **suo turno**, 400 ms dopo: le scorre accanto e rientra quando lei è arrivata; uscendo lei
   si riapre e il tasto ne nasce. L'engine unisce solo vetri a 16 dp: nello stesso istante svanirebbe sul posto. Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo. Senza il
   piano (Android 12 e prima, vetro di prima, superfici piene, animazioni ridotte) il tasto torna in testa alla capsula, com'era.
-  Anche col testo oltre 1,3x in una finestra sotto i 480 dp resta nella capsula: staccato occupa 12 dp in più, e lì servono alla
-  data. Il contenitore del piano è **largo sempre uguale e fermo contro il bordo destro**: l'engine muove i vetri nelle sue
+  Anche in una finestra sotto i 480 dp col testo oltre 1,3x, o sotto i 400 dp con la capsula piena (un'attività in corso), resta nella
+  capsula: staccato occupa 12 dp in più, e lì servono alla data. Il contenitore del piano è **largo sempre uguale e fermo contro il bordo destro**: l'engine muove i vetri nelle sue
   coordinate, e un contenitore stretto sui comandi farebbe scivolare la capsula a ogni cambio. Mentre il vetro viaggia i comandi
   tengono la coppia pellicola e inchiostro della partenza (almeno 3:1); la coppia nuova arriva con lui.
   Regola per i tasti nuovi: si stacca solo chi va e viene; chi serve sempre resta nella capsula. Per ora solo nella Libreria: le

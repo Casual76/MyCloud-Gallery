@@ -1,6 +1,7 @@
 package dev.pampa.mycloudgallery.core.designsystem.design
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
@@ -13,7 +14,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentWithReceiverOf
@@ -22,14 +22,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.constrainWidth
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassAppearance
@@ -60,12 +63,14 @@ import kotlinx.coroutines.delay
 
 /**
  * Il tasto che va e viene accanto alla capsula dei comandi: nasce da lei ([visible] diventa vero) e vi confluisce. Con [selecting] vero la pagina e'
- * in selezione: la capsula e' diventata «Fine» e il tasto non c'e'.
+ * in selezione: la capsula e' diventata «Fine» e il tasto non c'e'. [crowded]: la capsula ha tutti i suoi tasti, e su un telefono stretto non resta
+ * posto per staccarne un altro ([galleryChromeDetachedFits]).
  */
 @Immutable
 class GalleryChromeDetachedCommand(
   val visible: Boolean,
   val selecting: Boolean = false,
+  val crowded: Boolean = false,
   val content: @Composable () -> Unit,
 ) {
   internal val shown: Boolean get() = visible && !selecting
@@ -103,10 +108,14 @@ internal fun galleryChromePlaneAvailable(
 
 /**
  * Se c'e' posto per il tasto staccato: fuori dalla capsula occupa 12 dp in piu' (il varco e i suoi margini), e li toglie all'etichetta. Su un telefono
- * stretto con il testo oltre [RoomyFontScale] sarebbero proprio quelli che fanno stare la data: li' il tasto resta in testa alla capsula. Pura.
+ * stretto con il testo oltre [RoomyFontScale], o con la capsula gia' piena ([crowded]), sarebbero proprio quelli che fanno stare la data: li' il
+ * tasto resta in testa alla capsula. Pura.
  */
-internal fun galleryChromeDetachedFits(fontScale: Float, windowWidthDp: Int): Boolean =
-  fontScale <= RoomyFontScale || windowWidthDp >= RoomyWidthDp
+internal fun galleryChromeDetachedFits(fontScale: Float, windowWidthDp: Int, crowded: Boolean = false): Boolean = when {
+  windowWidthDp >= RoomyWidthDp -> true
+  fontScale > RoomyFontScale -> false
+  else -> !crowded || windowWidthDp >= CrowdedWidthDp
+}
 
 /**
  * I comandi di una riga di chrome: la capsula con [commands] e, a sinistra, il tasto [detached] che va e viene. Lo stile e' uno solo per i due pezzi
@@ -137,20 +146,23 @@ fun GalleryChromeCommands(
   val side = chromeThemeSide()
   val plane = remember { ChromePlane() }
   val shown = plane.steady(style)
-  val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp)
+  val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp, detached.crowded)
   val shownApart = detached.shownInTurn()
   ChromePlaneBox(plane, modifier) {
     // Lo scudo: mentre il vetro viaggia il contenuto e' gia' al posto d'arrivo, e un tocco sul vetro che si vede ancora non deve aprire la foto sotto.
     // Vale sulle sagome di vetro e basta: il resto del contenitore, che passa sopra l'etichetta, lascia passare i tocchi.
     FluidGlassContainer(modifier = Modifier.fluidGlassTouchShield()) {
-      side.Provide(shown) {
+      side.Provide(inkAfterTheGlass(shown)) {
         Row(
           modifier = Modifier.againstTheEnd(plane),
           horizontalArrangement = Arrangement.spacedBy(GalleryChromeDefaults.Gap),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           if (apart && shownApart) {
-            ChromePiece(DetachedPiece, namespace, shown, backdrop) { detached.content() }
+            ChromePiece(DetachedPiece, namespace, shown, backdrop) {
+              // In selezione sta solo rientrando: il suo posto e' gia' quello accanto a «Fine», dove un attimo prima c'era «Seleziona».
+              Box(if (detached.selecting) Modifier.spent() else Modifier) { detached.content() }
+            }
           }
           ChromePiece(CommandsPiece, namespace, shown, backdrop) {
             if (!apart) GalleryChromeSlot(visible = detached.shown) { detached.content() }
@@ -191,7 +203,6 @@ private class ChromePlane {
   /** La larghezza di [width] senza osservarla: la scrive la misura, che non deve dipendere da se stessa. */
   private var last = 0
   private var count = 0
-  private var resting: GalleryChromeStyle? = null
 
   fun measured(width: Int) {
     if (width == last) return
@@ -201,14 +212,15 @@ private class ChromePlane {
   }
 
   /**
-   * Lo stile da mostrare: [style], ma **mentre il vetro viaggia quello con cui e' partito**. L'engine tiene la pellicola della partenza fino all'arrivo;
-   * un inchiostro nuovo sopra la pellicola vecchia potrebbe essere scuro su scuro. Cosi' i due restano la coppia scelta insieme, e cambiano insieme
-   * all'arrivo. Nel mezzo una coppia tiene almeno 3:1 su qualunque foto (il minimo della pellicola), la soglia delle icone.
+   * Lo stile da mostrare: [style] **due fotogrammi dopo**, e mentre il vetro viaggia quello con cui e' partito. L'engine tiene la pellicola della
+   * partenza fino all'arrivo, e un inchiostro nuovo sopra la pellicola vecchia potrebbe essere scuro su scuro: cosi' i due restano la coppia scelta
+   * insieme. I due fotogrammi servono quando il tono cambia proprio mentre i comandi cambiano: il viaggio si scopre solo misurando, e «Fine» prende
+   * la sua misura un fotogramma dopo la selezione. In viaggio una coppia tiene almeno 3:1 su qualunque foto (il minimo della pellicola), la soglia delle icone.
    */
   @Composable
   fun steady(style: GalleryChromeStyle): GalleryChromeStyle {
+    var shown by remember { mutableStateOf(style) }
     val trip = trips
-    val travelling = trip != arrived
     // Le animazioni rallentate dal sistema rallentano anche il viaggio dell'engine.
     val scale = LocalFluidMotionPolicy.current.durationScale
     LaunchedEffect(trip, scale) {
@@ -217,13 +229,24 @@ private class ChromePlane {
         arrived = trip
       }
     }
-    SideEffect { if (!travelling) resting = style }
-    if (!travelling) return style
-    return remember(trip) {
-      val start = resting ?: style
-      Snapshot.withoutReadObservation { start.copy(tint = start.shownTint(), filmAlpha = null) }
+    LaunchedEffect(style, trip == arrived) {
+      withFrameNanos { }
+      withFrameNanos { if (trips == arrived) shown = style }
     }
+    return shown
   }
+}
+
+/**
+ * Lo stile per l'inchiostro: quello della pellicola [shown] un fotogramma dopo, perche' l'engine mette una pellicola nuova al fotogramma seguente e il
+ * contenuto subito. Senza, a ogni giro del tono un fotogramma mostra l'inchiostro nuovo sulla pellicola vecchia (fino a 1,1:1).
+ */
+@Composable
+private fun inkAfterTheGlass(shown: GalleryChromeStyle): GalleryChromeStyle {
+  var ink by remember { mutableStateOf(shown) }
+  // Dentro il fotogramma e non dopo: scritto alla ripresa arriverebbe in quello ancora seguente, dopo la pellicola.
+  LaunchedEffect(shown) { withFrameNanos { ink = shown } }
+  return ink
 }
 
 /**
@@ -240,6 +263,11 @@ private fun ChromePlaneBox(plane: ChromePlane, modifier: Modifier, content: @Com
     val width = if (bounded) plane.width else container.width
     layout(constraints.constrainWidth(width), container.height) { container.placeRelative(width - container.width, 0) }
   }
+}
+
+/** Un tasto che si vede ancora ma non c'e' piu': non prende tocchi (un doppio tocco su «Seleziona» gli finirebbe sopra) e TalkBack non lo trova. */
+private fun Modifier.spent(): Modifier = clearAndSetSemantics { }.pointerInput(Unit) {
+  awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 
 /** I comandi contro il bordo finale del contenitore, e la loro larghezza a chi lo posa ([ChromePlaneBox]). */
@@ -306,8 +334,8 @@ private fun ChromePiece(
   )
 }
 
-/** Quanto dura un viaggio del vetro fino all'arrivo vero, coda compresa (a vista ~540 ms): fin li' l'engine non cambia pellicola. */
-internal const val JourneyMillis = 1_000L
+/** Quanto dura un viaggio del vetro fino all'arrivo vero, coda compresa (a vista ~540 ms, l'arrivo entro 950): fin li' l'engine non cambia pellicola. */
+internal const val JourneyMillis = 1_100L
 
 /**
  * Il turno del tasto staccato: dopo quanto la capsula che cambia per la selezione e' a meno di 8 dp dall'arrivo, la distanza a cui l'engine unisce i
@@ -318,6 +346,9 @@ internal const val TurnMillis = 400L
 /** Fin dove il testo lascia posto al tasto staccato anche a 360 dp: la data ha forme corte che entrano (`LibraryChromeDateFitTest`). */
 private const val RoomyFontScale = 1.3f
 private const val RoomyWidthDp = 480
+
+/** Sotto questa larghezza la capsula piena e il tasto staccato lascerebbero alla data 36 dp, e ne servono 48. */
+private const val CrowdedWidthDp = 400
 
 private const val CommandsPiece = "comandi"
 private const val DetachedPiece = "staccato"

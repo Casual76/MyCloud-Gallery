@@ -537,7 +537,11 @@ private fun LibraryTopChrome(
     // H4: con la ricerca aperta il calendario non si apre (anche mentre questi pezzi escono in dissolvenza o tornano per una selezione).
     titleAction = rememberDateJump(state, stickyTop).takeIf { !permission && !empty && !grid.selecting && !searching },
     // Il solo comando che va e viene: esce dalla capsula come tasto tondo e, tornando ai recenti o entrando in selezione, ci rientra.
-    detachedCommand = GalleryChromeDetachedCommand(visible = farFromToday && !empty && !permission, selecting = grid.selecting) {
+    detachedCommand = GalleryChromeDetachedCommand(
+      visible = farFromToday && !empty && !permission,
+      selecting = grid.selecting,
+      crowded = activity != null,
+    ) {
       GalleryChromeIconButton(
         icon = FluidIcons.KeyboardDoubleArrowDown,
         contentDescription = stringResource(R.string.library_jump_today_description),

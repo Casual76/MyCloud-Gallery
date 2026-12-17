@@ -2,16 +2,19 @@ package dev.pampa.mycloudgallery.feature.library.library
 
 import android.app.Application
 import android.os.Looper
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarDefaults
@@ -151,6 +154,24 @@ class LibraryCommandsMorphTest {
     assertWithMessage("$journey").that(journey.any { it.change == "MergeIntoNeighbour" && it.mergesIntoId == "comandi" }).isTrue()
   }
 
+  /** Un doppio tocco su «Seleziona»: il secondo cade sul tasto che sta rientrando, e la griglia deve restare dov'e'. */
+  @Test
+  fun ilDoppioToccoSuSelezionaNonPortaInFondo() {
+    val state = show()
+    scrollTo(state, 10)
+    advance(SettleMillis)
+    composeRule.mainClock.autoAdvance = false
+    val at = tagged("seleziona").single().boundsInRoot.center
+    for (tap in 1..2) {
+      composeRule.onRoot().performTouchInput { click(at) }
+      Snapshot.sendApplyNotifications()
+      advance(DoubleTapMillis)
+    }
+    advance(JumpMillis)
+    assertThat(state.grid.selecting).isTrue()
+    assertThat(state.grid.listState.firstVisibleItemIndex).isEqualTo(10)
+  }
+
   /** Alessio vuole vedere prima la Libreria: le altre pagine a griglia tengono la capsula di sempre. */
   @Test
   fun leAltrePagineTengonoLaCapsulaDiSempre() {
@@ -179,6 +200,7 @@ class LibraryCommandsMorphTest {
 
     /** Oltre il turno del tasto staccato (400 ms, `GalleryChromePlane.kt`), prima che il suo viaggio finisca. */
     const val TurnMillis = 560L
+    const val DoubleTapMillis = 240L
     const val JumpMillis = 3_000L
   }
 }

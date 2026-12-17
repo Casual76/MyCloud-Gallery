@@ -465,11 +465,17 @@
 - **Prima revisione** (`225d71b1c`, agente nuovo Claude Opus 5.5 xhigh, terziario): **da correggere**, un difetto bloccante. Corretti:
   - la capsula scivolava di lato da 60 a 145 dp a ogni cambio, perché il contenitore del vetro si spostava con la sua larghezza. Adesso è largo sempre uguale e fermo contro il bordo destro;
   - con quella correzione il tasto svaniva sul posto entrando in selezione: ora ha il suo turno, 400 ms dopo la capsula (provato con due, tre e quattro icone);
-  - l'inchiostro poteva cambiare prima della pellicola per 848 ms: ora cambiano insieme all'arrivo, e nel mezzo il contrasto non scende sotto 3,36:1;
+  - l'inchiostro poteva cambiare prima della pellicola per 848 ms (fino a 1,11:1 sulle foto miste): ora aspetta l'arrivo del vetro;
   - le animazioni ridotte accese a pagina aperta ricreavano i comandi; col testo oltre 1,3x su un telefono il tasto staccato toglieva spazio alla data.
+- **Ricontrollo** (`8dfc3611e`, un altro agente nuovo Claude Opus 5.5 xhigh, terziario): **non blocca**; chiuso il difetto bloccante. Corretti anche i suoi rilievi:
+  - **P2:** un doppio tocco su «Seleziona» portava la griglia in fondo, perché nel suo turno il tasto che rientra sta sotto il dito. Ora non prende tocchi e TalkBack non lo trova;
+  - inchiostro e pellicola si separavano se il tono cambiava nello stesso fotogramma in cui nasce il tasto (320 ms), e per un fotogramma a ogni cambio di tono;
+  - a 360 dp con un'attività in corso (cinque tasti) l'etichetta era 12 dp più stretta di prima: in quel caso il tasto resta nella capsula;
+  - aggiunte le prove che mancavano: scrittura da destra, animazioni rallentate, tocco durante il turno. Le 51 sonde del revisore passano tutte (`mcg-morph-10` e `-13`).
 - **Limiti noti (P3):**
   - se la GPU rifiuta gli shader su Android 13 o successivi, il tasto compare staccato senza viaggio. Funziona; l'engine non dà ancora un segnale pubblico da osservare;
-  - se durante il movimento (circa un secondo) sotto i comandi arriva una foto di tono opposto, il contrasto resta fra 3,36:1 e 4,5:1 fino all'arrivo;
-  - a 360 dp con cinque tasti, quando c'è anche un'attività in corso, l'etichetta a sinistra è troppo stretta per leggersi (c'era già).
+  - se durante il movimento sotto i comandi arriva una foto di tono opposto, il contrasto scende a 3,36:1 fino all'arrivo: circa 1,2 s quando il tasto nasce, 1,6 s in selezione, il doppio con le animazioni a 2x, di più se il tasto continua ad andare e venire. Resta sopra la soglia delle icone (3:1) ma sotto quella del testo («Fine», 4,5:1);
+  - a 360 dp con cinque tasti le date più lunghe («29/11/12») finiscono coi puntini (c'era già);
+  - entrando in selezione l'icona che esce e «Fine» si sovrappongono per circa 190 ms: è la dissolvenza incrociata.
 - **Richieste all'engine, registrate per la R40:** **MG-28** (una pagina senza `FluidScreen` può dare le azioni di selezione alla barra delle schede) e **MG-29** (un contenitore che resta sul lato del tema, senza sonda né dissolvenza del contenuto).
 - **Da fare:** video e misura della fluidità sul Tab S9, poi la scelta di Alessio sulle altre pagine.

@@ -451,12 +451,16 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
   un tocco: «Seleziona» e «Fine» cambiano la capsula subito, anche durante un lancio. Se la capsula cambia insieme al tasto (la nuvola che va
   via mentre si torna in fondo), il tasto staccato aspetta il suo turno, e alla fine la pagina ferma; quando entra nella capsula o ci sta
   (un telefono stretto con un'attività) cambia con lei, in un viaggio solo, anche se un'attesa era già cominciata; quando ne esce cambia con lei,
-  ma se un'attesa è in corso se ne va col vetro che si stringe e ne nasce alla fine. «Seleziona» durante quell'attesa lascia il tasto com'era, e
-  l'uscita dalla selezione è anch'essa un turno della capsula, che torna da «Fine». In selezione la stessa
+  ma se un'attesa è in corso se ne va col vetro che si stringe e ne nasce alla fine. «Seleziona» durante quell'attesa lascia il tasto com'era.
+  Se un trasferimento finisce durante la selezione e il tasto torna a staccarsi a «Fine», l'attesa riparte dalla riapertura della capsula;
+  se invece il trasferimento finisce senza passare dalla selezione, il tasto mantiene la scadenza iniziale. In selezione la stessa
   capsula diventa «Fine» e il tasto ha il **suo turno**, 400 ms dopo: le scorre accanto e rientra quando lei è arrivata; uscendo lei
   si riapre e il tasto ne nasce. L'engine unisce solo vetri a 16 dp: nello stesso istante svanirebbe sul posto. Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo; i tasti che
-  cambiano passano **in fila**, prima via quelli di prima (90 ms) e poi i nuovi. In una capsula che si allarga compaiono fra 270 e 380 ms, perché il vetro
-  scopre il posto dell'icona più a sinistra a 225 ms (due icone), 305 (tre) o 335 (quattro); «Fine», che sta in una che si stringe, arriva subito dopo. Senza il
+  cambiano passano **in fila**. «Fine» e «Vista» condividono il bordo già coperto: appena uno scompare (90 ms) l'altro comincia ad apparire.
+  All'uscita da una selezione stabilizzata gli altri comandi attendono il turno del vetro (400 ms), anche i recenti quando sono dentro la capsula. Se si seleziona di
+  nuovo prima che il vetro si apra, le icone ancora nascoste non si riaccendono. L'aggiunta di un singolo tasto, senza cambio di selezione,
+  conserva la dissolvenza fra 270 e 380 ms. Limite noto nel verso opposto: «Fine» entro circa 310 ms da «Seleziona» può riusare la
+  vecchia riga prima che il vetro si riapra. I tempi indicati sono a scala normale. Senza il
   piano (Android 12 e prima, vetro di prima, superfici piene, animazioni ridotte) il tasto torna in testa alla capsula, com'era.
   Anche in una finestra sotto i 480 dp col testo oltre 1,3x, o sotto i 411 dp con la capsula piena (un'attività in corso), resta nella
   capsula: staccato occupa 12 dp in più, e lì servono alla data. Il contenitore del piano è **largo sempre uguale e fermo contro il bordo destro**: l'engine muove i vetri nelle sue

@@ -98,7 +98,7 @@ class GalleryMotionSpringsTest {
       .filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("/**") }
       .joinToString("\n")
     val tweens = Regex("""\btween\s*[<(].*""").findAll(code).map { it.value }.toList()
-    assertThat(tweens).containsExactly("tween(ChromeUncoveredFadeMillis, delayMillis = ChromeUncoveredDelayMillis, easing = FluidMotion.EaseIn)")
+    assertThat(tweens).containsExactly("tween(ChromeUncoveredFadeMillis, delayMillis = delayMillis, easing = FluidMotion.EaseIn)")
     assertThat(Regex("""\binfiniteRepeatable\s*\(""").containsMatchIn(code)).isFalse()
   }
 

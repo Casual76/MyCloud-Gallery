@@ -540,7 +540,7 @@
   (prima il tasto non c'era) lo fa riuscire **dal niente** (sonde `m8a`, `m8b`; a 160 ms è pulito). Se il tasto c'era già e ci rientra è pulito: l'engine lo
   ritrova. Nella Libreria serve che la griglia si fermi lontano appena comincia un trasferimento, e che il trasferimento sparisca 120–144 ms dopo
   (annullato: uno finito resta 1,6 s con la spunta). Lo stesso con un'attività di 128–160 ms che finisce insieme al «lontano», uguale su tutte le versioni.
-- **Restano (P3), rari:** con un'attività in corso, quando arriva la nuvola l'icona dell'attività salta a sinistra e resta fuori dal vetro per circa 200 ms (c'era già); a 360 dp con un'attività le icone sono cinque, e uscendo dalla selezione la più a sinistra si vede appena per due fotogrammi, ancora coperta per un terzo; scegliendo «Seleziona» mentre il tasto sta già rientrando (fra 120 e 320 ms dopo l'arrivo in fondo, o dopo l'attesa della capsula) svanisce sul posto (il vetro in viaggio è dell'engine); con la maniglia dello scorrimento rapido tenuta ferma per più di 370 ms il tasto nasce col dito ancora giù (la griglia è ferma, non costa fotogrammi); un doppio tocco su «Fine» può aprire «Vista» prima che si veda (c'era già).
+- **Restano (P3), rari:** con un'attività in corso, quando arriva la nuvola l'icona dell'attività salta a sinistra e resta fuori dal vetro per circa 200 ms (c'era già); scegliendo «Seleziona» mentre il tasto sta già rientrando (fra 120 e 320 ms dopo l'arrivo in fondo, o dopo l'attesa della capsula) svanisce sul posto (il vetro in viaggio è dell'engine); con la maniglia dello scorrimento rapido tenuta ferma per più di 370 ms il tasto nasce col dito ancora giù (la griglia è ferma, non costa fotogrammi). Per i cinque comandi e il doppio tocco su «Fine» vedi l'aggiornamento del 19/12.
 - **Resta (P3), lo chiude MG-31:** tema scuro, se il tono cambia **due** fotogrammi prima che il tasto nasca o rientri (uno in selezione), la pellicola si mescola poco a poco e l'inchiostro cambia subito: fino a 1,11:1 per 224 ms. Raro: in pratica il tono gira una volta per apertura della pagina.
 - **Voluto dall'engine:** nel tema chiaro il vetro va verso il bianco durante il viaggio («luce del viaggio», F3.9). Uscendo dalla selezione dura il doppio, perché i viaggi sono due di fila; con MG-30 il turno si toglie e torna uno.
 - **Limiti noti (P3):**
@@ -552,4 +552,32 @@
 - **Richieste all'engine, registrate per la R40:** **MG-28** (una pagina senza `FluidScreen` può dare le azioni di selezione alla barra delle schede) e **MG-29** (un contenitore che resta sul lato del tema, senza sonda né dissolvenza del contenuto).
   - Il 17/12 sera l'engine ha registrato per la R40 anche **MG-30** (un tasto che parte da lontano si fonde lo stesso, misurando dalla partenza o da un arrivo dichiarato), **MG-31** (la tinta del vetro cambia in viaggio, o un segnale pubblico d'arrivo) e **MG-32** (un segnale pubblico quando lo shader viene rifiutato). Lo scivolamento del contenitore è **CV-20**, aperto da ClasseViva con lo stesso difetto.
   - Il 18/12 l'engine ha registrato per la R40 **MG-33** (va con MG-30): un'attesa regolabile per `shapeFirstFadeIn` (oggi 90 ms fissi), così le icone che il vetro scopre usano la dissolvenza dell'engine e non quella nostra in `GalleryMotion`.
-- **Da fare:** ricontrollo del diff, verifica completa, nuova misura sul Tab S9 con le stesse coppie (finestra del 18/12, 13:00–13:50: quella delle 09:30 è saltata col blocco della VM), poi la scelta di Alessio sulle altre pagine e sulla pubblicazione.
+
+### 2026-12-18 / 19 — Libreria: uscita dalla selezione
+
+- **Tab S9, 18/12** ([verbale](docs/bench/misure-tab-s9-2026-12-18.md), M `60ccd3afc`): il tasto compare solo a griglia ferma.
+  La capsula però resta vuota per circa 0,2 s dopo «Fine» e il bordo taglia la nuvola in entrambi i temi.
+  96 gesti validi; due coppie escluse per pressione di memoria. **Non misurabile**, nessuna conclusione sulla fluidità.
+- **Correzione nella sola Libreria:** «Vista» usa il bordo già coperto appena «Fine» scompare (inizia a 90 ms; non c'è un blocco
+  contro il doppio tocco). All'uscita da una selezione stabilizzata la nuvola e gli altri comandi
+  attendono il turno del vetro, senza spostare i bersagli. A 360 dp se un trasferimento finisce durante una selezione breve,
+  il tasto dei recenti nasce dalla capsula riaperta; se non c'è selezione non paga un altro turno di attesa.
+- **Revisione indipendente:** riprodotto il lampo segnalato dal revisore interrompendo la riapertura con «Seleziona».
+  Ora la dissolvenza inversa ha un'opacità finale esplicita e la riga in uscita non riceve tocchi né resta disponibile a TalkBack.
+  Aggiunte le prove dell'inversione a 320 e 384 ms, dei comandi che restano visibili e della durata dell'attesa semplice.
+- **Prove sulla VM:** riprodotti prima della correzione il vuoto, la comparsa dal niente a 360 dp e, alla prima revisione,
+  il lampo. In `mcg-cloud-probe3-19` passano 128 test del repository e 37 sonde esterne. Otto sonde confrontano per fotogramma
+  l'opacità delle icone con i bordi del vetro, anche a 753 dp, in RTL, con testo al 200% e durata doppia. Corretto anche il
+  taglio dei recenti a cinque comandi. Resta il caso artificiale di un'attività di 80 ms (`m1e`, già rosso su `60ccd3afc`,
+  riprodotto in `mcg-cloud-probe-19`, escluso dalle 37 sonde): la Libreria distanzia i cambi di almeno 120 ms.
+- **Ricontrollo indipendente:** nessun P1/P2. **P3 preesistente:** se «Fine» segue «Seleziona» entro circa 310 ms (620 ms a 2×),
+  Compose può riutilizzare la riga precedente ancora in uscita, senza attendere la riapertura del vetro. In `m10c` il tasto nasce
+  dalla capsula come atteso, ma la nuvola è visibile sul bordo. Le sonde `m10` verificano l'origine del tasto, non il ritaglio.
+  In RTL la sonda `m10h` indica anche una possibile scopertura dei tasti in uscita: da confermare, non è una misura sul dispositivo.
+- **Verifica completa** (`mcg-cloud-full-19`, dipendenze in modalità rigorosa): 48 moduli, 23.457 test nei rapporti,
+  65 saltati, nessun errore o fallimento. Gradle ha rieseguito 19 moduli (13.845 test inclusi 43 saltati).
+  Verdi `assembleDebug`, `assembleRelease` (non firmata), `verifyReleaseManifest` e `lintVitalRelease`.
+  La debug di prova ha lo stesso certificato e gli stessi contenuti della P fuori dai DEX.
+- **Prossima misura:** stesso confronto P/M e stessi criteri, solo su autorizzazione del coordinatore del tablet.
+  I gesti passano ora dalla sessione vincolata di `agent-device`: non unire questi risultati a quelli del 17 o del 18.
+  Nessuna estensione alle altre pagine o pubblicazione di una versione.

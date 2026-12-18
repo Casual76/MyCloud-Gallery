@@ -172,7 +172,9 @@ class GalleryChromePlaneTest {
                 } else {
                   GalleryChromeSlot(visible = another.value) { GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Nuvola", onClick = {}) }
                   GalleryChromeSlot(visible = extra.value) { GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Attivita", onClick = {}) }
-                  GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Seleziona", onClick = {}, modifier = Modifier.testTag(Select))
+                  GalleryChromeSlot(visible = true) {
+                    GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Seleziona", onClick = {}, modifier = Modifier.testTag(Select))
+                  }
                   GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Vista", onClick = {}, modifier = Modifier.testTag(View))
                 }
               }
@@ -292,18 +294,92 @@ class GalleryChromePlaneTest {
     }
   }
 
-  /**
-   * Nel video del Tab S9 (17/12/2026), uscendo dalla selezione, le icone erano gia' piene mentre il vetro doveva ancora scoprire il loro posto, e il
-   * suo bordo le tagliava: alla piu' a sinistra arriva dopo 225 ms con due icone, 305 con tre, 335 con quattro. Adesso aspettano lui, ma senza essere
-   * del tutto trasparenti: per TalkBack, che non vede cio' che ha opacita' zero, in quell'attesa non ci sarebbe nessun comando.
-   */
   @Test
   fun uscendoDallaSelezioneLeIconeAspettanoIlVetro() {
     extra.value = true
     selecting.value = true
     showBare()
     change { selecting.value = false }
-    assertWaitsForTheGlass()
+    assertCloudWaitsForExpansion()
+  }
+
+  @Test
+  @Config(qualifiers = "w753dp-h1204dp-night-xhdpi")
+  fun dopoFineLaNuvolaAspettaAncheInRtlConTestoGrande() {
+    extra.value = true
+    selecting.value = true
+    showBare(rtl = true, fontScale = 2f)
+    change { selecting.value = false }
+    assertCloudWaitsForExpansion()
+  }
+
+  @Test
+  fun dopoFineIlRitardoDellaNuvolaSegueLaScalaDelSistema() {
+    systemScale = 2f
+    selecting.value = true
+    extra.value = true
+    showBare()
+    change { selecting.value = false }
+    advance(640L - StartMillis)
+    assertThat(contrast(bounds(View))).isGreaterThan(200)
+    assertThat(contrast(bounds(First))).isIn(1..8)
+    advance(448L)
+    assertThat(contrast(bounds(First))).isGreaterThan(220)
+  }
+
+  @Test
+  fun dopoFineUnaNuovaSelezioneNonRiaccendeLaNuvola() {
+    selecting.value = true
+    extra.value = true
+    showBare()
+    for (after in listOf(320L, 384L)) {
+      change { selecting.value = false }
+      advance(after - StartMillis)
+      val cloud = bounds(First)
+      composeRule.runOnIdle { selecting.value = true }
+      Snapshot.sendApplyNotifications()
+      repeat((OldCommandsGoneMillis / Frame).toInt()) { frame ->
+        advance(Frame)
+        assertWithMessage("nuvola a $after ms, inversione al fotogramma $frame").that(contrast(cloud)).isAtMost(8)
+      }
+      assertThat(composeRule.onAllNodes(hasTestTag(First)).fetchSemanticsNodes()).isEmpty()
+      advance(SettleMillis)
+      assertThat(composeRule.onAllNodes(hasTestTag(First), useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+      assertThat(contrast(bounds(Done))).isGreaterThan(220)
+    }
+  }
+
+  @Test
+  fun unCambioDiComandiNonNascondeQuelliGiaVisibili() {
+    showBare()
+    val select = bounds(Select)
+    val menu = bounds(View)
+    for (showCloud in listOf(true, false)) {
+      composeRule.runOnIdle { extra.value = showCloud }
+      Snapshot.sendApplyNotifications()
+      repeat(6) {
+        advance(4 * Frame)
+        assertThat(contrast(select)).isGreaterThan(220)
+        assertThat(contrast(menu)).isGreaterThan(220)
+      }
+      advance(SettleMillis)
+    }
+  }
+
+  private fun assertCloudWaitsForExpansion() {
+    val cloud = bounds(First)
+    assertThat(composeRule.onAllNodes(hasTestTag(First)).fetchSemanticsNodes()).hasSize(1)
+    advance(208L - StartMillis)
+    assertWithMessage("Vista riempie la capsula dopo Fine").that(contrast(bounds(View))).isGreaterThan(80)
+    assertThat(composeRule.onAllNodes(hasTestTag(Done)).fetchSemanticsNodes()).isEmpty()
+    advance(80L)
+    for (millis in 304L..384L step Frame) {
+      advance(Frame)
+      assertWithMessage("nuvola sul bordo a $millis ms").that(contrast(cloud)).isIn(1..8)
+      assertThat(bounds(First)).isEqualTo(cloud)
+    }
+    advance(160L)
+    assertThat(contrast(cloud)).isGreaterThan(220)
   }
 
   /** Lo stesso per un tasto che arriva da solo in una capsula che si allarga (un'attivita' che comincia). */
@@ -341,12 +417,17 @@ class GalleryChromePlaneTest {
   }
 
   /** Solo i tasti, come stanno sul piano ma senza il vetro: Robolectric non sa disegnarlo, e di questi si vuole leggere l'opacita'. */
-  private fun showBare() {
+  private fun showBare(rtl: Boolean = false, fontScale: Float = 1f) {
     composeRule.setContent {
       MyCloudGalleryTheme(settings = EngineSettings()) {
         host = LocalView.current
         Box(Modifier.fillMaxSize().background(Color.White)) {
-          CompositionLocalProvider(LocalGalleryChromeOnPlane provides true, LocalGalleryChromeInk provides Color.Black) {
+          CompositionLocalProvider(
+            LocalGalleryChromeOnPlane provides true,
+            LocalGalleryChromeInk provides Color.Black,
+            LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            LocalDensity provides Density(LocalDensity.current.density, fontScale),
+          ) {
             GalleryChromeSwap(state = selecting.value, modifier = Modifier.align(Alignment.TopEnd), compact = { it }) { choosing ->
               if (choosing) {
                 GalleryChromeTextButton(label = "Fine", onClick = {}, modifier = Modifier.testTag(Done))
@@ -359,6 +440,9 @@ class GalleryChromePlaneTest {
                 }
                 GalleryChromeSlot(visible = extra.value) {
                   GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Nuvola", onClick = {}, modifier = Modifier.testTag(First))
+                }
+                GalleryChromeSlot(visible = true) {
+                  GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Seleziona", onClick = {}, modifier = Modifier.testTag(Select))
                 }
                 GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Vista", onClick = {}, modifier = Modifier.testTag(View))
               }
@@ -1060,6 +1144,30 @@ class GalleryChromePlaneTest {
   @Config(qualifiers = "w360dp-h780dp-xhdpi")
   fun ilTastoCheEsceDallaCapsulaNellAttesaNonNasceTornatiInFondo() = assertLeavingTheCapsuleDuringTheWait(back = true)
 
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun seLAttivitaFinisceInSelezioneIlTastoAspettaLaRiapertura() {
+    show()
+    change { another.value = true }
+    startActivity { detached.value = true }
+    advance(4 * Frame)
+    composeRule.runOnIdle { selecting.value = true }
+    Snapshot.sendApplyNotifications()
+    advance(4 * Frame)
+    endActivity()
+    advance(5 * Frame)
+    composeRule.runOnIdle { selecting.value = false }
+    Snapshot.sendApplyNotifications()
+    val arrivals = mutableSetOf<String>()
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      arrivals += journey.filter { it.toId == Alone }.map { it.change }
+    }
+    assertThat(arrivals).contains("BornFromNeighbour")
+    assertThat(arrivals).doesNotContain("Materialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+  }
+
   private fun assertLeavingTheCapsuleDuringTheWait(back: Boolean) {
     show()
     composeRule.runOnIdle { another.value = true }
@@ -1074,8 +1182,10 @@ class GalleryChromePlaneTest {
       Snapshot.sendApplyNotifications()
     }
     val changes = ArrayList<String>()
-    repeat((SettleMillis / Frame).toInt()) {
+    var birthMillis: Long? = null
+    repeat((SettleMillis / Frame).toInt()) { frame ->
       advance(Frame)
+      if (birthMillis == null && journey.any { it.change == "BornFromNeighbour" }) birthMillis = (frame + 1) * Frame
       changes += journey.map { it.change }
     }
     assertThat(changes).containsNoneOf("MergeIntoNeighbour", "Materialize", "Dematerialize")
@@ -1083,6 +1193,7 @@ class GalleryChromePlaneTest {
       assertThat(rest.map { it.id }).containsExactly(Commands)
     } else {
       assertThat(changes).contains("BornFromNeighbour")
+      assertThat(birthMillis).isLessThan(TurnMillis)
       assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
     }
   }

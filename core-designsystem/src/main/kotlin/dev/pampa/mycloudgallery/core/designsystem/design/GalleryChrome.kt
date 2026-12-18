@@ -571,14 +571,18 @@ private const val LabelFadeInMillis = 180
 private const val LabelFadeOutMillis = 120
 
 /**
- * Le dissolvenze dentro la capsula quando il vetro lo muove il piano dell'engine: **prima se ne va il vecchio, poi arriva il nuovo**, cosi' in mezzo non
- * si sovrappongono neanche «Fine» e i tre puntini. Chi arriva in una capsula che si allarga aspetta il vetro ([GalleryMotion.chromeUncoveredSpec]); chi
- * arriva in una che si stringe ([covered]) ha gia' il vetro sopra, e aspetta solo che il vecchio se ne sia andato.
+ * L'ingresso di un tasto che il vetro deve ancora coprire. Tornando da «Fine» serve il turno della capsula intera
+ * ([waitForTurn]); quando si aggiunge un solo tasto basta l'attesa normale di [GalleryMotion.chromeUncoveredSpec].
  *
  * Parte da [PresentAlpha] e non da zero: per TalkBack un tasto del tutto trasparente non c'e', e nell'attesa non troverebbe nessun comando.
  */
-private fun planeFadeIn(covered: Boolean = false): EnterTransition =
-  fadeIn(if (covered) FluidMotion.shapeFirstFadeIn() else GalleryMotion.chromeUncoveredSpec(), initialAlpha = PresentAlpha)
+private fun planeFadeIn(waitForTurn: Boolean = false): EnterTransition =
+  fadeIn(
+    if (waitForTurn) GalleryMotion.chromeUncoveredSpec(TurnMillis.toInt()) else GalleryMotion.chromeUncoveredSpec(),
+    initialAlpha = PresentAlpha,
+  )
+
+private val LocalExpandingCommands = compositionLocalOf<Modifier> { Modifier }
 
 private fun planeFadeOut(): ExitTransition = fadeOut(FluidMotion.shapeFirstFadeOut())
 
@@ -592,19 +596,26 @@ private const val PresentAlpha = 0.01f
  * Sul piano dell'engine ([LocalGalleryChromeOnPlane]) il posto si apre e si chiude **subito** e il tasto sfuma soltanto: la larghezza la porta il
  * vetro, in un viaggio solo. Senza ritaglio: un tasto che se ne va sfuma dov'era, mentre la capsula gli si chiude addosso. Con [arrives] un tasto gia'
  * visibile quando il posto nasce arriva lo stesso, invece di esserci dal primo fotogramma (un tasto che dall'esterno entra nella capsula).
+ * [waitForTurn] vale per i recenti dentro la capsula ma fuori da [GalleryChromeSwap], quando ricompaiono dopo «Fine».
  */
 @Composable
-fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, arrives: Boolean = false, content: @Composable () -> Unit) {
+fun RowScope.GalleryChromeSlot(
+  visible: Boolean,
+  modifier: Modifier = Modifier,
+  arrives: Boolean = false,
+  waitForTurn: Boolean = false,
+  content: @Composable () -> Unit,
+) {
   val reduced = LocalFluidMotionPolicy.current.reducedMotion
   val onPlane = LocalGalleryChromeOnPlane.current
   val shown = remember { MutableTransitionState(visible && !arrives) }
   shown.targetState = visible
   AnimatedVisibility(
     visibleState = shown,
-    modifier = modifier,
+    modifier = modifier.then(LocalExpandingCommands.current),
     enter = when {
       reduced -> EnterTransition.None
-      onPlane -> expandHorizontally(snap(), Alignment.End, clip = false) + planeFadeIn()
+      onPlane -> expandHorizontally(snap(), Alignment.End, clip = false) + planeFadeIn(waitForTurn)
       else -> expandHorizontally(FluidMotion.intSize(), Alignment.End) + fadeIn(FluidMotion.fadeIn())
     },
     exit = when {
@@ -622,8 +633,9 @@ fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, 
  * `FluidMotion`, allineata a destra (il bordo che sta fermo, contro il margine dello schermo). Senza ritaglio: un tasto premuto cresce
  * oltre il suo bersaglio, e un ritaglio lo taglierebbe. Con le animazioni ridotte cambia di colpo.
  *
- * Sul piano dell'engine ([LocalGalleryChromeOnPlane]) la misura e' subito quella d'arrivo e la larghezza la porta il vetro. [compact] dice per quali
- * stati la capsula e' piu' stretta degli altri: i loro tasti hanno gia' il vetro sopra, e non lo aspettano.
+ * Sul piano dell'engine la misura e' subito quella d'arrivo. Il comando sul bordo fermo («Vista» o «Fine») ha gia' il vetro sopra
+ * e compare appena sparito l'altro. Uscendo dallo stato [compact] i [GalleryChromeSlot] aspettano invece la riapertura del vetro.
+ * L'uscita esplicita di questi tasti impedisce che tornino opachi se la selezione ricomincia durante l'attesa.
  */
 @Composable
 fun <S> GalleryChromeSwap(
@@ -641,15 +653,31 @@ fun <S> GalleryChromeSwap(
       if (reduced) {
         (EnterTransition.None togetherWith ExitTransition.None).using(null)
       } else {
-        val fades = if (onPlane) planeFadeIn(covered = compact(targetState)) togetherWith planeFadeOut() else fadeIn(FluidMotion.fadeIn()) togetherWith fadeOut(FluidMotion.fadeOut())
+        val fades = if (onPlane) {
+          fadeIn(FluidMotion.shapeFirstFadeIn(), initialAlpha = PresentAlpha) togetherWith planeFadeOut()
+        } else {
+          fadeIn(FluidMotion.fadeIn()) togetherWith fadeOut(FluidMotion.fadeOut())
+        }
         fades.using(SizeTransform(clip = false) { _, _ -> if (onPlane) snap() else FluidMotion.intSize() })
       }
     },
     contentAlignment = Alignment.CenterEnd,
     label = "comandi della capsula",
   ) { shown ->
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GalleryChromeDefaults.CapsuleGap)) {
-      content(shown)
+    val expanding = if (onPlane && !reduced && !compact(shown)) {
+      Modifier.animateEnterExit(
+        enter = planeFadeIn(waitForTurn = true),
+        exit = fadeOut(FluidMotion.shapeFirstFadeOut(), targetAlpha = PresentAlpha),
+      )
+    } else Modifier
+    CompositionLocalProvider(LocalExpandingCommands provides expanding) {
+      Row(
+        modifier = if (onPlane && shown != state) Modifier.spentChrome() else Modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GalleryChromeDefaults.CapsuleGap),
+      ) {
+        content(shown)
+      }
     }
   }
 }

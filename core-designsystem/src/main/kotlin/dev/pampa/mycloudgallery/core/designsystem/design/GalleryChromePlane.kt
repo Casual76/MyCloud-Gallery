@@ -171,9 +171,16 @@ fun GalleryChromeCommands(
   // Vero mentre la capsula fa il suo viaggio perche' e' cambiata da sola ([GalleryChromeDetachedCommand.capsule]): il tasto staccato aspetta lei.
   val capsuleTurn = remember { mutableStateOf(false) }
   val wasApart = remember { booleanArrayOf(apart) }
+  val wasSelecting = remember { booleanArrayOf(detached.selecting) }
+  val leaving = wasSelecting[0] && !detached.selecting
   // Aspetta solo un tasto staccato prima e dopo: quello che entra nella capsula, o che ne esce, cambia con lei (se non e' gia' in corso un'attesa).
-  val wanted = detached.visibleAfterTheCapsule(capsuleTurn, apart = wasApart[0] && apart, exits = !wasApart[0] && apart)
-  SideEffect { wasApart[0] = apart }
+  val wanted = detached.visibleAfterTheCapsule(capsuleTurn, apart = wasApart[0] && apart, exits = !wasApart[0] && apart, leaving = leaving)
+  SideEffect {
+    wasApart[0] = apart
+    wasSelecting[0] = detached.selecting
+  }
+  val inside = !apart && wanted && !detached.selecting
+  val insideAfterDone = remember(inside) { inside && leaving }
   val shownApart = detached.shownInTurn(wanted) { capsuleTurn.value }
   ChromePlaneBox(plane, modifier) {
     // Lo scudo: mentre il vetro viaggia il contenuto e' gia' al posto d'arrivo, e un tocco sul vetro che si vede ancora non deve aprire la foto sotto.
@@ -188,12 +195,12 @@ fun GalleryChromeCommands(
           if (apart && shownApart) {
             ChromePiece(DetachedPiece, namespace, shown, backdrop) {
               // In selezione sta solo rientrando: il suo posto e' gia' quello accanto a «Fine», dove un attimo prima c'era «Seleziona».
-              Box(if (detached.selecting) Modifier.spent() else Modifier) { detached.content() }
+              Box(if (detached.selecting) Modifier.spentChrome() else Modifier) { detached.content() }
             }
           }
           ChromePiece(CommandsPiece, namespace, shown, backdrop) {
             // Quando il tasto entra nella capsula (un'attivita' su un telefono stretto) arriva come gli altri, dopo il vetro, e non gia' pieno.
-            if (!apart) GalleryChromeSlot(visible = wanted && !detached.selecting, arrives = wasApart[0]) { detached.content() }
+            if (!apart) GalleryChromeSlot(visible = inside, arrives = wasApart[0], waitForTurn = insideAfterDone) { detached.content() }
             kept()
           }
         }
@@ -251,31 +258,27 @@ private fun GalleryChromeDetachedCommand.shownInTurn(wanted: Boolean, capsuleTur
  * un'attesa e' gia' cominciata: cambia con lei, in un viaggio solo. Quando ne esce ([exits]) cambia con lei anch'esso, ma se un'attesa e' in corso
  * (la capsula viaggia ancora per un cambio di prima) se ne va col vetro che si stringe e nasce da lei alla fine. In selezione resta com'era quando
  * e' cominciata: li' deve soltanto rientrare ([shownInTurn]). E uscendone la capsula torna da «Fine»: anche questo e' un suo cambio, e il tasto le
- * lascia il turno (una selezione piu' breve del turno lo farebbe nascere dal niente accanto a lei).
+ * lascia il turno (una selezione piu' breve del turno lo farebbe nascere dal niente accanto a lei). Se esce proprio a «Fine»
+ * ([leaving]) durante un'attesa, questa ricomincia dalla riapertura; se finisce solo un'attivita' resta la scadenza di prima.
  */
 @Composable
-private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: MutableState<Boolean>, apart: Boolean, exits: Boolean): Boolean {
+private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: MutableState<Boolean>, apart: Boolean, exits: Boolean, leaving: Boolean): Boolean {
   val asked = beforeSelecting().visible
   // Il valore della capsula, e del tasto all'ultimo fotogramma in cui ha seguito la richiesta.
   val last = remember { arrayOf(capsule, asked) }
-  // Il tasto com'era quando e' cominciata la selezione, e se il fotogramma prima si era in selezione.
   val atSelection = remember { booleanArrayOf(asked) }
-  val wasSelecting = remember { booleanArrayOf(selecting) }
   var waiting by capsuleTurn
   val capsuleMoved = capsule != last[0]
-  val leaving = wasSelecting[0] && !selecting
   // Letto sempre, anche quando la capsula si e' appena mossa: se no la fine dell'attesa non ricompone, e il tasto resta dov'era finche' qualcos'altro
   // non ridisegna i comandi (trovato da una sequenza casuale del ricontrollo del 17/12/2026).
   val held = waiting
-  val waits = (capsuleMoved || leaving) && apart
+  val waits = ((capsuleMoved || leaving) && apart) || (leaving && exits && held)
   val now = when {
     leaving && apart -> atSelection[0]
+    held && exits -> false
     // Dentro la capsula non aspetta mai, neanche un'attesa cominciata quand'era staccato (un'attivita' che comincia nel turno dell'uscita dalla
     // selezione, o nell'attesa della nuvola): entra con lei, in un viaggio solo, e non vi lascia un posto vuoto (ricontrollo del 18/12/2026).
     waits || (held && apart) -> last[1] as Boolean
-    // Esce dalla capsula mentre lei viaggia ancora: l'engine lo farebbe comparire dal niente, lontano dal vetro com'e' adesso (ricontrollo del
-    // 18/12/2026). Se ne va col vetro che si stringe, e nasce da lei a fine attesa.
-    held && exits -> false
     else -> asked
   }
   // Ogni turno ha il suo numero: un cambio nuovo durante l'attesa la fa ricominciare, e ogni attesa cominciata finisce.
@@ -283,7 +286,6 @@ private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: Mut
   val turn = if (waits) turns[0] + 1 else turns[0]
   SideEffect {
     last[0] = capsule
-    wasSelecting[0] = selecting
     turns[0] = turn
     if (!selecting) atSelection[0] = now
     if (waits) {
@@ -383,7 +385,7 @@ private fun ChromePlaneBox(plane: ChromePlane, modifier: Modifier, content: @Com
 }
 
 /** Un tasto che si vede ancora ma non c'e' piu': non prende tocchi (un doppio tocco su «Seleziona» gli finirebbe sopra) e TalkBack non lo trova. */
-private fun Modifier.spent(): Modifier = clearAndSetSemantics { }.pointerInput(Unit) {
+internal fun Modifier.spentChrome(): Modifier = clearAndSetSemantics { }.pointerInput(Unit) {
   awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 

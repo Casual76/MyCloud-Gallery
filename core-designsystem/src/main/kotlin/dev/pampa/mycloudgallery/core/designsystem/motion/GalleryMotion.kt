@@ -138,12 +138,12 @@ object GalleryMotion {
   /**
    * L'arrivo dei tasti in una capsula che **si allarga** sul piano di vetro dell'engine: aspettano che il vetro abbia scoperto il loro posto. Le
    * misure scattano e il vetro le raggiunge dopo: scopre l'icona piu' a sinistra a 225 ms (due icone), 305 (tre) e 335 (quattro), e un'icona gia'
-   * piena li' si vedeva tagliata dal suo bordo (video del Tab S9, 17/12/2026). Con cinque (a 360 dp con un'attivita', il tasto dei recenti dentro la
-   * capsula) per due fotogrammi la piu' a sinistra si vede appena, ancora coperta per un terzo. `FluidMotion.shapeFirstFadeIn` fa un mestiere simile
-   * (prima la forma, poi il contenuto) ma con l'attesa fissa a 90 ms e piu' lunga: va bene dove il vetro e' gia' largo. Le durate sono nostre.
+   * piena li' si vedeva tagliata dal suo bordo (video del Tab S9, 17 e 18/12/2026). Per un singolo posto basta l'attesa predefinita;
+   * uscendo dalla selezione [delayMillis] e' il turno della capsula, fino a cinque icone. Sul bordo gia' coperto si usa invece
+   * `FluidMotion.shapeFirstFadeIn` con l'attesa di 90 ms dell'engine.
    */
-  fun <T> chromeUncoveredSpec(): FiniteAnimationSpec<T> =
-    tween(ChromeUncoveredFadeMillis, delayMillis = ChromeUncoveredDelayMillis, easing = FluidMotion.EaseIn)
+  fun <T> chromeUncoveredSpec(delayMillis: Int = ChromeUncoveredDelayMillis): FiniteAnimationSpec<T> =
+    tween(ChromeUncoveredFadeMillis, delayMillis = delayMillis, easing = FluidMotion.EaseIn)
 
   private const val ChromeUncoveredDelayMillis = 270
   private const val ChromeUncoveredFadeMillis = 110

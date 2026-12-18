@@ -82,6 +82,7 @@ class LibraryCommandsMorphTest {
   }
 
   private val activities = FluidActivityHostState()
+  private var transfers = 0
 
   /** La ricerca aperta senza risultati: i pezzi in alto della Libreria lasciano il posto ai suoi. */
   private class Search : LibrarySearchLayer {
@@ -109,6 +110,7 @@ class LibraryCommandsMorphTest {
             backdropOut = {},
             onOpenViewer = {},
             onOpenSettings = {},
+            onOpenTransfers = { transfers++ },
             state = state,
             search = search,
           )
@@ -363,14 +365,27 @@ class LibraryCommandsMorphTest {
   /** Tornando in fondo mentre la nuvola va via, tasto e capsula cambiano insieme: il tasto rientra lo stesso, dopo di lei, e non svanisce sul posto. */
   @Test
   fun tornandoInFondoMentreVaViaLaNuvolaIlTastoRientra() {
-    val state = show()
+    assertReturnsWhile { cloud(it, LibraryNasStatus.Idle) }
+    assertThat(tagged("nuvola")).isEmpty()
+  }
+
+  /** Lo stesso quando finisce un'attivita', su un telefono dove il tasto con l'attivita' sta ancora fuori dalla capsula. */
+  @Test
+  @Config(qualifiers = "w412dp-h915dp-xhdpi")
+  fun tornandoInFondoMentreFinisceUnAttivitaIlTastoRientra() {
+    assertReturnsWhile(FluidActivity.sync(id = "backup", title = "Backup")) { activities.remove("backup") }
+    assertThat(tagged("attivita")).isEmpty()
+  }
+
+  private fun assertReturnsWhile(activity: FluidActivity? = null, meanwhile: (LibraryTabState) -> Unit) {
+    val state = show(activity)
     scrollTo(state, 0)
     advance(SettleMillis)
     assertThat(tagged("oggi")).hasSize(1)
     drag(-1)
     change {
       state.grid.listState.requestScrollToItem(Int.MAX_VALUE / 2, 0)
-      cloud(state, LibraryNasStatus.Idle)
+      meanwhile(state)
     }
     advance(PauseMillis)
     composeRule.onRoot().performTouchInput { up() }
@@ -380,9 +395,28 @@ class LibraryCommandsMorphTest {
       changes += journey.map { it.change }
     }
     assertThat(tagged("oggi")).isEmpty()
-    assertThat(tagged("nuvola")).isEmpty()
     assertThat(changes).contains("MergeIntoNeighbour")
     assertThat(changes).doesNotContain("Dematerialize")
+  }
+
+  /**
+   * Un'attivita' che finisce mentre la griglia si muove: il suo tasto resta finche' la capsula non puo' cambiare, e toccato porta ai Trasferimenti,
+   * non all'attivita' che non c'e' piu'.
+   */
+  @Test
+  fun ilTastoDiUnAttivitaFinitaPortaAiTrasferimenti() {
+    var opened = 0
+    val state = show(FluidActivity.sync(id = "backup", title = "Backup", onOpen = { opened++ }))
+    assertThat(tagged("attivita")).hasSize(1)
+    change { state.grid.pinching = true }
+    advance(PauseMillis)
+    change { activities.remove("backup") }
+    advance(SettleMillis)
+    assertThat(tagged("attivita")).hasSize(1)
+    composeRule.onAllNodes(hasTestTag("${GalleryChromeTagPrefix}attivita"), useUnmergedTree = true)[0].performClick()
+    advance(PauseMillis)
+    assertThat(opened).isEqualTo(0)
+    assertThat(transfers).isEqualTo(1)
   }
 
   /** Dopo «Fine» con due dita giu' la griglia si muove anche senza scorrere: il tasto aspetta anche loro. */

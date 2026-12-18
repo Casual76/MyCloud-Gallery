@@ -484,7 +484,8 @@ class GalleryChromePlaneTest {
       if (bornAt < 0 && journey.any { it.change == "BornFromNeighbour" }) bornAt = 2 * StartMillis + (frame + 1) * Frame
     }
     assertThat(changes).containsNoneOf("Dematerialize", "Materialize")
-    assertWithMessage("nato a $bornAt ms").that(bornAt).isAtLeast(StartMillis + TurnMillis)
+    // Quando il turno della capsula finisce, non un riposo intero dopo (ricontrollo del 18/12/2026).
+    assertWithMessage("nato a $bornAt ms").that(bornAt).isIn(Range.closed(StartMillis + TurnMillis, StartMillis + TurnMillis + 4 * Frame))
     assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
   }
 
@@ -510,6 +511,88 @@ class GalleryChromePlaneTest {
     Snapshot.sendApplyNotifications()
     advance(SettleMillis)
     assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+  }
+
+  /** Tasto e capsula cambiano insieme a pagina ferma, e un dito riprende a scorrere durante l'attesa: il tasto nasce quando la pagina si ferma. */
+  @Test
+  fun finitoIlTurnoDellaCapsulaIlTastoAspettaLaPaginaFerma() {
+    show()
+    composeRule.runOnIdle {
+      another.value = true
+      detached.value = true
+    }
+    Snapshot.sendApplyNotifications()
+    advance(TurnMillis - 15 * Frame)
+    composeRule.runOnIdle { moving.value = true }
+    Snapshot.sendApplyNotifications()
+    val changes = ArrayList<String>()
+    repeat((WatchedMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertWithMessage("col dito giu'").that(changes).containsNoneOf("BornFromNeighbour", "Materialize")
+    composeRule.runOnIdle { moving.value = false }
+    Snapshot.sendApplyNotifications()
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+  }
+
+  /**
+   * «Seleziona» mentre il tasto aspetta la capsula: in selezione resta com'era quando e' cominciata. Senza, la fine dell'attesa lo faceva nascere gia'
+   * in selezione (e rientrare subito) o svanire sul posto mentre la capsula andava verso «Fine» (ricontrollo del 18/12/2026).
+   */
+  @Test
+  fun sceltoSelezionaSubitoIlTastoCheNasceAspettaLaFine() = assertSelectingDuringTheWait(born = true, afterMillis = 6 * Frame)
+
+  @Test
+  fun sceltoSelezionaPiuTardiIlTastoCheNasceAspettaLaFine() = assertSelectingDuringTheWait(born = true, afterMillis = 15 * Frame)
+
+  @Test
+  fun sceltoSelezionaSubitoIlTastoCheRientraRientraNellaCapsula() = assertSelectingDuringTheWait(born = false, afterMillis = 6 * Frame)
+
+  @Test
+  fun sceltoSelezionaPiuTardiIlTastoCheRientraRientraNellaCapsula() = assertSelectingDuringTheWait(born = false, afterMillis = 15 * Frame)
+
+  private fun assertSelectingDuringTheWait(born: Boolean, afterMillis: Long) {
+    another.value = !born
+    detached.value = !born
+    show()
+    composeRule.runOnIdle {
+      another.value = born
+      detached.value = born
+    }
+    Snapshot.sendApplyNotifications()
+    advance(afterMillis)
+    composeRule.runOnIdle { selecting.value = true }
+    Snapshot.sendApplyNotifications()
+    val changes = ArrayList<String>()
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).containsNoneOf("BornFromNeighbour", "Materialize", "Dematerialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+  }
+
+  /** Con le animazioni del sistema rallentate anche il turno della capsula dura di piu': il tasto non parte verso una capsula ancora in viaggio. */
+  @Test
+  fun conLeAnimazioniRallentateIlTastoAspettaLaCapsulaPiuALungo() {
+    systemScale = 2f
+    another.value = true
+    detached.value = true
+    show()
+    advance(SettleMillis)
+    change {
+      another.value = false
+      detached.value = false
+    }
+    val changes = ArrayList<String>()
+    repeat((3 * SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).contains("MergeIntoNeighbour")
+    assertThat(changes).containsNoneOf("Dematerialize", "Materialize")
   }
 
   /** Con le animazioni del sistema rallentate anche il turno del tasto dura di piu': la capsula arriva piu' tardi. */
@@ -738,6 +821,69 @@ class GalleryChromePlaneTest {
     assertWithMessage("$journey").that(journey.any { it.toId == Alone && it.bornFromId == Commands }).isTrue()
     advance(SettleMillis)
     assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+  }
+
+  /**
+   * Con la capsula piena il tasto sta dentro: se la capsula cambia (la nuvola che va via, un'attivita' che finisce) mentre si torna in fondo, cambia con
+   * lei in un viaggio solo. Prima aspettava come un tasto staccato: usciva dalla capsula e ci rientrava, o la capsula si stringeva in due tempi.
+   */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun conLaCapsulaPienaIlTastoDentroNonEsceTornandoInFondo() {
+    detached.value = true
+    crowded.value = true
+    another.value = true
+    show()
+    composeRule.runOnIdle {
+      another.value = false
+      crowded.value = false
+      detached.value = false
+    }
+    Snapshot.sendApplyNotifications()
+    val changes = ArrayList<String>()
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).containsNoneOf("BornFromNeighbour", "Materialize", "Dematerialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+  }
+
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun conLaCapsulaPienaIlTastoDentroCambiaConLeiInUnViaggio() {
+    detached.value = true
+    crowded.value = true
+    another.value = true
+    show()
+    val before = journeys
+    val turned = retargets
+    composeRule.runOnIdle {
+      another.value = false
+      detached.value = false
+    }
+    Snapshot.sendApplyNotifications()
+    advance(SettleMillis)
+    assertWithMessage("viaggi").that(journeys - before).isEqualTo(1)
+    assertWithMessage("ripartenze").that(retargets - turned).isEqualTo(0)
+  }
+
+  /**
+   * Un'attesa della capsula interrotta da un altro cambio quando il tasto e' ormai dentro (un'attivita' che comincia su un telefono stretto) finisce
+   * lo stesso: se no il tasto resterebbe com'era, anche tornando in fondo.
+   */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun unAttesaInterrottaColTastoDentroFinisceLoStesso() {
+    detached.value = true
+    show()
+    change { another.value = true }
+    change { crowded.value = true }
+    change { swapped.value = true }
+    advance(SettleMillis)
+    change { detached.value = false }
+    advance(SettleMillis)
+    assertThat(composeRule.onAllNodes(hasTestTag(Detached), useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
   }
 
   /** Un'attivita' che comincia o finisce appena entrati in selezione, su un telefono stretto: il tasto rientra lo stesso, o non esce affatto. */

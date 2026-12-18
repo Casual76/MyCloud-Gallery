@@ -574,6 +574,63 @@ class GalleryChromePlaneTest {
     assertThat(rest.map { it.id }).containsExactly(Commands)
   }
 
+  /**
+   * Una selezione piu' breve del turno durante l'attesa («Seleziona» e subito «Fine»): uscendo la capsula torna da «Fine», e il tasto le lascia il turno.
+   * Prima finiva l'attesa mentre lei tornava, e il tasto nasceva dal niente (ricontrollo del 18/12/2026).
+   */
+  @Test
+  fun unaSelezioneBreveNellAttesaNonFaNascereIlTastoDalNiente() = assertShortSelectionDuringTheWait(born = true)
+
+  @Test
+  fun unaSelezioneBreveNellAttesaLasciaRientrareIlTasto() = assertShortSelectionDuringTheWait(born = false)
+
+  private fun assertShortSelectionDuringTheWait(born: Boolean) {
+    another.value = !born
+    detached.value = !born
+    show()
+    composeRule.runOnIdle {
+      another.value = born
+      detached.value = born
+    }
+    Snapshot.sendApplyNotifications()
+    advance(6 * Frame)
+    composeRule.runOnIdle { selecting.value = true }
+    Snapshot.sendApplyNotifications()
+    advance(10 * Frame)
+    composeRule.runOnIdle { selecting.value = false }
+    Snapshot.sendApplyNotifications()
+    val changes = ArrayList<String>()
+    repeat((2 * SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).containsNoneOf("Materialize", "Dematerialize")
+    assertThat(rest.map { it.id }).containsExactlyElementsIn(if (born) listOf(Commands, Alone) else listOf(Commands))
+  }
+
+  /** In selezione il tasto resta com'era anche se i comandi si ridisegnano (nella Libreria a ogni foto scelta) mentre l'attesa della capsula finisce. */
+  @Test
+  fun inSelezioneIlTastoRestaComEraAncheSeIComandiSiRidisegnano() {
+    show()
+    composeRule.runOnIdle {
+      another.value = true
+      detached.value = true
+    }
+    Snapshot.sendApplyNotifications()
+    advance(6 * Frame)
+    composeRule.runOnIdle { selecting.value = true }
+    Snapshot.sendApplyNotifications()
+    val changes = ArrayList<String>()
+    repeat((SettleMillis / (3 * Frame)).toInt()) {
+      // Un valore che qui non conta (su un telefono largo il tasto sta comunque fuori), ma che ridisegna i comandi.
+      composeRule.runOnIdle { crowded.value = !crowded.value }
+      Snapshot.sendApplyNotifications()
+      advance(3 * Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).containsNoneOf("BornFromNeighbour", "Materialize", "Dematerialize")
+  }
+
   /** Con le animazioni del sistema rallentate anche il turno della capsula dura di piu': il tasto non parte verso una capsula ancora in viaggio. */
   @Test
   fun conLeAnimazioniRallentateIlTastoAspettaLaCapsulaPiuALungo() {
@@ -884,6 +941,79 @@ class GalleryChromePlaneTest {
     change { detached.value = false }
     advance(SettleMillis)
     assertThat(composeRule.onAllNodes(hasTestTag(Detached), useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+  }
+
+  /**
+   * Il tasto che entra nella capsula mentre lei si riempie (un'attivita' che comincia su un telefono stretto) cambia con lei, in un viaggio solo:
+   * tornando in fondo, o andando lontano. Prima aspettava come un tasto staccato, e la capsula si muoveva due volte (ricontrollo del 18/12/2026).
+   */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun tornandoInFondoMentreLaCapsulaSiRiempieUnViaggioSolo() = assertFillingInOneJourney(born = false)
+
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun andandoLontanoMentreLaCapsulaSiRiempieUnViaggioSolo() = assertFillingInOneJourney(born = true)
+
+  private fun assertFillingInOneJourney(born: Boolean) {
+    detached.value = !born
+    show()
+    val before = journeys
+    val turned = retargets
+    composeRule.runOnIdle {
+      another.value = true
+      crowded.value = true
+      detached.value = born
+    }
+    Snapshot.sendApplyNotifications()
+    val changes = ArrayList<String>()
+    var inside = 0
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+      if (!born) inside += composeRule.onAllNodes(hasTestTag(Detached), useUnmergedTree = true).fetchSemanticsNodes().size
+    }
+    if (born) {
+      assertWithMessage("viaggi e ripartenze: $changes").that(journeys - before + retargets - turned).isEqualTo(1)
+    } else {
+      // Rientra fondendosi nella capsula che si allarga (l'engine ci aggiunge una ripartenza), e non ricompare dentro di lei.
+      assertWithMessage("viaggi: $changes").that(journeys - before).isEqualTo(1)
+      assertWithMessage("fotogrammi col tasto dentro la capsula").that(inside).isEqualTo(0)
+    }
+    assertThat(changes).containsNoneOf("Materialize", "Dematerialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+  }
+
+  /**
+   * La capsula che cambia col tasto dentro, poi il tasto che ne esce: tornando subito in fondo ci rientra subito. Il cambio di quando era dentro non
+   * conta piu' (una capsula ricordata male lo terrebbe fuori un turno intero).
+   */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun laCapsulaCambiataColTastoDentroNonLoBloccaQuandoEsce() {
+    detached.value = true
+    crowded.value = true
+    show()
+    change { another.value = true }
+    advance(SettleMillis)
+    change {
+      crowded.value = false
+      swapped.value = true
+    }
+    // La capsula viaggia ancora: il rientro puo' essere un viaggio nuovo o una ripartenza di quello in corso.
+    val before = journeys + retargets
+    composeRule.runOnIdle { detached.value = false }
+    Snapshot.sendApplyNotifications()
+    var mergedAt = -1L
+    var elapsed = 0L
+    while (elapsed < SettleMillis && mergedAt < 0) {
+      advance(Frame)
+      elapsed += Frame
+      if (journeys + retargets > before && journey.any { it.change == "MergeIntoNeighbour" }) mergedAt = elapsed
+    }
+    assertWithMessage("rientrato a $mergedAt ms: $journey").that(mergedAt).isIn(Range.closed(Frame, StartMillis + 2 * Frame))
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands)
   }
 
   /** Un'attivita' che comincia o finisce appena entrati in selezione, su un telefono stretto: il tasto rientra lo stesso, o non esce affatto. */

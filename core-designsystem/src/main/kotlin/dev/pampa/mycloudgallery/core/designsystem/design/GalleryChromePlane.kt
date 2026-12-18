@@ -171,8 +171,8 @@ fun GalleryChromeCommands(
   // Vero mentre la capsula fa il suo viaggio perche' e' cambiata da sola ([GalleryChromeDetachedCommand.capsule]): il tasto staccato aspetta lei.
   val capsuleTurn = remember { mutableStateOf(false) }
   val wasApart = remember { booleanArrayOf(apart) }
-  // Aspetta solo un tasto staccato prima e dopo: quello che entra nella capsula, o che ne esce, cambia con lei.
-  val wanted = detached.visibleAfterTheCapsule(capsuleTurn, apart = wasApart[0] && apart)
+  // Aspetta solo un tasto staccato prima e dopo: quello che entra nella capsula, o che ne esce, cambia con lei (se non e' gia' in corso un'attesa).
+  val wanted = detached.visibleAfterTheCapsule(capsuleTurn, apart = wasApart[0] && apart, exits = !wasApart[0] && apart)
   SideEffect { wasApart[0] = apart }
   val shownApart = detached.shownInTurn(wanted) { capsuleTurn.value }
   ChromePlaneBox(plane, modifier) {
@@ -247,13 +247,14 @@ private fun GalleryChromeDetachedCommand.shownInTurn(wanted: Boolean, capsuleTur
  * [GalleryChromeDetachedCommand.visible] (com'era al tocco, in selezione), ma **dopo la capsula** quando cambiano nello stesso fotogramma e il tasto e'
  * staccato ([apart]). L'engine fa nascere e rientrare un vetro solo da un vicino a 16 dp dal suo arrivo: se la capsula si stringe (la nuvola che va via
  * mentre si torna in fondo) il tasto svanirebbe sul posto. Cosi' aspetta il suo turno, come uscendo dalla selezione: la capsula arriva, la pagina e'
- * ferma, e poi lui nasce o rientra. Quando il tasto entra nella capsula o ne esce, o ci sta (un telefono stretto con un'attivita'), non aspetta,
- * neanche se un'attesa e' gia' cominciata: cambia con lei, in un viaggio solo. In selezione resta com'era quando e' cominciata: li' deve soltanto
- * rientrare ([shownInTurn]). E uscendone la capsula torna da «Fine»: anche questo e' un suo cambio, e il tasto le lascia il turno (una selezione piu'
- * breve del turno lo farebbe nascere dal niente accanto a lei).
+ * ferma, e poi lui nasce o rientra. Quando il tasto entra nella capsula o ci sta (un telefono stretto con un'attivita'), non aspetta, neanche se
+ * un'attesa e' gia' cominciata: cambia con lei, in un viaggio solo. Quando ne esce ([exits]) cambia con lei anch'esso, ma se un'attesa e' in corso
+ * (la capsula viaggia ancora per un cambio di prima) se ne va col vetro che si stringe e nasce da lei alla fine. In selezione resta com'era quando
+ * e' cominciata: li' deve soltanto rientrare ([shownInTurn]). E uscendone la capsula torna da «Fine»: anche questo e' un suo cambio, e il tasto le
+ * lascia il turno (una selezione piu' breve del turno lo farebbe nascere dal niente accanto a lei).
  */
 @Composable
-private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: MutableState<Boolean>, apart: Boolean): Boolean {
+private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: MutableState<Boolean>, apart: Boolean, exits: Boolean): Boolean {
   val asked = beforeSelecting().visible
   // Il valore della capsula, e del tasto all'ultimo fotogramma in cui ha seguito la richiesta.
   val last = remember { arrayOf(capsule, asked) }
@@ -272,6 +273,9 @@ private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: Mut
     // Dentro la capsula non aspetta mai, neanche un'attesa cominciata quand'era staccato (un'attivita' che comincia nel turno dell'uscita dalla
     // selezione, o nell'attesa della nuvola): entra con lei, in un viaggio solo, e non vi lascia un posto vuoto (ricontrollo del 18/12/2026).
     waits || (held && apart) -> last[1] as Boolean
+    // Esce dalla capsula mentre lei viaggia ancora: l'engine lo farebbe comparire dal niente, lontano dal vetro com'e' adesso (ricontrollo del
+    // 18/12/2026). Se ne va col vetro che si stringe, e nasce da lei a fine attesa.
+    held && exits -> false
     else -> asked
   }
   // Ogni turno ha il suo numero: un cambio nuovo durante l'attesa la fa ricominciare, e ogni attesa cominciata finisce.
@@ -285,7 +289,9 @@ private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: Mut
     if (waits) {
       last[1] = now
       waiting = true
-    } else if (!held || !apart) {
+    } else if (held && exits) {
+      last[1] = false
+    } else if (!held) {
       last[1] = asked
     }
   }

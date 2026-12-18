@@ -1048,32 +1048,97 @@ class GalleryChromePlaneTest {
   }
 
   /**
-   * Entrato nella capsula durante l'attesa della nuvola, il tasto ne esce prima che l'attesa finisca (l'attivita' e' durata poco): riparte da com'era
-   * dentro di lei, e non rientra per rinascere a fine attesa. Che nasca da lei o compaia (la capsula e' ancora in viaggio, oltre i 16 dp dell'engine:
-   * il P3 noto delle attivita' brevissime) qui non conta.
+   * Entrato nella capsula durante l'attesa della nuvola, il tasto ne esce prima che l'attesa finisca (l'attivita' e' durata poco). La capsula viaggia
+   * ancora, e l'engine lo farebbe comparire dal niente lontano dal vetro com'e' adesso: se ne va con lei e ne nasce a fine attesa, o non nasce se
+   * intanto si e' tornati in fondo (ricontrollo del 18/12/2026).
    */
   @Test
   @Config(qualifiers = "w360dp-h780dp-xhdpi")
-  fun ilTastoCheEsceDallaCapsulaNellAttesaRestaComEraDentro() {
+  fun ilTastoCheEsceDallaCapsulaNellAttesaNasceDaLeiAllaFine() = assertLeavingTheCapsuleDuringTheWait(back = false)
+
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun ilTastoCheEsceDallaCapsulaNellAttesaNonNasceTornatiInFondo() = assertLeavingTheCapsuleDuringTheWait(back = true)
+
+  private fun assertLeavingTheCapsuleDuringTheWait(back: Boolean) {
     show()
     composeRule.runOnIdle { another.value = true }
     Snapshot.sendApplyNotifications()
     advance(10 * Frame)
     startActivity { detached.value = true }
     advance(4 * Frame)
+    endActivity()
+    if (back) {
+      advance(4 * Frame)
+      composeRule.runOnIdle { detached.value = false }
+      Snapshot.sendApplyNotifications()
+    }
+    val changes = ArrayList<String>()
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).containsNoneOf("MergeIntoNeighbour", "Materialize", "Dematerialize")
+    if (back) {
+      assertThat(rest.map { it.id }).containsExactly(Commands)
+    } else {
+      assertThat(changes).contains("BornFromNeighbour")
+      assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+    }
+  }
+
+  /** Tornati in fondo col tasto dentro la capsula, e l'attivita' che finisce nell'attesa: il tasto non esce, ne' subito ne' a fine attesa. */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun tornatiInFondoColTastoNellaCapsulaNonNasceUscendoNellAttesa() {
+    detached.value = true
+    show()
+    composeRule.runOnIdle { another.value = true }
+    Snapshot.sendApplyNotifications()
+    advance(10 * Frame)
+    startActivity()
+    advance(2 * Frame)
+    composeRule.runOnIdle { detached.value = false }
+    Snapshot.sendApplyNotifications()
+    advance(2 * Frame)
+    endActivity()
+    val changes = ArrayList<String>()
+    var apartFrames = 0
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+      apartFrames += journey.count { it.toId == Alone }
+    }
+    assertWithMessage("fotogrammi col tasto staccato: $changes").that(apartFrames).isEqualTo(0)
+    assertThat(changes).containsNoneOf("Materialize", "Dematerialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+  }
+
+  /** Senza attesa, un'attivita' brevissima: il tasto rientra nella capsula che si allarga, e ne esce mentre lei si stringe, senza comparire dal niente. */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun unAttivitaBrevissimaFaRientrareEUscireIlTastoDallaCapsula() {
+    detached.value = true
+    show()
+    startActivity()
+    advance(4 * Frame)
+    endActivity()
+    val changes = ArrayList<String>()
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).containsNoneOf("Materialize", "Dematerialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+  }
+
+  private fun endActivity() {
     composeRule.runOnIdle {
       extra.value = false
       crowded.value = false
       swapped.value = !swapped.value
     }
     Snapshot.sendApplyNotifications()
-    val changes = ArrayList<String>()
-    repeat((SettleMillis / Frame).toInt()) {
-      advance(Frame)
-      changes += journey.map { it.change }
-    }
-    assertThat(changes).containsNoneOf("MergeIntoNeighbour", "Dematerialize")
-    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
   }
 
   /** Un'attivita' che comincia, come nella Libreria: la capsula cambia e si allarga, e sotto i 411 dp il tasto ci sta dentro. */

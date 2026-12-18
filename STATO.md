@@ -506,10 +506,19 @@
   - a 360 dp anche il tasto che **entra** nella capsula (un'attività che comincia tornando in fondo, o andando lontano) la aspettava: ricompariva dentro di lei o la faceva allargare due volte. Ora aspetta solo un tasto staccato prima e dopo;
   - «Seleziona» e subito «Fine» durante l'attesa facevano nascere il tasto dal niente mentre la capsula tornava da «Fine». Ora anche l'uscita dalla selezione è un turno della capsula, e l'attesa ha un numero per turno (ogni attesa cominciata finisce);
   - prove per le due mutazioni che i test non prendevano (la capsula ricordata anche col tasto dentro, il tasto fermo in selezione mentre i comandi si ridisegnano).
-  Mutazioni sulla correzione: 5 prese su 6; la sesta (il valore all'uscita dalla selezione) non cambia nulla di visibile, perché lì il tasto resta nascosto
-  finché la capsula non ha finito il turno. Le sonde del revisore danno lo stesso esito della sua correzione di prova: restano rosse solo le quattro che
-  lui stesso indica come misure inaffidabili (opacità del pezzo staccato, lo stesso Merge contato due volte, la ripartenza dell'engine).
-- **Resta (P3, c'era già):** a 360 dp un'attività che finisce e ricomincia entro circa 250 ms fa uscire il tasto dalla capsula e lo fa svanire sul posto mentre rientra.
+- **Ricontrollo** (`ffb4ca51c`, agente nuovo Claude Opus 5.5 xhigh, terziario): **non blocca**, R1–R3 funzionano (11 sequenze casuali nuove a 360, 412
+  e 800 dp, nessun tasto appeso). Corretti:
+  - **regressione P3 di `ffb4ca51c`:** a 360 dp, se un'attività cominciava nel turno dell'uscita dalla selezione, il tasto entrava nella capsula com'era
+    all'inizio della selezione: tornati in fondo la capsula gli faceva posto (invisibile, ma trovabile da TalkBack) e si allargava per niente; andati
+    lontano arrivava 288 ms dopo l'attività. Ora dentro la capsula il tasto non aspetta mai, neanche un'attesa cominciata quand'era staccato;
+  - la stessa correzione chiude un caso che c'era già: un'attività che comincia durante l'attesa della nuvola (la capsula si allargava due volte);
+  - test per le tre mutazioni visibili che passavano (all'uscita da una selezione breve il tasto svaniva sul posto o nasceva dal niente; l'uscita
+    aspettava anche col tasto dentro). Avevo scritto che una di queste non si vedeva: vale solo per una selezione lunga. Sul codice corretto i test
+    nuovi prendono tutte e sette le mutazioni provate, comprese le due righe della correzione una per una.
+  Delle sonde dei ricontrolli restano rosse cinque misure: quattro sono inaffidabili (opacità del pezzo staccato, il registro di `b7`, lo stesso Merge
+  contato due volte, la ripartenza dell'engine), la quinta (`b8`) è il P3 già scritto qui sotto. Da guardare sul Tab S9: in `b7` l'engine registra la
+  rinascita del tasto dopo «Fine» come uno scivolamento (`staccato->staccato Matched`); Robolectric non sa dire che cosa si vede.
+- **Resta (P3, c'era già):** a 360 dp un'attività che finisce e ricomincia entro circa 250 ms fa uscire il tasto dalla capsula e lo fa svanire sul posto mentre rientra. Lo stesso limite dell'engine (nasce solo entro 16 dp dall'arrivo della capsula) fa comparire il tasto dal niente quando un'attività dura meno di circa 100 ms.
 - **Restano (P3), rari:** con un'attività in corso, quando arriva la nuvola l'icona dell'attività salta a sinistra e resta fuori dal vetro per circa 200 ms (c'era già); a 360 dp con un'attività le icone sono cinque, e uscendo dalla selezione la più a sinistra si vede appena per due fotogrammi, ancora coperta per un terzo; scegliendo «Seleziona» mentre il tasto sta già rientrando (fra 120 e 320 ms dopo l'arrivo in fondo, o dopo l'attesa della capsula) svanisce sul posto (il vetro in viaggio è dell'engine); con la maniglia dello scorrimento rapido tenuta ferma per più di 370 ms il tasto nasce col dito ancora giù (la griglia è ferma, non costa fotogrammi); un doppio tocco su «Fine» può aprire «Vista» prima che si veda (c'era già).
 - **Resta (P3), lo chiude MG-31:** tema scuro, se il tono cambia **due** fotogrammi prima che il tasto nasca o rientri (uno in selezione), la pellicola si mescola poco a poco e l'inchiostro cambia subito: fino a 1,11:1 per 224 ms. Raro: in pratica il tono gira una volta per apertura della pagina.
 - **Voluto dall'engine:** nel tema chiaro il vetro va verso il bianco durante il viaggio («luce del viaggio», F3.9). Uscendo dalla selezione dura il doppio, perché i viaggi sono due di fila; con MG-30 il turno si toglie e torna uno.

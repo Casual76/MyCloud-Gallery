@@ -247,9 +247,10 @@ private fun GalleryChromeDetachedCommand.shownInTurn(wanted: Boolean, capsuleTur
  * [GalleryChromeDetachedCommand.visible] (com'era al tocco, in selezione), ma **dopo la capsula** quando cambiano nello stesso fotogramma e il tasto e'
  * staccato ([apart]). L'engine fa nascere e rientrare un vetro solo da un vicino a 16 dp dal suo arrivo: se la capsula si stringe (la nuvola che va via
  * mentre si torna in fondo) il tasto svanirebbe sul posto. Cosi' aspetta il suo turno, come uscendo dalla selezione: la capsula arriva, la pagina e'
- * ferma, e poi lui nasce o rientra. Quando il tasto entra nella capsula o ne esce (un telefono stretto con un'attivita') non aspetta: cambia con lei, in
- * un viaggio solo. In selezione resta com'era quando e' cominciata: li' deve soltanto rientrare ([shownInTurn]). E uscendone la capsula torna da «Fine»:
- * anche questo e' un suo cambio, e il tasto le lascia il turno (una selezione piu' breve del turno lo farebbe nascere dal niente accanto a lei).
+ * ferma, e poi lui nasce o rientra. Quando il tasto entra nella capsula o ne esce, o ci sta (un telefono stretto con un'attivita'), non aspetta,
+ * neanche se un'attesa e' gia' cominciata: cambia con lei, in un viaggio solo. In selezione resta com'era quando e' cominciata: li' deve soltanto
+ * rientrare ([shownInTurn]). E uscendone la capsula torna da «Fine»: anche questo e' un suo cambio, e il tasto le lascia il turno (una selezione piu'
+ * breve del turno lo farebbe nascere dal niente accanto a lei).
  */
 @Composable
 private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: MutableState<Boolean>, apart: Boolean): Boolean {
@@ -268,7 +269,9 @@ private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: Mut
   val waits = (capsuleMoved || leaving) && apart
   val now = when {
     leaving && apart -> atSelection[0]
-    waits || held -> last[1] as Boolean
+    // Dentro la capsula non aspetta mai, neanche un'attesa cominciata quand'era staccato (un'attivita' che comincia nel turno dell'uscita dalla
+    // selezione, o nell'attesa della nuvola): entra con lei, in un viaggio solo, e non vi lascia un posto vuoto (ricontrollo del 18/12/2026).
+    waits || (held && apart) -> last[1] as Boolean
     else -> asked
   }
   // Ogni turno ha il suo numero: un cambio nuovo durante l'attesa la fa ricominciare, e ogni attesa cominciata finisce.
@@ -282,7 +285,7 @@ private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: Mut
     if (waits) {
       last[1] = now
       waiting = true
-    } else if (!held) {
+    } else if (!held || !apart) {
       last[1] = asked
     }
   }

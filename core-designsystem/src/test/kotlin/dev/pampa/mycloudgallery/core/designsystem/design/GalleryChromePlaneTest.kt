@@ -584,7 +584,17 @@ class GalleryChromePlaneTest {
   @Test
   fun unaSelezioneBreveNellAttesaLasciaRientrareIlTasto() = assertShortSelectionDuringTheWait(born = false)
 
-  private fun assertShortSelectionDuringTheWait(born: Boolean) {
+  /**
+   * L'attesa della capsula che finisce **dentro** una selezione breve («Seleziona» a 304 ms dal cambio, «Fine» 192 ms dopo): uscendo il tasto riparte
+   * da com'era quando la selezione e' cominciata, e dopo il turno nasce dalla capsula o ci rientra, senza svanire sul posto (ricontrollo del 18/12/2026).
+   */
+  @Test
+  fun lAttesaFinitaInUnaSelezioneBreveFaNascereIlTastoDallaCapsula() = assertShortSelectionDuringTheWait(born = true, selectAt = 19 * Frame, doneAfter = 12 * Frame)
+
+  @Test
+  fun lAttesaFinitaInUnaSelezioneBreveLasciaRientrareIlTasto() = assertShortSelectionDuringTheWait(born = false, selectAt = 19 * Frame, doneAfter = 12 * Frame)
+
+  private fun assertShortSelectionDuringTheWait(born: Boolean, selectAt: Long = 6 * Frame, doneAfter: Long = 10 * Frame) {
     another.value = !born
     detached.value = !born
     show()
@@ -593,10 +603,10 @@ class GalleryChromePlaneTest {
       detached.value = born
     }
     Snapshot.sendApplyNotifications()
-    advance(6 * Frame)
+    advance(selectAt)
     composeRule.runOnIdle { selecting.value = true }
     Snapshot.sendApplyNotifications()
-    advance(10 * Frame)
+    advance(doneAfter)
     composeRule.runOnIdle { selecting.value = false }
     Snapshot.sendApplyNotifications()
     val changes = ArrayList<String>()
@@ -979,6 +989,123 @@ class GalleryChromePlaneTest {
       // Rientra fondendosi nella capsula che si allarga (l'engine ci aggiunge una ripartenza), e non ricompare dentro di lei.
       assertWithMessage("viaggi: $changes").that(journeys - before).isEqualTo(1)
       assertWithMessage("fotogrammi col tasto dentro la capsula").that(inside).isEqualTo(0)
+    }
+    assertThat(changes).containsNoneOf("Materialize", "Dematerialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands)
+  }
+
+  /**
+   * A 360 dp l'uscita dalla selezione e' un turno della capsula. Se intanto comincia un'attivita', il tasto entra nella capsula e cambia con lei:
+   * tornati in fondo durante la selezione non vi lascia un posto vuoto, andati lontano arriva insieme a lei e non dopo (ricontrollo del 18/12/2026).
+   */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun unAttivitaNelTurnoDellUscitaNonLasciaIlTastoNellaCapsulaTornatiInFondo() = assertActivityAfterLeavingSelection(far = false, after = StartMillis)
+
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun unAttivitaInsiemeAFineNonLasciaIlTastoNellaCapsulaTornatiInFondo() = assertActivityAfterLeavingSelection(far = false, after = 0)
+
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun unAttivitaNelTurnoDellUscitaPortaIlTastoNellaCapsulaAndatiLontano() = assertActivityAfterLeavingSelection(far = true, after = StartMillis)
+
+  private fun assertActivityAfterLeavingSelection(far: Boolean, after: Long) {
+    another.value = true
+    detached.value = !far
+    show()
+    change { selecting.value = true }
+    advance(SettleMillis)
+    change { detached.value = far }
+    advance(SettleMillis)
+    composeRule.runOnIdle { selecting.value = false }
+    Snapshot.sendApplyNotifications()
+    advance(after)
+    startActivity()
+    assertTheButtonEntersWithTheActivity(shown = far)
+  }
+
+  /**
+   * Lo stesso durante l'attesa della nuvola, cominciata col tasto staccato: un'attivita' 160 ms dopo lo fa entrare nella capsula insieme a lei (prima
+   * la capsula si allargava due volte, o gli faceva posto tornati in fondo).
+   */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun nellAttesaDellaNuvolaUnAttivitaNonLasciaIlTastoNellaCapsulaTornatiInFondo() = assertActivityDuringTheCloudWait(far = false)
+
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun nellAttesaDellaNuvolaUnAttivitaPortaIlTastoNellaCapsulaAndatiLontano() = assertActivityDuringTheCloudWait(far = true)
+
+  private fun assertActivityDuringTheCloudWait(far: Boolean) {
+    detached.value = !far
+    show()
+    composeRule.runOnIdle { another.value = true }
+    Snapshot.sendApplyNotifications()
+    advance(10 * Frame)
+    startActivity { detached.value = far }
+    assertTheButtonEntersWithTheActivity(shown = far)
+  }
+
+  /**
+   * Entrato nella capsula durante l'attesa della nuvola, il tasto ne esce prima che l'attesa finisca (l'attivita' e' durata poco): riparte da com'era
+   * dentro di lei, e non rientra per rinascere a fine attesa. Che nasca da lei o compaia (la capsula e' ancora in viaggio, oltre i 16 dp dell'engine:
+   * il P3 noto delle attivita' brevissime) qui non conta.
+   */
+  @Test
+  @Config(qualifiers = "w360dp-h780dp-xhdpi")
+  fun ilTastoCheEsceDallaCapsulaNellAttesaRestaComEraDentro() {
+    show()
+    composeRule.runOnIdle { another.value = true }
+    Snapshot.sendApplyNotifications()
+    advance(10 * Frame)
+    startActivity { detached.value = true }
+    advance(4 * Frame)
+    composeRule.runOnIdle {
+      extra.value = false
+      crowded.value = false
+      swapped.value = !swapped.value
+    }
+    Snapshot.sendApplyNotifications()
+    val changes = ArrayList<String>()
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(changes).containsNoneOf("MergeIntoNeighbour", "Dematerialize")
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+  }
+
+  /** Un'attivita' che comincia, come nella Libreria: la capsula cambia e si allarga, e sotto i 411 dp il tasto ci sta dentro. */
+  private fun startActivity(also: () -> Unit = {}) {
+    composeRule.runOnIdle {
+      extra.value = true
+      crowded.value = true
+      swapped.value = !swapped.value
+      also()
+    }
+    Snapshot.sendApplyNotifications()
+  }
+
+  private fun assertTheButtonEntersWithTheActivity(shown: Boolean) {
+    val changes = ArrayList<String>()
+    var firstInside = -1L
+    var framesInside = 0
+    var elapsed = 0L
+    while (elapsed < SettleMillis) {
+      advance(Frame)
+      elapsed += Frame
+      changes += journey.map { it.change }
+      if (composeRule.onAllNodes(hasTestTag(Detached), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) {
+        framesInside++
+        if (firstInside < 0) firstInside = elapsed
+      }
+    }
+    if (shown) {
+      assertWithMessage("il tasto nella capsula da $firstInside ms").that(firstInside).isIn(Range.closed(Frame, 3 * Frame))
+      assertWithMessage("e ci resta").that(framesInside.toLong()).isEqualTo((elapsed - firstInside) / Frame + 1)
+    } else {
+      assertWithMessage("fotogrammi col tasto nella capsula").that(framesInside).isEqualTo(0)
     }
     assertThat(changes).containsNoneOf("Materialize", "Dematerialize")
     assertThat(rest.map { it.id }).containsExactly(Commands)

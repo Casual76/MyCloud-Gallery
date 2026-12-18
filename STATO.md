@@ -514,7 +514,8 @@
   - la stessa correzione chiude un caso che c'era già: un'attività che comincia durante l'attesa della nuvola (la capsula si allargava due volte);
   - test per le tre mutazioni visibili che passavano (all'uscita da una selezione breve il tasto svaniva sul posto o nasceva dal niente; l'uscita
     aspettava anche col tasto dentro). Avevo scritto che una di queste non si vedeva: vale solo per una selezione lunga. Sul codice corretto i test
-    nuovi prendono tutte e sette le mutazioni provate, comprese le due righe della correzione una per una.
+    nuovi prendono tutte e sette le mutazioni provate, comprese le due righe della correzione una per una (la seconda l'ha poi tolta `60ccd3afc`: con
+    l'uscita nell'attesa gestita a parte non serve più, i percorsi sono equivalenti).
   Delle sonde dei ricontrolli restano rosse cinque misure: quattro sono inaffidabili (opacità del pezzo staccato, il registro di `b7`, lo stesso Merge
   contato due volte, la ripartenza dell'engine), la quinta (`b8`) è il P3 già scritto qui sotto. Da guardare sul Tab S9: in `b7` l'engine registra la
   rinascita del tasto dopo «Fine» come uno scivolamento (`staccato->staccato Matched`); Robolectric non sa dire che cosa si vede.
@@ -527,10 +528,18 @@
   Sonde di tutti i ricontrolli: restano rosse le cinque misure note (sopra) e `h7` (lo stesso registro di `b7`), più due casi P3 qui sotto. Test: 64 della
   barra, 18 della Libreria.
 - **Resta (P3, c'era già):** a 360 dp un'attività che finisce e ricomincia entro circa 250 ms fa uscire il tasto dalla capsula e lo fa svanire sul posto mentre rientra.
-- **Restano (P3, c'erano già), dell'engine:** a 360 dp, a capsula ferma, un'attività di 128 ms o meno fa rientrare il tasto e lo fa riuscire **dal niente**
-  (sonde `k1*`; a 192 ms è pulito). Nella Libreria un'attività sotto i 120 ms non arriva alla capsula, e le sonde sulla Libreria vera (trasferimento
-  annullato dopo 80, 160, 240 e 400 ms) sono verdi. Lo stesso dal niente con cinque eventi in 400 ms: attesa della nuvola, attività, «Seleziona»,
-  l'attività che finisce in selezione, «Fine» (sonda `k4c`).
+- **Ricontrollo** (`60ccd3afc`, diff da `ffb4ca51c`, agente nuovo Claude Opus 5.5 xhigh, terziario): **non blocca**. Le correzioni di `18edcbb7f` e
+  `60ccd3afc` reggono (393 dp, RTL, 2x e 0,25x, dito giù, TalkBack; sequenze casuali coi ritmi della Libreria senza tasti appesi). Rilievi P3, da decidere
+  **dopo** la misura sul Tab S9 (lì il tasto non sta mai dentro la capsula):
+  - **nostro, non dell'engine:** a 360 dp, cinque eventi in circa 400 ms (attesa della nuvola, un trasferimento che comincia, «Seleziona», il trasferimento
+    che finisce in selezione, «Fine»): il tasto esce dalla capsula a «Fine» e nasce alla fine dell'attesa di prima, mentre la capsula torna ancora da
+    «Fine»: compare dal niente (sonde `m10*`, `k4c`). Su `18edcbb7f` era pulito, su `ffb4ca51c` uguale. Correzione proposta e provata dal revisore
+    (l'attesa ricomincia dall'uscita), con un costo: uscendo per la fine di un'attività durante un'attesa il tasto nasce circa 220 ms più tardi;
+  - X4 (`held && exits` → `exits`) passa i test: sposta la nascita di un fotogramma, senza effetti misurati.
+- **Restano (P3, c'erano già), dell'engine:** a 360 dp, a capsula ferma, un'attività di 144 ms o meno che comincia **insieme** al tasto che va lontano
+  (prima il tasto non c'era) lo fa riuscire **dal niente** (sonde `m8a`, `m8b`; a 160 ms è pulito). Se il tasto c'era già e ci rientra è pulito: l'engine lo
+  ritrova. Nella Libreria serve che la griglia si fermi lontano appena comincia un trasferimento, e che il trasferimento sparisca 120–144 ms dopo
+  (annullato: uno finito resta 1,6 s con la spunta). Lo stesso con un'attività di 128–160 ms che finisce insieme al «lontano», uguale su tutte le versioni.
 - **Restano (P3), rari:** con un'attività in corso, quando arriva la nuvola l'icona dell'attività salta a sinistra e resta fuori dal vetro per circa 200 ms (c'era già); a 360 dp con un'attività le icone sono cinque, e uscendo dalla selezione la più a sinistra si vede appena per due fotogrammi, ancora coperta per un terzo; scegliendo «Seleziona» mentre il tasto sta già rientrando (fra 120 e 320 ms dopo l'arrivo in fondo, o dopo l'attesa della capsula) svanisce sul posto (il vetro in viaggio è dell'engine); con la maniglia dello scorrimento rapido tenuta ferma per più di 370 ms il tasto nasce col dito ancora giù (la griglia è ferma, non costa fotogrammi); un doppio tocco su «Fine» può aprire «Vista» prima che si veda (c'era già).
 - **Resta (P3), lo chiude MG-31:** tema scuro, se il tono cambia **due** fotogrammi prima che il tasto nasca o rientri (uno in selezione), la pellicola si mescola poco a poco e l'inchiostro cambia subito: fino a 1,11:1 per 224 ms. Raro: in pratica il tono gira una volta per apertura della pagina.
 - **Voluto dall'engine:** nel tema chiaro il vetro va verso il bianco durante il viaggio («luce del viaggio», F3.9). Uscendo dalla selezione dura il doppio, perché i viaggi sono due di fila; con MG-30 il turno si toglie e torna uno.
@@ -539,7 +548,7 @@
   - se durante il movimento sotto i comandi arriva una foto di tono opposto, il contrasto scende a 3,36:1 fino all'arrivo: circa 1,2 s quando il tasto nasce, 1,6 s in selezione, il doppio con le animazioni a 2x, di più se il tasto continua ad andare e venire. Resta sopra la soglia delle icone (3:1) ma sotto quella del testo («Fine», 4,5:1);
   - a 360 dp con cinque tasti finiscono coi puntini le date più lunghe («29/11/12»), alcuni mesi («2/2013») e tutte quelle provate col testo a 1,3x (c'era già);
   - l'etichetta a sinistra passa ancora in dissolvenza incrociata («Seleziona elementi» e la data si sovrappongono per un attimo): c'era già, fuori dal piano di vetro.
-- **Verifica completa** (`mcg-morph-full-2` su `2cb3146c5`): 23.394 test sui 48 moduli, 65 saltati, uno fallito a macchina carica (`FacesStorePerformanceTest`, 53 ms contro 50, modulo non toccato) e passato rifacendolo (28 ms, `mcg-morph-faces`). `assembleDebug`, `assembleRelease`, `verifyReleaseManifest` e `lintVitalRelease` verdi; release `16KB_BAD=0` sulle 15 `.so`; `SECRET_HITS=0`; `engine/` pulito. Delle 15 rotture fatte apposta nelle correzioni i test le scoprono tutte. Dopo quella verifica il codice del piano è cambiato in sei commit (`9702835c3`…`18edcbb7f`); verifica completa su `ffb4ca51c` (`mcg-morph-full-5`): verde. Prima della pubblicazione ne serve una sull'ultimo commit.
+- **Verifica completa** (`mcg-morph-full-2` su `2cb3146c5`): 23.394 test sui 48 moduli, 65 saltati, uno fallito a macchina carica (`FacesStorePerformanceTest`, 53 ms contro 50, modulo non toccato) e passato rifacendolo (28 ms, `mcg-morph-faces`). `assembleDebug`, `assembleRelease`, `verifyReleaseManifest` e `lintVitalRelease` verdi; release `16KB_BAD=0` sulle 15 `.so`; `SECRET_HITS=0`; `engine/` pulito. Delle 15 rotture fatte apposta nelle correzioni i test le scoprono tutte. Dopo quella verifica il codice del piano è cambiato in sei commit (`9702835c3`…`18edcbb7f`); verifica completa su `ffb4ca51c` (`mcg-morph-full-5`): verde. Verifica completa su `60ccd3afc` (`mcg-morph-full-8`): verde, 13.840 test rifatti nei 19 moduli toccati, 0 falliti; `assembleDebug`, `assembleRelease`, `verifyReleaseManifest` e `lintVitalRelease` verdi. APK di prova `mg-M-60ccd3afc.apk` (364.150.605 byte, SHA-256 `3aa52822…0738023`): rispetto a P cambiano solo i dex.
 - **Richieste all'engine, registrate per la R40:** **MG-28** (una pagina senza `FluidScreen` può dare le azioni di selezione alla barra delle schede) e **MG-29** (un contenitore che resta sul lato del tema, senza sonda né dissolvenza del contenuto).
   - Il 17/12 sera l'engine ha registrato per la R40 anche **MG-30** (un tasto che parte da lontano si fonde lo stesso, misurando dalla partenza o da un arrivo dichiarato), **MG-31** (la tinta del vetro cambia in viaggio, o un segnale pubblico d'arrivo) e **MG-32** (un segnale pubblico quando lo shader viene rifiutato). Lo scivolamento del contenitore è **CV-20**, aperto da ClasseViva con lo stesso difetto.
   - Il 18/12 l'engine ha registrato per la R40 **MG-33** (va con MG-30): un'attesa regolabile per `shapeFirstFadeIn` (oggi 90 ms fissi), così le icone che il vetro scopre usano la dissolvenza dell'engine e non quella nostra in `GalleryMotion`.

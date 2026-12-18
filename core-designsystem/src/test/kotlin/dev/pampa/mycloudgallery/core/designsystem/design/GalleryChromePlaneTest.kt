@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.antigravity.fluidengine.foundation.EngineSettings
@@ -110,6 +111,8 @@ class GalleryChromePlaneTest {
   private val detached = mutableStateOf(false)
   private val extra = mutableStateOf(false)
   private val another = mutableStateOf(false)
+  /** Un tasto della capsula che ne diventa un altro della stessa misura: la capsula cambia, ma non si allarga e il vetro non viaggia. */
+  private val swapped = mutableStateOf(false)
   private val selecting = mutableStateOf(false)
   private val crowded = mutableStateOf(false)
   private val moving = mutableStateOf(false)
@@ -156,7 +159,7 @@ class GalleryChromePlaneTest {
               style = ink.value?.let { style.copy(ink = it, filmAlpha = film.value) } ?: style,
               backdrop = if (glass) source else null,
               modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).testTag(Group),
-              detached = GalleryChromeDetachedCommand(detached.value, selecting.value, crowded.value, { moving.value }) {
+              detached = GalleryChromeDetachedCommand(detached.value, selecting.value, crowded.value, { moving.value }, capsule = another.value to swapped.value) {
                 GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = { recents++ }, modifier = Modifier.testTag(Detached))
               },
             ) {
@@ -311,13 +314,21 @@ class GalleryChromePlaneTest {
     assertWaitsForTheGlass()
   }
 
-  private fun assertWaitsForTheGlass() {
-    val waiting = contrast(bounds(First))
+  /** E il tasto dei recenti che entra nella capsula gia' visibile (su un telefono stretto, quando si riempie): ci arriva come gli altri, non gia' pieno. */
+  @Test
+  fun unTastoCheEntraGiaVisibileAspettaIlVetro() {
+    showBare()
+    change { detached.value = true }
+    assertWaitsForTheGlass(Detached)
+  }
+
+  private fun assertWaitsForTheGlass(tag: String = First) {
+    val waiting = contrast(bounds(tag))
     assertWithMessage("nell'attesa si trova, ma non si vede").that(waiting).isIn(1..8)
     advance(GlassStillFarMillis - StartMillis)
-    assertWithMessage("a $GlassStillFarMillis ms il bordo del vetro e' ancora sopra").that(contrast(bounds(First))).isAtMost(25)
+    assertWithMessage("a $GlassStillFarMillis ms il bordo del vetro e' ancora sopra").that(contrast(bounds(tag))).isAtMost(25)
     advance(GlassThereMillis - GlassStillFarMillis)
-    assertWithMessage("a $GlassThereMillis ms e' arrivato").that(contrast(bounds(First))).isGreaterThan(200)
+    assertWithMessage("a $GlassThereMillis ms e' arrivato").that(contrast(bounds(tag))).isGreaterThan(200)
   }
 
   /** «Fine» sta in una capsula che si stringe, e il vetro l'ha gia' sopra: aspetta solo che i tasti di prima se ne vadano. */
@@ -340,6 +351,12 @@ class GalleryChromePlaneTest {
               if (choosing) {
                 GalleryChromeTextButton(label = "Fine", onClick = {}, modifier = Modifier.testTag(Done))
               } else {
+                // Il tasto dei recenti dentro la capsula: quando c'e', c'e' gia' visibile ([GalleryChromeCommands] lo fa arrivare).
+                if (detached.value) {
+                  GalleryChromeSlot(visible = true, arrives = true) {
+                    GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = {}, modifier = Modifier.testTag(Detached))
+                  }
+                }
                 GalleryChromeSlot(visible = extra.value) {
                   GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Nuvola", onClick = {}, modifier = Modifier.testTag(First))
                 }
@@ -395,6 +412,117 @@ class GalleryChromePlaneTest {
     show()
     change { selecting.value = false }
     advance(TurnMillis + 3 * Frame - StartMillis)
+    assertWithMessage("$journey").that(journey.any { it.change == "BornFromNeighbour" && it.bornFromId == Commands }).isTrue()
+  }
+
+  /**
+   * Il tasto e la capsula cambiano insieme: tornando in fondo mentre la nuvola va via, o lontano mentre arriva. Se partissero insieme il tasto andrebbe
+   * verso una capsula che si sposta, e svanirebbe sul posto o comparirebbe dal niente: aspetta il suo turno. Lo stesso se la capsula cambia appena prima.
+   */
+  @Test
+  fun ilTastoCheRientraAspettaLaCapsulaCheCambia() = assertWaitsForTheCapsule(born = false, together = true)
+
+  @Test
+  fun ilTastoCheNasceAspettaLaCapsulaCheCambia() = assertWaitsForTheCapsule(born = true, together = true)
+
+  @Test
+  fun laCapsulaCheCambiaPrimaFaAspettareIlTasto() = assertWaitsForTheCapsule(born = false, together = false)
+
+  /**
+   * La capsula cambia senza cambiare misura, insieme al tasto: niente viaggio del vetro ridisegna i comandi, e finito il turno il tasto deve partire
+   * da solo. Prima restava fermo finche' qualcos'altro non li ridisegnava (trovato da una sequenza casuale del ricontrollo del 17/12/2026).
+   */
+  @Test
+  fun laCapsulaCheCambiaSenzaAllargarsiNonFermaIlTasto() = assertWaitsForTheCapsule(born = true, together = true, widens = false)
+
+  private fun assertWaitsForTheCapsule(born: Boolean, together: Boolean, widens: Boolean = true) {
+    detached.value = !born
+    another.value = !born && widens
+    show()
+    val capsule: () -> Unit = { if (widens) { another.value = born } else { swapped.value = !swapped.value } }
+    if (together) {
+      composeRule.runOnIdle {
+        detached.value = born
+        capsule()
+      }
+      Snapshot.sendApplyNotifications()
+    } else {
+      for (step in listOf(capsule, { detached.value = born })) {
+        composeRule.runOnIdle(step)
+        Snapshot.sendApplyNotifications()
+        advance(Frame)
+      }
+    }
+    val expected = if (born) "BornFromNeighbour" else "MergeIntoNeighbour"
+    val changes = ArrayList<String>()
+    var leftAt = -1L
+    repeat((SettleMillis / Frame).toInt()) { frame ->
+      advance(Frame)
+      changes += journey.map { it.change }
+      if (leftAt < 0 && journey.any { it.change == expected }) leftAt = (frame + 1) * Frame
+    }
+    assertThat(changes).contains(expected)
+    assertThat(changes).containsNoneOf("Dematerialize", "Materialize")
+    // Il suo turno, e non oltre: finita l'attesa il tasto parte da solo, senza aspettare che qualcos'altro ridisegni i comandi.
+    assertWithMessage("partito a $leftAt ms").that(leftAt).isIn(Range.closed(TurnMillis - 3 * Frame, TurnMillis + 4 * Frame))
+    assertThat(rest.map { it.id }).containsExactlyElementsIn(if (born) listOf(Commands, Alone) else listOf(Commands))
+  }
+
+  /** Dopo «Fine» la capsula cambia di nuovo durante il turno del tasto (un'attivita' che comincia): il tasto nasce quando lei e' arrivata. */
+  @Test
+  fun dopoFineLaCapsulaCheCambiaFaAspettareIlTasto() {
+    detached.value = true
+    selecting.value = true
+    show()
+    change { selecting.value = false }
+    change { another.value = true }
+    val changes = ArrayList<String>()
+    var bornAt = -1L
+    repeat((SettleMillis / Frame).toInt()) { frame ->
+      advance(Frame)
+      changes += journey.map { it.change }
+      if (bornAt < 0 && journey.any { it.change == "BornFromNeighbour" }) bornAt = 2 * StartMillis + (frame + 1) * Frame
+    }
+    assertThat(changes).containsNoneOf("Dematerialize", "Materialize")
+    assertWithMessage("nato a $bornAt ms").that(bornAt).isAtLeast(StartMillis + TurnMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+  }
+
+  /** Dopo «Fine» un dito tocca la griglia mentre il tasto aspetta la capsula: finita l'attesa, il tasto aspetta anche che la pagina sia di nuovo ferma. */
+  @Test
+  fun dopoFineUnDitoNellAttesaDellaCapsulaFaAspettareIlTasto() {
+    detached.value = true
+    selecting.value = true
+    show()
+    change { selecting.value = false }
+    change { another.value = true }
+    // La capsula arriva a StartMillis + TurnMillis da «Fine», quando la pagina e' gia' ferma da un pezzo: il dito scende un attimo prima.
+    advance(TurnMillis - StartMillis - 3 * Frame)
+    composeRule.runOnIdle { moving.value = true }
+    Snapshot.sendApplyNotifications()
+    val changes = ArrayList<String>()
+    repeat((WatchedMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertWithMessage("col dito giu'").that(changes).containsNoneOf("BornFromNeighbour", "Materialize")
+    composeRule.runOnIdle { moving.value = false }
+    Snapshot.sendApplyNotifications()
+    advance(SettleMillis)
+    assertThat(rest.map { it.id }).containsExactly(Commands, Alone)
+  }
+
+  /** Con le animazioni del sistema rallentate anche il turno del tasto dura di piu': la capsula arriva piu' tardi. */
+  @Test
+  fun conLeAnimazioniRallentateIlTurnoDuraDiPiu() {
+    systemScale = 2f
+    detached.value = true
+    selecting.value = true
+    show()
+    change { selecting.value = false }
+    advance(TurnMillis + 4 * Frame - StartMillis)
+    assertWithMessage("$journey").that(journey.none { it.change == "BornFromNeighbour" }).isTrue()
+    advance(TurnMillis)
     assertWithMessage("$journey").that(journey.any { it.change == "BornFromNeighbour" && it.bornFromId == Commands }).isTrue()
   }
 

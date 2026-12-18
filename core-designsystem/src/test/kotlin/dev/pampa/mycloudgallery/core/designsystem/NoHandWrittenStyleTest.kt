@@ -15,8 +15,8 @@ import org.junit.Test
  *  - `GalleryTokens.kt`: la coppia "sopra una foto" (`Color.White` sullo scrim);
  *  - `FluidIconsOutline.kt` e `FluidIconsFilled.kt` (in `icon/fluid/` e, dalla Wave 3, in `icons/`): generati da
  *    `engine/tools/icons/gen_fluid_icons.py --app` (`SolidColor(Color.Black)` e' la maschera tintabile di `ImageVector`, mai un colore UI);
- *  - `GalleryMotion.kt` e `ComponentCatalog.kt`: le `tween` delle specifiche di movimento, costruite
- *    solo con durate ed easing di `FluidMotion` (come fa l'engine in `RouteMotion`).
+ *  - `GalleryMotion.kt` e `ComponentCatalog.kt`: le `tween` delle specifiche di movimento, con gli easing di `FluidMotion` (come fa
+ *    l'engine in `RouteMotion`). In `GalleryMotion.kt` ce n'e' una sola, l'attesa del vetro, con durate sue (`GalleryMotionSpringsTest`).
  */
 class NoHandWrittenStyleTest {
 

@@ -87,8 +87,8 @@ class GalleryMotionSpringsTest {
   }
 
   /**
-   * Una sola eccezione, dichiarata: l'attesa del vetro in [GalleryMotion.chromeUncoveredSpec]. L'engine ha la stessa dissolvenza
-   * (`FluidMotion.shapeFirstFadeIn`) ma con l'attesa fissa a 90 ms; quando la dara' regolabile (chiesta per la R40) si toglie anche questa.
+   * Una sola eccezione, dichiarata: l'attesa del vetro in [GalleryMotion.chromeUncoveredSpec]. L'engine ha una dissolvenza simile
+   * (`FluidMotion.shapeFirstFadeIn`) ma con l'attesa fissa a 90 ms e la sua durata; quando la dara' regolabile (da chiedere per la R40) si toglie.
    */
   @Test
   fun nessunaTweenScrittaAManoInGalleryMotion() {

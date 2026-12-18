@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.onClick
@@ -589,14 +590,17 @@ private const val PresentAlpha = 0.01f
  * animazioni ridotte compare e scompare di colpo.
  *
  * Sul piano dell'engine ([LocalGalleryChromeOnPlane]) il posto si apre e si chiude **subito** e il tasto sfuma soltanto: la larghezza la porta il
- * vetro, in un viaggio solo. Senza ritaglio: un tasto che se ne va sfuma dov'era, mentre la capsula gli si chiude addosso.
+ * vetro, in un viaggio solo. Senza ritaglio: un tasto che se ne va sfuma dov'era, mentre la capsula gli si chiude addosso. Con [arrives] un tasto gia'
+ * visibile quando il posto nasce arriva lo stesso, invece di esserci dal primo fotogramma (un tasto che dall'esterno entra nella capsula).
  */
 @Composable
-fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun RowScope.GalleryChromeSlot(visible: Boolean, modifier: Modifier = Modifier, arrives: Boolean = false, content: @Composable () -> Unit) {
   val reduced = LocalFluidMotionPolicy.current.reducedMotion
   val onPlane = LocalGalleryChromeOnPlane.current
+  val shown = remember { MutableTransitionState(visible && !arrives) }
+  shown.targetState = visible
   AnimatedVisibility(
-    visible = visible,
+    visibleState = shown,
     modifier = modifier,
     enter = when {
       reduced -> EnterTransition.None

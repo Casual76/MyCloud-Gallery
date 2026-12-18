@@ -18,6 +18,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -28,9 +29,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -108,7 +111,6 @@ import dev.pampa.mycloudgallery.feature.library.grid.jumpToDay
 import dev.pampa.mycloudgallery.feature.library.grid.HeaderHandOver
 import dev.pampa.mycloudgallery.feature.library.grid.handOverLine
 import dev.pampa.mycloudgallery.core.designsystem.design.GalleryChromeTitleAction
-import dev.pampa.mycloudgallery.core.designsystem.design.rememberAtGalleryChromeRest
 import dev.pampa.mycloudgallery.feature.library.grid.MediaGridSection
 import dev.pampa.mycloudgallery.feature.library.grid.rememberMediaGridSection
 import dev.pampa.mycloudgallery.feature.library.photoVideoSummary
@@ -233,7 +235,7 @@ internal fun LibraryScreen(
   )
   val libraryTopShown by remember { derivedStateOf { searchTop.value < 1f } }
   // Qui e non nella riga in alto, che con la ricerca aperta lascia la composizione: chiudendola il tasto dei recenti e' gia' al suo posto.
-  val farFromNewest = rememberFarFromNewest(grid)
+  val capsule = rememberLibraryCapsule(state, network)
   val searchTopShown by remember { derivedStateOf { searchTop.value > 0f } }
   val resultsShown by remember { derivedStateOf { results.value > 0f } }
   // La griglia della Libreria esce dalla composizione solo quando i risultati la coprono del tutto; tornando, e' dov'era (lo stato e' fuori).
@@ -379,7 +381,7 @@ internal fun LibraryScreen(
           backdrop = backdrop,
           topChrome = topChrome,
           stickyTop = stickyTop,
-          farFromNewest = farFromNewest,
+          capsule = capsule,
           scope = scope,
           onJumpToNewest = {
             // animateScrollToItem non invia alla pillola gli eventi di scorrimento del dito.
@@ -509,7 +511,7 @@ private fun LibraryTopChrome(
   backdrop: GlassBackdropState,
   topChrome: Dp,
   stickyTop: Dp,
-  farFromNewest: State<Boolean>,
+  capsule: State<LibraryCapsule>,
   scope: CoroutineScope,
   onJumpToNewest: () -> Unit,
   permission: Boolean,
@@ -530,11 +532,11 @@ private fun LibraryTopChrome(
   val lastSync = rememberLastSync(nas, backup)
   val cloud = cloudState
   val moving = { grid.inMotion }
+  val shown = capsule.value
   // Fase 2 (Blocco 2C): collega la pillola viva di `FluidActivityHost` alla chrome adattiva della Libreria.
   val activity = LocalFluidActivityHostState.current?.current
-  // L'attivita' e la nuvola vanno e vengono da sole: la capsula gli apre e chiude il posto solo a griglia ferma.
-  val showActivity = rememberAtGalleryChromeRest(activity != null, moving)
-  val showCloud = rememberAtGalleryChromeRest(cloud != null, moving)
+  val showActivity = shown.activity
+  val showCloud = shown.cloud
   GridTopChrome(
     grid = grid,
     backdrop = backdrop,
@@ -545,10 +547,11 @@ private fun LibraryTopChrome(
     titleAction = rememberDateJump(state, stickyTop).takeIf { !permission && !empty && !grid.selecting && !searching },
     // Il solo comando che va e viene: esce dalla capsula come tasto tondo e, tornando ai recenti o entrando in selezione, ci rientra.
     detachedCommand = GalleryChromeDetachedCommand(
-      visible = farFromNewest.value && !empty && !permission,
+      visible = shown.far && !empty && !permission,
       selecting = grid.selecting,
       crowded = showActivity,
       moving = moving,
+      capsule = showActivity to showCloud,
     ) {
       GalleryChromeIconButton(
         icon = FluidIcons.KeyboardDoubleArrowDown,
@@ -590,25 +593,43 @@ private fun LibraryTopChrome(
   }
 }
 
+/** Che cosa porta la capsula dei comandi della Libreria: il tasto dei recenti ([far]), l'attivita' in corso, la nuvola. */
+@Immutable
+internal data class LibraryCapsule(val far: Boolean, val activity: Boolean, val cloud: Boolean)
+
 /**
- * Se la griglia e' lontana dai piu' recenti, deciso **a griglia ferma** ([ChromeRestMillis]): finche' scorre (dito, lancio, maniglia, pinch) la
- * risposta resta quella di prima, e la capsula non cambia. Un tasto per tornare serve quando ci si ferma, non mentre si va.
+ * [LibraryCapsule], deciso **a griglia ferma** ([ChromeRestMillis]) e **tutto insieme**. Finche' la griglia scorre (dito, lancio, maniglia, pinch) la
+ * capsula resta com'e': ogni cambio e' un viaggio del vetro, e sul Tab S9 il 17/12/2026 un viaggio mentre la griglia scorreva costava 5,6 punti di
+ * fotogrammi in ritardo. Insieme, perche' il tasto e la capsula che cambiano nello stesso fotogramma si mettono in fila (`GalleryChromeDetachedCommand`);
+ * a un fotogramma di distanza il tasto partirebbe verso una capsula che poi si sposta, e svanirebbe sul posto.
  *
- * Con un'isteresi (B1): vero oltre [TodayAfterScreens] schermate, falso sotto [TodayHideBelowScreens].
+ * Il tasto dei recenti ha un'isteresi (B1): c'e' oltre [TodayAfterScreens] schermate, non c'e' piu' sotto [TodayHideBelowScreens].
  */
 @Composable
-private fun rememberFarFromNewest(grid: MediaGridState): State<Boolean> {
-  val far = remember(grid) { mutableStateOf(false) }
-  LaunchedEffect(grid) {
-    snapshotFlow { if (grid.inMotion) null else grid.screensFromNewest() > if (far.value) TodayHideBelowScreens else TodayAfterScreens }
-      .collectLatest { now ->
-        if (now != null && now != far.value) {
+private fun rememberLibraryCapsule(state: LibraryTabState, network: LibraryNetworkStatus?): State<LibraryCapsule> {
+  val grid = state.grid
+  val host = LocalFluidActivityHostState.current
+  val net = rememberUpdatedState(network)
+  // Letti solo dentro l'attesa qui sotto: la pagina non si ricompone quando cambiano.
+  val nas = state.nas.collectAsState()
+  val backup = state.backup.collectAsState()
+  fun now(far: Boolean) = LibraryCapsule(
+    far = grid.screensFromNewest() > if (far) TodayHideBelowScreens else TodayAfterScreens,
+    activity = host?.current != null,
+    cloud = libraryCloud(net.value, nas.value, backup.value) != null,
+  )
+  // Alla prima composizione l'attivita' e la nuvola ci sono gia' se ci sono; il tasto dei recenti nasce a griglia ferma.
+  val shown = remember(state) { mutableStateOf(Snapshot.withoutReadObservation { now(far = false) }.copy(far = false)) }
+  LaunchedEffect(state, host) {
+    snapshotFlow { if (grid.inMotion) null else now(shown.value.far) }
+      .collectLatest { next ->
+        if (next != null && next != shown.value) {
           delay(ChromeRestMillis)
-          far.value = now
+          shown.value = next
         }
       }
   }
-  return far
+  return shown
 }
 
 /**
@@ -712,7 +733,8 @@ private fun LibraryCommandsContent(
       GalleryChromeSlot(visible = showActivity) {
         val current = lastActivity
         if (current != null) {
-          val openTarget = current.onOpen ?: onOpenTransfers
+          // Un'attivita' finita mentre si scorreva ha ancora il suo tasto finche' la griglia non si ferma: porta ai Trasferimenti.
+          val openTarget = (if (activity != null) current.onOpen else null) ?: onOpenTransfers
           GalleryChromeIconButton(
             icon = current.icon ?: current.kind.icon,
             contentDescription = stringResource(R.string.library_activity_open_description, current.title),

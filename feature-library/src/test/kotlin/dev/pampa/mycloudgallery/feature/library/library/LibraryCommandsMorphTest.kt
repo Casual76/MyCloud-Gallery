@@ -41,6 +41,7 @@ import dev.pampa.mycloudgallery.feature.library.grid.RegisterComponentActivity
 import dev.pampa.mycloudgallery.feature.library.grid.showThemed
 import dev.pampa.mycloudgallery.feature.library.library.testing.syntheticLibraryState
 import java.time.Duration
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -338,6 +339,74 @@ class LibraryCommandsMorphTest {
       assertThat(tagged("attivita")).hasSize(if (running) 1 else 0)
       assertThat(journeys).isGreaterThan(still)
     }
+  }
+
+  /** La nuvola che va via mentre si scorre: il suo posto si chiude quando la griglia si ferma. */
+  @Test
+  fun laNuvolaCheVaViaScorrendoNonMuoveLaCapsula() {
+    val state = show()
+    scrollTo(state, 60)
+    advance(SettleMillis)
+    assertThat(tagged("nuvola")).hasSize(1)
+    drag(-1)
+    val still = journeys
+    change { cloud(state, LibraryNasStatus.Idle) }
+    advance(SettleMillis)
+    assertThat(state.grid.inMotion).isTrue()
+    assertThat(journeys).isEqualTo(still)
+    assertThat(tagged("nuvola")).hasSize(1)
+    composeRule.onRoot().performTouchInput { up() }
+    advance(SettleMillis)
+    assertThat(tagged("nuvola")).isEmpty()
+  }
+
+  /** Tornando in fondo mentre la nuvola va via, tasto e capsula cambiano insieme: il tasto rientra lo stesso, dopo di lei, e non svanisce sul posto. */
+  @Test
+  fun tornandoInFondoMentreVaViaLaNuvolaIlTastoRientra() {
+    val state = show()
+    scrollTo(state, 0)
+    advance(SettleMillis)
+    assertThat(tagged("oggi")).hasSize(1)
+    drag(-1)
+    change {
+      state.grid.listState.requestScrollToItem(Int.MAX_VALUE / 2, 0)
+      cloud(state, LibraryNasStatus.Idle)
+    }
+    advance(PauseMillis)
+    composeRule.onRoot().performTouchInput { up() }
+    val changes = ArrayList<String>()
+    repeat((SettleMillis / Frame).toInt()) {
+      advance(Frame)
+      changes += journey.map { it.change }
+    }
+    assertThat(tagged("oggi")).isEmpty()
+    assertThat(tagged("nuvola")).isEmpty()
+    assertThat(changes).contains("MergeIntoNeighbour")
+    assertThat(changes).doesNotContain("Dematerialize")
+  }
+
+  /** Dopo «Fine» con due dita giu' la griglia si muove anche senza scorrere: il tasto aspetta anche loro. */
+  @Test
+  fun dopoFineConDueDitaGiuIlTastoAspetta() {
+    val state = show()
+    scrollTo(state, 60)
+    advance(SettleMillis)
+    change { state.grid.startSelecting() }
+    advance(SettleMillis)
+    change {
+      state.grid.stopSelecting()
+      state.grid.pinching = true
+    }
+    advance(SettleMillis)
+    assertThat(tagged("seleziona")).hasSize(1)
+    assertThat(tagged("oggi")).isEmpty()
+    change { state.grid.pinching = false }
+    advance(StartMillis)
+    assertThat(tagged("oggi")).hasSize(1)
+  }
+
+  private fun cloud(state: LibraryTabState, status: LibraryNasStatus) {
+    (state.nas as MutableStateFlow<LibraryNasStatus>).value = status
   }
 
   /** La ricerca aperta e richiusa lontano dai recenti: il tasto c'era, e torna insieme agli altri senza nascere di nuovo. */

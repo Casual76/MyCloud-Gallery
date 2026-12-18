@@ -448,7 +448,8 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
   che esce dalla capsula col collo di vetro e ci rientra tornando in fondo o entrando in selezione. La capsula cambia **a griglia ferma**
   (da 120 ms): il tasto, l'attività in corso e la nuvola aspettano che lo scorrimento finisca, perché sul Tab S9 un viaggio del vetro
   mentre si scorre costava 5,6 punti di fotogrammi in ritardo, e un tasto per tornare serve quando ci si ferma. Fa eccezione la risposta a
-  un tocco: «Seleziona» e «Fine» cambiano la capsula subito, anche durante un lancio. In selezione la stessa
+  un tocco: «Seleziona» e «Fine» cambiano la capsula subito, anche durante un lancio. Se la capsula cambia insieme al tasto (la nuvola che va
+  via mentre si torna in fondo), il tasto aspetta il suo turno. In selezione la stessa
   capsula diventa «Fine» e il tasto ha il **suo turno**, 400 ms dopo: le scorre accanto e rientra quando lei è arrivata; uscendo lei
   si riapre e il tasto ne nasce. L'engine unisce solo vetri a 16 dp: nello stesso istante svanirebbe sul posto. Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo; i tasti che
   cambiano passano **in fila**, prima via quelli di prima (90 ms) e poi i nuovi. In una capsula che si allarga compaiono fra 270 e 380 ms, perché il vetro

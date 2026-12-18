@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -69,7 +70,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Il tasto che va e viene accanto alla capsula dei comandi: nasce da lei ([visible] diventa vero) e vi confluisce. Con [selecting] vero la pagina e'
  * in selezione: la capsula e' diventata «Fine» e il tasto non c'e'. [crowded]: la capsula ha tutti i suoi tasti, e su un telefono stretto non resta
  * posto per staccarne un altro ([galleryChromeDetachedFits]). [moving]: la pagina scorre, e il tasto non nasce finche' non si ferma
- * ([awaitGalleryChromeRest]).
+ * ([awaitGalleryChromeRest]). [capsule]: cio' che cambia da solo la larghezza della capsula (un'attivita', la nuvola); quando cambia, il tasto
+ * aspetta che la capsula sia arrivata prima di nascere o rientrare. Deve cambiare **nello stesso fotogramma** di [visible], o prima: un fotogramma dopo il
+ * tasto e' gia' partito.
  */
 @Immutable
 class GalleryChromeDetachedCommand(
@@ -77,6 +80,7 @@ class GalleryChromeDetachedCommand(
   val selecting: Boolean = false,
   val crowded: Boolean = false,
   val moving: () -> Boolean = { false },
+  val capsule: Any? = null,
   val content: @Composable () -> Unit,
 ) {
   internal val shown: Boolean get() = visible && !selecting
@@ -97,20 +101,6 @@ suspend fun awaitGalleryChromeRest(moving: () -> Boolean) {
   do {
     snapshotFlow(moving).first { !it }
   } while (withTimeoutOrNull(ChromeRestMillis) { snapshotFlow(moving).first { it } } != null)
-}
-
-/** [value], cambiato solo a pagina ferma ([awaitGalleryChromeRest]): per i tasti che compaiono nella capsula da soli, come un'attivita' che comincia. */
-@Composable
-fun <T> rememberAtGalleryChromeRest(value: T, moving: () -> Boolean): T {
-  var held by remember { mutableStateOf(value) }
-  val latest = rememberUpdatedState(moving)
-  LaunchedEffect(value) {
-    if (value != held) {
-      awaitGalleryChromeRest { latest.value() }
-      held = value
-    }
-  }
-  return held
 }
 
 /**
@@ -178,7 +168,12 @@ fun GalleryChromeCommands(
   val plane = remember { ChromePlane() }
   val shown = plane.steady(style)
   val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp, detached.beforeSelecting().crowded)
-  val shownApart = detached.shownInTurn()
+  // Vero mentre la capsula fa il suo viaggio perche' e' cambiata da sola ([GalleryChromeDetachedCommand.capsule]): il tasto aspetta lei.
+  val capsuleTurn = remember { mutableStateOf(false) }
+  val wanted = detached.visibleAfterTheCapsule(capsuleTurn)
+  val wasApart = remember { booleanArrayOf(apart) }
+  SideEffect { wasApart[0] = apart }
+  val shownApart = detached.shownInTurn(wanted) { capsuleTurn.value }
   ChromePlaneBox(plane, modifier) {
     // Lo scudo: mentre il vetro viaggia il contenuto e' gia' al posto d'arrivo, e un tocco sul vetro che si vede ancora non deve aprire la foto sotto.
     // Vale sulle sagome di vetro e basta: il resto del contenitore, che passa sopra l'etichetta, lascia passare i tocchi.
@@ -196,7 +191,8 @@ fun GalleryChromeCommands(
             }
           }
           ChromePiece(CommandsPiece, namespace, shown, backdrop) {
-            if (!apart) GalleryChromeSlot(visible = detached.shown) { detached.content() }
+            // Quando il tasto entra nella capsula (un'attivita' su un telefono stretto) arriva come gli altri, dopo il vetro, e non gia' pieno.
+            if (!apart) GalleryChromeSlot(visible = wanted && !detached.selecting, arrives = wasApart[0]) { detached.content() }
             kept()
           }
         }
@@ -224,7 +220,7 @@ private fun GalleryChromeDetachedCommand.beforeSelecting(): GalleryChromeDetache
  * scorrere, nasce quando si ferma.
  */
 @Composable
-private fun GalleryChromeDetachedCommand.shownInTurn(): Boolean {
+private fun GalleryChromeDetachedCommand.shownInTurn(wanted: Boolean, capsuleTurn: () -> Boolean): Boolean {
   var settled by remember { mutableStateOf(selecting) }
   val scale = LocalFluidMotionPolicy.current.durationScale
   val latest = rememberUpdatedState(moving)
@@ -236,12 +232,56 @@ private fun GalleryChromeDetachedCommand.shownInTurn(): Boolean {
       } else {
         // La pagina ferma da [ChromeRestMillis] e il turno finiscono insieme: da fermi il tasto nasce dopo il turno, non piu' tardi.
         delay(turn - ChromeRestMillis)
-        awaitGalleryChromeRest { latest.value() }
+        // Pagina ferma e capsula arrivata (un'attivita' o la nuvola cambiate intanto la fanno viaggiare di nuovo), tutte e due nello stesso momento.
+        while (true) {
+          awaitGalleryChromeRest { latest.value() }
+          if (!capsuleTurn()) break
+          snapshotFlow(capsuleTurn).first { !it }
+        }
       }
       settled = selecting
     }
   }
-  return beforeSelecting().visible && !settled
+  return wanted && !settled
+}
+
+/**
+ * [GalleryChromeDetachedCommand.visible] (com'era al tocco, in selezione), ma **dopo la capsula** quando cambiano nello stesso fotogramma. L'engine fa
+ * nascere e rientrare un vetro solo da un vicino a 16 dp dal suo arrivo: se la capsula si stringe (la nuvola che va via mentre si torna in fondo) il tasto
+ * svanirebbe sul posto. Cosi' aspetta il suo turno, come in selezione: la capsula arriva, e poi lui nasce o rientra.
+ */
+@Composable
+private fun GalleryChromeDetachedCommand.visibleAfterTheCapsule(capsuleTurn: MutableState<Boolean>): Boolean {
+  val asked = beforeSelecting().visible
+  // Il valore della capsula e del tasto all'ultimo fotogramma in cui il tasto ha seguito la richiesta.
+  val last = remember { arrayOf(capsule, asked) }
+  var waiting by capsuleTurn
+  val capsuleMoved = capsule != last[0]
+  // Letto sempre, anche quando la capsula si e' appena mossa: se no la fine dell'attesa non ricompone, e il tasto resta dov'era finche' qualcos'altro
+  // non ridisegna i comandi (trovato da una sequenza casuale del ricontrollo del 17/12/2026).
+  val held = waiting
+  val shown = if (capsuleMoved || held) last[1] as Boolean else asked
+  SideEffect {
+    if (capsuleMoved) {
+      last[0] = capsule
+      waiting = true
+    } else if (!held) {
+      last[1] = asked
+    }
+  }
+  val scale = LocalFluidMotionPolicy.current.durationScale
+  val first = remember { booleanArrayOf(true) }
+  LaunchedEffect(capsule) {
+    if (first[0]) {
+      first[0] = false
+      return@LaunchedEffect
+    }
+    // Lo scrivono tutti e due, l'effetto qui e quello sopra: chi arriva prima non conta, e l'attesa finisce sempre qui.
+    waiting = true
+    delay((TurnMillis * scale).toLong())
+    waiting = false
+  }
+  return shown
 }
 
 /** Cio' che il layout dei comandi sa e la composizione no: quanto sono larghi adesso, e quante volte sono cambiati (ogni cambio e' un viaggio). */

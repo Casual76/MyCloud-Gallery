@@ -623,6 +623,8 @@
   Finestra video fermata alle 19:11:53 al **primo avvio della debug**: `open` di agent-device ha superato i 10 s concessi dal kit (circa 14,
   stima), a PC saturo. Nessun video, nessun dato. Debug disinstallata, telefono libero alle 19:12:13 e ricontrollato dall'engine.
   Provati davvero sull'S25: schermo acceso, guardia, memoria, idoneità (411 dp, testo 1x), installazione. Non ancora: permessi dopo l'avvio.
+  Correzione dell'operatore, 20:40: lo «zero permessi concessi» riferito per questa finestra contava solo i concessi, quindi poteva essere una
+  lettura vuota e non vale come prova. La debug è stata comunque rimossa.
 - **R9, approvato a tavolino il 19/12 in serata, per il Galaxy S25:** limiti di tempo più larghi per i comandi **fuori dai giri** (45 s per
   `open`, tocchi, strisciate singole e `record start`; 60 s per `record stop`), scelti sui registri del PC. Dopo un `open` non concluso il
   kit ne rifiuta un secondo. Giri, gesti, criteri e decisioni fissate sono quelli di R7. Impronte: copione `440792d4…`, runner `79f84d20…`,
@@ -632,4 +634,11 @@
   confronto. Criteri, soglie (33,0 °C, 1.350.000 kB sulla Home, 1 GiB nei giri), gesti e ordine sono quelli di R6. Qui «migliore», «peggiore» o
   «non distinguibili» vale per il tablet e chiude la domanda sulla fluidità; un difetto nei video rimanda indietro la correzione.
   Impronte: copione `86f14c9a…`, runner `d87b8a01…`, test `6e81c7c8…`, durata `0d4a28dd…`; 48 prove su 48 riferite dall'operatore.
-  **Si aspetta il VIA dell'engine.** Nessun dato ancora.
+  VIA dell'engine alle 20:39, fermo alle 20:39:30 **prima di aprire la debug**: subito dopo l'installazione di M la lettura dei quattro permessi
+  non ha restituito righe. Nessun video, nessuna misura. Debug disinstallata, tablet libero alle 20:40:02 e ricontrollato dall'engine. Causa non
+  accertata; ipotesi: Android non aveva ancora pubblicato i dati dell'app appena installata.
+- **R10, seconda finestra (`r10b`):** stessi quattro file e stesse impronte, nuovo VIA dell'engine con ora 20:42, 85 minuti, tablet restituito entro
+  le 22:07. Unica eccezione alla regola «nessun secondo tentativo», approvata da engine e coordinatore prima di qualunque dato: se la lettura
+  dei permessi è **vuota** si ripete ogni 2 s per 20 s al massimo, sempre prima di aprire la debug e, nel confronto, prima della preparazione uguale
+  per tutti i blocchi. Si prosegue solo con 4 negati su 4; un permesso concesso o un numero di righe diverso ferma la prova. Il blocco che ha
+  aspettato e i secondi vanno nel rapporto. Criteri, soglie, gesti e ordine non cambiano. Nessun dato ancora.

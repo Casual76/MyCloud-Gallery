@@ -670,6 +670,18 @@
   - **Criteri dei prossimi video, fissati prima di registrarli** (icona visibile = 10% del contrasto finale, letture incerte di due fotogrammi):
     capsula del tutto vuota per non più di due fotogrammi di fila; spunta e nuvola mai prima che il vetro ne copra il posto e non oltre 100 ms dopo;
     nuvola mai tagliata; collo e stacco continui come oggi.
+- **R11, kit dei soli video della M nuova (`9ac8cc18d`), 19/12 tarda sera, per il Tab S9:** niente confronto, finestra proposta di 35 minuti, 8 dei quali di
+  ripristino. Non parte senza l'impronta approvata dell'APK. Regole aggiunte **prima di registrare**:
+  - un'icona si giudica da sola dal 25% del contrasto finale in su; fra il 10% e il 25% il fotogramma si guarda a occhio, e un taglio visibile conta;
+  - un «mancato» fa fallire il video; «al limite» sullo stesso criterio in almeno 3 uscite su 4 vale come «mancato», meno spesso passa ma va scritto;
+  - nuvola tagliata: meno di 5 px dal bordo, terzo sinistro sotto il 60% del resto, o larghezza fuori da 46–57 px;
+  - collo: un solo distacco, nessun riattacco, al massimo 45 righe di pixel perse fra due fotogrammi.
+  Con questi criteri i video di `r10b` falliscono, come devono: capsula vuota per 5 fotogrammi, spunta in ritardo di 266–275 ms, nuvola di 124–142.
+  Impronte: copione `7b1f9188…`, runner `92eba717…`, analisi `026df527…`, prove `c1255a41…`, durata `4ecd6de5…`;
+  58 prove su 58 riferite dall'operatore. I fotogrammi da guardare li vedono l'operatore e il thread dell'engine, senza scambiarsi il parere, compresi i tre
+  prima che l'analisi riconosca la nuvola (un taglio oltre i tre quarti potrebbe non riconoscerlo).
+- **Verifica completa di `9ac8cc18d`:** PASS, exit 0, 2186 s (`mcg-vetro-full-24`: `galleryTest`, debug, release, manifest, lint), 0 prove fallite.
+  APK debug di 364.150.605 byte, come le M precedenti: si riconosce solo dall'impronta `c23c51db…`. Branch pubblicato.
 - **Prossimo confronto di fluidità:** P resta `33a1c7e6c`, M sarà il commit corretto, con gli stessi criteri del 17/12 e la finestra di 2–5 s. I gesti
   via `adb` li può autorizzare solo Alessio. L'engine propone una prova strumentata della sola debug che fa le strisciate dal tablet, con tempi fissi:
   da preparare dopo i video.

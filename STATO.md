@@ -578,6 +578,21 @@
   65 saltati, nessun errore o fallimento. Gradle ha rieseguito 19 moduli (13.845 test inclusi 43 saltati).
   Verdi `assembleDebug`, `assembleRelease` (non firmata), `verifyReleaseManifest` e `lintVitalRelease`.
   La debug di prova ha lo stesso certificato e gli stessi contenuti della P fuori dai DEX.
-- **Prossima misura:** stesso confronto P/M e stessi criteri, solo su autorizzazione del coordinatore del tablet.
-  I gesti passano ora dalla sessione vincolata di `agent-device`: non unire questi risultati a quelli del 17 o del 18.
+- **Tab S9, 19/12:** P `33a1c7e6c`, M `add0a9ad0`, debug R38, APK verificati anche sul PC. Il primo controllo R2 si è
+  fermato prima dell'installazione: l'awk del tablet non accettava il confronto con `[/]`. In R3, corretto il confronto
+  con `index`, M si è avviata senza permessi per foto, video e notifiche. Fermo al controllo successivo, prima dei file
+  sintetici: il segnale aggregato non distingue utente, blocco e primo piano. Debug rimossa, ripristino confermato.
+- **R4, solo diagnostica e video di M, con nuovo via:** verificati i due file di prova, il rilancio e il controllo prima
+  della prima richiesta di acquisizione. Subito dopo (01:42:56 CET) il controllo separato ha confermato solo l'utente 0,
+  non lo stato di blocco né il primo piano. Non dimostra che lo schermo si sia bloccato, che sia cambiata l'app o che la
+  richiesta di acquisizione sia la causa. Immagine scartata senza visualizzarla, nessun gesto e nessuna altra acquisizione.
+  Alle 01:43 l'operatore ha verificato la rimozione della sola debug e dei file di prova e ha chiuso la propria sessione.
+- **Restituzione confermata alle 01:44 CET:** a sessione chiusa il coordinatore ha rilevato due occorrenze sia del campo
+  del primo piano sia di quello del blocco con il server di acquisizione residuo. Dopo la chiusura del solo server della
+  prova è tornata un'occorrenza per campo. La duplicazione riproduce lo stop del controllo, non ricostruisce il primo piano
+  al momento dell'acquisizione. Nessun server, registrazione, marcatore o pacchetto di prova rimasto.
+- **Esito sul dispositivo:** nessun video, gesto non verificato, **nessuna misura di fluidità**. Zero coppie,
+  nessuna conclusione sulle prestazioni. Prima di un nuovo collaudo occorre identificare univocamente il display
+  autorizzato per blocco, primo piano e ripresa, mantenendo lo stop su dati ambigui. I gesti passano ora dalla
+  sessione vincolata di `agent-device`: non unire misure future a quelle del 17 o del 18.
   Nessuna estensione alle altre pagine o pubblicazione di una versione.

@@ -627,4 +627,9 @@
   `open`, tocchi, strisciate singole e `record start`; 60 s per `record stop`), scelti sui registri del PC. Dopo un `open` non concluso il
   kit ne rifiuta un secondo. Giri, gesti, criteri e decisioni fissate sono quelli di R7. Impronte: copione `440792d4…`, runner `79f84d20…`,
   test `b8860e34…`, durata `72d0ab8f…`; 70 prove su 70 riferite dall'operatore. PC fermo per tutte e due le finestre.
-  **Si aspettano i due VIA dell'engine.** Nessun dato ancora.
+  Non usato: alle 20:36 Alessio ha scollegato l'S25, ricollegato il Tab S9 e dato il via alla prova sul tablet. R9 resta pronto.
+- **R10, approvato a tavolino il 19/12 poco dopo le 20:36, per il Tab S9:** è R6 con i soli limiti di tempo di R9, finestra unica con video e
+  confronto. Criteri, soglie (33,0 °C, 1.350.000 kB sulla Home, 1 GiB nei giri), gesti e ordine sono quelli di R6. Qui «migliore», «peggiore» o
+  «non distinguibili» vale per il tablet e chiude la domanda sulla fluidità; un difetto nei video rimanda indietro la correzione.
+  Impronte: copione `86f14c9a…`, runner `d87b8a01…`, test `6e81c7c8…`, durata `0d4a28dd…`; 48 prove su 48 riferite dall'operatore.
+  **Si aspetta il VIA dell'engine.** Nessun dato ancora.

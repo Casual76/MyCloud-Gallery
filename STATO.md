@@ -623,5 +623,8 @@
   Finestra video fermata alle 19:11:53 al **primo avvio della debug**: `open` di agent-device ha superato i 10 s concessi dal kit (circa 14,
   stima), a PC saturo. Nessun video, nessun dato. Debug disinstallata, telefono libero alle 19:12:13 e ricontrollato dall'engine.
   Provati davvero sull'S25: schermo acceso, guardia, memoria, idoneità (411 dp, testo 1x), installazione. Non ancora: permessi dopo l'avvio.
-- **R9, in preparazione a tavolino:** 45 s per `open` e `record start`, uguale per P e M; giri, gesti e criteri invariati. Da ora il PC
-  dev'essere fermo anche per i video.
+- **R9, approvato a tavolino il 19/12 in serata, per il Galaxy S25:** limiti di tempo più larghi per i comandi **fuori dai giri** (45 s per
+  `open`, tocchi, strisciate singole e `record start`; 60 s per `record stop`), scelti sui registri del PC. Dopo un `open` non concluso il
+  kit ne rifiuta un secondo. Giri, gesti, criteri e decisioni fissate sono quelli di R7. Impronte: copione `440792d4…`, runner `79f84d20…`,
+  test `b8860e34…`, durata `72d0ab8f…`; 70 prove su 70 riferite dall'operatore. PC fermo per tutte e due le finestre.
+  **Si aspettano i due VIA dell'engine.** Nessun dato ancora.

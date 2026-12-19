@@ -620,4 +620,8 @@
 - **R8, approvato a tavolino il 19/12 dopo le 19:00, per il Galaxy S25:** è R7 con le sole due letture corrette. Criteri, gesti, soglie e decisioni
   fissate restano quelli di R7. Impronte: copione `b41dd971…`, runner `5404647b…`, test `aa0b3d9b…`, durata `a506f5d4…`; 67 prove su 67 riferite
   dall'operatore. I due filtri corretti provati anche sulla VM su 20 testi sintetici e tre versioni di awk: 60 esiti su 60 giusti.
-  **Si aspettano i due VIA dell'engine.** Nessun dato ancora.
+  Finestra video fermata alle 19:11:53 al **primo avvio della debug**: `open` di agent-device ha superato i 10 s concessi dal kit (circa 14,
+  stima), a PC saturo. Nessun video, nessun dato. Debug disinstallata, telefono libero alle 19:12:13 e ricontrollato dall'engine.
+  Provati davvero sull'S25: schermo acceso, guardia, memoria, idoneità (411 dp, testo 1x), installazione. Non ancora: permessi dopo l'avvio.
+- **R9, in preparazione a tavolino:** 45 s per `open` e `record start`, uguale per P e M; giri, gesti e criteri invariati. Da ora il PC
+  dev'essere fermo anche per i video.

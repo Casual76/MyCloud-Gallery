@@ -596,3 +596,9 @@
   autorizzato per blocco, primo piano e ripresa, mantenendo lo stop su dati ambigui. I gesti passano ora dalla
   sessione vincolata di `agent-device`: non unire misure future a quelle del 17 o del 18.
   Nessuna estensione alle altre pagine o pubblicazione di una versione.
+- **R5, 19/12 alle 13:48 CET** (stessi P e M): la guardia legge solo lo schermo 0 ed è rimasta verde anche con la trasmissione attiva,
+  dove R4 si era fermata. La trasmissione nasce con il primo `device_screenshot`, non con `device_open`. Fermo alle 13:52:00, prima dei
+  video: memoria disponibile 920.116 kB e, dopo l'unica attesa prevista di 120 s, 986.748 kB, sotto il minimo di 1 GiB. **Nessun video,
+  nessuna misura, zero coppie.** Debug e file di prova rimossi; il server di trasmissione della prova è rimasto acceso perché la chiusura
+  del kit pretendeva un file che T3 cancella con la sessione. In R6, prima di vedere qualunque video: chiusura corretta, 1 GiB resta il
+  criterio delle sole misure, per scena e video il minimo è 768 MiB con il valore riportato.

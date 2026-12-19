@@ -606,3 +606,9 @@
   video e misure, come tutti gli altri criteri. Con la batteria al 20% o meno non si apre una coppia.
   Kit approvato il 19/12 dopo la lettura del diff (copione `e4b30282…`, runner `3f17c823…`, test `6e105076…`). **Si aspetta il VIA dell'engine**,
   con batteria almeno al 50%, 1.350.000 kB liberi sulla Home e PC tranquillo. Alle 18:09 il tablet era al 2%.
+- **R7, in preparazione a tavolino dal 19/12 alle 18:30, per il Galaxy S25** (Alessio l'ha collegato per questa prova). R6 resta congelato per
+  il Tab S9. Due finestre separate, ognuna con il suo VIA: prima i due video di M, poi il confronto P/M con gli stessi criteri di R6.
+  Solo debug e dati sintetici, nessuna impostazione cambiata. A 411 dp il tasto si stacca dalla capsula; col testo oltre 1,3x no, e la prova si ferma.
+  **Che cosa decide, fissato prima di vedere dati:** un difetto nei video rimanda indietro la correzione; video puliti valgono per il telefono
+  e quello sul Tab S9 resta da fare. M peggiore di P di almeno 5 punti boccia M; «migliore» o «non distinguibili» vale solo per il telefono,
+  e prima di estendere o pubblicare serve ancora il Tab S9. Nessun confronto con i numeri del Tab S9 o con le misure S25 di ottobre.

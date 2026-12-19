@@ -682,6 +682,15 @@
   prima che l'analisi riconosca la nuvola (un taglio oltre i tre quarti potrebbe non riconoscerlo).
 - **Verifica completa di `9ac8cc18d`:** PASS, exit 0, 2186 s (`mcg-vetro-full-24`: `galleryTest`, debug, release, manifest, lint), 0 prove fallite.
   APK debug di 364.150.605 byte, come le M precedenti: si riconosce solo dall'impronta `c23c51db…`. Branch pubblicato.
-- **Prossimo confronto di fluidità:** P resta `33a1c7e6c`, M sarà il commit corretto, con gli stessi criteri del 17/12 e la finestra di 2–5 s. I gesti
-  via `adb` li può autorizzare solo Alessio. L'engine propone una prova strumentata della sola debug che fa le strisciate dal tablet, con tempi fissi:
-  da preparare dopo i video.
+- **Trasferimento della M nuova, 19/12 sera:** bozza di release con il solo APK, cancellata dopo la verifica sul PC (0 bozze, nessun tag). `M.json` approvato:
+  151 byte, `19e27079…`. Finestra dei video il 20/12, insieme alle prove in mano della R39: l'ora la decide l'engine con Alessio. `chiusura` del kit si lancia
+  solo con un server scrcpy nuovo, uno solo, e una lettura sotto 1 s; altrimenti non si ferma niente e si chiede all'engine.
+- **Strumento dei gesti per il confronto** (`tools/bench/gesti/`, [README §12](docs/bench/README.md)), proposto dall'engine: un APK a parte che fa le strisciate dal
+  tablet a tempi fissi, senza permessi e senza toccare l'app misurata. **Mai provato su un dispositivo.**
+  - Il primo riesame ha trovato cinque P1 (fra cui: misura presa dallo schermo della trasmissione, zero fotogrammi scritti come giro perfetto, tocco su un'altra app
+    con lo schermo diviso); il secondo nessun P1 e due P2 (fermo a torto già alla prima guardia, un solo dito lento che buttava tutto il blocco). Tutti corretti.
+  - 73 prove sulle letture e 232 sui gesti, con un Android finto e il registro completo di comandi, strisciate e pause; 108 errori introdotti apposta, 108 presi.
+  - APK di 20.883 byte, `0f8d1d96…`, stessa impronta a ogni costruzione, firma di debug come P e M. Si usa solo dopo l'approvazione dell'engine.
+- **Prossimo confronto di fluidità, solo se i video passano:** P resta `33a1c7e6c`, M è `9ac8cc18d`, con i criteri del 17/12 e la finestra di 2–5 s. Prima `prova` (nessun
+  tocco), poi la taratura, da cui si fissa il minimo di fotogrammi uguale per tutti i blocchi, poi M1 P1 P2 M2 M3 P3. I numeri non si confrontano con quelli del
+  17–18/12, presi con un altro modo di fare le strisciate.

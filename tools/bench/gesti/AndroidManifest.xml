@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strumento di misura (docs/bench/README.md): un APK senza permessi, senza schermate e senza rete, che si installa solo per il confronto e poi si toglie.
+     Strumenta se stesso: l'app misurata resta nel suo processo, senza niente in piu' dentro. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.pampa.mycloudgallery.debug.test">
+  <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="36" />
+  <application android:label="Gesti di misura" android:allowBackup="false" android:hasCode="true" />
+  <instrumentation
+    android:name="dev.pampa.mycloudgallery.gesti.Gesti"
+    android:label="Gesti di misura"
+    android:targetPackage="dev.pampa.mycloudgallery.debug.test" />
+</manifest>

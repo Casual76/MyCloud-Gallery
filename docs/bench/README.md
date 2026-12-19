@@ -18,6 +18,7 @@
 | Media di prova per l'emulatore | `tools/bench/seed-media.ps1` |
 | I budget JVM (complessità, contatori) | dentro `galleryTest`, non qui |
 | Ricordi e mappa (Fase 9, P12): le due classi di prove, i 14 scenari, il dataset con coordinate, anniversari e scaffale, il pilota della generazione | §10 |
+| Strisciate a tempi fissi fatte dal tablet, per confrontare due build della debug | `tools/bench/gesti/` (§12) |
 
 ## 2. Gli scenari
 
@@ -510,3 +511,27 @@ Gli scenari `widget`, `pannelli` e `accessibilita` (`docs/fase10-progetto.md` §
 | descrizione < 1 ms a cache calda | `core-describe/.../rules/DefaultMediaDescriberTest.kt` (`isLessThan(1_000_000L)` ns) |
 | `warm` di 60 celle < 20 ms (mediana) | `core-describe/.../rules/DefaultMediaDescriberWarmPerformanceTest.kt` (nuova, P9) |
 | svuotamento del widget < 100 ms dopo `hiddenChanged` | `feature-widget/.../WidgetBlankTimingTest.kt` (P3: 19-31 ms) |
+
+## 12. I gesti fatti dal tablet (`tools/bench/gesti/`)
+
+Serve al confronto di fluidità fra due build della debug sulla Libreria (verbali `misure-tab-s9-2026-12-*.md`). Mandando ogni strisciata dal PC si aggiungevano 0,9-1,0 s per strisciata: la serie usciva dai 2-5 s ammessi e la griglia si fermava a metà gesto (19/12). Qui le strisciate partono dal tablet, a tempi fissi.
+
+- **Che cos'è:** un APK di circa 20 kB (Android 15 o più recente), `dev.pampa.mycloudgallery.debug.test`, senza permessi, schermate né rete. Strumenta se stesso: nell'app misurata non entra niente. Si installa solo per il confronto e poi si toglie.
+- **Il gesto** è quello del 17 e del 18/12: 4 strisciate da 450 ms in andata, 5 in ritorno, 180 ms di pausa, 3 s misurati in coda a ogni serie, 8 giri per blocco più uno di riscaldamento scartato.
+- **Le guardie:** il dito scende solo se sullo schermo 0, in verticale (1600x2560), ha il fuoco la debug **e** la finestra sotto il dito è la debug a schermo intero (elenco di `dumpsys input`, quello che il sistema usa per consegnare i tocchi). Si controlla prima e dopo ogni serie e, dove non si misura, prima di ogni dito. Una forma non riconosciuta ferma la prova e dice indice, forma e posizione della finestra, mai il nome.
+- **Il dito trattenuto:** se il sistema lo trattiene più di 100 ms (finestre in movimento, o il tablet occupato) lo strumento lo toglie e rifà la guardia. Se passa, perde quella serie (`SCARTATA …`) e va avanti; alla quarta volta si ferma.
+- **I limiti:** dal primo dito alla fine della coda (5,3-6 s) non legge niente, quindi un cambio di app breve può non vedersi. Non distingue la Libreria da un'altra schermata della debug e non vede le dita di una persona. **Durante la prova nessuno deve usare il tablet**, e prima di ogni blocco si controlla da fuori che ci sia la Libreria.
+- **I dati:** si ferma se gfxinfo non si è azzerato o se i fotogrammi sono meno di `minimo`, scelto dopo la taratura e uguale per tutti i blocchi. Una riga con poca memoria, caldo, durata fuori dai 2-5 s o un evento in ritardo di oltre 50 ms esce `scartato:…`.
+- **Che cosa non fa:** non apre app, non scrive file, non accende l'accessibilità e non ferma i servizi di chi la usa. Alla chiusura Android riscrive il blocco della rotazione com'era all'inizio: dal PC si rileggono `accelerometer_rotation` e `user_rotation` prima e dopo.
+- **Se la prova si interrompe da fuori** (cavo, `adb`): il dito può restare giù per il sistema. Prima di ogni altra cosa, dal PC: `input motionevent CANCEL 720 1280` (da provare).
+- **L'uscita** passa dalla riga di comando: `SCHERMO`, `COLONNE`, una `RIGA` per serie (le colonne dei CSV del 17-18/12), una `TEMPI` coi tempi veri di ogni strisciata e la build, e alla fine `ATTESE` (quanto il sistema ha trattenuto le dita).
+
+```bash
+tools/bench/gesti/costruisci.sh <apk di arrivo>   # prove su JVM, poi l'APK firmato con la chiave di debug; non usa Gradle, stessa impronta a ogni giro
+G=dev.pampa.mycloudgallery.debug.test/dev.pampa.mycloudgallery.gesti.Gesti
+am instrument -w -r --user 0 -e byte <dimensione APK installato> -e modo prova $G      # tutti i controlli e le letture, nessun tocco
+am instrument -w -r --user 0 -e byte <dimensione APK installato> -e modo taratura $G
+am instrument -w -r --user 0 -e byte <dimensione APK installato> -e modo blocco -e nome M1 -e minimo <fotogrammi> $G
+```
+
+Prima `prova`, poi la taratura, che non produce statistica: tutte e due le serie devono stare fra 2 e 5 s, altrimenti il confronto non parte. **Non ancora provato su un dispositivo** (19/12): finora è verificato su testi nelle forme dei sorgenti pubblici di Android 16 e con un Android finto (`prove/`), che confronta per intero comandi, strisciate e pause. I numeri si confrontano solo fra blocchi fatti con questo strumento, non con quelli del 17-18/12.

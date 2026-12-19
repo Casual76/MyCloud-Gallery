@@ -599,6 +599,10 @@
 - **R5, 19/12 alle 13:48 CET** (stessi P e M): la guardia legge solo lo schermo 0 ed è rimasta verde anche con la trasmissione attiva,
   dove R4 si era fermata. La trasmissione nasce con il primo `device_screenshot`, non con `device_open`. Fermo alle 13:52:00, prima dei
   video: memoria disponibile 920.116 kB e, dopo l'unica attesa prevista di 120 s, 986.748 kB, sotto il minimo di 1 GiB. **Nessun video,
-  nessuna misura, zero coppie.** Debug e file di prova rimossi; il server di trasmissione della prova è rimasto acceso perché la chiusura
-  del kit pretendeva un file che T3 cancella con la sessione. In R6, prima di vedere qualunque video: chiusura corretta, 1 GiB resta il
-  criterio delle sole misure, per scena e video il minimo è 768 MiB con il valore riportato.
+  nessuna misura, zero coppie.** Debug e file di prova rimossi. La chiusura del kit pretendeva un file che T3 cancella con la sessione,
+  quindi il server di trasmissione della prova l'ha fermato l'engine alle 13:53, dopo averne riletto l'identità; controllo del tablet superato.
+- **R6, pronto solo a tavolino dal 19/12 alle 13:57** (`D:\mycloud-qa\morph-1912\r6` sul PC fisso): la chiusura funziona anche a sessione
+  chiusa e la memoria si legge una volta sulla Home, prima di installare; sotto 1.350.000 kB ci si ferma. Il minimo di 1 GiB resta per scena,
+  video e misure, come tutti gli altri criteri. Con la batteria al 20% o meno non si apre una coppia.
+  Kit approvato il 19/12 dopo la lettura del diff (copione `e4b30282…`, runner `3f17c823…`, test `6e105076…`). **Si aspetta il VIA dell'engine**,
+  con batteria almeno al 50%, 1.350.000 kB liberi sulla Home e PC tranquillo. Alle 18:09 il tablet era al 2%.

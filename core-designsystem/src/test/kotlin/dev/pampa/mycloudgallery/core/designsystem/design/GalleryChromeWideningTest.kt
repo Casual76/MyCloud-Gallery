@@ -12,9 +12,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +73,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w753dp-h1204dp-xhdpi")
 class GalleryChromeWideningTest {
 
-  private var systemScale = 1f
+  private var systemScale by mutableFloatStateOf(1f)
   val composeRule = createComposeRule(effectContext = object : MotionDurationScale { override val scaleFactor: Float get() = systemScale })
 
   @get:Rule
@@ -174,6 +177,45 @@ class GalleryChromeWideningTest {
     }
   }
 
+  /** Con «Seleziona» e «Fine» a uno o due fotogrammi la capsula non fa in tempo a stringersi: il vetro continua il primo viaggio, e le icone con lui. */
+  @Test
+  fun conDueTocchiQuasiInsiemeLeIconeSeguonoIlViaggioInCorso() {
+    showReal()
+    for (first in listOf(64L, 96L, 144L, 192L, 256L)) for (second in listOf(16L, 32L, 48L, 64L)) {
+      reset()
+      watch(
+        "Fine, Seleziona a $first, Fine dopo $second",
+        0L to { selecting.value = false },
+        first to { selecting.value = true },
+        first + second to { selecting.value = false },
+      )
+    }
+  }
+
+  /** Un'attivita' che comincia mentre la capsula si riapre la allarga ancora: chi aspettava il vetro non lo anticipa. */
+  @Test
+  fun unTastoCheArrivaMentreIlVetroSiRiapreNonLoAnticipa() {
+    showReal()
+    for (after in listOf(48L, 96L, 128L, 160L, 192L, 240L)) {
+      composeRule.runOnIdle { activity.value = false }
+      reset()
+      val seen = watch("Fine, attivita' a $after", 0L to { selecting.value = false }, after to { activity.value = true })
+      assertThat(seen.getValue("attivita'").alpha).isEqualTo(1f)
+    }
+  }
+
+  /** La partenza del vetro non segue la durata delle animazioni, il suo viaggio si': le icone vere tengono conto di tutti e due. */
+  @Test
+  fun conOgniDurataDelleAnimazioniLeIconeVereSeguonoIlVetro() {
+    for (scale in listOf(1f, 0.25f, 0.5f, 2f, 5f)) {
+      composeRule.runOnIdle { systemScale = scale }
+      if (scale == 1f) showReal() else reset()
+      val seen = watch("Fine a ${scale}x", 0L to { selecting.value = false })
+      val late = RealLateMillis * maxOf(1f, scale)
+      for ((tag, icon) in seen) assertWithMessage("$tag a ${scale}x").that((icon.shown - icon.covered).toFloat()).isAtMost(late)
+    }
+  }
+
   @Test
   fun dopoUnaSelezioneBrevissimaLeIconeAspettanoLoStessoIlVetro() {
     showReal()
@@ -190,7 +232,7 @@ class GalleryChromeWideningTest {
   private fun watch(name: String, vararg script: Pair<Long, () -> Unit>): Map<String, Seen> {
     val seen = LinkedHashMap<String, Seen>()
     var journeys = 0
-    for (millis in 0L..script.last().first + RealWatchedMillis step Frame) {
+    for (millis in 0L..script.last().first + (RealWatchedMillis * maxOf(1f, systemScale)).toLong() step Frame) {
       script.firstOrNull { it.first == millis }?.let {
         composeRule.runOnIdle(it.second)
         Snapshot.sendApplyNotifications()
@@ -216,9 +258,10 @@ class GalleryChromeWideningTest {
   private fun reset(selecting: Boolean = true) {
     composeRule.runOnIdle { this.selecting.value = selecting }
     Snapshot.sendApplyNotifications()
-    repeat(90) { advance() }
+    repeat((90 * maxOf(1f, systemScale)).toInt()) { advance() }
   }
 
+  private val activity = mutableStateOf(false)
   private val icons = LinkedHashMap<String, LayoutCoordinates>()
   private val clock = SkippingClock()
 
@@ -317,6 +360,7 @@ class GalleryChromeWideningTest {
               if (choosing) {
                 GalleryChromeTextButton(label = "Fine", onClick = {})
               } else {
+                GalleryChromeSlot(visible = activity.value) { GalleryChromeIconButton(FluidIcons.Check, "attivita'", onClick = {}, modifier = track("attivita'")) }
                 repeat(icons - 1) {
                   val tag = if (it == icons - 2) "spunta" else if (it == 0) "nuvola" else "tasto $it"
                   GalleryChromeSlot(visible = true) { GalleryChromeIconButton(FluidIcons.Check, tag, onClick = {}, modifier = track(tag)) }

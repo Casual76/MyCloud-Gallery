@@ -656,10 +656,17 @@
   - Il primo riesame indipendente (`f7f68283d`) ha trovato un P2: con un buco di 60–90 ms subito dopo «Fine» le icone si vedevano tagliate, perché il
     vetro perde quel tempo e il loro orologio no. Ora le icone contano i fotogrammi come l'engine, con lo stesso tetto sui primi passi, e ogni «Fine»
     ha un orologio nuovo: chiusi anche i tagli coi tocchi rapidi («Seleziona» e «Fine» entro 0,1 s, «Fine»–«Seleziona»–«Fine» entro 1 s).
+  - Il secondo riesame (`abef95dbf`, circa 950 scenari: 24–144 Hz, 2–5 icone, due versi, quattro densità, testo 0,85–2×, buchi doppi, pausa, rotazione)
+    non ha trovato P1 né P2 nuovi. Chiuso il caso che restava, tre tocchi con gli ultimi due a un fotogramma, e aggiunte le prove che mancavano: un tasto
+    che arriva durante la riapertura, e le icone vere con le animazioni da 0,25× a 5×.
+  - **P2 noto, c'era già prima di questo lavoro, non corretto:** se arriva la nuvola mentre c'è un'attività in corso, l'icona dell'attività salta a sinistra
+    prima del vetro e sparisce per circa 0,2 s. «Fine» non c'entra. Da risolvere dopo la misura, o col bordo dell'engine (MG-31).
   - `GalleryChromeWideningTest` legge ora anche l'opacità delle icone vere contro il bordo vero, coi buchi di 34, 60 e 90 ms e coi tocchi rapidi.
   - **P3 noti, non corretti:** i recenti dentro la capsula (solo telefoni stretti) compaiono 80–160 ms dopo il vetro, come prima; se un'attività o la
     nuvola finisce mentre la capsula si riapre, l'icona più a sinistra può tardare fino a 176 ms; dopo un «Seleziona» e «Fine» entro 0,1 s le icone
-    spariscono e tornano col vetro in circa 0,4 s. Nessuno dei tre taglia un'icona.
+    spariscono e tornano col vetro in circa 0,4 s; con due sole icone e il testo a 1,3–1,5× la spunta arriva ~150 ms dopo il vetro; un buco di 90 ms
+    proprio al settimo fotogramma fa tardare la nuvola di ~115 ms. Questi ritardano, non tagliano. Tagliano ancora, per 2–4 fotogrammi e fino a 5 dp,
+    un'attività che comincia durante la riapertura con un buco di 90 ms subito dopo, e la durata delle animazioni cambiata a metà viaggio.
   - **Criteri dei prossimi video, fissati prima di registrarli** (icona visibile = 10% del contrasto finale, letture incerte di due fotogrammi):
     capsula del tutto vuota per non più di due fotogrammi di fila; spunta e nuvola mai prima che il vetro ne copra il posto e non oltre 100 ms dopo;
     nuvola mai tagliata; collo e stacco continui come oggi.

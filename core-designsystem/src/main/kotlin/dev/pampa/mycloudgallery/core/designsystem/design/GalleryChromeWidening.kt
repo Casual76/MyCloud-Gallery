@@ -93,9 +93,19 @@ internal class GalleryChromeUncovering(private val widening: GalleryChromeWideni
   /** Da dove parte il vetro: la capsula com'e' quando la riga comincia a entrare, cioe' su «Fine». Le misure di dopo sono tutte dello stesso viaggio. */
   private val from = widening.width
 
-  /** I millisecondi a velocita' normale da quando la riga e' entrata. Una capsula non ancora misurata e' appena nata: il suo vetro non viaggia. */
+  /** I millisecondi a velocita' normale da quando la riga e' entrata. In una capsula appena nata, che non e' ancora misurata, i tasti non aspettano. */
   private var millis by mutableFloatStateOf(if (waits && from > 0) 0f else GalleryMotion.ChromeClockMillis)
   private var steps = 0
+
+  /** La capsula com'era quando la riga ha cominciato a uscire. */
+  private var left = 0
+
+  fun leave() {
+    left = widening.width
+  }
+
+  /** Se la capsula non ha fatto in tempo a stringersi: il vetro continua il viaggio di prima, e questo ingresso con lui. */
+  fun goesOn(): Boolean = widening.width >= left
 
   /**
    * Conta finche' tutti i tasti sono arrivati. E' l'orologio dei viaggi dell'engine e non quello di un'animazione di Compose: i primi passi valgono al
@@ -146,8 +156,8 @@ internal fun Modifier.tracksWidening(widening: GalleryChromeWidening): Modifier 
   }
 
 /**
- * L'ingresso della riga che [transition] fa entrare, uno nuovo ogni volta: «Fine» subito dopo «Seleziona» ritrova la riga che stava uscendo, e il vetro
- * deve riaprirsi lo stesso. Mentre la riga esce il suo orologio resta fermo, cosi' la dissolvenza non riaccende i tasti che aspettavano. Null fuori dal
+ * L'ingresso della riga che [transition] fa entrare, uno nuovo ogni volta che la capsula si riapre: «Fine» subito dopo «Seleziona» ritrova la riga che
+ * stava uscendo, e il vetro deve riaprirsi lo stesso ([GalleryChromeUncovering.goesOn] e' l'eccezione). Mentre la riga esce il suo orologio resta fermo, cosi' la dissolvenza non riaccende i tasti che aspettavano. Null fuori dal
  * piano di vetro.
  */
 @Composable
@@ -156,8 +166,14 @@ internal fun rememberGalleryChromeUncovering(transition: Transition<EnterExitSta
   val entering = transition.targetState == EnterExitState.Visible
   val last = remember { arrayOfNulls<GalleryChromeUncovering>(1) }
   val uncovering = remember(entering) {
-    // Una riga che c'e' gia' quando si comincia a guardarla (la pagina che si apre, il vetro tornato a caldo) non aspetta niente.
-    last[0]?.takeIf { !entering } ?: GalleryChromeUncovering(widening, waits = last[0] != null || transition.currentState != EnterExitState.Visible)
+    val before = last[0]
+    when {
+      // Una riga che c'e' gia' quando si comincia a guardarla (la pagina che si apre, il vetro tornato a caldo) non aspetta niente.
+      before == null -> GalleryChromeUncovering(widening, waits = transition.currentState != EnterExitState.Visible)
+      !entering -> before.apply { leave() }
+      before.goesOn() -> before
+      else -> GalleryChromeUncovering(widening, waits = true)
+    }
   }
   SideEffect { last[0] = uncovering }
   val scale = LocalFluidMotionPolicy.current.durationScale

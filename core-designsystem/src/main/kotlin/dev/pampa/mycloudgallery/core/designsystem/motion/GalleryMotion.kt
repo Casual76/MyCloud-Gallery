@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 /**
  * Le specifiche di movimento della galleria: tutte le curve vengono da [FluidMotion].
  *
- * Qui non c'e' una `tween` scritta a mano, tranne l'attesa di [chromeUncoveredSpec] (Wave B, R38, «il vetro ma soprattutto le funzioni»): tutto quello che *viaggia*
+ * Qui non c'e' una `tween` scritta a mano, tranne quelle dei tasti che arrivano col vetro della capsula ([chromeUncoveredSpec], [chromeHandOverSpec], [chromeClockSpec]; Wave B, R38, «il vetro ma soprattutto le funzioni»): tutto quello che *viaggia*
  * (la miniatura che diventa il viewer, il riflesso che percorre una barra, un gesto che torna a posto) e' una **molla fisica**
  * dell'engine, criticamente smorzata dove la cosa che si muove e' grande quanto una pagina, e parte e arriva ferma; restano a
  * durata solo le dissolvenze del chrome (l'opacita' non ha quantita' di moto da conservare) e il luccichio infinito, che e' un
@@ -136,17 +137,35 @@ object GalleryMotion {
   fun <T> chromeAppearSpec(): FiniteAnimationSpec<T> = FluidMotion.crossFade(FluidMotion.DurationExpand)
 
   /**
-   * L'arrivo dei tasti in una capsula che **si allarga** sul piano di vetro dell'engine: aspettano che il vetro abbia scoperto il loro posto. Le
-   * misure scattano e il vetro le raggiunge dopo: scopre l'icona piu' a sinistra a 225 ms (due icone), 305 (tre) e 335 (quattro), e un'icona gia'
-   * piena li' si vedeva tagliata dal suo bordo (video del Tab S9, 17 e 18/12/2026). Per un singolo posto basta l'attesa predefinita;
-   * uscendo dalla selezione [delayMillis] e' il turno della capsula, fino a cinque icone. Sul bordo gia' coperto si usa invece
-   * `FluidMotion.shapeFirstFadeIn` con l'attesa di 90 ms dell'engine.
+   * L'arrivo di un tasto **solo** in una capsula che si allarga sul piano di vetro dell'engine: aspetta che il vetro abbia scoperto il suo posto. Le misure
+   * scattano e il vetro le raggiunge dopo, e un'icona gia' piena li' si vedeva tagliata dal suo bordo (video del Tab S9, 17 e 18/12/2026). Per i recenti
+   * che tornano dopo «Fine» [delayMillis] e' il turno della capsula, fino a cinque icone. Una riga intera usa [chromeClockSpec].
    */
   fun <T> chromeUncoveredSpec(delayMillis: Int = ChromeUncoveredDelayMillis): FiniteAnimationSpec<T> =
     tween(ChromeUncoveredFadeMillis, delayMillis = delayMillis, easing = FluidMotion.EaseIn)
 
+  /**
+   * «Fine» e i tre puntini stanno nello stesso posto, gia' sotto il vetro: il nuovo comincia quando del vecchio resta meno di un quinto, e la capsula
+   * non resta vuota. `FluidMotion.shapeFirstFadeIn` aspetta che il vecchio sia sparito e sale piano: sul Tab S9 erano 66-75 ms di vetro vuoto (19/12/2026).
+   */
+  fun <T> chromeHandOverSpec(): FiniteAnimationSpec<T> =
+    tween(ChromeHandOverMillis, delayMillis = ChromeHandOverDelayMillis, easing = FluidMotion.EaseOut)
+
+  /** L'orologio di una capsula che si riapre, in millisecondi a velocita' normale: ogni tasto ci legge quando il vetro lo copre. */
+  fun chromeClockSpec(): FiniteAnimationSpec<Float> = tween(ChromeClockMillis, easing = LinearEasing)
+
+  /** L'opacita' di un tasto che il vetro ha coperto a [coveredMillis], quando [chromeClockSpec] segna [millis]. */
+  fun chromeUncoveredAlpha(millis: Float, coveredMillis: Float): Float =
+    FluidMotion.EaseOut.transform(((millis - coveredMillis) / ChromeUncoveredRiseMillis).coerceIn(0f, 1f))
+
+  /** Il vetro ha coperto anche l'ultima icona, e lei ha finito di comparire. */
+  const val ChromeClockMillis = 640
+
   private const val ChromeUncoveredDelayMillis = 270
   private const val ChromeUncoveredFadeMillis = 110
+  private const val ChromeUncoveredRiseMillis = 160f
+  private const val ChromeHandOverDelayMillis = 45
+  private const val ChromeHandOverMillis = 160
 
   /**
    * La soglia di visibilita' di un progresso 0..1 guidato da una molla (l'espansione del viewer): mezzo pixel su uno schermo di

@@ -641,4 +641,21 @@
   le 22:07. Unica eccezione alla regola «nessun secondo tentativo», approvata da engine e coordinatore prima di qualunque dato: se la lettura
   dei permessi è **vuota** si ripete ogni 2 s per 20 s al massimo, sempre prima di aprire la debug e, nel confronto, prima della preparazione uguale
   per tutti i blocchi. Si prosegue solo con 4 negati su 4; un permesso concesso o un numero di righe diverso ferma la prova. Il blocco che ha
-  aspettato e i secondi vanno nel rapporto. Criteri, soglie, gesti e ordine non cambiano. Nessun dato ancora.
+  aspettato e i secondi vanno nel rapporto. Criteri, soglie, gesti e ordine non cambiano.
+- **Esito di `r10b`** ([verbale](docs/bench/misure-tab-s9-2026-12-19.md)), tablet libero alle 20:54:03: i due video di M (`add0a9ad0`) ci sono, il
+  confronto no. **La nuvola non è più tagliata, ma la capsula resta vuota** in tutte e quattro le uscite: 66–75 ms senza niente, poi circa 300 coi soli
+  tre puntini. M torna in lavorazione, come fissato prima dei dati. **Nessuna conclusione sulla fluidità:** taratura 6,125 e 7,250 s contro i 2–5 s
+  ammessi, zero giri. Allargare la finestra cambierebbe il gesto (la griglia può fermarsi a metà), quindi non si fa.
+- **Correzione della capsula vuota, 19/12 sera** (engine R38 invariato; l'engine ha letto il codice e concorda che il difetto era nostro):
+  - Ogni icona arriva quando il vetro ha coperto **il suo** posto, non più tutte dopo 400 ms (`GalleryChromeWidening`). Con tre icone, sulla VM, la spunta
+    comincia dopo ~150 ms e la nuvola dopo ~320. «Fine» e i tre puntini si danno il cambio a 45 ms invece che a 90.
+  - I tempi vengono dalla posizione dell'icona; `GalleryChromeWideningTest` li confronta col bordo vero dell'engine, fotogramma per fotogramma, da 2 a 5
+    icone, col testo al 200%, da destra a sinistra e con le animazioni a 0,5× e 2×. La tabella si toglie quando l'engine darà il bordo (MG-31, MG-33).
+  - Chiusi anche due difetti vecchi: «Fine» subito dopo «Seleziona» non mostra più la nuvola sul bordo (era un P3), e scrivendo da destra a
+    sinistra i tasti della capsula non saltano dalla parte opposta (`AnimatedContent` ignora la direzione di scrittura).
+  - **Criteri dei prossimi video, fissati prima di registrarli** (icona visibile = 10% del contrasto finale, letture incerte di due fotogrammi):
+    capsula del tutto vuota per non più di due fotogrammi di fila; spunta e nuvola mai prima che il vetro ne copra il posto e non oltre 100 ms dopo;
+    nuvola mai tagliata; collo e stacco continui come oggi.
+- **Prossimo confronto di fluidità:** P resta `33a1c7e6c`, M sarà il commit corretto, con gli stessi criteri del 17/12 e la finestra di 2–5 s. I gesti
+  via `adb` li può autorizzare solo Alessio. L'engine propone una prova strumentata della sola debug che fa le strisciate dal tablet, con tempi fissi:
+  da preparare dopo i video.

@@ -16,7 +16,7 @@ import org.junit.Test
  *  - `FluidIconsOutline.kt` e `FluidIconsFilled.kt` (in `icon/fluid/` e, dalla Wave 3, in `icons/`): generati da
  *    `engine/tools/icons/gen_fluid_icons.py --app` (`SolidColor(Color.Black)` e' la maschera tintabile di `ImageVector`, mai un colore UI);
  *  - `GalleryMotion.kt` e `ComponentCatalog.kt`: le `tween` delle specifiche di movimento, con gli easing di `FluidMotion` (come fa
- *    l'engine in `RouteMotion`). In `GalleryMotion.kt` ce n'e' una sola, l'attesa del vetro, con durate sue (`GalleryMotionSpringsTest`).
+ *    l'engine in `RouteMotion`). In `GalleryMotion.kt` ce ne sono tre, dei tasti che arrivano col vetro della capsula, con durate loro (`GalleryMotionSpringsTest`).
  */
 class NoHandWrittenStyleTest {
 

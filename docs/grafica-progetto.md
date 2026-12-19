@@ -456,8 +456,10 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
   se invece il trasferimento finisce senza passare dalla selezione, il tasto mantiene la scadenza iniziale. In selezione la stessa
   capsula diventa «Fine» e il tasto ha il **suo turno**, 400 ms dopo: le scorre accanto e rientra quando lei è arrivata; uscendo lei
   si riapre e il tasto ne nasce. L'engine unisce solo vetri a 16 dp: nello stesso istante svanirebbe sul posto. Dentro il piano le misure scattano e la larghezza la porta il vetro, in un viaggio solo; i tasti che
-  cambiano passano **in fila**. «Fine» e «Vista» condividono il bordo già coperto: appena uno scompare (90 ms) l'altro comincia ad apparire.
-  All'uscita da una selezione stabilizzata gli altri comandi attendono il turno del vetro (400 ms), anche i recenti quando sono dentro la capsula. Se si seleziona di
+  cambiano passano **in fila**. «Fine» e «Vista» condividono il bordo già coperto: l'uno comincia a 45 ms, quando dell'altro resta meno di un quinto, e la
+  capsula non resta vuota. All'uscita da una selezione gli altri comandi arrivano **col vetro**, da destra a sinistra: ognuno compare quando il bordo ha
+  coperto il suo posto (con tre icone la spunta dopo ~150 ms, la nuvola dopo ~320). I tempi vengono dalla posizione (`GalleryChromeWidening`) e una prova li
+  confronta col bordo vero dell'engine. I recenti dentro la capsula, l'ultimo posto a sinistra, aspettano i 400 ms del turno. Se si seleziona di
   nuovo prima che il vetro si apra, le icone ancora nascoste non si riaccendono. L'aggiunta di un singolo tasto, senza cambio di selezione,
   conserva la dissolvenza fra 270 e 380 ms. Limite noto nel verso opposto: «Fine» entro circa 310 ms da «Seleziona» può riusare la
   vecchia riga prima che il vetro si riapra. I tempi indicati sono a scala normale. Senza il

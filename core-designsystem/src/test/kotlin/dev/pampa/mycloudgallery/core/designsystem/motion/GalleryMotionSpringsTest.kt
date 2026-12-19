@@ -87,8 +87,9 @@ class GalleryMotionSpringsTest {
   }
 
   /**
-   * Una sola eccezione, dichiarata: l'attesa del vetro in [GalleryMotion.chromeUncoveredSpec]. L'engine ha una dissolvenza simile
-   * (`FluidMotion.shapeFirstFadeIn`) ma con l'attesa fissa a 90 ms e la sua durata; quando la dara' regolabile (da chiedere per la R40) si toglie.
+   * Tre eccezioni, dichiarate, tutte dei tasti che arrivano col vetro della capsula: l'attesa del vetro, il passaggio fra «Fine» e i tre puntini e
+   * l'orologio della riapertura. L'engine ha una dissolvenza simile (`FluidMotion.shapeFirstFadeIn`) ma con l'attesa fissa a 90 ms e la sua durata:
+   * quando dara' l'attesa regolabile e il bordo del vetro in viaggio (MG-31 e MG-33, R40) si tolgono.
    */
   @Test
   fun nessunaTweenScrittaAManoInGalleryMotion() {
@@ -98,7 +99,11 @@ class GalleryMotionSpringsTest {
       .filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("/**") }
       .joinToString("\n")
     val tweens = Regex("""\btween\s*[<(].*""").findAll(code).map { it.value }.toList()
-    assertThat(tweens).containsExactly("tween(ChromeUncoveredFadeMillis, delayMillis = delayMillis, easing = FluidMotion.EaseIn)")
+    assertThat(tweens).containsExactly(
+      "tween(ChromeUncoveredFadeMillis, delayMillis = delayMillis, easing = FluidMotion.EaseIn)",
+      "tween(ChromeHandOverMillis, delayMillis = ChromeHandOverDelayMillis, easing = FluidMotion.EaseOut)",
+      "tween(ChromeClockMillis, easing = LinearEasing)",
+    )
     assertThat(Regex("""\binfiniteRepeatable\s*\(""").containsMatchIn(code)).isFalse()
   }
 

@@ -166,6 +166,7 @@ fun GalleryChromeCommands(
   val namespace = rememberFluidGlassNamespace()
   val side = chromeThemeSide()
   val plane = remember { ChromePlane() }
+  val widening = remember { GalleryChromeWidening() }
   val shown = plane.steady(style)
   val apart = galleryChromeDetachedFits(LocalDensity.current.fontScale, rememberGalleryWindow().widthDp, detached.beforeSelecting().crowded)
   // Vero mentre la capsula fa il suo viaggio perche' e' cambiata da sola ([GalleryChromeDetachedCommand.capsule]): il tasto staccato aspetta lei.
@@ -198,10 +199,10 @@ fun GalleryChromeCommands(
               Box(if (detached.selecting) Modifier.spentChrome() else Modifier) { detached.content() }
             }
           }
-          ChromePiece(CommandsPiece, namespace, shown, backdrop) {
+          ChromePiece(CommandsPiece, namespace, shown, backdrop, Modifier.tracksWidening(widening)) {
             // Quando il tasto entra nella capsula (un'attivita' su un telefono stretto) arriva come gli altri, dopo il vetro, e non gia' pieno.
             if (!apart) GalleryChromeSlot(visible = inside, arrives = wasApart[0], waitForTurn = insideAfterDone) { detached.content() }
-            kept()
+            CompositionLocalProvider(LocalGalleryChromeWidening provides widening) { kept() }
           }
         }
       }
@@ -435,10 +436,11 @@ private fun ChromePiece(
   namespace: FluidGlassNamespace,
   style: GalleryChromeStyle,
   backdrop: GlassBackdropState,
+  modifier: Modifier = Modifier,
   content: @Composable RowScope.() -> Unit,
 ) {
   Row(
-    modifier = Modifier
+    modifier = modifier
       .height(chromePieceHeight())
       .holdsTouches()
       .fluidGlassId(id, namespace)

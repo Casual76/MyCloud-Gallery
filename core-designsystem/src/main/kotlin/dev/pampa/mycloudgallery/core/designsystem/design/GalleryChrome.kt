@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidCompactAdaptation
@@ -571,8 +573,9 @@ private const val LabelFadeInMillis = 180
 private const val LabelFadeOutMillis = 120
 
 /**
- * L'ingresso di un tasto che il vetro deve ancora coprire. Tornando da «Fine» serve il turno della capsula intera
- * ([waitForTurn]); quando si aggiunge un solo tasto basta l'attesa normale di [GalleryMotion.chromeUncoveredSpec].
+ * L'ingresso di un tasto **solo** in una capsula che si allarga: basta l'attesa normale di [GalleryMotion.chromeUncoveredSpec]. I recenti che tornano
+ * dentro la capsula dopo «Fine» ([waitForTurn]) ne sono il tasto piu' a sinistra, l'ultimo che il vetro copre, e aspettano il suo turno. I tasti di una
+ * riga che torna tutta insieme ([GalleryChromeSwap]) arrivano invece ognuno col vetro ([uncoveredByTheGlass]).
  *
  * Parte da [PresentAlpha] e non da zero: per TalkBack un tasto del tutto trasparente non c'e', e nell'attesa non troverebbe nessun comando.
  */
@@ -582,11 +585,7 @@ private fun planeFadeIn(waitForTurn: Boolean = false): EnterTransition =
     initialAlpha = PresentAlpha,
   )
 
-private val LocalExpandingCommands = compositionLocalOf<Modifier> { Modifier }
-
 private fun planeFadeOut(): ExitTransition = fadeOut(FluidMotion.shapeFirstFadeOut())
-
-private const val PresentAlpha = 0.01f
 
 /**
  * Un tasto (o un gruppo) della capsula dei comandi che **compare e scompare allargando e stringendo la capsula** (B1 della beta: la
@@ -610,9 +609,10 @@ fun RowScope.GalleryChromeSlot(
   val onPlane = LocalGalleryChromeOnPlane.current
   val shown = remember { MutableTransitionState(visible && !arrives) }
   shown.targetState = visible
+  val uncovering = LocalGalleryChromeUncovering.current
   AnimatedVisibility(
     visibleState = shown,
-    modifier = modifier.then(LocalExpandingCommands.current),
+    modifier = if (uncovering != null) modifier.uncoveredByTheGlass(uncovering) else modifier,
     enter = when {
       reduced -> EnterTransition.None
       onPlane -> expandHorizontally(snap(), Alignment.End, clip = false) + planeFadeIn(waitForTurn)
@@ -633,9 +633,9 @@ fun RowScope.GalleryChromeSlot(
  * `FluidMotion`, allineata a destra (il bordo che sta fermo, contro il margine dello schermo). Senza ritaglio: un tasto premuto cresce
  * oltre il suo bersaglio, e un ritaglio lo taglierebbe. Con le animazioni ridotte cambia di colpo.
  *
- * Sul piano dell'engine la misura e' subito quella d'arrivo. Il comando sul bordo fermo («Vista» o «Fine») ha gia' il vetro sopra
- * e compare appena sparito l'altro. Uscendo dallo stato [compact] i [GalleryChromeSlot] aspettano invece la riapertura del vetro.
- * L'uscita esplicita di questi tasti impedisce che tornino opachi se la selezione ricomincia durante l'attesa.
+ * Sul piano dell'engine la misura e' subito quella d'arrivo. Il comando sul bordo fermo («Vista» o «Fine») ha gia' il vetro sopra: prende il posto
+ * dell'altro mentre quello finisce di svanire, e la capsula non resta vuota ([GalleryMotion.chromeHandOverSpec]). Uscendo dallo stato [compact] i
+ * [GalleryChromeSlot] compaiono invece uno dopo l'altro, quando il vetro che si riapre ha coperto il loro posto ([uncoveredByTheGlass]).
  */
 @Composable
 fun <S> GalleryChromeSwap(
@@ -654,23 +654,19 @@ fun <S> GalleryChromeSwap(
         (EnterTransition.None togetherWith ExitTransition.None).using(null)
       } else {
         val fades = if (onPlane) {
-          fadeIn(FluidMotion.shapeFirstFadeIn(), initialAlpha = PresentAlpha) togetherWith planeFadeOut()
+          fadeIn(GalleryMotion.chromeHandOverSpec(), initialAlpha = PresentAlpha) togetherWith planeFadeOut()
         } else {
           fadeIn(FluidMotion.fadeIn()) togetherWith fadeOut(FluidMotion.fadeOut())
         }
         fades.using(SizeTransform(clip = false) { _, _ -> if (onPlane) snap() else FluidMotion.intSize() })
       }
     },
-    contentAlignment = Alignment.CenterEnd,
+    // `AnimatedContent` allinea sempre come se si scrivesse da sinistra a destra (1.11.4): il bordo fermo, scrivendo da destra, e' l'altro.
+    contentAlignment = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Alignment.CenterStart else Alignment.CenterEnd,
     label = "comandi della capsula",
   ) { shown ->
-    val expanding = if (onPlane && !reduced && !compact(shown)) {
-      Modifier.animateEnterExit(
-        enter = planeFadeIn(waitForTurn = true),
-        exit = fadeOut(FluidMotion.shapeFirstFadeOut(), targetAlpha = PresentAlpha),
-      )
-    } else Modifier
-    CompositionLocalProvider(LocalExpandingCommands provides expanding) {
+    val uncovering = if (onPlane && !reduced && !compact(shown)) rememberGalleryChromeUncovering(transition) else null
+    CompositionLocalProvider(LocalGalleryChromeUncovering provides uncovering) {
       Row(
         modifier = if (onPlane && shown != state) Modifier.spentChrome() else Modifier,
         verticalAlignment = Alignment.CenterVertically,

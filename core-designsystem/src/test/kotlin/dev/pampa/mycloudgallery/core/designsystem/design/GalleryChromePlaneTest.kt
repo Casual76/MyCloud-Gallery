@@ -9,6 +9,7 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -125,6 +126,9 @@ class GalleryChromePlaneTest {
   private var born = 0
   private var recents = 0
   private var host: View? = null
+
+  /** Nei tasti nudi: i recenti tornano nella capsula insieme a tutta la riga, dopo «Fine». */
+  private var fromSelection = false
 
   @Before
   fun start() {
@@ -320,11 +324,95 @@ class GalleryChromePlaneTest {
     extra.value = true
     showBare()
     change { selecting.value = false }
-    advance(640L - StartMillis)
+    advance(2 * CloudHiddenMillis - StartMillis)
     assertThat(contrast(bounds(View))).isGreaterThan(200)
     assertThat(contrast(bounds(First))).isIn(1..8)
-    advance(448L)
+    advance(2 * (CloudFullMillis - CloudHiddenMillis))
     assertThat(contrast(bounds(First))).isGreaterThan(220)
+  }
+
+  /**
+   * La capsula non resta vuota dopo «Fine» (Tab S9, 19/12/2026: 66-75 ms senza niente, poi 300 coi soli tre puntini). In ogni fotogramma si vede
+   * qualcosa, almeno al 10%, e la spunta arriva prima della nuvola, che e' piu' lontana dal bordo fermo.
+   */
+  @Test
+  fun dopoFineLaCapsulaNonRestaVuota() = assertNeverEmpty(cloudShown = 352L..368L)
+
+  @Test
+  @Config(qualifiers = "w753dp-h1204dp-night-xhdpi")
+  fun dopoFineLaCapsulaNonRestaVuotaInRtlConTestoGrande() = assertNeverEmpty(cloudShown = 320L..352L, rtl = true, fontScale = 2f)
+
+  private fun assertNeverEmpty(cloudShown: LongRange, rtl: Boolean = false, fontScale: Float = 1f) {
+    extra.value = true
+    selecting.value = true
+    showBare(rtl = rtl, fontScale = fontScale)
+    composeRule.runOnIdle { selecting.value = false }
+    Snapshot.sendApplyNotifications()
+    var select: Long? = null
+    var cloud: Long? = null
+    for (millis in Frame..SettleMillis step Frame) {
+      advance(Frame)
+      assertWithMessage("capsula vuota a $millis ms").that(contrast(bounds(Group))).isAtLeast(Visible)
+      if (select == null && contrast(bounds(Select)) >= Visible) select = millis
+      if (cloud == null && contrast(bounds(First)) >= Visible) cloud = millis
+    }
+    // Col testo grande «Fine» sta anche dove torna la spunta, e il contrasto di li' e' il suo.
+    if (fontScale == 1f) assertWithMessage("spunta").that(select).isIn(SelectShown)
+    assertWithMessage("nuvola").that(cloud).isIn(cloudShown)
+  }
+
+  /** Coi recenti dentro la capsula (un telefono stretto) la capsula prende la sua larghezza in piu' passi, ma il viaggio e' uno e parte da «Fine». */
+  @Test
+  fun dopoFineCoiRecentiNellaCapsulaLaNuvolaAspettaIlVetro() {
+    fromSelection = true
+    detached.value = true
+    extra.value = true
+    selecting.value = true
+    showBare()
+    composeRule.runOnIdle { selecting.value = false }
+    Snapshot.sendApplyNotifications()
+    val shown = mutableMapOf<String, Long>()
+    for (millis in Frame..SettleMillis step Frame) {
+      advance(Frame)
+      for (tag in listOf(Select, First, Detached)) if (tag !in shown && contrast(bounds(tag)) >= Visible) shown[tag] = millis
+    }
+    // Il vetro vero con quattro icone copre la spunta a ~143 ms, la nuvola a ~223 e i recenti a ~352.
+    assertWithMessage("spunta").that(shown[Select]).isIn(160L..192L)
+    assertWithMessage("nuvola").that(shown[First]).isIn(224L..272L)
+    assertWithMessage("recenti").that(shown[Detached]).isIn(352L..496L)
+  }
+
+  /** «Fine» subito dopo «Seleziona»: Compose riusa la riga che stava uscendo, e anche lei aspetta il vetro che si riapre. */
+  @Test
+  fun dopoUnaSelezioneBrevissimaLaNuvolaAspettaIlVetro() {
+    extra.value = true
+    for (held in listOf(112L, 160L, 208L, 272L)) {
+      if (held == 112L) showBare()
+      composeRule.runOnIdle { selecting.value = true }
+      Snapshot.sendApplyNotifications()
+      advance(held)
+      composeRule.runOnIdle { selecting.value = false }
+      Snapshot.sendApplyNotifications()
+      for (millis in Frame..CloudHiddenMillis step Frame) {
+        advance(Frame)
+        assertWithMessage("nuvola a $millis ms, selezione di $held ms").that(contrast(bounds(First))).isAtMost(8)
+      }
+      advance(SettleMillis)
+      assertThat(contrast(bounds(First))).isGreaterThan(220)
+    }
+  }
+
+  /** Nel verso opposto: entrando in selezione «Fine» prende il posto dei tasti senza un vuoto. */
+  @Test
+  fun entrandoInSelezioneLaCapsulaNonRestaVuota() {
+    extra.value = true
+    showBare()
+    composeRule.runOnIdle { selecting.value = true }
+    Snapshot.sendApplyNotifications()
+    for (millis in Frame..SettleMillis step Frame) {
+      advance(Frame)
+      assertWithMessage("capsula vuota a $millis ms").that(contrast(bounds(Group))).isAtLeast(Visible)
+    }
   }
 
   @Test
@@ -332,7 +420,7 @@ class GalleryChromePlaneTest {
     selecting.value = true
     extra.value = true
     showBare()
-    for (after in listOf(320L, 384L)) {
+    for (after in listOf(192L, 320L)) {
       change { selecting.value = false }
       advance(after - StartMillis)
       val cloud = bounds(First)
@@ -369,16 +457,15 @@ class GalleryChromePlaneTest {
   private fun assertCloudWaitsForExpansion() {
     val cloud = bounds(First)
     assertThat(composeRule.onAllNodes(hasTestTag(First)).fetchSemanticsNodes()).hasSize(1)
-    advance(208L - StartMillis)
-    assertWithMessage("Vista riempie la capsula dopo Fine").that(contrast(bounds(View))).isGreaterThan(80)
+    advance(160L - StartMillis)
+    assertWithMessage("Vista riempie la capsula dopo Fine").that(contrast(bounds(View))).isGreaterThan(200)
     assertThat(composeRule.onAllNodes(hasTestTag(Done)).fetchSemanticsNodes()).isEmpty()
-    advance(80L)
-    for (millis in 304L..384L step Frame) {
+    for (millis in 176L..CloudHiddenMillis step Frame) {
       advance(Frame)
       assertWithMessage("nuvola sul bordo a $millis ms").that(contrast(cloud)).isIn(1..8)
       assertThat(bounds(First)).isEqualTo(cloud)
     }
-    advance(160L)
+    advance(CloudFullMillis - CloudHiddenMillis)
     assertThat(contrast(cloud)).isGreaterThan(220)
   }
 
@@ -428,16 +515,20 @@ class GalleryChromePlaneTest {
             LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             LocalDensity provides Density(LocalDensity.current.density, fontScale),
           ) {
-            GalleryChromeSwap(state = selecting.value, modifier = Modifier.align(Alignment.TopEnd), compact = { it }) { choosing ->
+            val widening = remember { GalleryChromeWidening() }
+            CompositionLocalProvider(LocalGalleryChromeWidening provides widening) {
+            // Contro il margine dello schermo, che scrivendo da destra e' il sinistro: qui l'allineamento e' ancora quello della pagina.
+            Row(Modifier.align(if (rtl) Alignment.TopStart else Alignment.TopEnd).testTag(Group).tracksWidening(widening).padding(horizontal = GalleryChromeDefaults.CapsulePadding)) {
+            // Il tasto dei recenti dentro la capsula: quando c'e', c'e' gia' visibile ([GalleryChromeCommands] lo fa arrivare).
+            if (detached.value) {
+              GalleryChromeSlot(visible = !selecting.value, arrives = true, waitForTurn = fromSelection) {
+                GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = {}, modifier = Modifier.testTag(Detached))
+              }
+            }
+            GalleryChromeSwap(state = selecting.value, compact = { it }) { choosing ->
               if (choosing) {
                 GalleryChromeTextButton(label = "Fine", onClick = {}, modifier = Modifier.testTag(Done))
               } else {
-                // Il tasto dei recenti dentro la capsula: quando c'e', c'e' gia' visibile ([GalleryChromeCommands] lo fa arrivare).
-                if (detached.value) {
-                  GalleryChromeSlot(visible = true, arrives = true) {
-                    GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Recenti", onClick = {}, modifier = Modifier.testTag(Detached))
-                  }
-                }
                 GalleryChromeSlot(visible = extra.value) {
                   GalleryChromeIconButton(icon = FluidIcons.Add, contentDescription = "Nuvola", onClick = {}, modifier = Modifier.testTag(First))
                 }
@@ -446,6 +537,8 @@ class GalleryChromePlaneTest {
                 }
                 GalleryChromeIconButton(icon = FluidIcons.Check, contentDescription = "Vista", onClick = {}, modifier = Modifier.testTag(View))
               }
+            }
+            }
             }
           }
         }
@@ -1501,5 +1594,13 @@ class GalleryChromePlaneTest {
     const val GlassThereMillis = 400L
     const val OldCommandsGoneMillis = 144L
     const val DoneThereMillis = 320L
+
+    /** Un'icona si vede dal 10% del suo contrasto, come nel verbale dei video. */
+    const val Visible = 26
+
+    /** Con tre icone il vetro copre la spunta a ~165 ms e la nuvola a ~310 (`GalleryChromeWideningTest`): fin qui la nuvola non si vede, e qui e' piena. */
+    const val CloudHiddenMillis = 304L
+    const val CloudFullMillis = 496L
+    val SelectShown = 176L..208L
   }
 }

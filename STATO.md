@@ -615,4 +615,9 @@
   Impronte: copione `d0e79066…`, runner `f0383a88…`, test `e51c7a85…`, durata `a506f5d4…`; 65 prove su 65 riferite dall'operatore. Soglia di
   calore dell'S25 38,0 °C con termico 0, fissata prima di qualunque dato e uguale per P e M (33,0 °C resta per il Tab S9). Una pausa per schermo
   spento fra i due blocchi esclude la coppia. Unica eccezione di rete: il controllo aggiornamenti che la debug fa all'avvio, sempre «Dopo».
+  Finestra video aperta alle 18:57 e chiusa alle 18:58:59 in pausa, **prima di installare**: nessun tocco, nessuna cattura, nessun dato.
+  Su Android 17 `dumpsys power` scrive lo stato dello schermo due volte e `dumpsys package` ripete «User 0:» sotto «Queries:».
+- **R8, approvato a tavolino il 19/12 dopo le 19:00, per il Galaxy S25:** è R7 con le sole due letture corrette. Criteri, gesti, soglie e decisioni
+  fissate restano quelli di R7. Impronte: copione `b41dd971…`, runner `5404647b…`, test `aa0b3d9b…`, durata `a506f5d4…`; 67 prove su 67 riferite
+  dall'operatore. I due filtri corretti provati anche sulla VM su 20 testi sintetici e tre versioni di awk: 60 esiti su 60 giusti.
   **Si aspettano i due VIA dell'engine.** Nessun dato ancora.

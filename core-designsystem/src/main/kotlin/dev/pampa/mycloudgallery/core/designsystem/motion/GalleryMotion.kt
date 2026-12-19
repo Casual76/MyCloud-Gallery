@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
@@ -32,7 +31,7 @@ import kotlinx.coroutines.launch
 /**
  * Le specifiche di movimento della galleria: tutte le curve vengono da [FluidMotion].
  *
- * Qui non c'e' una `tween` scritta a mano, tranne quelle dei tasti che arrivano col vetro della capsula ([chromeUncoveredSpec], [chromeHandOverSpec], [chromeClockSpec]; Wave B, R38, «il vetro ma soprattutto le funzioni»): tutto quello che *viaggia*
+ * Qui non c'e' una `tween` scritta a mano, tranne quelle dei tasti che arrivano col vetro della capsula ([chromeUncoveredSpec], [chromeHandOverSpec]; Wave B, R38, «il vetro ma soprattutto le funzioni»): tutto quello che *viaggia*
  * (la miniatura che diventa il viewer, il riflesso che percorre una barra, un gesto che torna a posto) e' una **molla fisica**
  * dell'engine, criticamente smorzata dove la cosa che si muove e' grande quanto una pagina, e parte e arriva ferma; restano a
  * durata solo le dissolvenze del chrome (l'opacita' non ha quantita' di moto da conservare) e il luccichio infinito, che e' un
@@ -139,7 +138,7 @@ object GalleryMotion {
   /**
    * L'arrivo di un tasto **solo** in una capsula che si allarga sul piano di vetro dell'engine: aspetta che il vetro abbia scoperto il suo posto. Le misure
    * scattano e il vetro le raggiunge dopo, e un'icona gia' piena li' si vedeva tagliata dal suo bordo (video del Tab S9, 17 e 18/12/2026). Per i recenti
-   * che tornano dopo «Fine» [delayMillis] e' il turno della capsula, fino a cinque icone. Una riga intera usa [chromeClockSpec].
+   * che tornano dopo «Fine» [delayMillis] e' il turno della capsula, fino a cinque icone. Una riga intera conta col vetro ([chromeUncoveredAlpha]).
    */
   fun <T> chromeUncoveredSpec(delayMillis: Int = ChromeUncoveredDelayMillis): FiniteAnimationSpec<T> =
     tween(ChromeUncoveredFadeMillis, delayMillis = delayMillis, easing = FluidMotion.EaseIn)
@@ -151,15 +150,12 @@ object GalleryMotion {
   fun <T> chromeHandOverSpec(): FiniteAnimationSpec<T> =
     tween(ChromeHandOverMillis, delayMillis = ChromeHandOverDelayMillis, easing = FluidMotion.EaseOut)
 
-  /** L'orologio di una capsula che si riapre, in millisecondi a velocita' normale: ogni tasto ci legge quando il vetro lo copre. */
-  fun chromeClockSpec(): FiniteAnimationSpec<Float> = tween(ChromeClockMillis, easing = LinearEasing)
-
-  /** L'opacita' di un tasto che il vetro ha coperto a [coveredMillis], quando [chromeClockSpec] segna [millis]. */
+  /** L'opacita' di un tasto che il vetro ha coperto a [coveredMillis], quando la riga e' entrata da [millis] (a velocita' normale). */
   fun chromeUncoveredAlpha(millis: Float, coveredMillis: Float): Float =
     FluidMotion.EaseOut.transform(((millis - coveredMillis) / ChromeUncoveredRiseMillis).coerceIn(0f, 1f))
 
   /** Il vetro ha coperto anche l'ultima icona, e lei ha finito di comparire. */
-  const val ChromeClockMillis = 640
+  const val ChromeClockMillis = 640f
 
   private const val ChromeUncoveredDelayMillis = 270
   private const val ChromeUncoveredFadeMillis = 110

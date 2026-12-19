@@ -461,8 +461,9 @@ la voce di debug "Prototipo grafico" non ci sono più. I badge di presenza della
   coperto il suo posto (con tre icone la spunta dopo ~150 ms, la nuvola dopo ~320). I tempi vengono dalla posizione (`GalleryChromeWidening`) e una prova li
   confronta col bordo vero dell'engine. I recenti dentro la capsula, l'ultimo posto a sinistra, aspettano i 400 ms del turno. Se si seleziona di
   nuovo prima che il vetro si apra, le icone ancora nascoste non si riaccendono. L'aggiunta di un singolo tasto, senza cambio di selezione,
-  conserva la dissolvenza fra 270 e 380 ms. Limite noto nel verso opposto: «Fine» entro circa 310 ms da «Seleziona» può riusare la
-  vecchia riga prima che il vetro si riapra. I tempi indicati sono a scala normale. Senza il
+  conserva la dissolvenza fra 270 e 380 ms. Ogni «Fine» ha il suo orologio, anche quando Compose riprende una riga che stava uscendo: conta i
+  fotogrammi come quello del vetro, con lo stesso tetto sui primi passi, così un buco di fotogrammi ferma tutti e due. Nei tocchi rapidi le icone
+  aspettano il vetro per eccesso: possono tardare, non vedersi tagliate. I tempi indicati sono a scala normale. Senza il
   piano (Android 12 e prima, vetro di prima, superfici piene, animazioni ridotte) il tasto torna in testa alla capsula, com'era.
   Anche in una finestra sotto i 480 dp col testo oltre 1,3x, o sotto i 411 dp con la capsula piena (un'attività in corso), resta nella
   capsula: staccato occupa 12 dp in più, e lì servono alla data. Il contenitore del piano è **largo sempre uguale e fermo contro il bordo destro**: l'engine muove i vetri nelle sue

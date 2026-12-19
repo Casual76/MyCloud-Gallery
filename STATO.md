@@ -651,8 +651,15 @@
     comincia dopo ~150 ms e la nuvola dopo ~320. «Fine» e i tre puntini si danno il cambio a 45 ms invece che a 90.
   - I tempi vengono dalla posizione dell'icona; `GalleryChromeWideningTest` li confronta col bordo vero dell'engine, fotogramma per fotogramma, da 2 a 5
     icone, col testo al 200%, da destra a sinistra e con le animazioni a 0,5× e 2×. La tabella si toglie quando l'engine darà il bordo (MG-31, MG-33).
-  - Chiusi anche due difetti vecchi: «Fine» subito dopo «Seleziona» non mostra più la nuvola sul bordo (era un P3), e scrivendo da destra a
-    sinistra i tasti della capsula non saltano dalla parte opposta (`AnimatedContent` ignora la direzione di scrittura).
+  - Chiuso anche un difetto vecchio: scrivendo da destra a sinistra i tasti della capsula non saltano dalla parte opposta (`AnimatedContent` ignora
+    la direzione di scrittura).
+  - Il primo riesame indipendente (`f7f68283d`) ha trovato un P2: con un buco di 60–90 ms subito dopo «Fine» le icone si vedevano tagliate, perché il
+    vetro perde quel tempo e il loro orologio no. Ora le icone contano i fotogrammi come l'engine, con lo stesso tetto sui primi passi, e ogni «Fine»
+    ha un orologio nuovo: chiusi anche i tagli coi tocchi rapidi («Seleziona» e «Fine» entro 0,1 s, «Fine»–«Seleziona»–«Fine» entro 1 s).
+  - `GalleryChromeWideningTest` legge ora anche l'opacità delle icone vere contro il bordo vero, coi buchi di 34, 60 e 90 ms e coi tocchi rapidi.
+  - **P3 noti, non corretti:** i recenti dentro la capsula (solo telefoni stretti) compaiono 80–160 ms dopo il vetro, come prima; se un'attività o la
+    nuvola finisce mentre la capsula si riapre, l'icona più a sinistra può tardare fino a 176 ms; dopo un «Seleziona» e «Fine» entro 0,1 s le icone
+    spariscono e tornano col vetro in circa 0,4 s. Nessuno dei tre taglia un'icona.
   - **Criteri dei prossimi video, fissati prima di registrarli** (icona visibile = 10% del contrasto finale, letture incerte di due fotogrammi):
     capsula del tutto vuota per non più di due fotogrammi di fila; spunta e nuvola mai prima che il vetro ne copra il posto e non oltre 100 ms dopo;
     nuvola mai tagliata; collo e stacco continui come oggi.

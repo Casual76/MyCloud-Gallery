@@ -87,8 +87,7 @@ class GalleryMotionSpringsTest {
   }
 
   /**
-   * Tre eccezioni, dichiarate, tutte dei tasti che arrivano col vetro della capsula: l'attesa del vetro, il passaggio fra «Fine» e i tre puntini e
-   * l'orologio della riapertura. L'engine ha una dissolvenza simile (`FluidMotion.shapeFirstFadeIn`) ma con l'attesa fissa a 90 ms e la sua durata:
+   * Due eccezioni, dichiarate, dei tasti che arrivano col vetro della capsula: l'attesa del vetro e il passaggio fra «Fine» e i tre puntini. L'engine ha una dissolvenza simile (`FluidMotion.shapeFirstFadeIn`) ma con l'attesa fissa a 90 ms e la sua durata:
    * quando dara' l'attesa regolabile e il bordo del vetro in viaggio (MG-31 e MG-33, R40) si tolgono.
    */
   @Test
@@ -102,7 +101,6 @@ class GalleryMotionSpringsTest {
     assertThat(tweens).containsExactly(
       "tween(ChromeUncoveredFadeMillis, delayMillis = delayMillis, easing = FluidMotion.EaseIn)",
       "tween(ChromeHandOverMillis, delayMillis = ChromeHandOverDelayMillis, easing = FluidMotion.EaseOut)",
-      "tween(ChromeClockMillis, easing = LinearEasing)",
     )
     assertThat(Regex("""\binfiniteRepeatable\s*\(""").containsMatchIn(code)).isFalse()
   }

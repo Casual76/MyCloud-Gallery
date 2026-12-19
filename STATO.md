@@ -690,7 +690,8 @@
   - Il primo riesame ha trovato cinque P1 (fra cui: misura presa dallo schermo della trasmissione, zero fotogrammi scritti come giro perfetto, tocco su un'altra app
     con lo schermo diviso); il secondo nessun P1 e due P2 (fermo a torto già alla prima guardia, un solo dito lento che buttava tutto il blocco). Tutti corretti.
   - 73 prove sulle letture e 232 sui gesti, con un Android finto e il registro completo di comandi, strisciate e pause; 108 errori introdotti apposta, 108 presi.
-  - APK di 20.883 byte, `0f8d1d96…`, stessa impronta a ogni costruzione, firma di debug come P e M. Si usa solo dopo l'approvazione dell'engine.
+  - APK di 20.883 byte, `0f8d1d96…`, stessa impronta a ogni costruzione, firma di debug come P e M. **Non si installa e non si lancia, nemmeno `prova`,
+    senza il sì esplicito di Alessio**, perché tocca lo schermo fuori dal canale di T3: glielo chiede l'engine, che guarda lo strumento solo se i video passano.
 - **Prossimo confronto di fluidità, solo se i video passano:** P resta `33a1c7e6c`, M è `9ac8cc18d`, con i criteri del 17/12 e la finestra di 2–5 s. Prima `prova` (nessun
   tocco), poi la taratura, da cui si fissa il minimo di fotogrammi uguale per tutti i blocchi, poi M1 P1 P2 M2 M3 P3. I numeri non si confrontano con quelli del
   17–18/12, presi con un altro modo di fare le strisciate.

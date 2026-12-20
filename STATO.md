@@ -696,6 +696,12 @@
 - **Prossimo confronto di fluidità, solo se i video passano:** P resta `33a1c7e6c`, M è `9ac8cc18d`, con i criteri del 17/12 e la finestra di 2–5 s. Prima `prova` (nessun
   tocco), poi la taratura, da cui si fissa il minimo di fotogrammi uguale per tutti i blocchi, poi M1 P1 P2 M2 M3 P3. I numeri non si confrontano con quelli del
   17–18/12, presi con un altro modo di fare le strisciate.
+- **R11, 20/12, 11:47–11:54: esito INCOMPLETO.** Registrato il video chiaro (due uscite), non lo scuro. Il runner si è fermato da solo dopo il primo video: su Windows
+  `adb shell` chiude le righe con `\r\n` e il controllo del file di servizio rifiutava l'impronta per il `\r` in coda. Difetto del kit, non dell'app. Tablet ripristinato;
+  il file di servizio rimasto lo gestisce l'engine. I risultati del chiaro si scrivono qui dopo i due pareri separati sui fotogrammi.
+- **R12, regole fissate il 20/12 prima di registrare:** R11 con una sola riga cambiata nel runner (`\r\n` → `\n` nelle uscite di testo di ADB) e le prove rifatte con una shell che
+  risponde come quella vera. Si rifanno **tutti e due** i video: contano le quattro uscite di R12, con gli stessi criteri. Il chiaro di R11 resta nel rapporto comunque vada, ma non
+  compensa un «mancato» di R12. Un taglio visibile nei fotogrammi di R11 riporta la correzione in lavorazione senza registrare R12. Non si mettono insieme uscite di giri diversi.
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

@@ -725,6 +725,9 @@
     L'engine ha poi letto col codice corretto tutte le forme vere del tablet: nessun'altra da cambiare. APK nuovo `56a20df1…`, 20.883 byte, uguale in due costruzioni.
   - **Copione riscritto, ancora senza dati:** due finestre separate (cancello, poi i sei blocchi), `install -r` prima di ogni blocco, istantanee solo con agent-device e zero
     server di trasmissione, PC libero di lavorare, nessun gesto da `adb` se cade il cavo. Approvato dall'engine, che chiede ad Alessio «Non disturbare» per il cancello.
+  - **Cancello del 20/12, 14:40–14:42: fermo prima di `prova`, nessun dato.** M risultava `run-from-apk` e il copione chiede `verify`: errore del copione, che il 17 e il 18/12 otteneva
+    `verify` con `cmd package compile`. Tablet ripristinato, strumento mai lanciato. [Correzione](docs/bench/copione-confronto-r13-correzione.md), d'accordo con l'engine: niente comando, lo
+    stato `run-from-apk` dev'essere uguale in tutti i blocchi, letto prima e dopo; un solo cancello nuovo. Servono kit nuovi e un via nuovo.
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

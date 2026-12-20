@@ -730,6 +730,10 @@
     stato `run-from-apk` dev'essere uguale in tutti i blocchi, letto prima e dopo; un solo cancello nuovo. Servono kit nuovi e un via nuovo.
   - **[Seconda correzione](docs/bench/copione-confronto-r13-correzione-2.md), ancora senza dati,** dalla tabella che confronta ogni valore preteso con una lettura vera: taratura da 120
     fotogrammi invece di 200 (una serie vera di M ne aveva 199), prova di `install -r` e di P in coda al cancello, fino a 90 minuti per i sei blocchi se Alessio dice di sì.
+  - **Cancello nuovo, 20/12, 15:57–16:02: PASSATO**, `minimo` 140 ([verbale](docs/bench/r13-cancello-2026-12-20.md)). Dice solo che lo strumento funziona sul tablet vero. Mancano i sei
+    blocchi: via a parte dell'engine, dopo le 17:00 o un altro giorno.
+- **Difetto trovato durante il cancello, da correggere sul ramo R39:** chiuso l'avviso «Nuova versione», la Libreria tiene circa 340 px vuoti in fondo fino al riavvio
+  (`MainScaffold.kt`, `onSizeChanged` sul modificatore di un `AnimatedVisibility`, che a uscita finita non c'è più e non dice mai zero).
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

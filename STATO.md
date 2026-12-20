@@ -710,6 +710,10 @@
   compensa un «mancato» di R12. Un taglio visibile nei fotogrammi di R11 riporta la correzione in lavorazione senza registrare R12. Non si mettono insieme uscite di giri diversi.
   Precisazione scritta dopo aver visto R11 e prima di registrare R12: anche sotto il 10% un pezzo mancante conta, se uno dei due lo vede nel fotogramma com'è; se si vede solo col
   contrasto aumentato si scrive nel rapporto e non boccia.
+  - **Kit approvato il 20/12**, codice `ENGINE-2012-R12-VIDEO`, 35 minuti: copione `3ae24763…`, runner `d9fa6bc4…`, prove `21fd84b6…`; analisi, durata, `M.json` e APK identici a R11.
+    63 prove su 63 riferite dall'operatore, con comandi e uscite riletti qui; il runner di R11 fallisce la prova nuova con l'errore del mattino. Parte solo col via scritto dell'engine.
+  - Regola per l'operatore: 10 s di attesa fra la fine di ogni video e il controllo del file di servizio. La cancellazione di quel file dal runner non è mai girata intera sul
+    tablet: se un controllo non torna si ferma, e l'esito resta INCOMPLETO.
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

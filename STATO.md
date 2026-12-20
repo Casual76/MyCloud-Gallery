@@ -732,6 +732,9 @@
     fotogrammi invece di 200 (una serie vera di M ne aveva 199), prova di `install -r` e di P in coda al cancello, fino a 90 minuti per i sei blocchi se Alessio dice di sì.
   - **Cancello nuovo, 20/12, 15:57–16:02: PASSATO**, `minimo` 140 ([verbale](docs/bench/r13-cancello-2026-12-20.md)). Dice solo che lo strumento funziona sul tablet vero. Mancano i sei
     blocchi: via a parte dell'engine, dopo le 17:00 o un altro giorno.
+  - **Sei blocchi, 20/12, 17:10–17:45: M migliore di P con le regole fissate, −14,49 punti, tre coppie concordi** ([rapporto](docs/bench/misure-tab-s9-2026-12-20-r13.md)). M resta la forma
+    della Libreria. **Non dimostra che scorra più liscia:** i fotogrammi in ritardo sono alla pari (circa 115 contro 117 in andata, 112 contro 108 al rientro). M ne disegna di più, almeno in
+    parte perché il tasto si stacca a griglia ferma, dentro i 3 s di coda contati. Portarla su altre schermate lo decide Alessio.
 - **Difetto trovato durante il cancello, da correggere sul ramo R39:** chiuso l'avviso «Nuova versione», la Libreria tiene circa 340 px vuoti in fondo fino al riavvio
   (`MainScaffold.kt`, `onSizeChanged` sul modificatore di un `AnimatedVisibility`, che a uscita finita non c'è più e non dice mai zero).
 

@@ -728,6 +728,8 @@
   - **Cancello del 20/12, 14:40–14:42: fermo prima di `prova`, nessun dato.** M risultava `run-from-apk` e il copione chiede `verify`: errore del copione, che il 17 e il 18/12 otteneva
     `verify` con `cmd package compile`. Tablet ripristinato, strumento mai lanciato. [Correzione](docs/bench/copione-confronto-r13-correzione.md), d'accordo con l'engine: niente comando, lo
     stato `run-from-apk` dev'essere uguale in tutti i blocchi, letto prima e dopo; un solo cancello nuovo. Servono kit nuovi e un via nuovo.
+  - **[Seconda correzione](docs/bench/copione-confronto-r13-correzione-2.md), ancora senza dati,** dalla tabella che confronta ogni valore preteso con una lettura vera: taratura da 120
+    fotogrammi invece di 200 (una serie vera di M ne aveva 199), prova di `install -r` e di P in coda al cancello, fino a 90 minuti per i sei blocchi se Alessio dice di sì.
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

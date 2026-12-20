@@ -698,10 +698,18 @@
   17–18/12, presi con un altro modo di fare le strisciate.
 - **R11, 20/12, 11:47–11:54: esito INCOMPLETO.** Registrato il video chiaro (due uscite), non lo scuro. Il runner si è fermato da solo dopo il primo video: su Windows
   `adb shell` chiude le righe con `\r\n` e il controllo del file di servizio rifiutava l'impronta per il `\r` in coda. Difetto del kit, non dell'app. Tablet ripristinato;
-  il file di servizio rimasto lo gestisce l'engine. I risultati del chiaro si scrivono qui dopo i due pareri separati sui fotogrammi.
+  il file di servizio rimasto l'ha tolto l'engine, con una copia sul PC.
+  - **Chiaro, due uscite: tutti i criteri rispettati, nessun «al limite».** Da quando «Fine» comincia a svanire: «⋯» a 8–9 ms (`r10b` 83), spunta a 142 (375–383), nuvola a
+    308–309 (375–383), tasto staccato a 758–767 (uguale). Capsula mai vuota; spunta 33–42 ms e nuvola 34–50 ms dopo il vetro; nuvola larga 50 px e mai a meno di 13 px dal
+    bordo; un solo stacco, al massimo 22 righe perse. Fuori dai criteri: per 1–2 fotogrammi «Fine» che svanisce e «⋯» sono sovrapposti.
+  - **Sei fotogrammi a occhio, pareri separati di operatore ed engine:** nel fotogramma com'è nessuno dei due vede un taglio. Col contrasto aumentato l'engine vede mancare il
+    lobo sinistro in tre (contrasto 0,9–1,1%), l'operatore ha un dubbio solo su uno. È la traccia all'1% che le icone tengono apposta per TalkBack prima che arrivi il vetro
+    (`PresentAlpha`, `GalleryChromeWidening.kt`): molto sotto il 10% che definisce un'icona visibile, quindi **non conta come taglio**.
 - **R12, regole fissate il 20/12 prima di registrare:** R11 con una sola riga cambiata nel runner (`\r\n` → `\n` nelle uscite di testo di ADB) e le prove rifatte con una shell che
   risponde come quella vera. Si rifanno **tutti e due** i video: contano le quattro uscite di R12, con gli stessi criteri. Il chiaro di R11 resta nel rapporto comunque vada, ma non
   compensa un «mancato» di R12. Un taglio visibile nei fotogrammi di R11 riporta la correzione in lavorazione senza registrare R12. Non si mettono insieme uscite di giri diversi.
+  Precisazione scritta dopo aver visto R11 e prima di registrare R12: anche sotto il 10% un pezzo mancante conta, se uno dei due lo vede nel fotogramma com'è; se si vede solo col
+  contrasto aumentato si scrive nel rapporto e non boccia.
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

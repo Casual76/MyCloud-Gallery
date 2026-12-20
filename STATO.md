@@ -714,6 +714,12 @@
     63 prove su 63 riferite dall'operatore, con comandi e uscite riletti qui; il runner di R11 fallisce la prova nuova con l'errore del mattino. Parte solo col via scritto dell'engine.
   - Regola per l'operatore: 10 s di attesa fra la fine di ogni video e il controllo del file di servizio. La cancellazione di quel file dal runner non è mai girata intera sul
     tablet: se un controllo non torna si ferma, e l'esito resta INCOMPLETO.
+- **R12, 20/12, 13:25–13:35: M `9ac8cc18d` PASSA** ([verbale](docs/bench/misure-tab-s9-2026-12-20.md)). Quattro uscite su quattro con tutti i criteri rispettati, nessuno «al
+  limite»; runner mai fermato, tablet ripristinato. Tredici fotogrammi guardati da operatore ed engine senza conoscersi il parere: nel fotogramma com'è nessun pezzo mancante.
+  Dopo «Fine», i tre puntini arrivano in 9–17 ms (prima 83–100), la spunta in 134–150 e la nuvola in 300–316 (prima 375–400).
+- **R13, confronto di fluidità P/M, preparato il 20/12 prima dei dati** ([copione](docs/bench/copione-confronto-r13.md)): un cancello di circa 15 minuti con la sola M (`prova`, poi taratura), da
+  cui il minimo di fotogrammi esce con una formula fissa, poi M1 P1 · P2 M2 · M3 P3 con 90 s di riposo prima di ogni blocco. L'esito lo calcola `tools/bench/gesti/confronto.py`, che ritrova
+  gli esiti già pubblicati del 17/12 (M peggiore, +5,59) e del 18/12 (non misurabile). Manca: l'engine legge tutto lo strumento, l'operatore prepara il kit, poi il via.
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

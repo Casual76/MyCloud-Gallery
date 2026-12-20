@@ -16,10 +16,10 @@ cambia più niente: se serve cambiare, si ferma tutto e si riscrive.
 |---|---:|---|
 | P, `mg-P-33a1c7e6c.apk` | 342269718 | `aee5b7bacb120ea5ba7cd9375b41da11a2014f51bcc2d4d0bdc077a16bc314ee` |
 | M, `mg-M-9ac8cc18d.apk` | 364150605 | `c23c51dbdde5549e6dc15afcd3dcd286ba4b549f7519976f8f0d9634eb559af5` |
-| Strumento, `gesti.apk` | da scrivere | da scrivere dopo la ricostruzione |
+| Strumento, `gesti.apk` (sorgenti al commit `a3daa0624`) | 20883 | `56a20df19e3f672382e8a1910675436504a376f7feaf6fa12b0259f5583b884c` |
 
 Lo strumento `0f8d1d96…` (commit `e472549f8`) **non si usa**: si fermerebbe alla prima guardia, perché in `dumpsys input` Samsung aggiunge tre campi che non
-conosceva. Quello corretto si costruisce quando l'engine ha letto le altre forme vere del tablet.
+conosceva. Ha lo stesso numero di byte di quello nuovo: si distinguono solo dall'impronta.
 
 Tutti con il certificato di debug `f95bf6c3858e4730f4fe9d46a0958a4c3083d568ab67bc5c649d5336277ed1fe`. Le M di prima hanno lo stesso numero di byte: si riconoscono solo
 dall'impronta, quindi **l'impronta dell'APK si controlla sul PC prima di ogni installazione**.

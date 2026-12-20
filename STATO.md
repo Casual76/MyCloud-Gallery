@@ -722,9 +722,9 @@
   gli esiti già pubblicati del 17/12 (M peggiore, +5,59) e del 18/12 (non misurabile).
   - **L'engine ha letto tutto lo strumento (20/12): disegno sì, APK `0f8d1d96…` no.** Sul Tab S9 si sarebbe fermato alla prima guardia: in `dumpsys input` Samsung aggiunge
     `samsungFlags`, `pTouchableRegion` e `1HXY`. Corretto con le righe vere fra le prove (81 + 232, la prima rossa sul codice di prima); `pTouchableRegion` passa solo vuota.
-    L'APK nuovo si costruisce quando l'engine ha letto le altre forme vere del tablet.
+    L'engine ha poi letto col codice corretto tutte le forme vere del tablet: nessun'altra da cambiare. APK nuovo `56a20df1…`, 20.883 byte, uguale in due costruzioni.
   - **Copione riscritto, ancora senza dati:** due finestre separate (cancello, poi i sei blocchi), `install -r` prima di ogni blocco, istantanee solo con agent-device e zero
-    server di trasmissione, PC libero di lavorare, nessun gesto da `adb` se cade il cavo. «Non disturbare» lo chiede l'engine ad Alessio.
+    server di trasmissione, PC libero di lavorare, nessun gesto da `adb` se cade il cavo. Approvato dall'engine, che chiede ad Alessio «Non disturbare» per il cancello.
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

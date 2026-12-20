@@ -62,6 +62,15 @@ public final class ProvaLetture {
       finestra("b5 NavigationBar0", "NOT_FOCUSABLE | SLIPPERY", "[0,2500][1600,2560]", "[0,2500][700,2560]|[900,2500][1600,2560]"),
   };
 
+  /** Righe vere di `dumpsys input` del Galaxy Tab S9 (Android 17, 20/12/2026), coi nomi e gli indirizzi tolti: Samsung aggiunge tre campi. */
+  private static final String TAB_SPIA = "name=x1 X, id=35, displayId=0, inputConfig=NOT_FOCUSABLE | TRUSTED_OVERLAY | SPY | DO_NOT_PILFER, samsungFlags=0x0, alpha=1, frame=[0,0][0,0], "
+      + "globalScale=1, applicationInfo.token=<null>, touchableRegion=[-16000,-25600][16000,25600], pTouchableRegion=<empty>, 1HXY=[0, 0, 0], ownerPid=3330, ownerUid=1000, "
+      + "dispatchingTimeout=10000ms, token=0x1, touchOcclusionMode=BLOCK_UNTRUSTED";
+  private static final String TAB_INVISIBILE = "name=x2 X, id=147650, displayId=0, inputConfig=NO_INPUT_CHANNEL | NOT_VISIBLE, samsungFlags=0x0, alpha=1, frame=[0,0][153,153], "
+      + "globalScale=1, applicationInfo.token=<null>, touchableRegion=<empty>, pTouchableRegion=<empty>, 1HXY=[0, -nan, -3.03826e-07], ownerPid=4439, ownerUid=1000";
+  private static final String TAB_APP = "name=" + DEBUG + ", id=189936, displayId=0, inputConfig=DUPLICATE_TOUCH_TO_WALLPAPER, samsungFlags=0x0, alpha=1, frame=[0,0][1600,2560], "
+      + "globalScale=1, applicationInfo.token=0x1, touchableRegion=[0,0][1600,2560], pTouchableRegion=<empty>, 1HXY=[0, 0, 0], ownerPid=4807, ownerUid=10234";
+
   private static boolean comincia(String atteso, String trovato) {
     return trovato != null && trovato.startsWith(atteso);
   }
@@ -148,6 +157,21 @@ public final class ProvaLetture {
     vero("due elenchi", perche(testa + fuoco(DEBUG), input(app) + input(app)) != null);
     vero("il nome dell'altra app non esce", !perche(testa + fuoco(DEBUG), input(finestra("d7 segreta.app/.X", "0x0", TUTTO, TUTTO), app)).contains("segreta")
         && !perche(testa + fuoco("d7 segreta.app/.X"), input(app)).contains("segreta"));
+
+    // Le righe vere del Tab S9: con i campi di Samsung la debug passa, e tutto cio' che doveva fermare ferma ancora.
+    vero("Tab S9, debug davanti", perche(testa + fuoco(DEBUG), input(TAB_SPIA, TAB_INVISIBILE, TAB_APP)) == null);
+    vero("Tab S9, altra app", comincia(altra, perche(testa + fuoco(DEBUG), input(TAB_SPIA, TAB_APP.replace(DEBUG, VERA), TAB_APP))));
+    vero("Tab S9, finestra sul centro", comincia(altra, perche(testa + fuoco(DEBUG),
+        input(TAB_APP.replace(DEBUG, "x3 X").replace("touchableRegion=" + TUTTO, "touchableRegion=[600,1100][900,1400]"), TAB_APP))));
+    vero("Tab S9, debug non a schermo intero", comincia(stretta, perche(testa + fuoco(DEBUG), input(TAB_SPIA, TAB_APP.replace("frame=" + TUTTO, "frame=[0,0][1600,2000]")))));
+    vero("Tab S9, riga saltata", comincia("finestra 0 non riconosciuta", perche(testa + fuoco(DEBUG), input(TAB_SPIA, TAB_APP).replace("      0: name", "      1: name"))));
+    // Che cosa faccia una seconda zona piena non lo sappiamo: ci si ferma, e il fermo la dice.
+    String seconda = perche(testa + fuoco(DEBUG), input(TAB_APP.replace("pTouchableRegion=<empty>", "pTouchableRegion=[0,0][10,20]|[30,40][50,60]")));
+    vero("Tab S9, seconda zona piena: " + seconda, seconda.equals("finestra 0 non riconosciuta (0, inputConfig=DUPLICATE_TOUCH_TO_WALLPAPER, samsungFlags=0x0, alpha=1, frame="
+        + TUTTO + ", touchableRegion=" + TUTTO + ", pTouchableRegion=[0,0][10,20]|[30,40][50,60])"));
+    vero("Tab S9, campi in un altro punto", comincia("finestra 0 non riconosciuta", perche(testa + fuoco(DEBUG),
+        input(TAB_APP.replace(", samsungFlags=0x0", "").replace("frame=", "samsungFlags=0x0, frame=")))));
+    vero("Tab S9, campo sconosciuto dopo la zona", comincia("finestra 0 non riconosciuta", perche(testa + fuoco(DEBUG), input(TAB_APP.replace(", 1HXY", ", nuovo=1, 1HXY")))));
 
     // I numeri.
     String buona = Letture.riga("M1", "nascita", 3, 2340, 4, 512, GFX, 1_200_000, 1_100_000, 257, 0, VM, VM.replace("1000", "1180").replace("2000", "2190"));

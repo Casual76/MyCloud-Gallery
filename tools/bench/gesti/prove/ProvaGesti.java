@@ -98,7 +98,8 @@ public final class ProvaGesti {
     }
 
     private String finestra(String nome, String zona) {
-      return nome + ", id=4, displayId=0, inputConfig=0x0, alpha=1, frame=[0,0][1600,2560], globalScale=1, touchableRegion=" + zona + ", ownerPid=1, x\n        transform (ROT_0)\n";
+      return nome + ", id=4, displayId=0, inputConfig=0x0, samsungFlags=0x0, alpha=1, frame=[0,0][1600,2560], globalScale=1, touchableRegion=" + zona
+          + ", pTouchableRegion=<empty>, 1HXY=[0, 0, 0], ownerPid=1, x\n        transform (ROT_0)\n";
     }
 
     /** Nome corto per il registro e testo. Solo i comandi esatti: per un altro pacchetto, o un comando in piu', si ferma. */

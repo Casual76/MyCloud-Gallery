@@ -1,10 +1,12 @@
 # R13 · Confronto di fluidità P/M sulla Libreria, coi gesti fatti dal tablet
 
-**Scritto il 20/12/2026, prima di qualunque dato.** Dopo il via dell'engine qui non cambia più niente: se serve cambiare, si ferma tutto e si riscrive.
+**Scritto il 20/12/2026, prima di qualunque dato; seconda stesura dopo le obiezioni dell'engine, ancora senza dati.** Dopo il via dell'engine qui non
+cambia più niente: se serve cambiare, si ferma tutto e si riscrive.
 
 - **Domanda:** il tasto che si stacca dalla capsula (M) costa fluidità rispetto al tasto che si apre dentro la capsula (P)?
 - **Dove:** Galaxy Tab S9 in verticale, solo `dev.pampa.mycloudgallery.debug`, utente 0, dati sintetici. MyCloud vero non si tocca.
-- **Non parte senza:** impronte approvate da MyCloud Gallery e via scritto dell'engine, codice `ENGINE-2012-R13-CONFRONTO`.
+- **Due finestre separate, ognuna col suo via scritto dell'engine:** prima il cancello (`ENGINE-2012-R13-CANCELLO`, circa 15 minuti), poi i sei blocchi
+  (`ENGINE-2012-R13-CONFRONTO`), solo se il cancello passa. In mezzo il tablet torna libero. Niente parte senza le impronte approvate da MyCloud Gallery.
 - **Sì di Alessio allo strumento dei gesti (20/12):** vale perché i video di M sono passati, dopo che l'engine ha letto tutto, solo sulla Gallery di prova,
   con lo strumento disinstallato alla fine.
 
@@ -14,7 +16,10 @@
 |---|---:|---|
 | P, `mg-P-33a1c7e6c.apk` | 342269718 | `aee5b7bacb120ea5ba7cd9375b41da11a2014f51bcc2d4d0bdc077a16bc314ee` |
 | M, `mg-M-9ac8cc18d.apk` | 364150605 | `c23c51dbdde5549e6dc15afcd3dcd286ba4b549f7519976f8f0d9634eb559af5` |
-| Strumento, `gesti.apk` (sorgenti al commit `e472549f8`) | 20883 | `0f8d1d9630e103a20246dc546991c61018656e83080f257ac94fc1d1087ab7c4` |
+| Strumento, `gesti.apk` | da scrivere | da scrivere dopo la ricostruzione |
+
+Lo strumento `0f8d1d96…` (commit `e472549f8`) **non si usa**: si fermerebbe alla prima guardia, perché in `dumpsys input` Samsung aggiunge tre campi che non
+conosceva. Quello corretto si costruisce quando l'engine ha letto le altre forme vere del tablet.
 
 Tutti con il certificato di debug `f95bf6c3858e4730f4fe9d46a0958a4c3083d568ab67bc5c649d5336277ed1fe`. Le M di prima hanno lo stesso numero di byte: si riconoscono solo
 dall'impronta, quindi **l'impronta dell'APK si controlla sul PC prima di ogni installazione**.
@@ -23,12 +28,17 @@ L'esito lo calcola `tools/bench/gesti/confronto.py`, con le regole del punto 5. 
 
 ## 2. Prima di cominciare
 
-1. PC fermo: nessuna compilazione, carico sotto il 20% per 60 s.
-2. Tablet libero, nessuno lo usa fino alla fine. Batteria sopra il 30%, stato termico 0.
-3. Si leggono e si salvano `settings get system accelerometer_rotation` e `user_rotation`.
-4. Guardie, memoria, server e stato iniziale come in R12.
+Vale per tutte e due le finestre.
 
-## 3. Il cancello: solo M, circa 15 minuti
+1. **Il PC può lavorare.** I gesti nascono sul tablet, i tempi e i fotogrammi li conta il tablet, e un gesto in ritardo di oltre 50 ms si scarta da solo: dal PC
+   passa solo testo. Nessuno però usa `adb` verso questo tablet o riavvia il server `adb` fino alla fine.
+2. Tablet libero, nessuno lo usa fino alla fine. Batteria sopra il 30%, stato termico 0.
+3. «Non disturbare» acceso per tutta la durata. Il sì dato per R12 non vale qui: lo chiede l'engine ad Alessio.
+4. Si leggono e si salvano `settings get system accelerometer_rotation` e `user_rotation`, e da `dumpsys input` le righe sui tocchi in corso dello schermo 0.
+5. Guardie, memoria e stato iniziale come in R12.
+6. **Istantanee solo col comando `screenshot` di agent-device.** `device_screenshot` accende una trasmissione che poi codifica lo schermo durante i blocchi.
+
+## 3. Prima finestra, il cancello: solo M, circa 15 minuti
 
 1. Si installa M. Permessi negati, Libreria sintetica da 100.000 elementi, Giorni, Tutto, Quadrata, come nei confronti del 17 e del 18/12.
 2. Si installa lo strumento (`adb install --user 0 gesti.apk`).
@@ -49,20 +59,30 @@ L'esito lo calcola `tools/bench/gesti/confronto.py`, con le regole del punto 5. 
 
    Passa solo se finisce con `FINITO` e, in **tutte e due** le righe `TARATURA`: `durata_ms` fra 2000 e 5000, `ritardo_evento_max_ms` fino a 50, `fotogrammi` almeno
    200. Poi un'istantanea: davanti c'è ancora la Libreria.
-5. **`minimo`** si calcola così, senza scegliere: il più piccolo dei due `fotogrammi`, diviso 2, arrotondato per difetto alla decina. Vale per tutti e sei i blocchi.
+5. **`minimo`** si calcola così, senza scegliere: il più piccolo dei due `fotogrammi`, diviso 2, arrotondato per difetto alla decina. Vale per tutti e sei i blocchi,
+   anche se si fanno un altro giorno.
+6. Ripristino (punto 6) e rapporto, comunque sia andata.
 
-Se il cancello non passa: ripristino, rapporto, nessun secondo tentativo. Il tablet torna libero prima.
+Se il cancello non passa non c'è un secondo tentativo, e la seconda finestra non si apre.
 
-## 4. I sei blocchi
+## 4. Seconda finestra, i sei blocchi
 
-Ordine fisso: **M1 P1 · P2 M2 · M3 P3.** Fra due blocchi con la stessa build non si reinstalla.
+**Preparazione.** Si installano M e lo strumento e si mette la Libreria nello stato del punto 3.1. Questa installazione non conta per nessun blocco. Poi una `prova`, che
+deve finire con `FINITO`. La taratura non si rifà.
 
-Per ogni blocco:
+Ordine fisso: **M1 P1 · P2 M2 · M3 P3.** Per ogni blocco:
 
-1. Si installa la build giusta, nello stesso modo per tutti e sei, con lo stato della Libreria del punto 3.1. Si rileggono dimensione installata e compilazione
-   (`verify`, uguale in tutti).
-2. App aperta sulla Libreria, poi **90 s di riposo** senza letture: il 18/12 due coppie su tre sono saltate per la memoria.
-3. Istantanea: davanti c'è la Libreria. Memoria disponibile almeno 1 GiB, termico 0.
+1. **Si reinstalla la build, prima di tutti e sei i blocchi**, M1 compreso e anche se è la stessa di prima, sempre con lo stesso comando:
+
+   ```bash
+   adb -s R52X50DKRBW install -r --user 0 <apk della build>
+   ```
+
+   `-r` tiene dati, permessi e Libreria, e dà a ogni blocco un APK appena scritto: così nessuno dei sei parte a caldo. Mai disinstallare fra un blocco e l'altro. Si
+   rileggono dimensione installata e compilazione (`verify`, uguale in tutti).
+2. App aperta sulla Libreria, stato del punto 3.1, poi **90 s di riposo** senza letture: il 18/12 due coppie su tre sono saltate per la memoria.
+3. Istantanea: davanti c'è la Libreria. Memoria disponibile almeno 1 GiB, termico 0, **zero server di trasmissione sul tablet** (`scrcpy`). Se ce n'è uno aperto da noi
+   si ferma e si ricomincia dal punto 2; se è di altri non si tocca e si chiude la finestra.
 4. Il blocco, senza leggere altro dal tablet finché non finisce:
 
    ```bash
@@ -76,8 +96,9 @@ numeri; l'uscita fermata si tiene come `<nome>-nullo.txt`. Al secondo, si chiude
 
 **Si ferma tutto subito** con: notifica, chiamata o un'altra app davanti; batteria al 20%; termico diverso da 0 due volte di fila; tempo finito.
 
-**Se cadono cavo o `adb` durante un blocco**, il dito può restare giù per il sistema. Prima di ogni altra cosa, una volta: `adb shell input motionevent CANCEL 720 1280`. È un
-gesto mandato da `adb`, fuori dallo strumento: **serve il sì dell'engine su questo punto**. Senza, si ripristina e basta.
+**Se cadono cavo o `adb` durante un blocco**, il dito può restare giù per il sistema. Nessun gesto da `adb`: è fuori dal sì di Alessio. Si disinstallano strumento e
+debug (tolta la finestra, sotto quel dito non c'è più niente) e si rileggono in `dumpsys input` le righe salvate al punto 2.4. Se resta un tocco si scrive
+all'engine e non si fa altro.
 
 ## 5. Le regole dell'esito
 

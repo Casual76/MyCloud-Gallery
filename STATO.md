@@ -719,7 +719,12 @@
   Dopo «Fine», i tre puntini arrivano in 9–17 ms (prima 83–100), la spunta in 134–150 e la nuvola in 300–316 (prima 375–400).
 - **R13, confronto di fluidità P/M, preparato il 20/12 prima dei dati** ([copione](docs/bench/copione-confronto-r13.md)): un cancello di circa 15 minuti con la sola M (`prova`, poi taratura), da
   cui il minimo di fotogrammi esce con una formula fissa, poi M1 P1 · P2 M2 · M3 P3 con 90 s di riposo prima di ogni blocco. L'esito lo calcola `tools/bench/gesti/confronto.py`, che ritrova
-  gli esiti già pubblicati del 17/12 (M peggiore, +5,59) e del 18/12 (non misurabile). Manca: l'engine legge tutto lo strumento, l'operatore prepara il kit, poi il via.
+  gli esiti già pubblicati del 17/12 (M peggiore, +5,59) e del 18/12 (non misurabile).
+  - **L'engine ha letto tutto lo strumento (20/12): disegno sì, APK `0f8d1d96…` no.** Sul Tab S9 si sarebbe fermato alla prima guardia: in `dumpsys input` Samsung aggiunge
+    `samsungFlags`, `pTouchableRegion` e `1HXY`. Corretto con le righe vere fra le prove (81 + 232, la prima rossa sul codice di prima); `pTouchableRegion` passa solo vuota.
+    L'APK nuovo si costruisce quando l'engine ha letto le altre forme vere del tablet.
+  - **Copione riscritto, ancora senza dati:** due finestre separate (cancello, poi i sei blocchi), `install -r` prima di ogni blocco, istantanee solo con agent-device e zero
+    server di trasmissione, PC libero di lavorare, nessun gesto da `adb` se cade il cavo. «Non disturbare» lo chiede l'engine ad Alessio.
 
 ### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
 

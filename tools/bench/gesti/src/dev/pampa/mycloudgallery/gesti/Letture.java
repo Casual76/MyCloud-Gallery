@@ -100,12 +100,16 @@ final class Letture {
     return null;
   }
 
-  /** Una voce dell'elenco di `dumpsys input`, nella forma di Android 16 (`libs/gui/WindowInfo.cpp`). */
+  /**
+   * Una voce dell'elenco di `dumpsys input`, nella forma di Android 16 (`libs/gui/WindowInfo.cpp`), coi tre campi che Samsung aggiunge sul Tab S9.
+   * `pTouchableRegion` passa solo vuota: che cosa faccia quando e' piena non lo sappiamo.
+   */
   private static final class Finestra {
-    private static final Pattern FORMA = Pattern.compile("(?s)'?(.*?)'?, id=-?\\d+, displayId=0, inputConfig=([A-Za-z_0-9| ]+), alpha=[^,]*, "
-        + "frame=(\\[-?\\d+,-?\\d+\\]\\[-?\\d+,-?\\d+\\]), .*?touchableRegion=(<empty>|[\\[\\]0-9,|-]+), ownerPid=.*");
+    private static final Pattern FORMA = Pattern.compile("(?s)'?(.*?)'?, id=-?\\d+, displayId=0, inputConfig=([A-Za-z_0-9| ]+)(?:, samsungFlags=0x[0-9a-f]+)?"
+        + ", alpha=[^,]*, frame=(\\[-?\\d+,-?\\d+\\]\\[-?\\d+,-?\\d+\\]), .*?touchableRegion=(<empty>|[\\[\\]0-9,|-]+)"
+        + "(?:, pTouchableRegion=<empty>)?(?:, 1HXY=\\[[-+.0-9a-z, ]+\\])?, ownerPid=.*");
     private static final Pattern INDIZI = Pattern.compile("(, inputConfig=.*?, frame=.*?), globalScale=");
-    private static final Pattern ZONA = Pattern.compile(", touchableRegion=[^,]*(?:,[-0-9\\[\\]|]+)*");
+    private static final Pattern ZONA = Pattern.compile(", (?:t|pT)ouchableRegion=[^,]*(?:,[-0-9\\[\\]|]+)*");
     private static final Pattern RETTANGOLO = Pattern.compile("\\[(-?\\d+),(-?\\d+)\\]\\[(-?\\d+),(-?\\d+)\\]");
     final String nome;
     final String cornice;
@@ -132,7 +136,9 @@ final class Letture {
     static String indizi(String testo) {
       Matcher come = INDIZI.matcher(testo);
       Matcher dove = ZONA.matcher(testo);
-      return (come.find() ? come.group(1) : "") + (dove.find() ? dove.group() : "");
+      StringBuilder s = new StringBuilder(come.find() ? come.group(1) : "");
+      while (dove.find()) s.append(dove.group());
+      return s.toString();
     }
 
     boolean prende(int x, int y) {

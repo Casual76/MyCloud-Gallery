@@ -25,3 +25,12 @@ lavoro per corsa. Nessun comando `adb` e niente sul tablet. Ferme dalle 17:34:01
 - Se la finestra si è chiusa prima dei sei blocchi, anche per colpa di installazioni lente, l'esito è «non misurabile».
 
 Nel rapporto vanno gli orari qui sopra, accanto a quelli dei blocchi.
+
+## Aggiunta, ancora prima di qualunque numero: il carico era più ampio
+
+L'engine ha trovato altre build sul PC nella stessa finestra. Orari ricavati dalla coda, a pochi secondi; picchi di 2,6–3,5 GB; nessun `adb`, niente sul tablet.
+
+- **PampAI, quasi di continuo:** 17:06:50–17:14:34, 17:15:05–17:16:46, 17:17:45–17:19:53, 17:20:10–17:33:40 (sei corse di fila), 17:34:45 circa–17:37 circa.
+- **Pampa Mail:** una build di circa 10 minuti, partita verso le 17:35:25.
+
+**La decisione non cambia.** Il punto 2 non dipende da quanto carico c'era, e tutto quello scritto sopra resta com'è.

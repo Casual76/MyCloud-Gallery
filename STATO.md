@@ -690,8 +690,36 @@
   - Il primo riesame ha trovato cinque P1 (fra cui: misura presa dallo schermo della trasmissione, zero fotogrammi scritti come giro perfetto, tocco su un'altra app
     con lo schermo diviso); il secondo nessun P1 e due P2 (fermo a torto già alla prima guardia, un solo dito lento che buttava tutto il blocco). Tutti corretti.
   - 73 prove sulle letture e 232 sui gesti, con un Android finto e il registro completo di comandi, strisciate e pause; 108 errori introdotti apposta, 108 presi.
-  - APK di 20.883 byte, `0f8d1d96…`, stessa impronta a ogni costruzione, firma di debug come P e M. **Non si installa e non si lancia, nemmeno `prova`,
-    senza il sì esplicito di Alessio**, perché tocca lo schermo fuori dal canale di T3: glielo chiede l'engine, che guarda lo strumento solo se i video passano.
+  - APK di 20.883 byte, `0f8d1d96…`, stessa impronta a ogni costruzione, firma di debug come P e M. Tocca lo schermo fuori dal canale di T3, quindi serviva il
+    sì esplicito di Alessio: **«Si» il 20/12** (riferito dall'engine), a quattro condizioni: solo se i video passano, dopo che l'engine l'ha letto tutto, solo
+    sulla Gallery di prova, disinstallato alla fine. Fino al via a parte dell'engine non si installa e non si lancia, nemmeno `prova`.
 - **Prossimo confronto di fluidità, solo se i video passano:** P resta `33a1c7e6c`, M è `9ac8cc18d`, con i criteri del 17/12 e la finestra di 2–5 s. Prima `prova` (nessun
   tocco), poi la taratura, da cui si fissa il minimo di fotogrammi uguale per tutti i blocchi, poi M1 P1 P2 M2 M3 P3. I numeri non si confrontano con quelli del
   17–18/12, presi con un altro modo di fare le strisciate.
+
+### 2026-12-20 — R39 pubblicata: piano di adozione (solo lettura, niente ancora cambiato)
+
+Tag `v4.0.0-r39`, commit `d5aacc8df8acfa4e3b3a0679392ced97e6c1f5e4`. Si adotta **su un ramo a parte, dopo l'esito dei video di `9ac8cc18d`**: fino ad allora
+submodule, M, APK e kit restano fermi. Letti changelog e sorgenti al tag; nessuna build fatta.
+
+1. **Submodule ed `engine.properties`** (`engine.commit`) insieme, poi compilazione e prove. `ChatDelta`, l'unica rottura nel sorgente, qui non si usa.
+2. **Modifica con Aria, prima di tutto il resto: si rischia di pagare due volte.** Con la R39 PampAI può rispondere `timeout` con motivo `delivery_timeout`: la foto è
+   già pagata e può ancora arrivare. Oggi il `finally` di `produceEdit` (`AppViewerAiEdit.kt:480-490`) annulla e rilascia sempre, quindi la butterebbe.
+   - In quel caso si tiene l'`opId`, si rilegge `imageEditStatus` e non si propone un nuovo invio (`AiAssistImageEdit.actionFor` dà `null`); si rilascia solo dopo
+     la copia, o quando la persona scarta il risultato a lavoro finito.
+   - «Nascondi», blocco e chiusura di sessione continuano ad annullare e rilasciare subito: la riservatezza viene prima della foto pagata.
+   - Conferma del costo: `confirmUri` e `openImageEditConfirmation`, una volta sola, dal thread principale e con l'Activity davanti; se dà `false` resta la notifica.
+   - La maschera è già a posto: PNG in scala di grigi senza alfa, soglia 128 (`FluidSelectionMask.encodePng`).
+   - **PampAI, MyCloud e Fluid Keyboard si aggiornano insieme:** un client R38 non conosce `delivery_timeout` e propone ancora «Riprova».
+3. **MG-25**, i tre `TODO(R39, MG-25)` in `GalleryAskAria.kt`: `beforeSend` in `ask` e in `start`, e `AiAssistError.Withdrawn` trattato come pagina revocata. Chiude la prima parte di L618.
+4. **MG-26**, `beforeOpen` in `copyAriaResult`: si toglie il `ContextWrapper` provvisorio; i ricontrolli dopo la copia restano. Chiude L618.
+5. **MG-20**, `MediaGridFastScrollTarget` diventa un `ImmediateFluidFastScrollTarget` (`scrollKey`, `requestScrollToIndex`): il salto segue il dito nello stesso fotogramma.
+   Vanno tenuti `userScrolled` e `fastScrollRequests`.
+6. **MG-22**, `copyMetadata` in `FluidImageExport.export`: scelta esplicita a ogni esportazione. `FluidImageEditorState.export` non ha ancora il parametro.
+   **MG-21, MG-23, MG-24:** nessun uso diretto trovato finora; si ricontrolla sul ramo, a partire dal menu del visore.
+7. **Da guardare, perché cambia l'aspetto:** menu, fogli e avvisi più smerigliati, fogli quasi pieni sopra una pagina intera, colore del testo preso da ciò che sta sotto,
+   icona predefinita negli avvisi, «In corso» letto da TalkBack, rotelle nel foglio di data e ora, vetro e titoli fermi ai ritorni e ai cambi di scheda.
+8. **Chiusura:** prove nuove su consegna in ritardo, conferma, revoca prima dell'invio e prima della copia; riesame indipendente; verifica completa; di nuovo il video della
+   Libreria, perché l'orologio delle icone ricalca quello dell'engine; infine la misura in `benchmarkRelease` (A contro la build corrente).
+
+Fuori dalla R39: MG-28…MG-33 e la provvisoria MG-34 sono chieste per la R40, senza data. Un difetto dell'engine si manda al suo thread con sigla, passi e prova rossa.

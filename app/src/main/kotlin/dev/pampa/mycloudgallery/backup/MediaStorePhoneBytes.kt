@@ -12,7 +12,6 @@ import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreRow
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneAccess
 import dev.pampa.mycloudgallery.core.mediastore.android.ContentUriMediaBytes
-import dev.pampa.mycloudgallery.core.mediastore.contract.RowType
 import dev.pampa.mycloudgallery.core.mediastore.sync.OriginalBytesUnavailableException
 import dev.pampa.mycloudgallery.core.metadata.contract.MediaBytes
 import dev.pampa.mycloudgallery.gallery.PhoneRowsSource
@@ -22,7 +21,7 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * La porta del telefono del backup (Fase 5A, P7; docs/fase5-progetto.md §1.2 `PhoneBytes`, D10, D13): i byte **originali** di una riga
- * del MediaStore, sopra [PhoneRowsSource] (`AndroidMediaStoreSource`: le foto con `setRequireOriginal` e `ACCESS_MEDIA_LOCATION`, mai
+ * del MediaStore, sopra [PhoneRowsSource] (`AndroidMediaStoreSource`: foto e video con `setRequireOriginal` e `ACCESS_MEDIA_LOCATION`, mai
  * byte oscurati; i video in streaming). Nella 5A **sola lettura**: nessuna scrittura sul telefono.
  *
  * - L'`_ID` di [PhoneRef] vale solo con la versione del MediaStore con cui e' stato letto (E-P12, E-P22): se il volume ne ha una nuova la
@@ -74,8 +73,8 @@ class MediaStorePhoneBytes(
     }
     val source = rows()?.source ?: return PhoneOpen.Stale
     val current = access()
-    // Una foto senza la posizione si leggerebbe oscurata: mai un'impronta di byte che non sono quelli del file (E-P21).
-    if (row.type == RowType.IMAGE && !current.mediaLocation) return PhoneOpen.Denied(PhoneDenied.MEDIA_LOCATION)
+    // Una foto o un video senza la posizione si leggerebbe oscurato: mai un'impronta di byte che non sono quelli del file (E-P21, P1-3).
+    if (!current.mediaLocation) return PhoneOpen.Denied(PhoneDenied.MEDIA_LOCATION)
     val bytes: MediaBytes = try {
       source.open(row).let { opened -> if (opened is ContentUriMediaBytes) LiveSizeBytes(opened) else opened }
     } catch (e: CancellationException) {

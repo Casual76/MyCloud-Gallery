@@ -72,7 +72,7 @@
   <string name="backup_first_warning_mobile_data">Sui dati mobili chiedo conferma con la stima.</string>
   <string name="backup_first_warning_storage">La memoria del telefono è quasi piena.</string>
   <string name="backup_first_warning_partial_access">Hai dato accesso solo ad alcune foto: si salvano solo quelle.</string>
-  <string name="backup_first_warning_media_location">Alcune foto aspettano l’accesso alla posizione.</string>
+  <string name="backup_first_warning_media_location">Foto e video nuovi aspettano l’accesso alla posizione.</string>
   <string name="backup_first_warning_long">Con le regole di adesso servono più notti.</string>
 
   <string name="backup_first_by_source">Da caricare, per sorgente</string>

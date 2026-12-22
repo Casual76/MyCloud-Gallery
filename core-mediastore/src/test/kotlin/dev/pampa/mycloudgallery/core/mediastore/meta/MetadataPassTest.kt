@@ -110,7 +110,7 @@ class MetadataPassTest : PhoneSyncTestBase() {
   }
 
   @Test
-  fun leFotoAspettanoIlPermessoDellaPosizioneIVideoNo() = runBlocking<Unit> {
+  fun leFotoEIVideoAspettanoIlPermessoDellaPosizione() = runBlocking<Unit> {
     val still = store.put(photo(1, taken = T0))
     val clip = store.put(video(2, taken = T0 + MINUTE))
     newSync().syncNow(SyncReason.APP_START)
@@ -119,10 +119,16 @@ class MetadataPassTest : PhoneSyncTestBase() {
     val result = pass().run(5.minutes, NoMetaPriority)
 
     assertThat(result).isEqualTo(RunResult.Paused(PauseReason.MEDIA_LOCATION_DENIED))
-    assertThat(extractor.names).containsExactly(clip.displayName)
+    // P1-3 (21/12): i metadati di un video letto senza permesso non avrebbero il luogo, e la fase risulterebbe fatta per sempre.
+    assertThat(extractor.names).isEmpty()
     assertThat(meta(mediaAt(still)!!).status).isEqualTo(WorkStatus.PENDING)
+    assertThat(meta(mediaAt(clip)!!).status).isEqualTo(WorkStatus.PENDING)
     assertThat(store.redactedOpenAttempts).isEqualTo(0)
-    assertThat(stats.snapshot.value.metaWaitingForLocation).isEqualTo(1)
+    assertThat(stats.snapshot.value.metaWaitingForLocation).isEqualTo(2)
+
+    setAccess(MediaAccess.FULL, mediaLocation = true)
+    assertThat(pass().run(5.minutes, NoMetaPriority)).isEqualTo(RunResult.Done)
+    assertThat(extractor.names).containsExactly(still.displayName, clip.displayName)
   }
 
   @Test

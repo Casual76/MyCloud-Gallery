@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
  *   dedurre assenze.
  * - [deletedSince]: `content://media/<volume>/deleted_files` (URI letterale, estensione S ≥ 23) **piu'** le righe finite
  *   nel cestino di sistema dopo la generazione: entrambe non sono piu' visibili. Null su API 29.
- * - [open]: le foto solo con `ACCESS_MEDIA_LOCATION` e `setRequireOriginal` (D9); senza, [OriginalBytesUnavailableException]
+ * - [open]: foto e video solo con `ACCESS_MEDIA_LOCATION` e `setRequireOriginal` (D9, P1-3); senza, [OriginalBytesUnavailableException]
  *   invece di byte oscurati. Con il permesso anche i video si leggono originali.
  * - [changes]: `ContentObserver` su immagini e video di tutti i volumi, con i discendenti, accorpato a [changeWindow].
  * - [exists] (pacchetto F, FS2-2, FS3-1): la prova sul disco, da Android 11 (FUSE: con il permesso dei media l'app vede i file delle foto e
@@ -248,16 +248,15 @@ class AndroidMediaStoreSource(
   override suspend fun open(row: MediaStoreRow): MediaBytes {
     requireVolume(row.volume)
     val uri = itemUri(row.volume, row.id, row.type)
-    val original = hasMediaLocation()
-    if (row.type == RowType.IMAGE && !original) throw OriginalBytesUnavailableException()
-    val target = if (original) MediaStore.setRequireOriginal(uri) else uri
+    // P1-3 (1.1.1): anche i video. Senza il permesso Android ne cancella la posizione e l'app non lo saprebbe.
+    if (!hasMediaLocation()) throw OriginalBytesUnavailableException()
     return try {
-      ContentUriMediaBytes.open(resolver, target)
+      ContentUriMediaBytes.open(resolver, MediaStore.setRequireOriginal(uri))
     } catch (e: UnsupportedOperationException) {
       // Il permesso della posizione e' sparito fra il controllo e l'apertura.
       throw OriginalBytesUnavailableException()
     } catch (e: SecurityException) {
-      if (row.type == RowType.IMAGE && !hasMediaLocation()) throw OriginalBytesUnavailableException()
+      if (!hasMediaLocation()) throw OriginalBytesUnavailableException()
       throw e
     }
   }

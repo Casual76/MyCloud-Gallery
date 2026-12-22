@@ -81,6 +81,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -385,7 +386,11 @@ class BackupGraph(
     changesWatcher = scope.launch { catalog.changes.collect { kick() } }
     // BK-13: un permesso dei media che cambia (anche dalle Impostazioni di Android) cambia lo stato senza altri eventi.
     accessWatcher?.cancel()
-    accessWatcher = scope.launch { phoneProvider()?.access?.state?.collect { kick() } }
+    // 1.1.1: anche i media in attesa della posizione, che non toccano il catalogo.
+    accessWatcher = scope.launch {
+      val phone = phoneProvider() ?: return@launch
+      combine(phone.access.state, phone.stats.snapshot.map { it.lastReport?.pendingMediaLocation }.distinctUntilChanged()) { _, _ -> }.collect { kick() }
+    }
     // P14 (E-E2): la lettura del telefono ha riconosciuto che una riga e' tornata a una versione nota: lo scambio sul NAS si pianifica subito
     // (solo il diario: lo esegue il giro dopo, uno alla volta con il resto).
     revertsWatcher?.cancel()
@@ -1125,6 +1130,12 @@ class BackupGraph(
     // P14 (5B, D17, E-E6): versioni ferme perche' il PC ha cambiato il file sul NAS. Non e' un problema di un media: lo dice la pagina, con la
     // Diagnostica; riparte da solo dopo la verifica del NAS.
     fiveB.sourceChangedHolds().takeIf { it > 0 }?.let { return BackupStatus.Problem(BackupProblemCode.SOURCE_CHANGED, it) }
+    // 1.1.1 (P1-3): foto e video nuovi che aspettano la posizione stanno fuori dal catalogo, quindi fuori dalla coda: non e' «Al sicuro». Con il
+    // permesso appena dato aspettano solo la prossima lettura del telefono.
+    val pending = phoneProvider()?.stats?.snapshot?.value?.lastReport?.pendingMediaLocation ?: 0
+    if (pending > 0) {
+      return if (access?.mediaLocation == false) BackupStatus.Problem(BackupProblemCode.MEDIA_LOCATION, pending) else BackupStatus.Waiting(pending, 0L, WaitReason.NEXT_RUN)
+    }
     return BackupStatus.UpToDate(counts.safe, memory.lastComplete(), onlyCommonCopy = counts.onlyCommonCopy)
   }
 

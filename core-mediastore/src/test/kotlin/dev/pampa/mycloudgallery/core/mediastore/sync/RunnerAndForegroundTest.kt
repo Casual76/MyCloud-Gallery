@@ -130,7 +130,7 @@ class RunnerAndForegroundTest : PhoneSyncTestBase() {
   }
 
   @Test
-  fun senzaPosizioneIlLavoroProsegueConVideoEMeta() = runBlocking<Unit> {
+  fun senzaPosizioneFotoEVideoAspettanoEIlLavoroProsegueConMeta() = runBlocking<Unit> {
     setAccess(MediaAccess.FULL, mediaLocation = false)
     store.put(photo(1, taken = T0))
     store.put(video(2, taken = T0 + MINUTE))
@@ -138,7 +138,8 @@ class RunnerAndForegroundTest : PhoneSyncTestBase() {
     val result = DefaultPhoneSyncRunner(newSync(), meta).run(8.minutes)
     assertThat(meta.calls.get()).isEqualTo(1)
     assertThat(result).isEqualTo(RunResult.Paused(PauseReason.MEDIA_LOCATION_DENIED))
-    assertThat(mediaCount()).isEqualTo(1)
+    // P1-3 (revisione del 21/12): anche il video aspetta il permesso; prima entrava con l'impronta dei byte oscurati.
+    assertThat(mediaCount()).isEqualTo(0)
   }
 
   @Test

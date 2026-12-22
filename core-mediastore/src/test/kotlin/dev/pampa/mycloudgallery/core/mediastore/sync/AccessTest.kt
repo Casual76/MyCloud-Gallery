@@ -144,9 +144,10 @@ class AccessTest : PhoneSyncTestBase() {
     val newVideo = store.put(video(3, taken = T0 + 2 * MINUTE))
     val sync = newSync()
     val denied = sync.syncNow(SyncReason.CONTENT_CHANGE)
-    assertThat(denied.pendingMediaLocation).isEqualTo(1)
-    assertThat(denied.added).isEqualTo(1)
-    assertThat(mediaAt(newVideo)).isNotNull()
+    // P1-3 (21/12): anche il video aspetta. Android oscura il luogo pure nei video (MP4, 3GP), quindi i suoi byte non sono quelli del file.
+    assertThat(denied.pendingMediaLocation).isEqualTo(2)
+    assertThat(denied.added).isEqualTo(0)
+    assertThat(mediaAt(newVideo)).isNull()
     assertThat(mediaAt(newPhoto)).isNull()
     assertThat(sync.status.value).isEqualTo(SyncStatus.Paused(PauseReason.MEDIA_LOCATION_DENIED))
     // D9: nessuno ha nemmeno provato ad aprire una foto senza il permesso.
@@ -155,18 +156,60 @@ class AccessTest : PhoneSyncTestBase() {
 
     // Dopo un riavvio il conteggio c'e' ancora: la generazione salvata non ha superato la foto in attesa.
     val restarted = newSync().syncNow(SyncReason.APP_START)
-    assertThat(restarted.pendingMediaLocation).isEqualTo(1)
+    assertThat(restarted.pendingMediaLocation).isEqualTo(2)
     assertThat(store.redactedOpenAttempts).isEqualTo(0)
 
-    // Il permesso torna: la foto si elabora; nessuna versione nuova per cio' che era gia' noto.
+    // Il permesso torna: la foto e il video si elaborano; nessuna versione nuova per cio' che era gia' noto.
     setAccess(MediaAccess.FULL, mediaLocation = true)
     val granted = newSync().syncNow(SyncReason.PERMISSION_CHANGED)
     assertThat(granted.pendingMediaLocation).isEqualTo(0)
-    assertThat(granted.added).isEqualTo(1)
+    assertThat(granted.added).isEqualTo(2)
     assertThat(mediaAt(newPhoto)).isNotNull()
+    assertThat(mediaAt(newVideo)).isNotNull()
     assertThat(db.versionDao().forMedia(knownId.value)).hasSize(1)
     assertThat(versionCount()).isEqualTo(3)
     assertThat(catalog.mediaStoreCursor(PRIMARY)!!.generation).isEqualTo(store.generation(PRIMARY))
+  }
+
+  /**
+   * P1-3 (21/12): un video **gia' noto** (magari gia' salvato sul NAS) quando il permesso della posizione non c'e'. Finche' non cambia nessuno lo apre:
+   * resta com'e', senza attese. Se cambia aspetta, vivo, con la sua versione di prima; col permesso la modifica vera e' una versione sola, e un video mai
+   * cambiato non ne guadagna nessuna, nemmeno dopo una scansione completa.
+   */
+  @Test
+  fun unVideoGiaNotoSenzaPermessoNonSiRileggeENonDiventaUnaVersioneFalsa() = runBlocking<Unit> {
+    val still = store.put(video(1, taken = T0))
+    val changing = store.put(video(2, taken = T0 + MINUTE))
+    newSync().syncNow(SyncReason.APP_START)
+    val stillId = mediaAt(still)!!
+    val changingId = mediaAt(changing)!!
+
+    setAccess(MediaAccess.FULL, mediaLocation = false)
+    val opens = store.opens
+    store.bumpVersion(PRIMARY, "v2")
+    now += MINUTE
+    val untouched = newSync().syncNow(SyncReason.APP_START)
+    assertThat(untouched.fullScan).isTrue()
+    assertThat(untouched.pendingMediaLocation).isEqualTo(0)
+    assertThat(store.opens).isEqualTo(opens)
+
+    // Tagliato con un'altra app: in attesa (contato a ogni giro, mai aperto), mai assente, mai un'impronta sui byte oscurati.
+    store.put(edited(changing))
+    repeat(3) {
+      now += MINUTE
+      assertThat(newSync().syncNow(SyncReason.CONTENT_CHANGE).pendingMediaLocation).isEqualTo(1)
+    }
+    assertThat(store.opens).isEqualTo(opens)
+    assertThat(stateAt(changing)).isEqualTo(LocationState.PRESENT)
+    assertThat(db.versionDao().forMedia(changingId.value)).hasSize(1)
+
+    setAccess(MediaAccess.FULL, mediaLocation = true)
+    val granted = newSync().syncNow(SyncReason.PERMISSION_CHANGED)
+    assertThat(granted.pendingMediaLocation).isEqualTo(0)
+    assertThat(mediaAt(changing)).isEqualTo(changingId)
+    assertThat(db.versionDao().forMedia(changingId.value)).hasSize(2)
+    assertThat(mediaAt(still)).isEqualTo(stillId)
+    assertThat(db.versionDao().forMedia(stillId.value)).hasSize(1)
   }
 
   @Test

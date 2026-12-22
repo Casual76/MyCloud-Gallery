@@ -77,8 +77,8 @@ import kotlinx.coroutines.withContext
  *   completa da fare" per quando l'accesso tornera' completo. [partialSelection] dice alla Libreria cosa e' accessibile.
  *
  * **Righe che non entrano.** `IS_PENDING` e cestinate non arrivano dalla query; zero byte, byte non da media e nomi
- * impossibili si contano ([IgnoreReason], E-M12). Le foto senza `ACCESS_MEDIA_LOCATION` non si aprono: restano "in
- * attesa" (E-P21, D9) e la generazione salvata non le supera, cosi' il conteggio sopravvive a un riavvio e, quando il
+ * impossibili si contano ([IgnoreReason], E-M12). Foto e video senza `ACCESS_MEDIA_LOCATION` non si aprono: restano "in
+ * attesa" (E-P21, D9, P1-3) e la generazione salvata non le supera, cosi' il conteggio sopravvive a un riavvio e, quando il
  * permesso torna, l'incrementale le ritrova. Se il posto era gia' noto resta vivo con il suo timbro di prima: nessuna
  * assenza per una foto che c'e'.
  *
@@ -994,12 +994,12 @@ class DefaultPhoneLibrarySync(
         catalog.confirmAllPresent(items.map { PhoneStamp(it.location, it.row.stamp()) }, seenAt, ignoreGeneration)
       }
 
-      // 2. Impronte rapide per il resto. Le foto senza il permesso della posizione non si aprono (D9, E-P21).
+      // 2. Impronte rapide per il resto. Foto e video senza il permesso della posizione non si aprono (D9, E-P21, P1-3).
       val waiting = ArrayList<Item>()
       val observed = ArrayList<Pair<Item, Observation>>()
       items.forEachIndexed { index, item ->
         if (confirmed[index]) return@forEachIndexed
-        if (item.row.type == RowType.IMAGE && !mediaLocation) {
+        if (!mediaLocation) {
           pending++
           waiting += item
           return@forEachIndexed
@@ -1009,7 +1009,7 @@ class DefaultPhoneLibrarySync(
           QuickRead.ZeroBytes -> ignore(IgnoreReason.ZERO_BYTES)
           QuickRead.NotMedia -> ignore(IgnoreReason.NOT_MEDIA)
           QuickRead.OriginalUnavailable -> {
-            // Permesso della posizione ritirato a meta' giro: da qui in poi le foto aspettano.
+            // Permesso della posizione ritirato a meta' giro: da qui in poi foto e video aspettano.
             mediaLocation = false
             pending++
             waiting += item
@@ -1114,8 +1114,8 @@ class DefaultPhoneLibrarySync(
           continue
         }
         if (phone.mediaStoreVersion != current) continue
+        if (!mediaLocation) continue
         val type = if (media.kind.isVideo) RowType.VIDEO else RowType.IMAGE
-        if (type == RowType.IMAGE && !mediaLocation) continue
         budget--
         val row = MediaStoreRow(
           volume = phone.volume,

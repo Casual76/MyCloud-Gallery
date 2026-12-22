@@ -17,8 +17,8 @@
   <string name="backup_problem_no_private_area_detail">Il backup ha bisogno di un’area privata sul NAS dove mettere le copie.</string>
   <string name="backup_problem_media_permission_title">Accesso alle foto ritirato</string>
   <string name="backup_problem_media_permission_detail">Senza il permesso di Android l’app non può leggere foto e video.</string>
-  <string name="backup_problem_media_location_title">Foto in attesa: serve l’accesso alla posizione delle foto</string>
-  <string name="backup_problem_media_location_detail">Senza, le foto con la posizione restano in attesa: l’app non salva mai una copia senza posizione.</string>
+  <string name="backup_problem_media_location_title">Foto e video in attesa: serve l’accesso alla posizione</string>
+  <string name="backup_problem_media_location_detail">Senza, le foto e i video nuovi restano in attesa: l’app non salva mai una copia senza posizione.</string>
   <string name="backup_problem_partial_access_title">Si salvano solo le foto selezionate</string>
   <string name="backup_problem_partial_access_detail">Hai dato accesso solo ad alcune foto: le altre non si salvano.</string>
   <string name="backup_problem_cap_reached_title">Tetto dati raggiunto</string>

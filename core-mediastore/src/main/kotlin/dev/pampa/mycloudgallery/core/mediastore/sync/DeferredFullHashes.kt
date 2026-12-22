@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
  * costante), fa imparare l'hash completo al catalogo e, se i byte sono **gli stessi** di un altro media, chiede l'unione
  * (`MediaCatalog.merge`, che applica `MergeRules`: e' il catalogo a decidere, qui non c'e' logica d'identita').
  *
- * - Solo con l'accesso completo ai media, e le foto solo con `ACCESS_MEDIA_LOCATION` (D9: mai un'impronta oscurata).
+ * - Solo con l'accesso completo ai media, e solo con `ACCESS_MEDIA_LOCATION` (D9, P1-3, foto e video: mai un'impronta oscurata).
  * - Solo copie presenti, con un `_ID` della versione attuale del MediaStore (E-P22).
  * - Con un budget di tempo e un tetto di file per giro: riprende al giro dopo dal punto in cui e' rimasta, perche' la
  *   query restituisce solo cio' che e' ancora senza hash completo.
@@ -101,8 +101,8 @@ class DeferredFullHashes(
     val expected = media.versions.firstOrNull { it.id == placed.versionId }?.fingerprint ?: return null
     if (expected.fullHash != null) return null
     val type = if (media.kind.isVideo) RowType.VIDEO else RowType.IMAGE
-    // D9: una foto senza il permesso della posizione darebbe byte oscurati, quindi un hash sbagliato.
-    if (type == RowType.IMAGE && !mediaLocation) return null
+    // D9, P1-3: una foto o un video senza il permesso della posizione darebbe byte oscurati, quindi un hash sbagliato.
+    if (!mediaLocation) return null
     val row = MediaStoreRow(
       volume = phone.volume,
       id = mediaStoreId,

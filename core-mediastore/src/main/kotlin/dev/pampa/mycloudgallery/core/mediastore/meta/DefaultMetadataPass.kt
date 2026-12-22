@@ -10,7 +10,6 @@ import dev.pampa.mycloudgallery.core.mediastore.contract.MetaPriority
 import dev.pampa.mycloudgallery.core.mediastore.contract.MetadataPass
 import dev.pampa.mycloudgallery.core.mediastore.contract.PauseReason
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneAccessReader
-import dev.pampa.mycloudgallery.core.mediastore.contract.RowType
 import dev.pampa.mycloudgallery.core.mediastore.contract.RunResult
 import dev.pampa.mycloudgallery.core.mediastore.sync.MediaStoreRowLookup
 import dev.pampa.mycloudgallery.core.mediastore.sync.OriginalBytesUnavailableException
@@ -46,8 +45,8 @@ import kotlinx.coroutines.withContext
  * e deve avere lo stesso posto e lo stesso timbro della posizione nel catalogo: se il file e' cambiato, prima la
  * sincronizzazione crea la versione nuova, poi META la legge. Un `_ID` di un'altra versione del MediaStore non si usa.
  *
- * **Le foto aspettano il permesso della posizione** (D9, E-P21): senza, l'EXIF arriva oscurato e il luogo sarebbe
- * sbagliato. I video proseguono.
+ * **Foto e video aspettano il permesso della posizione** (D9, E-P21, P1-3): senza, Android oscura le coordinate e il luogo
+ * sarebbe sbagliato.
  *
  * Esiti: letto → metadati e tipo nel catalogo, fase fatta; corrotto → tentativo fallito (dopo 5 la cella e' "non
  * leggibile", E-M10); non un media → arreso subito (E-M12); formato non supportato → "non supportato".
@@ -162,7 +161,7 @@ class DefaultMetadataPass(
       }
       // Stesso posto e stessi byte della versione: altrimenti prima la sincronizzazione crea la versione nuova.
       if (rowLocation.key != phone.key || !row.stamp().looksUnchangedFrom(known.stamp)) return Outcome.SKIPPED
-      if (row.type == RowType.IMAGE && !mediaLocation) {
+      if (!mediaLocation) {
         waitingForLocation++
         return Outcome.SKIPPED
       }

@@ -268,7 +268,7 @@ class FirstBackupSheetTest : ComposeBackupTest() {
       "Meglio in carica e sul Wi-Fi di casa.",
       "La memoria del telefono è quasi piena.",
       "Hai dato accesso solo ad alcune foto: si salvano solo quelle.",
-      "Alcune foto aspettano l’accesso alla posizione.",
+      "Foto e video nuovi aspettano l’accesso alla posizione.",
       "Con le regole di adesso servono più notti.",
     )) {
       composeRule.onNodeWithText(text).assertExists()

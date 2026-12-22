@@ -90,4 +90,22 @@ class DeferredFullHashesTest : PhoneSyncTestBase() {
     assertThat(report.skipped).isEqualTo(2)
     assertThat(mediaCount()).isEqualTo(2)
   }
+
+  /** P1-3 (21/12): Android oscura il luogo anche nei video: senza il permesso il loro hash completo non si calcola. */
+  @Test
+  fun iVideoSenzaPermessoDellaPosizioneAspettano() = runBlocking<Unit> {
+    val bytes = FakeMediaContent.mp4(5_000, seed = 9)
+    store.put(video(1, taken = T0, size = 5_000), bytes)
+    store.put(video(2, taken = T0 + MINUTE, name = "copia.mp4", size = 5_000), bytes.copyOf())
+    newSync().syncNow(SyncReason.APP_START)
+    val opens = store.opens
+
+    setAccess(MediaAccess.FULL, mediaLocation = false)
+    val report = pass().run(5.minutes)
+
+    assertThat(report.hashed).isEqualTo(0)
+    assertThat(report.skipped).isEqualTo(2)
+    assertThat(store.opens).isEqualTo(opens)
+    assertThat(mediaCount()).isEqualTo(2)
+  }
 }

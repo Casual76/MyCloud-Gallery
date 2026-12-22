@@ -15,7 +15,7 @@
 
   <!-- Posizione dei media (E-P21) -->
   <string name="diag_phone_media_location_title">Posizione delle foto non consentita</string>
-  <string name="diag_phone_media_location_guide">Le foto nuove restano in attesa finché non consenti la posizione delle foto: senza, Android ne toglie il GPS e le copie non sarebbero uguali agli originali. I video e le foto già lette vanno avanti. Apri i permessi dell\'app e consenti la posizione.</string>
+  <string name="diag_phone_media_location_guide">Le foto e i video nuovi restano in attesa finché non consenti la posizione: senza, Android ne toglie il GPS e le copie non sarebbero uguali agli originali. Quelli già in galleria restano al loro posto. Apri i permessi dell\'app e consenti la posizione.</string>
 
   <!-- Lettura del telefono (E-P4, E-P8, E-P12, E-P22) -->
   <string name="diag_phone_sync_title">Lettura del telefono</string>

@@ -341,7 +341,7 @@ class AndroidMediaStoreSourceTest {
   }
 
   @Test
-  fun leFotoSiApronoSoloOriginaliEIVideoSempre() = runBlocking<Unit> {
+  fun leFotoEIVideoSiApronoSoloOriginali() = runBlocking<Unit> {
     val content = FakeMediaContent.jpeg(200_000, seed = 5)
     provider.insertRow(1, content = content)
     provider.insertRow(2, mediaType = 3, content = FakeMediaContent.mp4(1_000, seed = 6))
@@ -361,19 +361,22 @@ class AndroidMediaStoreSourceTest {
     assertThat(MediaStore.getRequireOriginal(provider.openedUris.last())).isTrue()
     assertThat(provider.openedUris.last().pathSegments).contains("images")
 
-    // Senza: la foto non si apre (D9) e il provider non e' nemmeno interpellato; il video si'.
+    (source.open(video) as AutoCloseable).close()
+    assertThat(MediaStore.getRequireOriginal(provider.openedUris.last())).isTrue()
+    assertThat(provider.openedUris.last().pathSegments).contains("video")
+
+    // Senza: ne' la foto ne' il video si aprono (D9; P1-3 del 21/12: Android oscura il luogo anche nei video) e il provider non e' nemmeno interpellato.
     location = false
     val opened = provider.openedUris.size
     assertThrows(OriginalBytesUnavailableException::class.java) { runBlocking { source.open(photo) } }
+    assertThrows(OriginalBytesUnavailableException::class.java) { runBlocking { source.open(video) } }
     assertThat(provider.openedUris).hasSize(opened)
-    (source.open(video) as AutoCloseable).close()
-    assertThat(MediaStore.getRequireOriginal(provider.openedUris.last())).isFalse()
-    assertThat(provider.openedUris.last().pathSegments).contains("video")
 
     // Permesso ritirato fra il controllo e l'apertura: e' "in attesa", non un errore di permessi.
     location = true
     provider.locationGranted = false
     assertThrows(OriginalBytesUnavailableException::class.java) { runBlocking { source.open(photo) } }
+    assertThrows(OriginalBytesUnavailableException::class.java) { runBlocking { source.open(video) } }
   }
 
   /**

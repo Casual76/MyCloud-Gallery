@@ -286,7 +286,7 @@ La Fase 5 decide **cosa** si mostra e **quando**; il filone grafico decide **com
 | E-B20 | Debug con gli account di prova: solo `mcg-prova` (D13) |
 | E-P1 | Accesso solo a foto selezionate: si salvano solo quelle; nessuna deduzione dall'assenza; la pagina lo dice |
 | E-P7, E-P17 | Secure Folder, Spazio privato, app clonate: non visibili, dichiarato (L15) |
-| E-P21 | Senza `ACCESS_MEDIA_LOCATION` le foto restano in attesa (mai un'impronta oscurata): stato "Foto in attesa: consenti l'accesso alla posizione delle foto" |
+| E-P21 | Senza `ACCESS_MEDIA_LOCATION` le foto e i video restano in attesa (mai un'impronta oscurata; i video dalla 1.1.1): stato "Foto e video in attesa: serve l'accesso alla posizione" |
 
 ### 2.2 Caricamento sicuro (5.2, P2)
 **La macchina di un elemento** (`backup_item`; ogni riga "si scrive prima" va nel diario **prima** della chiamata)
@@ -443,7 +443,7 @@ La Fase 5 decide **cosa** si mostra e **quando**; il filone grafico decide **com
 | `READ_ONLY_AREA` | La tua area privata è in sola lettura | Chiedi all'admin del NAS · Riprova | E-N9, E-I19 |
 | `NO_PRIVATE_AREA` | Manca l'area privata | Chiedi all'admin del NAS (la pagina «Impostazioni → Aree» non c'è: le aree si fissano alla fondazione della famiglia e l'app non crea share, E-O3) | E-O2 |
 | `MEDIA_PERMISSION` | Accesso alle foto ritirato | Consenti | E-P15, E-O4 |
-| `MEDIA_LOCATION` | Foto in attesa: serve l'accesso alla posizione delle foto | Consenti | E-P21 |
+| `MEDIA_LOCATION` | Foto e video in attesa: serve l'accesso alla posizione | Consenti | E-P21 |
 | `PARTIAL_ACCESS` | Si salvano solo le foto selezionate | Consenti tutto | E-P1 |
 | `CAP_REACHED` | Tetto dati raggiunto | Fai ora (con conferma) | E-B10 |
 | `FROZEN` | Lavori fermi: cambiamenti anomali sul NAS | Controlla (Diagnostica) | E-B19, C11 |

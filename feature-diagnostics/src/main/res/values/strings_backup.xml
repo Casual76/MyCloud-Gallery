@@ -20,7 +20,7 @@
   <string name="diag_backup_media_permission_title">Backup: accesso alle foto ritirato</string>
   <string name="diag_backup_media_permission_guide">Android ha tolto all\'app l\'accesso a foto e video: senza, il backup non può leggerli. Concedilo di nuovo dalla pagina Backup o dalle impostazioni dell\'app.</string>
   <string name="diag_backup_media_location_title">Backup: manca l\'accesso alla posizione delle foto</string>
-  <string name="diag_backup_media_location_guide">Senza questo permesso le foto si leggerebbero senza la posizione e la copia sul NAS non sarebbe identica all\'originale: le foto nuove aspettano. Concedilo e riprendono.</string>
+  <string name="diag_backup_media_location_guide">Senza questo permesso foto e video si leggerebbero senza la posizione e la copia sul NAS non sarebbe identica all\'originale: quelli nuovi aspettano. Concedilo e riprendono.</string>
   <string name="diag_backup_partial_access_title">Backup: si salvano solo le foto selezionate</string>
   <string name="diag_backup_partial_access_guide">Hai dato all\'app l\'accesso solo ad alcune foto. Concedi l\'accesso a tutte per salvare tutta la libreria; le altre non sono mai considerate «cancellate».</string>
   <string name="diag_backup_cap_reached_title">Backup: tetto dati raggiunto</string>

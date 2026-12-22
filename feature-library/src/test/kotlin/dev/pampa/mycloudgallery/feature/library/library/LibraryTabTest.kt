@@ -163,7 +163,7 @@ class LibraryTabTest {
     )
     show(withCommands)
     composeRule.onNodeWithText("Solo le foto selezionate").assertExists()
-    composeRule.onNodeWithText("3 foto in attesa").assertExists()
+    composeRule.onNodeWithText("3 foto e video in attesa").assertExists()
     composeRule.onNodeWithText("Consenti tutto").performClick()
     composeRule.onNodeWithText("Consenti posizione").performClick()
     assertThat(commands.calls).containsExactly("access", "location").inOrder()

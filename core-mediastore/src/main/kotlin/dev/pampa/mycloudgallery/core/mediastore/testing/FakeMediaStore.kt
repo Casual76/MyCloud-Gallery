@@ -110,7 +110,7 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
   /** Permessi ritirati fra la query e l'apertura: le query rispondono, aprire lancia `SecurityException`. */
   var openRevoked: Boolean = false
 
-  /** `ACCESS_MEDIA_LOCATION`: se falso le foto non si aprono (D9). */
+  /** `ACCESS_MEDIA_LOCATION`: se falso le foto e i video non si aprono (D9, P1-3). */
   var mediaLocationGranted: Boolean = true
 
   /** Gli `_ID` che non si aprono (I/O). */
@@ -613,7 +613,7 @@ class FakeMediaStore : MediaStoreSource, MediaStoreRowLookup, MediaStorePointChe
     val v = volumeMap[row.volume]
     if (v == null || !v.mounted) throw FileNotFoundException("Volume non montato.")
     if (row.id in failingOpens) throw IOException("Lettura finta fallita.")
-    if (row.type == RowType.IMAGE && !mediaLocationGranted) {
+    if (!mediaLocationGranted) {
       redactedOpenAttempts++
       throw OriginalBytesUnavailableException()
     }

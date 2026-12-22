@@ -77,8 +77,8 @@
   <string name="backup_footer_no_private_area_detail">Chiedi all’admin del NAS.</string>
   <string name="backup_footer_media_permission_label">Accesso alle foto ritirato</string>
   <string name="backup_footer_media_permission_detail">Consenti l’accesso alle foto.</string>
-  <string name="backup_footer_media_location_label">Foto in attesa</string>
-  <string name="backup_footer_media_location_detail">Consenti l’accesso alla posizione delle foto.</string>
+  <string name="backup_footer_media_location_label">Foto e video in attesa</string>
+  <string name="backup_footer_media_location_detail">Consenti l’accesso alla posizione di foto e video.</string>
   <string name="backup_footer_partial_access_label">Solo le foto selezionate</string>
   <string name="backup_footer_partial_access_detail">Consenti l’accesso a tutte.</string>
   <string name="backup_footer_cap_reached_label">Tetto dati raggiunto</string>

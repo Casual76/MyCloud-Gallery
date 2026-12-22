@@ -16,7 +16,7 @@
     <!-- Posizione dei media (E-P21) -->
     <string name="phone_diag_location_ok">Posizione delle foto leggibile</string>
     <string name="phone_diag_location_denied">Posizione delle foto non consentita</string>
-    <string name="phone_diag_location_denied_detail">Le foto nuove restano in attesa finché l’accesso alla posizione dei media non è consentito: senza, i file arrivano senza GPS e le copie non sarebbero identiche agli originali. I video proseguono.</string>
+    <string name="phone_diag_location_denied_detail">Le foto e i video nuovi restano in attesa finché l’accesso alla posizione dei media non è consentito: senza, i file arrivano senza GPS e le copie non sarebbero identiche agli originali.</string>
 
     <!-- Stato della lettura -->
     <string name="phone_diag_sync_idle">Lettura del telefono aggiornata</string>

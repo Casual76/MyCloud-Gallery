@@ -23,7 +23,7 @@ enum class PhoneDenied(override val code: String, val problem: BackupProblemCode
   /** Permessi dei media ritirati (E-P15, E-O4). */
   MEDIA_PERMISSION("media_permission", BackupProblemCode.MEDIA_PERMISSION),
 
-  /** Senza `ACCESS_MEDIA_LOCATION` le foto restano in attesa: mai un'impronta di byte oscurati (E-P21). */
+  /** Senza `ACCESS_MEDIA_LOCATION` le foto e i video restano in attesa: mai un'impronta di byte oscurati (E-P21, P1-3). */
   MEDIA_LOCATION("media_location", BackupProblemCode.MEDIA_LOCATION),
 
   /** Accesso solo alle foto selezionate e questa non lo e' (E-P1). */

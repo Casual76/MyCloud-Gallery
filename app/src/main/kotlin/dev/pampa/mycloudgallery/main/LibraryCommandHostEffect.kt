@@ -31,8 +31,8 @@ import kotlinx.coroutines.withContext
  * Lega i comandi della Libreria ([AppLibraryCommands]) all'activity finche' la scheda e' visibile: i dialoghi dei permessi,
  * il selettore di condivisione e il dialogo di sistema del cestino.
  *
- * **I permessi partono solo da un tocco** ("Consenti accesso", "Consenti tutto", "Consenti"): nessuna richiesta
- * all'apertura (docs/sicurezza.md §4-bis). Nessun permesso nuovo: sono quelli gia' dichiarati (foto e video, "foto
+ * **I permessi partono solo da un tocco** ("Consenti accesso", "Consenti tutto", "Consenti"), con una sola eccezione
+ * ([MediaLocationAskEffect]: la posizione, una volta, a chi ha gia' dato le foto; docs/sicurezza.md §4-bis). Nessun permesso nuovo: sono quelli gia' dichiarati (foto e video, "foto
  * selezionate", posizione dei media; `READ_EXTERNAL_STORAGE` fino ad Android 12). Se Android non mostra piu' il dialogo
  * (rifiutato due volte) il tocco apre le impostazioni dell'app, dove l'utente decide.
  *
@@ -49,6 +49,7 @@ internal fun LibraryCommandHostEffect(commands: LibraryCommands, onAccessChanged
   val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
     latestOnAccessChanged.value()
   }
+  MediaLocationAskEffect(asks, permissions::launch)
   val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
     // FAB-7: la selezione si chiude solo alla risposta positiva del dialogo; annullando resta com'era.
     app.onTrashResult(result.resultCode == Activity.RESULT_OK)

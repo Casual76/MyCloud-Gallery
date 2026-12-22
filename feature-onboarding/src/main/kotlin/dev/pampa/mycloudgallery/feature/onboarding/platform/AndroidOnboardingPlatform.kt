@@ -89,7 +89,8 @@ internal class AndroidOnboardingPlatform(
     when (kind) {
       PermissionKind.NOTIFICATIONS ->
         if (sdkInt >= Build.VERSION_CODES.TIRAMISU) launcher(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) else openNotificationSettings()
-      PermissionKind.MEDIA -> launcher(mediaPermissions())
+      // 1.1.1: la posizione di foto e video si chiede insieme: senza, il backup di quelli nuovi resta fermo.
+      PermissionKind.MEDIA -> launcher(mediaPermissions() + Manifest.permission.ACCESS_MEDIA_LOCATION)
       PermissionKind.MEDIA_LOCATION -> launcher(arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION))
       PermissionKind.LOCAL_NETWORK -> openAppSettings()
     }

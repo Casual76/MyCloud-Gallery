@@ -62,6 +62,7 @@ class AndroidOnboardingPlatformTest {
     assertThat(platform().permissions().state(PermissionKind.NOTIFICATIONS)).isEqualTo(PermissionState.GRANTED)
   }
 
+  /** 1.1.1: la posizione delle foto sta nella stessa richiesta, su ogni versione di Android. */
   @Test
   fun ilDialogoDeiMediaChiedeIPermessiGiustiPerOgniVersione() {
     val asked = mutableListOf<List<String>>()
@@ -73,9 +74,14 @@ class AndroidOnboardingPlatformTest {
       Manifest.permission.READ_MEDIA_IMAGES,
       Manifest.permission.READ_MEDIA_VIDEO,
       Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+      Manifest.permission.ACCESS_MEDIA_LOCATION,
     )
-    assertThat(asked[1]).containsExactly(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-    assertThat(asked[2]).containsExactly(Manifest.permission.READ_EXTERNAL_STORAGE)
+    assertThat(asked[1]).containsExactly(
+      Manifest.permission.READ_MEDIA_IMAGES,
+      Manifest.permission.READ_MEDIA_VIDEO,
+      Manifest.permission.ACCESS_MEDIA_LOCATION,
+    )
+    assertThat(asked[2]).containsExactly(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.ACCESS_MEDIA_LOCATION)
   }
 
   @Test

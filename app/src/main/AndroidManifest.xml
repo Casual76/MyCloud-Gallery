@@ -16,7 +16,8 @@
         verifica. Permesso normale; l'utente decide nel dialogo di sistema.
       - READ_MEDIA_IMAGES / READ_MEDIA_VIDEO / READ_MEDIA_VISUAL_USER_SELECTED: la Libreria del telefono e
         il backup; con "foto selezionate" l'app lavora in modalita' limitata (E-P1). Chiesti al passo 9.
-      - ACCESS_MEDIA_LOCATION: copia fedele sul NAS (senza, il GPS e' oscurato e l'hash non coincide).
+      - ACCESS_MEDIA_LOCATION: copia fedele sul NAS (senza, il GPS e' oscurato e l'hash non coincide). Chiesto nella
+        stessa richiesta di foto e video.
       - READ_EXTERNAL_STORAGE, SOLO fino all'SDK 32 (Fase 3, D22, proposta): su Android 10-12 e' l'unico permesso di
         lettura dei media (READ_MEDIA_* esiste da Android 13). Con maxSdkVersion=32 su Android 13+ non e' nemmeno
         dichiarato; verifyReleaseManifest pretende l'attributo.

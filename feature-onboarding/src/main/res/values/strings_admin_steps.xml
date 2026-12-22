@@ -195,7 +195,7 @@
   <string name="permissions_media">Foto e video</string>
   <string name="permissions_media_detail">Per vedere le foto del telefono e metterle al sicuro sul NAS.</string>
   <string name="permissions_media_location">Posizione delle foto</string>
-  <string name="permissions_media_location_detail">Per mostrare dove sono state scattate. Facoltativo.</string>
+  <string name="permissions_media_location_detail">Per salvare foto e video con il luogo dello scatto. Senza, quelli nuovi restano in attesa.</string>
   <string name="permissions_local_network">Rete locale</string>
   <string name="permissions_local_network_detail">Per parlare con il NAS di casa.</string>
   <string name="permissions_state_granted">Concesso</string>

@@ -33,17 +33,22 @@ import dev.pampa.mycloudgallery.core.backup.contract.TrashMode
 import dev.pampa.mycloudgallery.core.backup.contract.TrashOutcome
 import dev.pampa.mycloudgallery.core.backup.contract.VersionKeeper
 import dev.pampa.mycloudgallery.core.backup.safety.NasRereader
+import dev.pampa.mycloudgallery.core.backup.safety.PhoneCopyReader
+import dev.pampa.mycloudgallery.core.backup.safety.PhoneReread
 import dev.pampa.mycloudgallery.core.backup.safety.Reread
 import dev.pampa.mycloudgallery.core.model.AccountId
 import dev.pampa.mycloudgallery.core.model.LocationId
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.NasAreaLookup
+import dev.pampa.mycloudgallery.core.model.Sha256
 import dev.pampa.mycloudgallery.core.nas.contract.NasMediaReader
 import dev.pampa.mycloudgallery.core.nas.contract.NasResult
 import dev.pampa.mycloudgallery.core.nas.contract.Purpose
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -64,7 +69,10 @@ import kotlinx.coroutines.sync.withLock
  *    poi il giro si scrive nel diario ([FreeSpaceDiary]), con l'istante monotono e il conteggio dei riavvii (la validita');
  * 3. il guardiano ([PrivateCopyGuardian]) per i media con la sola copia comune (D9, E-B14); quelli che non riescono escono;
  * 4. la **verifica sul momento**: ogni copia privata da proteggere riletta per intero ([NasRereader]: SHA-256 adesso, timbro uguale prima e
- *    dopo), lo SHA-256 letto passato al catalogo ([FreeSpaceCatalog.markVerified], E-B8); una copia che non torna fa uscire l'elemento;
+ *    dopo), lo SHA-256 letto passato al catalogo ([FreeSpaceCatalog.markVerified], E-B8); una copia che non torna fa uscire l'elemento.
+ *    Poi **il file del telefono si rilegge per intero** (1.1.1, P1; [PhoneCopyReader]): deve avere lo SHA-256 della versione verificata. Il timbro
+ *    uguale non lo prova: un video letto senza il permesso della posizione arriva con il luogo cancellato, stessa dimensione e stessa data, e fino
+ *    alla 1.1.0 quella copia e' finita sul NAS come verificata. Vale per ogni media. Diverso, illeggibile, senza permesso: resta sul telefono;
  * 5. [nextBatch]: **subito prima di ogni dialogo**, il timbro di ogni copia riletta (`stat`) e la riga del telefono (stessa riga, stesso
  *    timbro: un file modificato sul telefono e' una versione nuova, non al sicuro); un lotto di al massimo 2.000 elementi scritto nel diario
  *    come `IN_DIALOG` **prima** di arrivare alla UI;
@@ -115,6 +123,8 @@ class SafeFreeSpace(
   private val today: () -> LocalDate? = { clock.nasNowMs()?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() } },
   purpose: Purpose = Purpose.BACKGROUND,
   private val pageSize: Int = DEFAULT_PAGE_SIZE,
+  /** Dove si rilegge il telefono: `:app` ci mette un dispatcher di lavoro. */
+  phoneReadContext: () -> CoroutineContext = { EmptyCoroutineContext },
 ) : FreeSpace {
 
   init {
@@ -124,6 +134,7 @@ class SafeFreeSpace(
   private val mutex = Mutex()
   private val rules = FreeSpaceEvaluator(backupStore, versions)
   private val rereader = NasRereader(reader, purpose)
+  private val phoneReader = PhoneCopyReader(phone, phoneReadContext)
 
   /**
    * I giri cominciati da questo processo e la loro validita': senza il conteggio dei riavvii (o con un diario che non conserva la validita')
@@ -504,7 +515,9 @@ class SafeFreeSpace(
           CheckResult.NasDown -> return end(rec, FreeSpaceRunState.BLOCKED, FreeSpaceBlock.NAS_UNREACHABLE)
         }
       }
-      val updated = if (failed != null) item.dropped(failed) else item.copy(state = FreeItemState.VERIFIED, checks = passed)
+      // P1: solo adesso, con la copia del NAS a posto, si rilegge il file del telefono.
+      val kept = failed ?: phoneReason(item, ready.checks.first { it.versionId == item.versionId }.expected)
+      val updated = if (kept != null) item.dropped(kept) else item.copy(state = FreeItemState.VERIFIED, checks = passed, phoneRead = true)
       write(rec, listOf(updated))
     }
     val after = itemsOf(rec.id)
@@ -527,6 +540,21 @@ class SafeFreeSpace(
       is Reread.Fail -> CheckResult.NasDown
       Reread.Missing, Reread.Busy, Reread.Changed, Reread.Different -> CheckResult.Failed
     }
+
+  /**
+   * P1 (1.1.1): il file del telefono di [item], riletto adesso, e' quello della versione verificata ([expected])? Null = si'. Altrimenti il
+   * motivo per cui resta sul telefono.
+   */
+  private suspend fun phoneReason(item: FreeItemRecord, expected: Sha256): FreeSpaceExclusion? {
+    val ref = item.phone ?: return FreeSpaceExclusion.NOT_VERIFIED
+    val stamp = item.phoneStamp ?: return FreeSpaceExclusion.NOT_VERIFIED
+    return when (val read = phoneReader.read(ref, stamp)) {
+      is PhoneReread.Read -> if (read.fingerprint.fullHash == expected) null else FreeSpaceExclusion.PHONE_DIFFERENT
+      PhoneReread.Changed -> FreeSpaceExclusion.NOT_VERIFIED
+      PhoneReread.Gone -> FreeSpaceExclusion.GONE_FROM_PHONE
+      is PhoneReread.Denied, PhoneReread.Unreadable -> FreeSpaceExclusion.PHONE_NOT_READ
+    }
+  }
 
   // --- 5. I lotti ------------------------------------------------------------------------------------------------------------
 
@@ -649,7 +677,7 @@ class SafeFreeSpace(
    */
   private suspend fun localReason(item: FreeItemRecord, fm: FreeSpaceMedia?, scene: FreeSpaceScene): FreeSpaceExclusion? {
     val checks = item.checks
-    if (item.phone == null || checks.isNullOrEmpty()) return FreeSpaceExclusion.NOT_VERIFIED
+    if (item.phone == null || checks.isNullOrEmpty() || !item.phoneRead) return FreeSpaceExclusion.NOT_VERIFIED
     return when (val outcome = outcomeFor(item, fm, scene)) {
       null -> FreeSpaceExclusion.GONE_FROM_PHONE
       is CopyOutcome.Excluded -> outcome.reason
@@ -859,6 +887,7 @@ class SafeFreeSpace(
         checks = if ((stored.checks?.size ?: 0) >= (full.checks?.size ?: 0)) stored.checks else full.checks,
         needsGuardian = stored.needsGuardian || full.needsGuardian,
         plannedCopy = full.plannedCopy ?: stored.plannedCopy,
+        phoneRead = stored.phoneRead || full.phoneRead,
       )
     }
   }

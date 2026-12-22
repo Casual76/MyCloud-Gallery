@@ -190,7 +190,7 @@ class CatalogIdenticalDuplicates(
             val msVersion = where.mediaStoreVersion
             if (id == null || msVersion == null) {
               skipped++
-            } else if (phone.putIfAbsent(copy.location, PhoneTrashRef(MediaRef.Phone(where.volume, id, mime), located.stamp, msVersion, copy.location)) == null) {
+            } else if (phone.putIfAbsent(copy.location, PhoneTrashRef(MediaRef.Phone(where.volume, id, mime), located.stamp, msVersion, copy.location, hasTwin = true)) == null) {
               touched = true
               if (!group.safe) unsafePhone++
             }

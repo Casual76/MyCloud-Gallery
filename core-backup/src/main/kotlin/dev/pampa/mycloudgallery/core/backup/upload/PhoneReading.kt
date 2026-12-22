@@ -24,7 +24,7 @@ internal object PhoneReading {
   class Result(val sha256: Sha256, val quickHash: QuickHash, val memory: ByteArray?, val endsAtSize: Boolean = true)
 
   @Throws(IOException::class)
-  suspend fun read(bytes: MediaBytes, size: Long, chunkBytes: Int, keepInMemory: Boolean, onBytes: (Long) -> Unit = {}): Result? {
+  suspend fun read(bytes: MediaBytes, size: Long, chunkBytes: Int, keepInMemory: Boolean, onBytes: suspend (Long) -> Unit = {}): Result? {
     require(size >= 0 && chunkBytes > 0) { "Lettura non valida." }
     require(!keepInMemory || size <= Int.MAX_VALUE) { "Troppo grande per la memoria." }
     val digest = MessageDigest.getInstance("SHA-256")

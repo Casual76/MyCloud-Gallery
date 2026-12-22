@@ -45,6 +45,10 @@
   <string name="backup_free_ex_recent_detail">Restano sul telefono: sono quelli che guardi di più.</string>
   <string name="backup_free_ex_copy_changed">La copia sul NAS è cambiata</string>
   <string name="backup_free_ex_copy_changed_detail">Li lascio sul telefono e rifaccio il backup.</string>
+  <string name="backup_free_ex_phone_different">Diversi dalla copia sul NAS</string>
+  <string name="backup_free_ex_phone_different_detail">Restano sul telefono finché sul NAS non c\'è una copia uguale.</string>
+  <string name="backup_free_ex_phone_not_read">Non li ho potuti rileggere</string>
+  <string name="backup_free_ex_phone_not_read_detail">Restano sul telefono. Controlla che l\'app possa vedere foto e video con la loro posizione.</string>
   <string name="backup_free_ex_gone">Non sono più sul telefono</string>
   <string name="backup_free_ex_gone_detail">Sono già stati tolti o spostati.</string>
   <string name="backup_free_ex_not_mine">Di un altro familiare</string>

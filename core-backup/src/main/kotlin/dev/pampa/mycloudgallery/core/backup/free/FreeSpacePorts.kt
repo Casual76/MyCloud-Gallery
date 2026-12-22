@@ -116,7 +116,10 @@ enum class FreeItemState(override val code: String, val handedToAndroid: Boolean
   /** Aspetta la verifica sul momento. */
   PLANNED("planned"),
 
-  /** Ogni copia privata da proteggere e' stata riletta per intero con lo SHA-256 giusto (le copie in [FreeItemRecord.checks]). */
+  /**
+   * Ogni copia privata da proteggere e' stata controllata (le copie in [FreeItemRecord.checks]) **e** il file del telefono, riletto per intero, e' quello
+   * della versione verificata ([FreeItemRecord.phoneRead]).
+   */
   VERIFIED("verified"),
 
   /** Uscito dal giro ([FreeItemRecord.reason]): non arriva mai a un dialogo. */
@@ -214,6 +217,8 @@ data class FreeRunRecord(
  * @property plannedCopy il timbro della copia privata della versione del telefono quando l'utente ha confermato (null = la crea il guardiano).
  * @property checks le copie private rilette (una per versione da proteggere), scritte con [FreeItemState.VERIFIED].
  * @property batchIndex il lotto in cui l'elemento e' stato consegnato al dialogo (da 1).
+ * @property phoneRead il file del telefono e' stato riletto per intero (con il timbro [phoneStamp]) e i suoi byte sono quelli della versione verificata sul
+ *   NAS. Falso negli elementi scritti da una versione dell'app che non lo faceva: quei giri non arrivano al dialogo.
  */
 data class FreeItemRecord(
   val index: Int,
@@ -230,6 +235,7 @@ data class FreeItemRecord(
   val checks: List<FreeCheck>? = null,
   val batchIndex: Int? = null,
   val reason: FreeSpaceExclusion? = null,
+  val phoneRead: Boolean = false,
 ) {
   init {
     require(index >= 0 && size >= 0) { "Elemento non valido." }

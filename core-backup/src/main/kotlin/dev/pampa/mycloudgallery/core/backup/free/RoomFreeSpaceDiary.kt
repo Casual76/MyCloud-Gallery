@@ -189,7 +189,7 @@ class RoomFreeSpaceDiary(private val database: GalleryDatabase, private val cloc
         phoneGeneration = if (phoneStamp != null) phoneStamp.generation else previous?.phoneGeneration,
         mime = mime ?: previous?.mime,
         needsGuardian = needsGuardian || previous?.needsGuardian == true,
-        checks = checks?.let(::encodeChecks) ?: previous?.checks,
+        checks = checks?.let { encodeChecks(it, phoneRead) } ?: previous?.checks,
       )
     }
 
@@ -208,6 +208,7 @@ class RoomFreeSpaceDiary(private val database: GalleryDatabase, private val cloc
       checks = checks?.let(::decodeChecks),
       batchIndex = batchIndex,
       reason = reason?.let { REASONS.getValue(it) },
+      phoneRead = checks?.let(::phoneReadIn) == true,
     )
 
     fun phoneRef(volume: String?, id: Long?, version: String?): PhoneRef? =
@@ -218,17 +219,28 @@ class RoomFreeSpaceDiary(private val database: GalleryDatabase, private val cloc
 
     private fun unesc(v: String): String = v.replace("%0A", "\n").replace("%7C", "|").replace("%25", "%")
 
-    fun encodeChecks(checks: List<FreeCheck>): String = checks.joinToString("\n") { c ->
-      listOf(c.versionId.value, c.location.value.toString(), esc(c.share), esc(c.path.value), c.stamp.size.toString(),
-        c.stamp.modifiedAtMillis.toString(), c.stamp.fileId?.toString() ?: "").joinToString("|")
+    /**
+     * P1 (revisione del 21/12): l'ultima riga delle copie controllate dice che **anche il file del telefono** e' stato riletto ([FreeItemRecord.phoneRead]).
+     * Una riga in piu' nel testo, non una colonna: lo schema non cambia. Una riga scritta prima non ce l'ha, e quel giro si rifa' dal piano.
+     */
+    private const val PHONE_READ = "telefono"
+
+    fun encodeChecks(checks: List<FreeCheck>, phoneRead: Boolean): String {
+      val lines = checks.map { c ->
+        listOf(c.versionId.value, c.location.value.toString(), esc(c.share), esc(c.path.value), c.stamp.size.toString(),
+          c.stamp.modifiedAtMillis.toString(), c.stamp.fileId?.toString() ?: "").joinToString("|")
+      }
+      return (if (phoneRead) lines + PHONE_READ else lines).joinToString("\n")
     }
+
+    fun phoneReadIn(text: String): Boolean = text.substringAfterLast("\n") == PHONE_READ
 
     /** Le copie rilette, o null se la colonna non si legge (un giro con le copie illeggibili non va avanti: fallisce chiuso). */
     fun decodeChecks(text: String): List<FreeCheck>? = try {
       if (text.isEmpty()) {
         emptyList()
       } else {
-        text.split("\n").map { line ->
+        text.split("\n").filter { it != PHONE_READ }.map { line ->
           val f = line.split("|")
           require(f.size == 7) { "Copia riletta non valida." }
           FreeCheck(

@@ -7,6 +7,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRun
 import dev.pampa.mycloudgallery.core.backup.contract.GuardReport
 import dev.pampa.mycloudgallery.core.backup.contract.GuardScope
 import dev.pampa.mycloudgallery.core.backup.contract.NasVersionPlan
+import dev.pampa.mycloudgallery.core.backup.contract.PhoneBytes
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneRef
 import dev.pampa.mycloudgallery.core.backup.contract.PrivateCopyGuardian
 import dev.pampa.mycloudgallery.core.backup.contract.RestoreAvailability
@@ -89,6 +90,9 @@ internal class FreeSpaceBench {
    */
   var reachNas: suspend () -> Unit = {}
 
+  /** Un telefono che nega i byte, li da' rotti o si ferma a meta' lettura ([restart] dopo averlo messo). */
+  var phoneBytes: (PhoneBytes) -> PhoneBytes = { it }
+
   fun engine(
     diary: FreeSpaceDiary = this.diary,
     catalog: FreeSpaceCatalog = this.catalog,
@@ -102,7 +106,7 @@ internal class FreeSpaceBench {
       versions = versions,
       guardian = guardian,
       reader = reader,
-      phone = phone.port,
+      phone = phoneBytes(phone.port),
       gate = gate,
       clock = clock,
       boot = BootCounter { bootCount },
@@ -319,6 +323,13 @@ internal class FreeSpaceBench {
     }
     return TrashOutcome.Confirmed(confirmed)
   }
+
+  /** Il giro [record] del diario come lo riprende la UI: contano solo l'identita' e il piano. */
+  fun handle(record: FreeRunRecord): FreeSpaceRun = FreeSpaceRun(
+    id = record.id, planHash = record.planHash, state = record.state, permanent = record.permanent,
+    guardedDone = 0, guardedTotal = 0, verifiedDone = 0, verifiedTotal = 0, verifiedBytes = 0, readyItems = 0, readyBytes = 0,
+    batchesTotal = 0, batchesDone = record.batchesDone, freedItems = 0, freedBytes = 0,
+  )
 
   /** Il giro com'e' adesso (una tappa vuota). */
   suspend fun refresh(run: FreeSpaceRun): FreeSpaceRun = space.resume(run, Duration.ZERO)

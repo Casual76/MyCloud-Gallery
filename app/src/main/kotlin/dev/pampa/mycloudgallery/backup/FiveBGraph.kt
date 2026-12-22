@@ -331,6 +331,7 @@ class FiveBGraph(
       systemDialogs = { inputs.intents.canTrash },
       reachNas = reach,
       zone = inputs.zone(),
+      phoneReadContext = { Dispatchers.IO },
     )
     partsFlow.value = Parts(share, services.engine, services.keeper, services.corrections, free, EverywhereCopies(freeCatalog, ::accountId, ::areas, fence))
     freeReady.value = true

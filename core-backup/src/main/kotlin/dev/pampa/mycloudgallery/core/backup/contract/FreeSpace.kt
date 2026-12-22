@@ -17,6 +17,8 @@ import kotlin.time.Duration
 //  - l'avviso forte sull'assenza di backup esterno e' parte del piano ([FreeSpacePlan.warnings]): la UI lo mostra sempre (C13);
 //  - la conferma ([PhoneConfirmation]) e' legata all'impronta del piano; il definitivo vuole due gesti distinti (R6 della 4B);
 //  - la verifica sul momento vale 6 ore di orologio monotono e non sopravvive a un riavvio (D21, D31);
+//  - 1.1.1 (P1): prima di dire che un elemento e' pronto, **il file del telefono si rilegge per intero** e deve avere lo SHA-256 della versione
+//    verificata sul NAS. Diverso, illeggibile o senza il permesso della posizione: resta sul telefono;
 //  - appena prima di ogni dialogo si controlla il timbro di ogni copia del lotto: diverso o assente, l'elemento esce (L39);
 //  - il dialogo di sistema ha lotti di al massimo 2.000 elementi; per default e' il cestino di Android (30 giorni).
 
@@ -92,6 +94,15 @@ enum class FreeSpaceExclusion(override val code: String) : StableCode {
    * caricamento o con un problema".
    */
   AWAITING_PHONE("awaiting_phone"),
+
+  /**
+   * Revisione del 21/12, P1: il file del telefono, riletto per intero, **non** e' quello della copia sul NAS (un video salvato senza il luogo). Resta sul
+   * telefono.
+   */
+  PHONE_DIFFERENT("phone_different"),
+
+  /** Revisione del 21/12, P1: il file del telefono non si e' potuto rileggere (manca il permesso della posizione, o non si legge). Nel dubbio resta. */
+  PHONE_NOT_READ("phone_not_read"),
 }
 
 /** Gli avvisi che il foglio mostra sempre (C13). */

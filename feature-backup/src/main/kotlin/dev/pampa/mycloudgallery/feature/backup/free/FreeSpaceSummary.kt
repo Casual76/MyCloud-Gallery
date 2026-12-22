@@ -389,6 +389,8 @@ internal fun exclusionLook(reason: FreeSpaceExclusion): Pair<ImageVector, Galler
   FreeSpaceExclusion.OUTSIDE_TEST_FENCE -> Icons.Rounded.Pause to GalleryIconFamily.Backup
   FreeSpaceExclusion.RECENT -> Icons.Rounded.Today to GalleryIconFamily.Memories
   FreeSpaceExclusion.COPY_CHANGED -> Icons.Rounded.SyncProblem to GalleryIconFamily.Backup
+  FreeSpaceExclusion.PHONE_DIFFERENT -> Icons.Rounded.SyncProblem to GalleryIconFamily.Backup
+  FreeSpaceExclusion.PHONE_NOT_READ -> Icons.Rounded.HourglassTop to GalleryIconFamily.Photos
   FreeSpaceExclusion.GONE_FROM_PHONE -> Icons.Rounded.PhonelinkErase to GalleryIconFamily.Photos
   FreeSpaceExclusion.NOT_MINE -> Icons.Rounded.Group to GalleryIconFamily.People
   FreeSpaceExclusion.BACKUP_NOT_ACTIVE -> Icons.Rounded.Backup to GalleryIconFamily.Backup

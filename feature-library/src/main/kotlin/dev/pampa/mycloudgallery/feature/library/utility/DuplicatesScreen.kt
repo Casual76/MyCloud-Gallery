@@ -151,6 +151,7 @@ internal fun DuplicatesHost(
     onConfirm = { tap -> scope.launch { controller.confirm(tap) } },
     onDismiss = controller::dismissSheet,
     monotonicMs = monotonicMs,
+    checking = state.checking,
   )
   // DP-7: se l'attivita' si ricrea mentre il NAS lavora, la richiesta resta nello stato e la lancia la composizione nuova.
   LaunchedEffect(state.phoneRequest) {

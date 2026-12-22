@@ -35,6 +35,8 @@ private fun GalleryDeleteScope.cleanup(): CleanupScope = when (this) {
  *
  * **Qui nasce la prova del tocco** (R18): una macchina nuova a ogni apertura ([SheetTap]), e un tocco su "Elimina" prima di 600 ms dalla comparsa non
  * conta. Il controllore riceve la prova ([onConfirm]), non se la fabbrica.
+ *
+ * [checking]: dopo il tocco i file del telefono si rileggono, e con dei video grandi ci vuole tempo: il titolo lo dice, "Annulla" ferma tutto.
  */
 @Composable
 internal fun CleanupSheetUi(
@@ -44,6 +46,7 @@ internal fun CleanupSheetUi(
   onConfirm: (UserTap) -> Unit,
   onDismiss: () -> Unit,
   monotonicMs: () -> Long = SystemClock::elapsedRealtime,
+  checking: Boolean = false,
 ) {
   val shown = sheet != null
   val tap = remember(shown) { SheetTap(monotonicMs()) }
@@ -57,7 +60,7 @@ internal fun CleanupSheetUi(
     onDismissRequest = onDismiss,
     scopes = sheet?.scopes?.map { it.design() } ?: listOf(GalleryDeleteScope.PhoneOnly),
     // DP-6: "Eliminare 41 copie (3,2 GB)?", "Eliminare 4 scatti (12 MB)?": le copie non sono "foto" (4 scatti con 3 copie facevano "12 foto"), e ci sono i GB.
-    title = sheet?.let { sheetTitle(it) },
+    title = if (checking) stringResource(R.string.duplicates_sheet_checking) else sheet?.let { sheetTitle(it) },
   )
 }
 

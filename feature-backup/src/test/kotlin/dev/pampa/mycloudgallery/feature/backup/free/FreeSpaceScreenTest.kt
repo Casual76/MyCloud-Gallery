@@ -142,6 +142,8 @@ class FreeSpaceScreenTest : ComposeBackupTallTest() {
       "Di un altro familiare", "Backup non attivo",
       // Correzioni 5B (LS-12): le righe gia' proposte al telefono.
       "In attesa della risposta del telefono",
+      // Revisione del 21/12 (P1): il file del telefono riletto prima di proporlo.
+      "Diversi dalla copia sul NAS", "Non li ho potuti rileggere",
     )
     assertThat(titles).hasSize(FreeSpaceExclusion.entries.size)
     for (title in titles) composeRule.onNodeWithText(title).assertExists()

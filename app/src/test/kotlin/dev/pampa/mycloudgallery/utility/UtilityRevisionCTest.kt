@@ -73,14 +73,14 @@ class UtilityRevisionCTest {
       ),
     )
 
-    val kept = MediaStorePhoneCopyCheck(phone).unchanged(listOf(same, overwritten, gone, stale, denied))
+    val kept = MediaStorePhoneCopyCheck(phone, { it }).unchanged(listOf(same, overwritten, gone, stale, denied))
 
     assertThat(kept.map { it.ref.mediaStoreId }).containsExactly(1L)
   }
 
   @Test
   fun r18_SeIlTelefonoNonRisponde_NessunaCopiaPassa() = runBlocking<Unit> {
-    val kept = MediaStorePhoneCopyCheck(Phone(emptyMap(), failing = true)).unchanged(listOf(copy(1), copy(2)))
+    val kept = MediaStorePhoneCopyCheck(Phone(emptyMap(), failing = true), { it }).unchanged(listOf(copy(1), copy(2)))
 
     assertThat(kept).isEmpty()
   }
@@ -97,7 +97,7 @@ class UtilityRevisionCTest {
       override suspend fun open(ref: PhoneRef): PhoneOpen = PhoneOpen.Gone
     }
 
-    MediaStorePhoneCopyCheck(phone).unchanged(listOf(copy(1, version = "store-v9")))
+    MediaStorePhoneCopyCheck(phone, { it }).unchanged(listOf(copy(1, version = "store-v9")))
 
     // L'`_ID` vale solo con la versione del MediaStore con cui e' stato letto: la porta del telefono ne dice "ricostruito" se e' cambiata.
     assertThat(asked!!.mediaStoreVersion).isEqualTo("store-v9")

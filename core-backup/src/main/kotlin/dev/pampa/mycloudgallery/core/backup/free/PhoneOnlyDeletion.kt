@@ -96,7 +96,7 @@ class PhoneOnlyAssessment(val advice: Map<MediaId, PhoneOnlyAdvice>) {
             FreeSpaceExclusion.IN_PROGRESS_OR_ERROR, FreeSpaceExclusion.AWAITING_PHONE -> PhoneOnlyAdvice.WAIT
             FreeSpaceExclusion.NAS_UNREACHABLE, FreeSpaceExclusion.NOT_MINE, FreeSpaceExclusion.BACKUP_NOT_ACTIVE -> PhoneOnlyAdvice.UNAVAILABLE
             FreeSpaceExclusion.NOT_VERIFIED, FreeSpaceExclusion.VERSION_NOT_SAFE, FreeSpaceExclusion.RECENT,
-            FreeSpaceExclusion.COPY_CHANGED, FreeSpaceExclusion.GONE_FROM_PHONE,
+            FreeSpaceExclusion.COPY_CHANGED, FreeSpaceExclusion.GONE_FROM_PHONE, FreeSpaceExclusion.PHONE_DIFFERENT, FreeSpaceExclusion.PHONE_NOT_READ,
             -> PhoneOnlyAdvice.SAFE_FIRST
           }
         }

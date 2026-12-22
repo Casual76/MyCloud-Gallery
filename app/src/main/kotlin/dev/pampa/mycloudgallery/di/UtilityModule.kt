@@ -25,6 +25,7 @@ import dev.pampa.mycloudgallery.feature.library.utility.PhoneCopyCheck
 import dev.pampa.mycloudgallery.gallery.GalleryGraph
 import dev.pampa.mycloudgallery.graph.AppGraph
 import dev.pampa.mycloudgallery.utility.AppAlbumMembership
+import dev.pampa.mycloudgallery.utility.DuplicateBytesProof
 import dev.pampa.mycloudgallery.utility.MediaStorePhoneCopyCheck
 import dev.pampa.mycloudgallery.utility.OperationsCleanupNas
 import dev.pampa.mycloudgallery.utility.OperationsNasTrash
@@ -91,16 +92,18 @@ object UtilityModule {
 
   /**
    * R18: la riga del MediaStore di ogni copia del telefono si rilegge prima del dialogo di sistema (stesso `_ID`, stesso timbro). La porta del telefono
-   * e' quella del backup (righe e permessi del MediaStore) senza la recinzione di debug, che riguarda solo cio' che il backup carica.
+   * e' quella del backup (righe e permessi del MediaStore) senza la recinzione di debug, che riguarda solo cio' che il backup carica. Poi i byte si
+   * rileggono per intero (`DuplicateBytesProof`): solo un doppione vero esce dal telefono.
    */
   @Provides
   @Singleton
-  fun phoneCopyCheck(gallery: GalleryGraph): PhoneCopyCheck = MediaStorePhoneCopyCheck(
-    MediaStorePhoneBytes(
+  fun phoneCopyCheck(gallery: GalleryGraph): PhoneCopyCheck {
+    val phone = MediaStorePhoneBytes(
       rows = { gallery.coreOrNull?.phone?.rows },
       access = { gallery.coreOrNull?.phone?.access?.state?.value ?: PhoneAccess.NONE },
-    ),
-  )
+    )
+    return MediaStorePhoneCopyCheck(phone, DuplicateBytesProof(phone, { gallery.coreIfReady()?.catalog })::proven)
+  }
 
   @Provides fun identicalDuplicates(utility: UtilityGraph): IdenticalDuplicates = utility.identicalDuplicates
 

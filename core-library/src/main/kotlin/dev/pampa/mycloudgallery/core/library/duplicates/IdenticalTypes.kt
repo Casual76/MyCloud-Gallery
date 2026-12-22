@@ -166,6 +166,8 @@ class PhoneTrashRef(
   val mediaStoreVersion: String,
   /** La posizione del catalogo di questa copia: la pagina la toglie dalla vista appena la pulizia e' accettata (DP-3), senza aspettare la scansione. */
   val location: LocationId? = null,
+  /** Si propone perche' ce n'e' un'altra uguale (un doppione identico): se al momento del tocco l'altra non c'e' piu', questa resta. */
+  val hasTwin: Boolean = false,
 ) {
   val size: Long get() = stamp.size
 

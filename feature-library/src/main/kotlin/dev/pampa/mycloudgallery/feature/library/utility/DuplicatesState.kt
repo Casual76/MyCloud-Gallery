@@ -164,6 +164,8 @@ data class DuplicatesState(
   val noticeLeft: Int = 0,
   /** Una richiesta del dialogo di sistema o del NAS e' in corso: i comandi di pulizia stanno fermi. */
   val busy: Boolean = false,
+  /** Le copie del telefono si stanno rileggendo prima di toglierle (minuti, con dei video grandi): il foglio resta aperto e lo dice; chiuderlo ferma tutto. */
+  val checking: Boolean = false,
   /**
    * DP-7: la richiesta del dialogo di sistema per le copie del telefono, pronta da lanciare. Sta nello stato e non nel valore di ritorno di `confirm()`:
    * se l'attivita' si ricrea mentre il NAS lavora (una rotazione) la composizione che chiamava e' sparita, ma la richiesta aspetta quella nuova.

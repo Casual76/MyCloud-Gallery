@@ -27,6 +27,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -385,7 +387,9 @@ class DuplicatesController(
     mutable.update { state -> state.sheet?.takeIf { scope in it.plans }?.let { state.copy(sheet = it.copy(chosen = scope)) } ?: state }
   }
 
+  /** Chiude il foglio. Mentre rilegge le copie del telefono vuol dire "ci ho ripensato": la rilettura si ferma e dal telefono non si toglie niente. */
   fun dismissSheet() {
+    checkJob?.cancel()
     mutable.update { it.copy(sheet = null) }
   }
 
@@ -438,7 +442,15 @@ class DuplicatesController(
         publishIdentical(scanning = mutable.value.identical.scanning, failed = false)
       }
       // R18: le copie del telefono sono ancora quelle del piano (stessa riga, stesso timbro)? Una sovrascritta dopo la lettura non e' piu' un doppione.
-      val phone = if (plan.phone.isEmpty()) emptyList() else unchangedPhone(plan.phone)
+      val phone = if (plan.phone.isEmpty()) emptyList() else checkedPhone(plan.phone)
+      if (phone == null) {
+        // La persona ha chiuso il foglio: il telefono resta com'era. Le copie del NAS, se c'erano, sono gia' partite, e l'avviso lo dice.
+        mutable.update {
+          it.copy(notice = notice ?: it.notice, noticeStarted = if (notice != null) started else it.noticeStarted, noticeLeft = if (notice != null) left else it.noticeLeft)
+        }
+        if (plan.nas.isNotEmpty()) rescan()
+        return null
+      }
       // R3 vince su R18 se capitano insieme: l'avviso che spiega un file lasciato nel NAS non si perde sotto quello delle copie del telefono cambiate.
       if (phone.size < plan.phone.size && notice != DuplicatesNotice.CLEANUP_PARTLY_PROTECTED) notice = DuplicatesNotice.PHONE_CHANGED
       val request = if (phone.isEmpty()) null else intents.trashRequest(phone.map { it.ref }, trash = true)
@@ -499,6 +511,26 @@ class DuplicatesController(
 
   private fun samePhone(a: PhoneTrashRef, b: PhoneTrashRef): Boolean =
     a.ref.volume == b.ref.volume && a.ref.mediaStoreId == b.ref.mediaStoreId && b.stamp.looksUnchangedFrom(a.stamp)
+
+  private var checkJob: Job? = null
+
+  /** [unchangedPhone] con il foglio ancora aperto che lo dice. Null se la persona l'ha chiuso ([dismissSheet]). */
+  private suspend fun checkedPhone(copies: List<PhoneTrashRef>): List<PhoneTrashRef>? {
+    if (mutable.value.sheet == null) return null
+    mutable.update { it.copy(checking = true) }
+    val job = scope.async { unchangedPhone(copies) }
+    checkJob = job
+    return try {
+      job.await()
+    } catch (e: CancellationException) {
+      currentCoroutineContext().ensureActive()
+      null
+    } finally {
+      job.cancel()
+      checkJob = null
+      mutable.update { it.copy(checking = false) }
+    }
+  }
 
   /** Le copie del telefono che la riga del MediaStore dice ancora quelle del piano. Se non si sa, nessuna: fallire chiusi. */
   private suspend fun unchangedPhone(copies: List<PhoneTrashRef>): List<PhoneTrashRef> = try {

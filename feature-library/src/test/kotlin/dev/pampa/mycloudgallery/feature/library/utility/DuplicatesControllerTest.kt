@@ -27,9 +27,11 @@ import dev.pampa.mycloudgallery.feature.library.utility.testing.FakeSimilarShots
 import dev.pampa.mycloudgallery.feature.library.utility.testing.sampleClusters
 import dev.pampa.mycloudgallery.feature.library.utility.testing.sampleMediaId
 import dev.pampa.mycloudgallery.feature.library.utility.testing.samplePlacesOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -683,6 +685,57 @@ class DuplicatesControllerTest {
       assertThat(system.trashRequests).isEmpty()
       assertThat(c.state.value.notice).isEqualTo(DuplicatesNotice.PHONE_CHANGED)
     }
+  }
+
+  /** Revisione del 22/12: rileggere dei video grandi dura minuti. Il foglio resta aperto e lo dice; chiuderlo ferma tutto, senza un dialogo in ritardo. */
+  @Test
+  fun chiudereIlFoglioMentreRileggeFermaTutto() = runTest(UnconfinedTestDispatcher()) {
+    val gate = CompletableDeferred<Unit>()
+    var stopped = false
+    val c = controller(check = { copies ->
+      try {
+        gate.await()
+        copies
+      } catch (e: CancellationException) {
+        stopped = true
+        throw e
+      }
+    }).opened()
+    c.prepareIdentical()
+    val result = async { c.confirm(userTap()) }
+    assertThat(c.state.value.checking).isTrue()
+    assertThat(c.state.value.sheet).isNotNull()
+
+    c.dismissSheet()
+
+    assertThat(result.await()).isNull()
+    assertThat(stopped).isTrue()
+    assertThat(system.trashRequests).isEmpty()
+    val s = c.state.value
+    assertThat(listOf(s.checking, s.busy)).containsExactly(false, false)
+    assertThat(s.sheet).isNull()
+    assertThat(s.phoneRequest).isNull()
+    // Le copie del NAS erano gia' partite: l'avviso lo dice.
+    assertThat(nas.calls).hasSize(1)
+    assertThat(s.notice).isEqualTo(DuplicatesNotice.CLEANUP_STARTED)
+    // E si puo' ricominciare.
+    c.prepareIdentical()
+    assertThat(c.state.value.sheet).isNotNull()
+  }
+
+  @Test
+  fun finitaLaRiletturaIlFoglioLasciaIlPostoAlDialogo() = runTest(UnconfinedTestDispatcher()) {
+    val gate = CompletableDeferred<Unit>()
+    val c = controller(check = { copies -> gate.await(); copies }).opened()
+    c.prepareIdentical()
+    val result = async { c.confirm(userTap()) }
+    assertThat(c.state.value.checking).isTrue()
+
+    gate.complete(Unit)
+
+    assertThat(result.await()).isNotNull()
+    assertThat(c.state.value.checking).isFalse()
+    assertThat(c.state.value.sheet).isNull()
   }
 
   @Test

@@ -108,6 +108,7 @@
   <string name="duplicates_cluster_reset">Torna alla proposta</string>
 
   <!-- Il foglio e gli avvisi -->
+  <string name="duplicates_sheet_checking">Controllo che le copie siano uguali…</string>
   <string name="duplicates_sheet_phone">Telefono</string>
   <string name="duplicates_sheet_private">NAS · la tua area</string>
   <string name="duplicates_sheet_common">NAS · area comune</string>

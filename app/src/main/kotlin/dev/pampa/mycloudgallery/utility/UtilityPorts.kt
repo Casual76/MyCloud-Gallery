@@ -97,18 +97,26 @@ class OperationsCleanupNas(private val operations: NasOperations, private val mo
  * R18 (revisione di Fase 7): `PhoneCopyCheck` sopra la porta del telefono del backup. Per ogni copia del piano rilegge la **riga del MediaStore** con la
  * versione con cui l'`_ID` valeva e ne confronta il timbro (dimensione, data di modifica, generazione) con quello del piano. Una riga sparita, ricostruita
  * (versione del MediaStore cambiata), nascosta dal permesso o di cui non si sa niente non passa: nel dubbio non va nel cestino.
+ *
+ * Il timbro non basta (revisione del 21/12, P1): fra quelle rimaste [proven] tiene solo le copie i cui byte, riletti, sono davvero quelli del doppione
+ * ([DuplicateBytesProof]).
  */
-class MediaStorePhoneCopyCheck(private val phone: PhoneBytes) : PhoneCopyCheck {
-  override suspend fun unchanged(copies: List<PhoneTrashRef>): List<PhoneTrashRef> = copies.filter { copy ->
-    val now = try {
-      phone.lookup(PhoneRef(copy.ref.volume, copy.ref.mediaStoreId, copy.mediaStoreVersion))
-    } catch (e: CancellationException) {
-      throw e
-    } catch (_: Exception) {
-      return@filter false
-    }
-    now is PhoneLookup.Present && now.stamp.looksUnchangedFrom(copy.stamp)
-  }
+class MediaStorePhoneCopyCheck(
+  private val phone: PhoneBytes,
+  private val proven: suspend (List<PhoneTrashRef>) -> List<PhoneTrashRef>,
+) : PhoneCopyCheck {
+  override suspend fun unchanged(copies: List<PhoneTrashRef>): List<PhoneTrashRef> = proven(
+    copies.filter { copy ->
+      val now = try {
+        phone.lookup(PhoneRef(copy.ref.volume, copy.ref.mediaStoreId, copy.mediaStoreVersion))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        return@filter false
+      }
+      now is PhoneLookup.Present && now.stamp.looksUnchangedFrom(copy.stamp)
+    },
+  )
 }
 
 /**

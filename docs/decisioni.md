@@ -19600,3 +19600,37 @@ di tutti i test, `check.ps1 -Bench -BenchStrict`, installazione o prove su telef
 ha eseguito R8 con 4 GiB, poi `assembleRelease` in JVM fresca da 2 GiB: 11,8 minuti totali, entrambi i posti rilasciati nel `finally`.
 Nessun altro tentativo. Pubblicazione con `publisher.py`, `--skip-build`, APK esplicito e anteprima controllata. Dopo il publish:
 `verifica-elenco.ps1` verde sul download pubblico, SHA-256 e peso identici; API GitHub e indice Pampa Store riletti e coerenti con la Beta.
+
+---
+
+## 1.1.1: i video senza luogo non fanno piu' perdere niente (22 dicembre 2026, IN PREPARAZIONE, non pubblicata)
+
+La 1.1.0 pubblica (`v1.1.0`, engine 3.0.4) con le sole correzioni che evitano di perdere dati dei video. Vengono dal ramo della versione grande (revisione del
+21/12, commit `f2fb93599`, `a5936fb8c`, `2d1c819bf`, `618f8caec`, `b78527e50`, `f6fabcc92`, `ca0edb9ad`), ridotte a cio' che serve.
+
+**Il difetto.** Senza `ACCESS_MEDIA_LOCATION` Android consegna anche i video con il luogo cancellato, stessa dimensione e stessa data. L'app li leggeva, ne
+calcolava l'impronta e li caricava cosi': la copia risultava "al sicuro" e l'unico video completo poteva uscire dal telefono.
+
+**1. Senza il permesso un video non si legge.** `AndroidMediaStoreSource.open` e `MediaStorePhoneBytes.open` lo rifiutano come una foto. Un video nuovo o
+cambiato aspetta fuori dal catalogo e la Libreria dice quanti sono; uno gia' in coda ferma il giro con `MEDIA_LOCATION`. Con dei media in attesa la pagina
+Backup non dice «Al sicuro» (`BackupGraph.composeStatus`): prima di questa versione quei video si salvavano, quindi senza la riga la correzione avrebbe
+aggiunto una bugia. Un video gia' noto e non cambiato non si rilegge: nessuna versione falsa, nessun secondo caricamento.
+
+**2. Il permesso.** Nella stessa richiesta di foto e video anche nella configurazione iniziale (la riga «Posizione delle foto» resta, senza «Facoltativo»). A
+chi aggiorna e ha gia' dato tutte le foto si chiede una volta sola, da solo (`MediaLocationAskEffect`); il ricordo sta in `permission_asks`, lo stesso file che
+usera' la versione grande, quindi non si richiede due volte.
+
+**3. Prima di togliere un file dal telefono lo si rilegge** e deve avere lo SHA-256 della copia verificata sul NAS (`PhoneCopyReader`): «Libera spazio»,
+«Libera subito» ed «Elimina solo dal telefono» (`SafeFreeSpace.phoneReason`), i doppioni (`DuplicateBytesProof`; li' anche la copia che resta, se e' sul
+telefono) e la selezione della Libreria (`needsSafeSheet`: un media «al sicuro» passa dal foglio che rilegge, anche a backup non attivo). Diverso, illeggibile
+o senza permesso: resta. Il diario di «Libera spazio» lo ricorda con una riga in piu' nel testo delle copie controllate: schema invariato (v7).
+
+**4. I video gia' salvati senza il luogo NON si completano qui.** Servirebbero una versione nuova nel catalogo, due motori e il foglio delle versioni (sul
+ramo della versione grande: `d802892ba`, `711a98ea1`, `024fcddc2`, circa 400 righe di codice). Qui restano sul telefono e «Libera spazio» dice perche'
+(«Diversi dalla copia sul NAS»); la copia sul NAS non si tocca. Finche' nessuno li rilegge, la Libreria li segna ancora «al sicuro». Li completa la versione
+grande, quando li rilegge. Un video in coda la cui impronta completa era gia'
+stata presa senza il permesso (raro: doppioni, caricamenti interrotti) resta in coda e sul telefono, com'era nella 1.1.0: non lo si segna con un
+problema, perche' cosi' la versione grande lo trova ancora in coda e lo salva.
+
+**Compatibilita'.** Nessuna migrazione, nessuna preferenza nuova, nessun cambio di formato sul NAS. I codici `phone_different` e `phone_not_read` e la riga
+`telefono` del diario sono gli stessi della versione grande. `versionCode` 5: la versione grande dovra' avere almeno 6.

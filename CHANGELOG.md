@@ -9,6 +9,20 @@ Come si scrive (per chi prepara una versione):
 - sotto ogni titolo, frasi corte che cominciano con `- `. Niente sigle, niente parole da tecnici: le legge tutta la famiglia;
 - la copia che sta dentro l'app è `feature-settings/src/main/res/raw/changelog.md` e deve essere uguale a questo file (un test lo controlla).
 
+## 1.1.1
+
+### Novità
+- L'app chiede in una volta sola l'accesso a foto e video e al luogo dove li hai ripresi.
+
+### Correzioni
+- I video si salvano sul NAS sempre interi, con il loro luogo. Se manca il permesso aspettano, e l'app lo dice.
+
+### Sicurezza
+- Prima di togliere una foto o un video dal telefono, l'app rilegge il file e controlla che la copia sul NAS sia uguale. Se non lo è, il file resta.
+
+### Da sapere
+- Se Android chiede l'accesso alla posizione di foto e video, tocca «Consenti». I video già salvati senza il luogo restano sul telefono.
+
 ## 1.1.0
 
 ### Novità

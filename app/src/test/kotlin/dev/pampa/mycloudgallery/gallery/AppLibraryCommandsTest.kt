@@ -287,7 +287,10 @@ class AppLibraryCommandsTest {
     // Una galleria sola: prima senza la 5B legata, poi con la 5B legata e il backup spento.
     val commands = commands()
     assertThat(commands.deletesThroughSafeSheet).isFalse()
+    assertThat(commands.canUseSafeSheet).isFalse()
     assertThat(withFiveB(commands, active = false).deletesThroughSafeSheet).isFalse()
+    // Per un media segnato "al sicuro" il foglio che rilegge c'e' lo stesso (revisione del 22/12).
+    assertThat(commands.canUseSafeSheet).isTrue()
   }
 
   // --- FAB-7: la selezione si chiude alla risposta positiva, non quando si apre il dialogo o il foglio --------------------------

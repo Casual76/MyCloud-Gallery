@@ -586,22 +586,29 @@ internal fun selectionActions(
  * TalkBack). 5B I3 (decisione dell'utente, G2): con il backup attivo ([LibraryCommands.deletesThroughSafeSheet]) passa dal foglio della 5B
  * "Prima mettilo al sicuro", lo stesso del viewer, per i soli media con una copia sul telefono. FAB-7: la selezione **resta** finche' l'utente non
  * va avanti dal foglio ("Continua" o il cestino dopo l'avviso: [LibraryCommands.selectionSettled]); se preme "Chiudi" la ritrova com'era. Il foglio
- * sta alla radice, e il seguito e' suo. Altrimenti [openSheet] apre il foglio di sempre ([LibraryDeleteSheet]).
+ * sta alla radice, e il seguito e' suo. Altrimenti [openSheet] apre il foglio di sempre ([LibraryDeleteSheet]), ma solo se nessuno dei media risulta "al
+ * sicuro" ([needsSafeSheet]).
  */
 internal fun requestPhoneDelete(state: LibraryTabState, openSheet: () -> Unit) {
   val commands = state.commands
-  if (!commands.deletesThroughSafeSheet) {
+  val onPhone = commands.onPhone(state.grid.selection.selected.value.ids)
+  if (!commands.deletesThroughSafeSheet && !needsSafeSheet(state, onPhone)) {
     openSheet()
     return
   }
-  val grid = state.grid
-  val onPhone = commands.onPhone(grid.selection.selected.value.ids)
   if (onPhone.isEmpty()) {
     state.notice = ActionNotice.DeleteNasOnly
     return
   }
   commands.deleteFromPhoneSafely(onPhone)
 }
+
+/**
+ * Revisione del 22/12: fra [onPhone] c'e' un media che la Libreria segna "al sicuro". Il foglio di sempre direbbe "ha una copia sul NAS" e lo toglierebbe
+ * senza rileggerlo, anche se la copia non e' davvero uguale (un video registrato senza il luogo): passa dal foglio della 5B, che rilegge o avvisa.
+ */
+private fun needsSafeSheet(state: LibraryTabState, onPhone: Set<MediaId>): Boolean =
+  state.commands.canUseSafeSheet && state.grid.unsafeAmong(onPhone) < onPhone.size
 
 /**
  * Il foglio "Elimina dal telefono" (D14): un posto solo, il telefono, e l'avviso che sul NAS non c'e' ancora una copia **solo per i media che
@@ -640,8 +647,11 @@ internal fun LibraryDeleteSheet(visible: Boolean, state: LibraryTabState, onDism
     onConfirm = {
       // Se la richiesta di sistema non parte la selezione resta aperta e lo si dice (I8). FAB-7: se parte, la selezione resta fino alla risposta
       // positiva del dialogo ([LibraryCommands.selectionSettled]): annullando li' non si perde la scelta.
-      val started = onPhone.isNotEmpty() && state.commands.deleteFromPhone(onPhone)
+      // Un media diventato "al sicuro" a foglio aperto (all'avvio i segni arrivano dopo): passa dal foglio che rilegge.
+      val rereads = needsSafeSheet(state, onPhone)
+      val started = rereads || (onPhone.isNotEmpty() && state.commands.deleteFromPhone(onPhone))
       onDismiss()
+      if (rereads) state.commands.deleteFromPhoneSafely(onPhone)
       if (!started) state.notice = ActionNotice.DeleteFailed
     },
     onDismissRequest = onDismiss,

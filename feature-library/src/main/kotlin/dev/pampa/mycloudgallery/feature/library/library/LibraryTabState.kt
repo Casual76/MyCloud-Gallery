@@ -123,6 +123,13 @@ interface LibraryCommands {
   val deletesThroughSafeSheet: Boolean get() = false
 
   /**
+   * Revisione del 22/12: il foglio "Prima mettilo al sicuro" si puo' aprire anche adesso che il backup non risulta attivo (appena aperta l'app, tutte le
+   * cartelle spente, il dispositivo in sola lettura). Serve per i media che la Libreria segna "al sicuro": quel segno non basta per toglierli dal telefono,
+   * il file va riletto o l'avviso ci deve essere.
+   */
+  val canUseSafeSheet: Boolean get() = false
+
+  /**
    * Apre il foglio della 5B per [ids] (media con una copia sul telefono): dice quanti non sono ancora al sicuro e offre la stessa scelta del
    * viewer ("Prima mettilo al sicuro" o "Togli solo quelli gia' al sicuro"; per quelli che non sono sul NAS il cestino di Android, dopo
    * l'avviso). Il foglio lo mostra `:app` alla radice; non elimina niente da solo.

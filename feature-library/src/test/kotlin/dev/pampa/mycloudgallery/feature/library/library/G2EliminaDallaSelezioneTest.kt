@@ -22,7 +22,9 @@ import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.pampa.mycloudgallery.core.designsystem.theme.MyCloudGalleryTheme
+import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.testing.InMemoryTimelineSnapshot
+import dev.pampa.mycloudgallery.core.library.testing.InMemoryTimelineView
 import dev.pampa.mycloudgallery.core.model.CellFlags
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaKind
@@ -42,7 +44,8 @@ import org.robolectric.annotation.GraphicsMode
  * 5B I3 (decisione dell'utente, fase grafica G2): "Elimina dal telefono" dalla selezione della Libreria.
  *  - **backup attivo** ([LibraryCommands.deletesThroughSafeSheet]): passa dal foglio "Prima mettilo al sicuro" della 5B (lo mostra `:app` alla
  *    radice) con i soli media che hanno una copia sul telefono, anche con una selezione mista; il foglio di sempre non si apre;
- *  - **backup spento**: il foglio di sempre (D14, D-B1), come oggi.
+ *  - **backup spento**: il foglio di sempre (D14, D-B1), come oggi; ma un media segnato "al sicuro" non si toglie sulla fiducia (revisione del 22/12):
+ *    se il foglio della 5B c'e' ([LibraryCommands.canUseSafeSheet]), passa da li'.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -55,7 +58,11 @@ class G2EliminaDallaSelezioneTest {
   val rules: RuleChain = RuleChain.outerRule(RegisterComponentActivity()).around(composeRule)
 
   /** I comandi della Libreria: il backup attivo o no, e cosa chiede la Libreria. [nasOnly] sono i media senza una copia sul telefono. */
-  private class Commands(private val safeSheet: Boolean, private val nasOnly: Set<MediaId> = emptySet()) : LibraryCommands {
+  private class Commands(
+    private val safeSheet: Boolean,
+    private val nasOnly: Set<MediaId> = emptySet(),
+    override val canUseSafeSheet: Boolean = false,
+  ) : LibraryCommands {
     val safely = ArrayList<Set<MediaId>>()
     val trashed = ArrayList<Set<MediaId>>()
 
@@ -141,6 +148,52 @@ class G2EliminaDallaSelezioneTest {
   }
 
   private fun assertNotShown(text: String) = composeRule.onAllNodesWithText(text, substring = true).assertCountEquals(0)
+
+  /** Appena aperta l'app il backup non risulta ancora attivo, ma due di queste foto hanno il segno "al sicuro": il file va riletto, non creduto. */
+  @Test
+  fun backupNonAttivo_unMediaAlSicuroPassaLoStessoDalFoglioCheRilegge() {
+    val commands = Commands(safeSheet = false, canUseSafeSheet = true)
+    val state = state(safe = 2, commands = commands)
+    val ids = idsOf(state, 4)
+    selectAndDelete(state, ids)
+
+    assertThat(commands.safely).containsExactly(ids.toSet())
+    assertThat(commands.trashed).isEmpty()
+    assertNotShown("Eliminare ")
+  }
+
+  @Test
+  fun backupNonAttivo_nessunoAlSicuro_restaIlFoglioDiSempre() {
+    val commands = Commands(safeSheet = false, canUseSafeSheet = true)
+    val state = state(safe = 0, commands = commands)
+    selectAndDelete(state, idsOf(state, 2))
+
+    composeRule.onAllNodesWithText("Eliminare 2 foto?").onFirst().assertExists()
+    composeRule.onAllNodesWithText("Elimina dal telefono").onFirst().performClick()
+    composeRule.waitForIdle()
+    assertThat(commands.trashed).hasSize(1)
+    assertThat(commands.safely).isEmpty()
+  }
+
+  /** Revisione dell'insieme (22/12): il segno "al sicuro" arriva con il foglio di sempre gia' aperto (all'avvio). La conferma non lo prende per buono. */
+  @Test
+  fun unMediaDiventatoAlSicuroAFoglioApertoSiRilegge() {
+    val commands = Commands(safeSheet = false, canUseSafeSheet = true)
+    val state = state(safe = 0, commands = commands)
+    val ids = idsOf(state, 2)
+    selectAndDelete(state, ids)
+    composeRule.onAllNodesWithText("Eliminare 2 foto?").onFirst().assertExists()
+    composeRule.runOnIdle {
+      state.grid.view = InMemoryTimelineView(markFirst(state.grid.view.snapshot as InMemoryTimelineSnapshot, 1), LibraryFilter.ALL)
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onAllNodesWithText("Elimina dal telefono").onFirst().performClick()
+    composeRule.waitForIdle()
+
+    assertThat(commands.trashed).isEmpty()
+    assertThat(commands.safely).containsExactly(ids.toSet())
+  }
 
   /** Selezione mista (tre al sicuro, due no), backup attivo: tutti e cinque al foglio della 5B, che dice quanti non sono al sicuro. */
   @Test

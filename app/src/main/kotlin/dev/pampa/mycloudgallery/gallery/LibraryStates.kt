@@ -156,8 +156,11 @@ class AppLibraryCommands(
   override val deleteLimit: Int get() = DELETE_LIMIT
 
   // 5B I3 (decisione dell'utente, G2): con il backup attivo (e i dialoghi di sistema, Android 11+) "Elimina dal telefono" della selezione passa
-  // dal foglio "Prima mettilo al sicuro" della 5B, lo stesso del viewer. Backup spento o non legato: il foglio di sempre della Libreria.
+  // dal foglio "Prima mettilo al sicuro" della 5B, lo stesso del viewer. Backup spento o non legato: il foglio di sempre della Libreria, tranne per i
+  // media segnati "al sicuro" ([canUseSafeSheet]).
   override val deletesThroughSafeSheet: Boolean get() = gallery.intents.canTrash && gallery.fiveB?.backupActive?.invoke() == true
+
+  override val canUseSafeSheet: Boolean get() = gallery.intents.canTrash && gallery.fiveB != null
 
   override fun deleteFromPhoneSafely(ids: Set<MediaId>) {
     // Difesa in profondita': solo i media con una copia sul telefono (GA-8), come il foglio di sempre.

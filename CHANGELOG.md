@@ -21,6 +21,7 @@ Come si scrive (per chi prepara una versione):
 ### Sicurezza
 - «Libera spazio» e la pulizia dei doppioni identici rileggono il file prima di toglierlo dal telefono. Se la copia che resta non è uguale, il file non si tocca.
 - «Annulla» vale subito, e se cambi scelta conta solo l'ultima.
+- Nel cestino va sempre la foto che hai confermato, anche se intanto scorri a un'altra.
 - Se l'app trova una copia sul NAS diversa dal file del telefono, non la segna più «al sicuro».
 
 ### Da sapere

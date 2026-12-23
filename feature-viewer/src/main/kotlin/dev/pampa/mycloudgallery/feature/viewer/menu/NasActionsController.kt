@@ -98,6 +98,9 @@ class NasActionsController(
   val notice: StateFlow<NasActionNotice?> = noticeFlow
 
   private var bindJob: Job? = null
+
+  /** Il riferimento di cui [target] dice il file. */
+  private var boundRef: MediaRef? = null
   private var planJob: Job? = null
   private var nameJob: Job? = null
 
@@ -112,13 +115,18 @@ class NasActionsController(
     bindJob?.cancel()
     dismiss()
     when {
-      ref is MediaRef.Nas -> bindJob = scope.launch { targetFlow.value = actions.target(ref) }
+      ref is MediaRef.Nas -> {
+        // 1.1.1: finche' non si sa il file di questa foto non resta quello di prima: "Elimina…", "Sposta" e "Rinomina" sarebbero andati su di lui.
+        if (ref != boundRef) targetFlow.value = null
+        bindJob = scope.launch { targetFlow.value = actions.target(ref) }
+      }
       ref is MediaRef.Phone && id != null -> {
         targetFlow.value = null
         bindJob = scope.launch { targetFlow.value = actions.targetForPhoneCopy(id) }
       }
       else -> targetFlow.value = null
     }
+    boundRef = ref
   }
 
   // --- Elimina… ---------------------------------------------------------------------------------------------------------------

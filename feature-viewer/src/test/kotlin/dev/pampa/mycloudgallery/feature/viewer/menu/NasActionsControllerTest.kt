@@ -70,6 +70,26 @@ class NasActionsControllerTest {
     assertThat(delete.enabled).isTrue()
   }
 
+  /** 1.1.1 (revisione 12): finche' non si sa il file della foto nuova, "Elimina…" e "Rinomina" non agiscono su quello di prima. */
+  @Test
+  fun rev12_passandoAUnAltraFotoNonRestaIlFileDiPrima() = runTest(StandardTestDispatcher()) {
+    prepare()
+    val c = controller(this)
+    c.bind(ref)
+    runCurrent()
+    assertThat(c.target.value).isNotNull()
+    c.bind(MediaRef.Nas(locationId = 8, contentKey = 100, mime = "image/jpeg"))
+    assertThat(c.target.value).isNull()
+    c.requestDelete()
+    c.requestRename()
+    assertThat(c.state.value).isEqualTo(NasActionsState.Idle)
+    runCurrent()
+    assertThat(c.target.value).isNotNull()
+    // La stessa foto (la Libreria si e' solo ripubblicata): le voci non spariscono.
+    c.bind(MediaRef.Nas(locationId = 8, contentKey = 100, mime = "image/jpeg"))
+    assertThat(c.target.value).isNotNull()
+  }
+
   @Test
   fun senzaDestinazioniNonCompareSposta() = runTest(StandardTestDispatcher()) {
     prepare()

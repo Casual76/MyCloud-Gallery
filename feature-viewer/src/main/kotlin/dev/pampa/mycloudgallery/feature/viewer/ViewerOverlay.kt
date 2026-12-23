@@ -939,7 +939,14 @@ private fun ViewerOverlays(
     onToggleHidden = controller::toggleHidden,
     onShare = { if (backupController != null && backupController.capabilities.share) backupController.share() else controller.share() },
     onCopy = { controller.copy(copyLabel) },
-    onDelete = { if (phoneAndNas) nasController?.requestDelete() else controller.askDelete() },
+    onDelete = {
+      if (phoneAndNas) {
+        controller.holdForDelete()
+        nasController?.requestDelete()
+      } else {
+        controller.askDelete()
+      }
+    },
     onInfo = controller::toggleInfo,
     onDownload = controller::download,
   )
@@ -947,7 +954,10 @@ private fun ViewerOverlays(
     nasMenuEntries(
       resources,
       NasActionCapabilities.of(nasTarget),
-      NasActionHandlers(onMove = nasController::requestMove, onRename = nasController::requestRename, onDelete = nasController::requestDelete),
+      NasActionHandlers(onMove = nasController::requestMove, onRename = nasController::requestRename, onDelete = {
+        controller.holdForDelete()
+        nasController.requestDelete()
+      }),
     )
   } else {
     null
@@ -1352,7 +1362,7 @@ private fun ViewerOverlays(
   DeleteSheet(
     visible = controller.sheet == ViewerSheet.Delete,
     isVideo = isVideo,
-    onConfirm = controller::confirmDelete,
+    onConfirm = { controller.confirmDelete() },
     onCancel = { controller.sheet = null },
   )
   MapsSheet(
@@ -1373,11 +1383,22 @@ private fun ViewerOverlays(
     }
     NasActionSheets(
       controller = nasController,
-      onDeleteFromPhone = controller::confirmDelete,
+      onDeleteFromPhone = { controller.confirmDelete() },
       extraLocations = everywhereLocations(everywhere),
-      onPhoneOnlyDelete = backupController?.let { bc -> { bc.deleteFromPhone(controller::confirmDelete) } },
+      // 1.1.1: la foto e' quella del foglio, presa al tocco: contare le copie puo' durare, e intanto si puo' scorrere a un'altra.
+      onPhoneOnlyDelete = backupController?.let { bc ->
+        {
+          val photo = controller.deleting
+          if (photo != null) bc.deleteFromPhone(photo.id) { controller.confirmDelete(photo) }
+        }
+      },
       // Correzioni 5B (LS-14): "Ovunque" toglie dal telefono anche le altre copie del media.
-      onEverywherePhone = backupController?.let { bc -> { bc.deleteEverywhereFromPhone(controller::confirmDelete) } },
+      onEverywherePhone = backupController?.let { bc ->
+        {
+          val photo = controller.deleting
+          if (photo != null) bc.deleteEverywhereFromPhone(photo.id, { controller.stillConfirmed(photo) }) { controller.confirmDelete(photo) }
+        }
+      },
     )
   }
   // Fase 5B (D26, L41): una condivisione ferma ha il suo foglio, con "Condividi con la posizione" solo come scelta esplicita.

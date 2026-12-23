@@ -88,6 +88,9 @@ internal enum class ViewerMessage(@StringRes val title: Int, @StringRes val deta
   /** Un'azione non e' riuscita (nessuna app per aprire la posizione, nessuna app per condividere). */
   ActionFailed(R.string.viewer_msg_failed_title, R.string.viewer_msg_failed_detail),
 
+  /** 1.1.1: "Elimina" confermato, ma la foto o la sua copia sul telefono intanto sono cambiate: niente si elimina dal telefono. */
+  DeleteStopped(R.string.viewer_msg_delete_stopped_title, R.string.viewer_msg_delete_stopped_detail),
+
   /** "Nascondi" non e' riuscito (disco pieno, database in errore): l'elemento e' ancora nella Libreria (R8). */
   HideFailed(R.string.viewer_msg_hide_failed_title, R.string.viewer_msg_hide_failed_detail),
 

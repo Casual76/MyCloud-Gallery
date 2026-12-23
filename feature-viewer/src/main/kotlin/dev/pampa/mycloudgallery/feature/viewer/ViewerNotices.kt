@@ -278,7 +278,7 @@ internal fun MessageNotice(message: ViewerMessage, backdrop: GlassBackdropState,
       ViewerMessage.Copied, ViewerMessage.TextCopied, ViewerMessage.Hidden, ViewerMessage.Unhidden, ViewerMessage.Downloaded,
       ViewerMessage.CutoutCopied, ViewerMessage.CutoutSaved,
       -> Icons.Rounded.CheckCircle
-      ViewerMessage.ActionFailed, ViewerMessage.HideFailed, ViewerMessage.UnhideFailed, ViewerMessage.FavoriteFailed,
+      ViewerMessage.ActionFailed, ViewerMessage.DeleteStopped, ViewerMessage.HideFailed, ViewerMessage.UnhideFailed, ViewerMessage.FavoriteFailed,
       ViewerMessage.DownloadFailed, ViewerMessage.DownloadNasUnreachable, ViewerMessage.DownloadPhoneFull,
       ViewerMessage.DownloadIntegrity, ViewerMessage.CutoutFailed, ViewerMessage.CutoutSaveFailed,
       ViewerMessage.CutoutLowMemory, ViewerMessage.CutoutNoSpace,

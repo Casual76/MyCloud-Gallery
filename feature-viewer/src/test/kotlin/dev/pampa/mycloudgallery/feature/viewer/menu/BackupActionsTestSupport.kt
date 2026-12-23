@@ -75,9 +75,14 @@ internal class FakeBackupMediaActions(
   /** LS-14: i media per cui "Ovunque" ha chiesto a `:app` di togliere tutte le copie del telefono. */
   val everywherePhone = ArrayList<MediaId>()
 
-  override suspend fun deleteEverywhereFromPhone(id: MediaId): Boolean {
-    everywherePhone += id
-    return morePhoneCopies
+  /** 1.1.1: contare le copie e' un'attesa vera (il catalogo): la prova la tiene ferma quanto vuole. */
+  var counting: suspend () -> Unit = {}
+
+  override suspend fun deleteEverywhereFromPhone(id: MediaId, stillConfirmed: () -> Boolean): Boolean {
+    counting()
+    if (!morePhoneCopies) return false.also { everywherePhone += id }
+    if (stillConfirmed()) everywherePhone += id
+    return true
   }
 
   val performed = ArrayList<Pair<BackupMenuAction, MediaId>>()

@@ -655,15 +655,36 @@ internal class ViewerController(
     state.message = if (ViewerSystem.copyUri(context, uri, label, sensitive = request.secure)) ViewerMessage.Copied else ViewerMessage.ActionFailed
   }
 
-  /** Il foglio di conferma di "Elimina dal telefono" (D14). Niente parte finche' l'utente non lo conferma. */
-  fun askDelete() {
-    if (!closing) sheet = ViewerSheet.Delete
+  /** 1.1.1: la foto per cui si e' aperto l'ultimo foglio "Elimina" (questo o quello del NAS): chi conferma, conferma lei. */
+  var deleting: ConfirmedPhoto? = null
+    private set
+
+  private fun photoNow(id: MediaId): ConfirmedPhoto = ConfirmedPhoto.of(id, refOf(id), request.items.view.value.snapshot)
+
+  /** Si apre un foglio "Elimina" per la foto di adesso: da qui in poi vale questa, qualunque foto si guardi dopo. */
+  fun holdForDelete() {
+    deleting = photoNow(state.currentId)
   }
 
-  /** Confermato: il dialogo di sistema del cestino (30 giorni, ripristinabile). L'app non cancella mai da sola. */
-  fun confirmDelete() {
+  /** Il foglio di conferma di "Elimina dal telefono" (D14). Niente parte finche' l'utente non lo conferma. */
+  fun askDelete() {
+    if (closing) return
+    holdForDelete()
+    sheet = ViewerSheet.Delete
+  }
+
+  /** [photo] e' ancora la foto confermata, con la stessa copia sul telefono? Se no non si elimina niente e lo si dice. */
+  fun stillConfirmed(photo: ConfirmedPhoto): Boolean =
+    photo.matches(photoNow(photo.id)).also { if (!it) state.message = ViewerMessage.DeleteStopped }
+
+  /**
+   * Confermato: il dialogo di sistema del cestino (30 giorni, ripristinabile) per **la foto confermata** ([photo]), mai per quella che si guarda quando si
+   * arriva qui. L'app non cancella mai da sola.
+   */
+  fun confirmDelete(photo: ConfirmedPhoto? = deleting) {
     sheet = null
-    val phone = refOf(state.currentId) as? MediaRef.Phone ?: return
+    val phone = photo?.phone ?: return
+    if (!stillConfirmed(photo)) return
     val sender = services.intents?.trashRequest(listOf(phone), trash = true)
     if (sender == null) state.message = ViewerMessage.ActionFailed else launchSender(sender)
   }

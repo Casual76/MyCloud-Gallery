@@ -122,7 +122,8 @@ class PhoneOnlyViewModel @Inject constructor(
     flow.value = PhoneOnlyUi.Loading
     viewModelScope.launch {
       val assessment = service.assess(ids)
-      flow.value = PhoneOnlyUi.Advice(assessment, safeFirst = assessment.preselectSafeFirst)
+      // 1.1.1: il foglio intanto si e' riaperto per un'altra foto: la risposta di prima non conta, da qui parte il cestino.
+      if (bound == ids) flow.value = PhoneOnlyUi.Advice(assessment, safeFirst = assessment.preselectSafeFirst)
     }
   }
 

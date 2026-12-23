@@ -280,9 +280,23 @@ class Correzioni5BLiberaSpazioAppTest {
     val catalog = checkNotNull(rig.gallery.coreIfReady()).catalog
     val phoneRows = checkNotNull(catalog.media(id)).locations.mapNotNull { (it.location as? Location.Phone)?.mediaStoreId }
     assertWithMessage("le due righe sono lo stesso media").that(phoneRows).containsExactly(1L, 2L)
-    assertThat(ui.mediaActions.deleteEverywhereFromPhone(id)).isTrue()
+    assertThat(ui.mediaActions.deleteEverywhereFromPhone(id) { true }).isTrue()
     assertThat(intents.trashRequests.single().first.map { it.mediaStoreId }).containsExactly(1L, 2L)
     assertThat(intents.trashRequests.single().second).isTrue()
+  }
+
+  /** 1.1.1 (revisione 12, P1-2): finito di contare, la foto confermata non e' piu' quella: niente dialogo del cestino. */
+  @Test
+  fun rev12_seLaFotoConfermataECambiataNonSiChiedeIlCestino() = runBlocking<Unit> {
+    val bytes = BackupRig.jpeg(tone = 77)
+    val rig = openRig { store ->
+      BackupRig.photo(store, id = 1, bytes = bytes, takenAt = time.now() - 60 * DAY)
+      BackupRig.photo(store, id = 2, bytes = bytes, takenAt = time.now() - 60 * DAY, folder = "Pictures/MyCloud Gallery/", name = "IMG_copia.jpg")
+    }
+    val ui = ui(rig)
+    val id = mediaOfRow(rig, 1)
+    assertThat(ui.mediaActions.deleteEverywhereFromPhone(id) { false }).isTrue()
+    assertThat(intents.trashRequests).isEmpty()
   }
 
   /** LS-14: con una sola copia sul telefono resta il cestino del viewer (come prima). */
@@ -291,7 +305,7 @@ class Correzioni5BLiberaSpazioAppTest {
     val rig = openRig()
     val ui = ui(rig)
     val id = mediaOfRow(rig, 1)
-    assertThat(ui.mediaActions.deleteEverywhereFromPhone(id)).isFalse()
+    assertThat(ui.mediaActions.deleteEverywhereFromPhone(id) { true }).isFalse()
     assertThat(intents.trashRequests).isEmpty()
   }
 

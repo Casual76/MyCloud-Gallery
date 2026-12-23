@@ -19664,6 +19664,15 @@ migrazione. I segni vecchi si rifanno una volta sola, solo per quelle foto e par
 «Elimina le intermedie» non propone una versione che e' ancora un file del telefono. E' la parte sulle versioni di `ee67a9dc5`, non il resto di quel commit.
 «Libera spazio» non toglieva quel file nemmeno prima: ha sempre voluto la copia verificata proprio della versione che toglie.
 
+**11. Nel cestino va la foto confermata** (revisione 12, P1-2). «Ovunque» su A, si scorre a B mentre l'app conta le copie, e la richiesta ad Android partiva per B:
+l'ultimo passo prendeva la foto di adesso. Adesso la foto e la sua copia sul telefono si fissano quando il foglio si apre (`ConfirmedPhoto`) e arrivano cosi' fino
+alla richiesta; se intanto sono cambiate non si chiede niente e il visore lo dice. Lo stesso schema, cercato in tutte le azioni confermate del visore e della
+Libreria. Corretti: il foglio «Elimina dal telefono» rimasto aperto su una foto che sparisce (toglieva la vicina); le voci «Elimina…», «Sposta» e «Rinomina» del
+NAS, che per un momento restavano sul file della foto di prima (`NasActionsController.bind`); il foglio «Solo dal telefono», che poteva mostrare la risposta di
+un'altra foto (`PhoneOnlyViewModel.bind`). Gia' a posto, perche' portano con se' l'identita' o il piano: nascondi e mostra, sposta e rinomina confermati, ripristina
+originale, correggi e ruota, togli dall'album, condividi, tutte le azioni della selezione, i doppioni, «Eliminati di recente». Lasciato: «Apri in Mappe» prende il
+luogo della foto di adesso (non tocca file).
+
 **Lasciato com'era.** Una copia del NAS sparita o cambiata di timbro la registra la scansione del NAS, non la rilettura. Il cestino manuale con l'avviso e
 «Ovunque» non rileggono: li' la persona sceglie di eliminare anche senza una copia.
 

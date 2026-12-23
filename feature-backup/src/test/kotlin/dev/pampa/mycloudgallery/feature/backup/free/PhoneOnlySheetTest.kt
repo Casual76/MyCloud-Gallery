@@ -15,6 +15,7 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.backup.ComposeBackupTallTest
 import dev.pampa.mycloudgallery.feature.backup.testing.RecordingBackupActions
 import java.util.Optional
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -166,6 +167,25 @@ class PhoneOnlySheetTest : ComposeBackupTallTest() {
     assertThat((vm.state.value as PhoneOnlyUi.Advice).safeFirst).isFalse()
     vm.safeguard()
     assertThat(actions.backupNowCalls).isEqualTo(1)
+  }
+
+  /** 1.1.1 (revisione 12): chiuso il foglio di una foto e aperto quello di un'altra, la risposta della prima che arriva tardi non prende il suo posto. */
+  @Test
+  fun rev12_laValutazioneDiUnAltraFotoCheArrivaTardiNonConta() = runTest(dispatcher) {
+    val slow = CompletableDeferred<Unit>()
+    val first = setOf<MediaId>(id(1))
+    val second = setOf<MediaId>(id(2))
+    val assessor = PhoneOnlyAssessor { ids ->
+      if (ids == first) slow.await()
+      PhoneOnlyAssessment(ids.associateWith { PhoneOnlyAdvice.SAFE_FIRST })
+    }
+    val vm = PhoneOnlyViewModel(Optional.of(assessor), Optional.empty(), Optional.empty())
+    vm.bind(first)
+    vm.reset()
+    vm.bind(second)
+    slow.complete(Unit)
+    // Da qui parte il cestino di Android ("Elimina dal telefono" del foglio): solo per la foto che il foglio mostra.
+    assertThat((vm.state.value as PhoneOnlyUi.Advice).assessment.advice.keys).isEqualTo(second)
   }
 
   @Test

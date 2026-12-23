@@ -70,20 +70,21 @@ class BackupActionsController(
 
   /**
    * "Elimina solo dal telefono": se il backup sa valutarlo (D22: verifica sul momento, timbro, dialogo del sistema) lo fa il foglio di feature-backup;
-   * altrimenti [fallback] (il cestino del viewer di prima).
+   * altrimenti [fallback] (il cestino del viewer di prima). [id] e' il media del foglio confermato, non quello che si guarda adesso.
    */
-  fun deleteFromPhone(fallback: () -> Unit) {
-    val id = current
-    if (id != null && actions.capabilities.phoneOnlyDelete) actions.perform(BackupMenuAction.PHONE_ONLY_DELETE, id) else fallback()
+  fun deleteFromPhone(id: MediaId, fallback: () -> Unit) {
+    if (actions.capabilities.phoneOnlyDelete) actions.perform(BackupMenuAction.PHONE_ONLY_DELETE, id) else fallback()
   }
 
   /**
    * LS-14: "Ovunque" confermato. La copia del NAS va nel cestino del NAS (il foglio della 4B); dal telefono tutte le copie del media (`:app`), o
    * [fallback] (il cestino del viewer, dal thread del viewer) se ce n'e' una sola.
+   *
+   * [id] e' il media **confermato**: contare le copie e' un'attesa, e intanto l'utente puo' scorrere a un'altra foto. [stillConfirmed] si chiede subito prima
+   * della richiesta ad Android (1.1.1).
    */
-  fun deleteEverywhereFromPhone(fallback: () -> Unit) {
-    val id = current ?: return fallback()
-    scope.launch { if (!actions.deleteEverywhereFromPhone(id)) fallback() }
+  fun deleteEverywhereFromPhone(id: MediaId, stillConfirmed: () -> Boolean, fallback: () -> Unit) {
+    scope.launch { if (!actions.deleteEverywhereFromPhone(id, stillConfirmed)) fallback() }
   }
 
   /** "Condividi con la posizione": solo dopo che l'utente l'ha scelto nel foglio di un rifiuto. */

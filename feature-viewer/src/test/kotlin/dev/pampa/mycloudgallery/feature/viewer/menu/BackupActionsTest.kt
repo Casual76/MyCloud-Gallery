@@ -4,6 +4,7 @@ import android.app.Application
 import com.google.common.truth.Truth.assertThat
 import dev.pampa.mycloudgallery.core.backup.contract.RestoreAvailability
 import dev.pampa.mycloudgallery.core.designsystem.chrome.GalleryMenuEntry
+import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.feature.viewer.R
 import dev.pampa.mycloudgallery.feature.viewer.ViewerActionHandlers
 import dev.pampa.mycloudgallery.feature.viewer.ViewerCapabilities
@@ -252,14 +253,14 @@ class BackupActionsTest {
     val controller = controller(fake)
     controller.bind(BackupActionsSamples.media, isVideo = false)
     var fallback = 0
-    controller.deleteFromPhone { fallback++ }
+    controller.deleteFromPhone(BackupActionsSamples.media) { fallback++ }
     assertThat(fake.performed).containsExactly(BackupMenuAction.PHONE_ONLY_DELETE to BackupActionsSamples.media)
     assertThat(fallback).isEqualTo(0)
 
     val without = FakeBackupMediaActions(capabilities = BackupMenuCapabilities())
     val plain = controller(without)
     plain.bind(BackupActionsSamples.media, isVideo = false)
-    plain.deleteFromPhone { fallback++ }
+    plain.deleteFromPhone(BackupActionsSamples.media) { fallback++ }
     assertThat(without.performed).isEmpty()
     assertThat(fallback).isEqualTo(1)
   }
@@ -274,15 +275,29 @@ class BackupActionsTest {
     val many = FakeBackupMediaActions(morePhoneCopies = true)
     val controller = controller(many)
     controller.bind(BackupActionsSamples.media, isVideo = false)
-    controller.deleteEverywhereFromPhone { fallback++ }
+    controller.deleteEverywhereFromPhone(BackupActionsSamples.media, { true }) { fallback++ }
     assertThat(many.everywherePhone).containsExactly(BackupActionsSamples.media)
     assertThat(fallback).isEqualTo(0)
 
     val one = FakeBackupMediaActions(morePhoneCopies = false)
     val single = controller(one)
     single.bind(BackupActionsSamples.media, isVideo = false)
-    single.deleteEverywhereFromPhone { fallback++ }
+    single.deleteEverywhereFromPhone(BackupActionsSamples.media, { true }) { fallback++ }
     assertThat(fallback).isEqualTo(1)
+  }
+
+  /** 1.1.1 (revisione 12, P1-2): mentre si contano le copie il viewer passa a un'altra foto: vale quella confermata. */
+  @Test
+  fun rev12_ovunqueRestaSullaFotoConfermataAncheSeIlViewerNeMostraUnAltra() = runTest(UnconfinedTestDispatcher()) {
+    val counted = kotlinx.coroutines.CompletableDeferred<Unit>()
+    val fake = FakeBackupMediaActions(morePhoneCopies = true).apply { counting = { counted.await() } }
+    val controller = controller(fake)
+    val shown = MediaId.random()
+    controller.bind(BackupActionsSamples.media, isVideo = false)
+    controller.deleteEverywhereFromPhone(BackupActionsSamples.media, { true }) { error("non serve") }
+    controller.bind(shown, isVideo = false)
+    counted.complete(Unit)
+    assertThat(fake.everywherePhone).containsExactly(BackupActionsSamples.media)
   }
 
   @Test

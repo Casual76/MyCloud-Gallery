@@ -543,10 +543,11 @@ class FiveBUi(
      * LS-14: "Ovunque" toglie dal telefono **tutte** le copie del media (anche quella di "Scarica sul telefono" in `Pictures/MyCloud Gallery`, che il
      * backup altrimenti ricaricherebbe), con un solo dialogo del sistema. Con una copia sola resta il cestino del viewer (falso), come prima.
      */
-    override suspend fun deleteEverywhereFromPhone(id: MediaId): Boolean {
+    override suspend fun deleteEverywhereFromPhone(id: MediaId, stillConfirmed: () -> Boolean): Boolean {
       val refs = phoneCopies(setOf(id))
       if (refs.size <= 1) return false
-      askTrash(refs)
+      // 1.1.1: subito prima della richiesta, finita l'attesa.
+      if (stillConfirmed()) askTrash(refs)
       return true
     }
 

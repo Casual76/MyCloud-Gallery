@@ -8,6 +8,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRules
 import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRun
 import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRunState
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneConfirmation
+import dev.pampa.mycloudgallery.core.backup.contract.PhonePlanHash
 import dev.pampa.mycloudgallery.core.backup.contract.TrashMode
 import dev.pampa.mycloudgallery.core.backup.contract.TrashOutcome
 import dev.pampa.mycloudgallery.core.model.MediaId
@@ -56,8 +57,11 @@ internal class FreeSpaceFlow(
   /** Il lotto e' dal servizio o nel dialogo: un secondo tocco su "Libera ora" non fa niente (LS-12: prima annullava il primo a meta'). */
   private var freeing: Job? = null
 
-  /** La pagina segue il giro di [runs] (dopo una conferma, o un giro ritrovato all'apertura). */
-  private var following = false
+  /**
+   * Il giro di [runs] che la pagina segue: quello del piano appena confermato, o quello ritrovato all'apertura. Null = nessuno. Un giro di un altro piano
+   * (il racconto in ritardo di chi si sta fermando) non entra: da qui parte la richiesta ad Android, che riguarda solo l'ultima scelta.
+   */
+  private var following: PhonePlanHash? = null
 
   /** LS-15: il piano del riepilogo, che il foglio di conferma riusa (prima si ricalcolava, senza indicatore, all'apertura del foglio). */
   private var summaryPlan: FreeSpacePlan? = null
@@ -68,11 +72,11 @@ internal class FreeSpaceFlow(
   init {
     // Il giro va avanti fuori dalla pagina: la pagina racconta ogni suo passo finche' lo segue.
     scope.launch {
-      runs.current.collect { current -> if (following && current != null) publish(current) }
+      runs.current.collect { current -> if (current != null && current.planHash == following) publish(current) }
     }
     // LS-8: il guardiano aspetta il turno del backup (o lo riprende): la scheda lo dice anche se il giro non e' cambiato.
     scope.launch {
-      runs.waitingForBackup.drop(1).collect { if (following) run?.let(::publish) }
+      runs.waitingForBackup.drop(1).collect { if (following != null) run?.let(::publish) }
     }
     // LS-10, LS-11: le parti del backup arrivano, l'ora del NAS diventa nota: il riepilogo (o l'attesa) si ricalcola da solo.
     scope.launch {
@@ -92,7 +96,7 @@ internal class FreeSpaceFlow(
   fun load() {
     job?.cancel()
     run = null
-    following = false
+    following = null
     summaryPlan = null
     job = scope.launch {
       flow.value = FreeSpaceUi.Idle
@@ -106,9 +110,9 @@ internal class FreeSpaceFlow(
         return@launch
       }
       runs.prepare()
-      val active = runs.resumeActive()
+      val active = runs.resumeActive(selection)
       if (active != null) {
-        following = true
+        following = active.planHash
         publish(active)
         return@launch
       }
@@ -145,7 +149,8 @@ internal class FreeSpaceFlow(
   fun start(plan: FreeSpacePlan, confirmation: PhoneConfirmation) {
     job?.cancel()
     confirmedItems = plan.itemCount
-    following = true
+    run = null
+    following = plan.hash
     flow.value = if (plan.needsGuardian > 0) FreeSpaceUi.Guarding(0, plan.needsGuardian) else FreeSpaceUi.Verifying(0, plan.itemCount, 0L)
     runs.start(plan, confirmation)
   }
@@ -177,7 +182,7 @@ internal class FreeSpaceFlow(
       if (answer == DialogAnswer.NOT_AVAILABLE) {
         run = next
         // La pagina dice che il dialogo non c'e' (non il giro): smette di seguirlo, ma il giro lo sa (la notifica si toglie).
-        following = false
+        following = null
         runs.update(next)
         flow.value = FreeSpaceUi.Blocked(FreeSpaceBlockedBy.NO_SYSTEM_DIALOG)
       } else {
@@ -197,7 +202,8 @@ internal class FreeSpaceFlow(
   /** "Annulla" durante la verifica: il giro si chiude (non riparte piu') e si torna al riepilogo. */
   fun cancel() {
     job?.cancel()
-    following = false
+    run = null
+    following = null
     job = scope.launch {
       runs.cancel()
       load()
@@ -207,7 +213,7 @@ internal class FreeSpaceFlow(
   /** La pagina si chiude: il giro, se c'e', va avanti fuori (LS-2); qui si smette solo di guardarlo. */
   fun stop() {
     job?.cancel()
-    following = false
+    following = null
   }
 
   /** Racconta il giro com'e': lo stato del contratto diventa lo stato della pagina. */

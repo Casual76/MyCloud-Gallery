@@ -438,12 +438,16 @@ class InMemoryFreeSpace(
   /** Correzioni 5B (LS-2): il giro rimasto aperto, come `SafeFreeSpace.active` (l'ultimo non finito, scaduto se oltre le 6 ore). */
   fun active(): FreeSpaceRun? = runs.values.lastOrNull { it.run.isActive }?.let { expireIfNeeded(it) }
 
-  /** Correzioni 5B (LS-2): "Annulla", come `SafeFreeSpace.abandon`. */
-  fun abandon(id: FreeSpaceRunId): FreeSpaceRun? {
-    val data = runs[id.value] ?: return null
+  /** Correzioni 5B (LS-2): "Annulla", come `SafeFreeSpace.abandon` (null = il giro aperto). */
+  fun abandon(id: FreeSpaceRunId? = null): FreeSpaceRun? {
+    val data = (if (id == null) runs.values.lastOrNull { it.run.isActive } else runs[id.value]) ?: return null
     if (data.run.isActive) data.run = data.run.copy(state = FreeSpaceRunState.CANCELLED)
     return data.run
   }
+
+  /** Un'altra scelta della persona, come `SafeFreeSpace.closeOthers`. */
+  fun closeOthers(selection: Set<MediaId>): FreeSpaceRun? =
+    runs.values.filter { it.run.isActive && it.plan.filter.selection != selection }.mapNotNull { abandon(it.run.id) }.lastOrNull()
 
   /** LS-13: cio' che rende "lo stesso" un elemento fra il piano confermato e quello di adesso (i campi dell'impronta del piano). */
   private fun keyOf(item: FreeSpaceItem): List<Any?> =

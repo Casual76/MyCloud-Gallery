@@ -100,7 +100,7 @@ class Correzioni5BLiberaSpazioFlowTest {
       verifySteps = 5
       stepDelayMs = 1_000
     }
-    val driver = FreeSpaceDriver(space, process, activeRun = { space.active() }, abandonRun = { id -> space.abandon(id) })
+    val driver = FreeSpaceDriver(space, process, activeRun = { space.active() }, abandonRun = { space.abandon() })
     val flow = FreeSpaceFlow(space, page(), systemDialogs = true, runs = driver)
     flow.load()
     runCurrent()

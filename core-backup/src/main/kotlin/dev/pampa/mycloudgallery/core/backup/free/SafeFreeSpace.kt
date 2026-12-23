@@ -47,11 +47,14 @@ import dev.pampa.mycloudgallery.core.nas.contract.Purpose
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -132,6 +135,12 @@ class SafeFreeSpace(
   }
 
   private val mutex = Mutex()
+
+  /**
+   * Chi scrive il giro nel diario e chi lo chiude passano di qui, uno alla volta e solo per il tempo di una scrittura: mai durante una lettura. Cosi'
+   * "Annulla" vale subito anche con [mutex] preso da una rilettura lunga.
+   */
+  private val diaryDoor = Mutex()
   private val rules = FreeSpaceEvaluator(backupStore, versions)
   private val rereader = NasRereader(reader, purpose)
   private val phoneReader = PhoneCopyReader(phone, phoneReadContext)
@@ -147,10 +156,13 @@ class SafeFreeSpace(
    * il timbro del telefono, le copie rilette di tutte le versioni) li perde solo alla morte del processo: da li' il giro non va piu' avanti
    * (fallisce chiuso), ma la traccia delle righe consegnate ad Android resta.
    */
-  private val written = HashMap<Long, HashMap<Int, FreeItemRecord>>()
+  private val written = ConcurrentHashMap<Long, ConcurrentHashMap<Int, FreeItemRecord>>()
 
   /** Perche' questo processo ha fermato un giro (un diario che non conserva il motivo lo perde solo alla morte del processo). */
-  private val blockedRuns = HashMap<Long, FreeSpaceBlock>()
+  private val blockedRuns = ConcurrentHashMap<Long, FreeSpaceBlock>()
+
+  /** La scelta della persona da cui e' nato ogni giro di questo processo (il diario conserva solo le copie, non la selezione). */
+  private val choices = ConcurrentHashMap<Long, FreeSpaceFilter>()
 
   /** Il lotto che questo processo ha consegnato alla UI e di cui aspetta la risposta, per giro. */
   private val pendingBatch = HashMap<Long, Int>()
@@ -323,12 +335,15 @@ class SafeFreeSpace(
     for (old in diary.openRuns()) end(old, FreeSpaceRunState.EXPIRED)
     val validity = FreeValidity(startedAt, boot.current())
     // L'impronta del giro e' quella del piano confermato (LS-13): e' cio' che l'utente ha visto.
-    val created = diary.create(
-      NewFreeRun(state, plan.filter.kind, plan.filter.excludeRecentDays, plan.permanent, plan.hash, validity),
-      records,
-    )
+    val created = diaryDoor.withLock {
+      // Annullato mentre si preparava: il giro non nasce. Se e' gia' nel diario, lo trova [abandon].
+      currentCoroutineContext().ensureActive()
+      diary.create(NewFreeRun(state, plan.filter.kind, plan.filter.excludeRecentDays, plan.permanent, plan.hash, validity), records).also {
+        choices[it.id.value] = plan.filter
+        remember(it.id, records)
+      }
+    }
     liveRuns[created.id.value] = validity
-    remember(created.id, records)
     return Begun.Started(created)
   }
 
@@ -341,19 +356,42 @@ class SafeFreeSpace(
    * del telefono (con il conteggio dei riavvii; senza, solo nello stesso processo), altrimenti si chiude qui (`EXPIRED`) e si rifa' dal piano.
    * Prima la pagina ripartiva sempre dal riepilogo e il diario serviva solo dentro la stessa visita. Null = nessun giro aperto.
    */
-  suspend fun active(): FreeSpaceRun? = mutex.withLock {
-    val rec = diary.openRuns().lastOrNull() ?: return@withLock null
-    runOf(checked(rec))
+  suspend fun active(): FreeSpaceRun? {
+    // Nessun giro aperto: lo si sa subito, senza aspettare una rilettura che sta ancora smettendo.
+    if (openRuns().isEmpty()) return null
+    return mutex.withLock {
+      val rec = diary.openRuns().lastOrNull() ?: return@withLock null
+      runOf(checked(rec))
+    }
   }
 
   /**
    * LS-2: "Annulla" durante la verifica. Il giro si chiude (`CANCELLED`) e non si riprende piu' (ne' dalla pagina ne' dal lavoro): prima
    * restava aperto nel diario. Un suo lotto gia' consegnato ad Android resta tracciato. Null = giro sconosciuto.
+   *
+   * Vale **subito**: non aspetta [mutex], che una rilettura puo' tenere per minuti. Quella rilettura, quando finisce, trova il giro chiuso e non lo
+   * riapre ([write]). [id] null = il giro aperto, qualunque sia: chi annulla durante la prima tappa il suo numero non lo sa ancora.
    */
-  suspend fun abandon(id: FreeSpaceRunId): FreeSpaceRun? = mutex.withLock {
-    val rec = diary.run(id) ?: return@withLock null
-    runOf(if (rec.state.terminal) rec else end(rec, FreeSpaceRunState.CANCELLED))
+  suspend fun abandon(id: FreeSpaceRunId? = null): FreeSpaceRun? {
+    val runs = if (id == null) openRuns() else listOfNotNull(diary.run(id))
+    return runs.map { if (it.state.terminal) it else end(it, FreeSpaceRunState.CANCELLED) }.lastOrNull()?.let { runOf(it) }
   }
+
+  /**
+   * La persona ha fatto **un'altra scelta** ([selection]): il giro ancora aperto di una scelta diversa si chiude, subito, e non arriva piu' a un dialogo.
+   * Dopo la morte del processo la selezione di un giro non si sa piu': e' la stessa solo se le sue copie sono proprio di quei media. Restituisce il giro
+   * chiuso, o null.
+   */
+  suspend fun closeOthers(selection: Set<MediaId>): FreeSpaceRun? {
+    val others = openRuns().filter { rec ->
+      val chosen = choices[rec.id.value]
+      if (chosen != null) chosen.selection != selection else diary.items(rec.id).mapTo(HashSet()) { it.mediaId } != selection
+    }
+    return others.map { end(it, FreeSpaceRunState.CANCELLED) }.lastOrNull()?.let { runOf(it) }
+  }
+
+  /** I giri aperti, dopo una scrittura in corso (un giro che sta nascendo si vede). */
+  private suspend fun openRuns(): List<FreeRunRecord> = diaryDoor.withLock { diary.openRuns() }
 
   /** LS-13: cio' che rende "lo stesso" un elemento fra il piano confermato e quello di adesso (i campi dell'impronta del piano). */
   private data class ItemKey(
@@ -453,9 +491,7 @@ class SafeFreeSpace(
         else -> item.copy(state = FreeItemState.PLANNED)
       }
     }
-    val next = rec.copy(state = FreeSpaceRunState.VERIFYING)
-    write(next, changed)
-    return next
+    return write(rec.copy(state = FreeSpaceRunState.VERIFYING), changed)
   }
 
   /** L'esito di una rilettura per la verifica sul momento. */
@@ -498,7 +534,8 @@ class SafeFreeSpace(
         else -> null
       }
       if (reason != null) {
-        write(rec, listOf(item.dropped(reason)))
+        val now = write(rec, listOf(item.dropped(reason)))
+        if (now.state.terminal) return now
         continue
       }
       val passed = ArrayList<FreeCheck>()
@@ -518,12 +555,12 @@ class SafeFreeSpace(
       // P1: solo adesso, con la copia del NAS a posto, si rilegge il file del telefono.
       val kept = failed ?: phoneReason(item, ready.checks.first { it.versionId == item.versionId }.expected)
       val updated = if (kept != null) item.dropped(kept) else item.copy(state = FreeItemState.VERIFIED, checks = passed, phoneRead = true)
-      write(rec, listOf(updated))
+      val now = write(rec, listOf(updated))
+      // Annullato durante la rilettura: il giro resta chiuso e non si legge altro.
+      if (now.state.terminal) return now
     }
     val after = itemsOf(rec.id)
-    val next = rec.copy(state = if (after.any { it.state == FreeItemState.VERIFIED }) FreeSpaceRunState.READY else FreeSpaceRunState.DONE)
-    write(next)
-    return next
+    return write(rec.copy(state = if (after.any { it.state == FreeItemState.VERIFIED }) FreeSpaceRunState.READY else FreeSpaceRunState.DONE))
   }
 
   /**
@@ -581,12 +618,11 @@ class SafeFreeSpace(
           // Il lotto di prima non ha piu' righe da riproporre: e' chiuso, si passa al prossimo.
           reoffer = false
           pendingBatch.remove(rec.id.value)
-          rec = rec.copy(batchesDone = index)
-          write(rec)
+          rec = write(rec.copy(batchesDone = index))
+          if (rec.state.terminal) return@withLock null
           continue
         }
-        rec = rec.copy(state = FreeSpaceRunState.DONE)
-        write(rec)
+        write(rec.copy(state = FreeSpaceRunState.DONE))
         return@withLock null
       }
       val checked = finalCheck(chunk, scene)
@@ -598,7 +634,8 @@ class SafeFreeSpace(
       val survivors = chunk.filter { it.index !in checked }.map { it.copy(state = FreeItemState.IN_DIALOG, batchIndex = index) }
       val drops = chunk.mapNotNull { item -> checked[item.index]?.let { item.copy(state = FreeItemState.DROPPED, reason = it, batchIndex = null) } }
       // Scritto PRIMA di consegnare il lotto: se il processo muore da qui in poi, il diario sa che queste righe sono (forse) nel dialogo.
-      write(rec, drops + survivors)
+      // Annullato mentre si ricontrollava: il lotto non esce.
+      if (write(rec, drops + survivors).state.terminal) return@withLock null
       if (survivors.isEmpty()) continue
       pendingBatch[rec.id.value] = index
       val remaining = itemsOf(rec.id).count { it.state == FreeItemState.VERIFIED }
@@ -631,8 +668,9 @@ class SafeFreeSpace(
 
   /**
    * 5. Il controllo finale di [chunk], subito prima del dialogo: per ogni elemento le regole dal catalogo di adesso, la riga del telefono
-   * (stessa riga, stesso timbro) e il **timbro** di ogni copia riletta (`stat`: uguale a quello visto dalla rilettura). Restituisce gli
-   * elementi che escono con il loro motivo, o null se il NAS non risponde (nessun dialogo).
+   * (stessa riga, stesso timbro) e il **timbro** di ogni copia riletta (`stat`: uguale a quello visto dalla rilettura); poi, finite tutte le attese
+   * sul NAS, **di nuovo** la riga del telefono di ogni elemento. Restituisce gli elementi che escono con il loro motivo, o null se il NAS non risponde
+   * (nessun dialogo).
    */
   private suspend fun finalCheck(chunk: List<FreeItemRecord>, scene: FreeSpaceScene): Map<Int, FreeSpaceExclusion>? {
     val out = HashMap<Int, FreeSpaceExclusion>()
@@ -644,14 +682,8 @@ class SafeFreeSpace(
         out[item.index] = reason
         continue
       }
-      val ref = item.phone!!
-      val phoneReason = when (val now = phone.lookup(ref)) {
-        // Il file del telefono e' cambiato dopo il piano (Samsung "Salva"): quei byte sono una versione nuova, non al sicuro.
-        is PhoneLookup.Present -> if (item.phoneStamp != null && now.stamp.looksUnchangedFrom(item.phoneStamp)) null else FreeSpaceExclusion.NOT_VERIFIED
-        PhoneLookup.Gone, PhoneLookup.Stale, is PhoneLookup.Denied -> FreeSpaceExclusion.GONE_FROM_PHONE
-      }
-      if (phoneReason != null) {
-        out[item.index] = phoneReason
+      phoneGone(item)?.let {
+        out[item.index] = it
         continue
       }
       for (check in item.checks!!) {
@@ -666,7 +698,19 @@ class SafeFreeSpace(
         }
       }
     }
+    // Il NAS puo' rispondere dopo secondi, per ogni file del lotto: chi intanto e' cambiato sul telefono (anche il primo guardato) esce qui. Da questo
+    // sguardo alla consegna non si aspetta piu' niente di lento.
+    for (item in chunk) {
+      if (item.index !in out) phoneGone(item)?.let { out[item.index] = it }
+    }
     return out
+  }
+
+  /** La riga del telefono di [item] e' ancora quella riletta (stessa riga, stesso timbro)? Null = si'. */
+  private suspend fun phoneGone(item: FreeItemRecord): FreeSpaceExclusion? = when (val now = phone.lookup(item.phone!!)) {
+    // Il file del telefono e' cambiato dopo il piano (Samsung "Salva"): quei byte sono una versione nuova, non al sicuro.
+    is PhoneLookup.Present -> if (item.phoneStamp != null && now.stamp.looksUnchangedFrom(item.phoneStamp)) null else FreeSpaceExclusion.NOT_VERIFIED
+    PhoneLookup.Gone, PhoneLookup.Stale, is PhoneLookup.Denied -> FreeSpaceExclusion.GONE_FROM_PHONE
   }
 
   /**
@@ -742,8 +786,7 @@ class SafeFreeSpace(
       after.any { it.state == FreeItemState.VERIFIED } -> FreeSpaceRunState.READY
       else -> FreeSpaceRunState.DONE
     }
-    val next = rec.copy(state = state, batchesDone = if (batch.index == rec.batchesDone + 1) rec.batchesDone + 1 else rec.batchesDone)
-    write(next, changed)
+    val next = write(rec.copy(state = state, batchesDone = if (batch.index == rec.batchesDone + 1) rec.batchesDone + 1 else rec.batchesDone), changed)
     if (pendingBatch[rec.id.value] == batch.index) pendingBatch.remove(rec.id.value)
     tellCatalog(changed)
     runOf(next)
@@ -792,9 +835,7 @@ class SafeFreeSpace(
     val state = if (rec.state == FreeSpaceRunState.READY && after.none { it.state == FreeItemState.VERIFIED }) FreeSpaceRunState.DONE else rec.state
     val next = rec.copy(state = state, batchesDone = if (closesBatch) rec.batchesDone + 1 else rec.batchesDone)
     if (changed.isEmpty() && next == rec) return rec
-    write(next, changed)
-    tellCatalog(changed)
-    return next
+    return write(next, changed).also { tellCatalog(changed) }
   }
 
   /** La prova del telefono per un elemento dal destino sconosciuto: assente = liberato, presente = rimasto, altrimenti in dubbio. */
@@ -892,15 +933,28 @@ class SafeFreeSpace(
     }
   }
 
-  /** Scrive nel diario (un passo solo) e ricorda per intero cio' che ha scritto. */
-  private suspend fun write(run: FreeRunRecord, items: List<FreeItemRecord> = emptyList()) {
-    diary.update(run, items)
-    remember(run.id, items)
+  /**
+   * Scrive nel diario (un passo solo), ricorda per intero cio' che ha scritto e restituisce il giro **com'e' nel diario**.
+   *
+   * Un giro chiuso mentre si lavorava ("Annulla", un'altra scelta) resta chiuso: chi finisce dopo aggiunge solo cio' che Android ha gia' fatto delle righe
+   * che aveva in mano, mai uno stato nuovo del giro ne' righe da proporre.
+   */
+  private suspend fun write(run: FreeRunRecord, items: List<FreeItemRecord> = emptyList()): FreeRunRecord = diaryDoor.withLock {
+    val stored = diary.run(run.id)
+    val batches = maxOf(run.batchesDone, stored?.batchesDone ?: 0)
+    val closed = stored != null && stored.state.terminal && stored.state != run.state
+    val next = if (closed) stored.copy(batchesDone = batches) else run.copy(batchesDone = batches)
+    val kept = if (closed) items.filter { it.state.handedToAndroid && it.state != FreeItemState.IN_DIALOG } else items
+    if (next != stored || kept.isNotEmpty()) {
+      diary.update(next, kept)
+      remember(run.id, kept)
+    }
+    next
   }
 
   private fun remember(id: FreeSpaceRunId, items: List<FreeItemRecord>) {
     if (items.isEmpty()) return
-    val map = written.getOrPut(id.value) { HashMap() }
+    val map = written.getOrPut(id.value) { ConcurrentHashMap() }
     for (item in items) map[item.index] = item
   }
 
@@ -917,9 +971,8 @@ class SafeFreeSpace(
 
   /** Chiude il giro con [state] (un lotto gia' nel dialogo resta tracciato: la sua risposta si registra lo stesso). */
   private suspend fun end(rec: FreeRunRecord, state: FreeSpaceRunState, blocked: FreeSpaceBlock? = null): FreeRunRecord {
-    val next = rec.copy(state = state, blocked = blocked)
-    write(next)
-    if (blocked != null) blockedRuns[rec.id.value] = blocked
+    val next = write(rec.copy(state = state, blocked = blocked))
+    if (blocked != null && next.state == state) blockedRuns[rec.id.value] = blocked
     return next
   }
 

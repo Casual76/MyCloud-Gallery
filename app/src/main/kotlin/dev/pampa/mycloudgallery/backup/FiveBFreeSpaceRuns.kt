@@ -43,7 +43,8 @@ class FiveBFreeSpaceRuns(
   private val scope: CoroutineScope,
   private val clock: BackupClock,
   active: suspend () -> FreeSpaceRun?,
-  abandon: suspend (FreeSpaceRunId) -> FreeSpaceRun?,
+  abandon: suspend () -> FreeSpaceRun?,
+  closeOthers: suspend (Set<MediaId>) -> FreeSpaceRun?,
   override val ready: StateFlow<Boolean>,
   override val waitingForBackup: StateFlow<Boolean>,
   private val reachNas: suspend () -> Unit,
@@ -71,6 +72,7 @@ class FiveBFreeSpaceRuns(
     stepBudget = stepBudget,
     activeRun = active,
     abandonRun = abandon,
+    closeOthers = closeOthers,
     ready = ready,
     nasTimeKnown = nasKnown,
     waitingForBackup = waitingForBackup,
@@ -112,7 +114,7 @@ class FiveBFreeSpaceRuns(
     }
   }
 
-  override suspend fun resumeActive(): FreeSpaceRun? = driver.resumeActive()
+  override suspend fun resumeActive(selection: Set<MediaId>?): FreeSpaceRun? = driver.resumeActive(selection)
 
   override fun start(plan: FreeSpacePlan, confirmation: PhoneConfirmation) {
     selection = plan.filter.selection
@@ -179,7 +181,7 @@ object NoFreeSpaceRuns : FreeSpaceRuns {
   override val waitingForBackup: StateFlow<Boolean> = MutableStateFlow(false)
   override val current: StateFlow<FreeSpaceRun?> = MutableStateFlow(null)
 
-  override suspend fun resumeActive(): FreeSpaceRun? = null
+  override suspend fun resumeActive(selection: Set<MediaId>?): FreeSpaceRun? = null
 
   override fun start(plan: FreeSpacePlan, confirmation: PhoneConfirmation) = Unit
 

@@ -992,6 +992,21 @@ class MediaCatalog(
     }
   }
 
+  /**
+   * 1.1.1: fino alla 1.1.0 un media era "al sicuro" anche con una modifica di mezzo che stava solo sul telefono (`SafetyRules.protectedVersions`). Il segno
+   * e' salvato nel catalogo e si rifa' solo quando il media cambia: qui si rifa', **una volta sola**, per quei media e basta. Quanti erano.
+   */
+  suspend fun recheckPhoneVersions(): Int {
+    if (metaDao.get(PHONE_VERSIONS_RECHECKED) != null) return 0
+    return write { tx ->
+      val media = LinkedHashSet<String>()
+      database.openHelper.writableDatabase.query(BackupQueries.MIDDLE_VERSIONS_ON_PHONE_SQL).use { c -> while (c.moveToNext()) media += c.getString(0) }
+      media.forEach { tx.touch(MediaId(it)) }
+      metaDao.put(PHONE_VERSIONS_RECHECKED, 1)
+      media.size
+    }
+  }
+
   /** Una copia del telefono di [media] che, riletta, non era quella della sua versione (o non si e' letta), e da allora non e' cambiata ([markPhoneCopy]). */
   private suspend fun phoneDoubted(media: Media): Boolean = media.locations.any { copy ->
     copy.isPhone && copy.isPresent &&
@@ -3168,6 +3183,9 @@ class MediaCatalog(
 
     /** Il codice di `BackupProblemCode.LOST_BEFORE_BACKUP` (core-backup, che core-database non vede): la foto e' sparita prima del backup (E-B4). */
     private const val LOST_BEFORE_BACKUP: String = "lost_before_backup"
+
+    /** Chiave di `catalog_meta`: [recheckPhoneVersions] e' gia' passato. */
+    private const val PHONE_VERSIONS_RECHECKED: String = "phone_versions_rechecked"
 
     /** Il codice di `BackupProblemCode.VERIFY_FAILED`: la copia sul NAS non coincide con l'originale. */
     private const val VERIFY_FAILED: String = "verify_failed"

@@ -130,8 +130,12 @@ class NasVersionPlan(
   val restore: RestoreAvailability,
 ) : ConfirmablePlan {
 
-  /** Le versioni intermedie (ne' l'originale ne' l'attuale), per "Elimina le intermedie" (che il foglio di `feature-nas` esegue, con il cestino del NAS). */
-  val intermediates: List<VersionEntry> get() = versions.filter { it.role == VersionRole.EDITED && !it.isCurrent }
+  /**
+   * Le versioni intermedie (ne' l'originale ne' l'attuale), per "Elimina le intermedie" (che il foglio di `feature-nas` esegue, con il cestino del NAS).
+   * Non una che e' ancora un file del telefono: senza la sua copia quel file non sarebbe piu' al sicuro (`SafetyRules.protectedVersions`).
+   */
+  val intermediates: List<VersionEntry>
+    get() = versions.filter { it.role == VersionRole.EDITED && !it.isCurrent && VersionPlace.PHONE !in it.places }
 
   val original: VersionEntry? get() = versions.firstOrNull { it.role == VersionRole.ORIGINAL }
 

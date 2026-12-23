@@ -52,9 +52,11 @@ sealed interface FreeSpaceCheck {
  * nell'area comune non basta: altri familiari possono cancellarla e il RAID 1 copierebbe il danno.
  * Una share di area sconosciuta conta come non privata: nel dubbio non si dichiara "al sicuro".
  *
- * **Versioni da proteggere**: l'originale e la corrente (E-E1: le intermedie sono opzionali), tra
- * quelle di cui esiste ancora almeno una copia. Una versione che non esiste piu' da nessuna parte non
- * si puo' proteggere e non deve bloccare per sempre lo stato del media.
+ * **Versioni da proteggere**: l'originale, la corrente e (1.1.1) **ogni versione che e' ancora un file
+ * del telefono** (E-E1: le intermedie che stanno solo sul NAS sono opzionali), tra quelle di cui esiste
+ * ancora almeno una copia. Una versione che non esiste piu' da nessuna parte non si puo' proteggere e
+ * non deve bloccare per sempre lo stato del media. Prima, con tre copie della stessa foto modificate
+ * una per una, quella di mezzo stava solo sul telefono e il media diceva "al sicuro".
  */
 object SafetyRules {
 
@@ -98,7 +100,8 @@ object SafetyRules {
       ?.account
   }
 
-  fun protectedVersions(media: Media): Set<VersionId> = setOf(media.originalVersion.id, media.currentVersionId)
+  fun protectedVersions(media: Media): Set<VersionId> =
+    media.locations.filter { it.isPhone && it.state.exists }.mapTo(linkedSetOf(media.originalVersion.id, media.currentVersionId)) { it.versionId }
 
   fun evaluate(media: Media, me: AccountId, areas: NasAreaLookup): SafetyReport {
     val owner = media.owner

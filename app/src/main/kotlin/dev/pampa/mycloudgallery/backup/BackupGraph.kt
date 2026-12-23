@@ -396,6 +396,16 @@ class BackupGraph(
     revertsWatcher?.cancel()
     revertsWatcher = scope.launch { catalog.reverts.collect { id -> fiveB.realign(listOf(id)) } }
     kick()
+    // 1.1.1: il segno "al sicuro" dato con la regola di prima si rifa', una volta sola (chi cambia sveglia le schermate da solo, `catalog.changes`).
+    scope.launch {
+      try {
+        catalog.recheckPhoneVersions()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        GalleryLog.w(TAG) { "stato delle versioni sul telefono non riguardato (${e.javaClass.simpleName})" }
+      }
+    }
     // CA-1: una lettura del telefono finita prima di questo momento chiedeva i lavori e non trovava il backup: adesso li chiede.
     if (afterReadPending.compareAndSet(true, false)) scope.launch { runCatching { afterPhoneRead() } }
     true

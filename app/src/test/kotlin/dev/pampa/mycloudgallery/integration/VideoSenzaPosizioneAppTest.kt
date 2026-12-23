@@ -53,6 +53,7 @@ class VideoSenzaPosizioneAppTest {
 
   private val app: Application = ApplicationProvider.getApplicationContext()
   private val time = TestTime()
+  private val backend = TestNas.backend(time)
   private val devices = mutableListOf<TestDevice>()
   private val rigs = mutableListOf<BackupRig>()
 
@@ -64,7 +65,7 @@ class VideoSenzaPosizioneAppTest {
 
   /** Un telefono con una foto vecchia gia' al sicuro sul NAS: la coda e' vuota e la pagina dice «Al sicuro». */
   private suspend fun safeRig(): BackupRig {
-    val device = TestDevice(app, File(temp.root, "telefono-${devices.size}"), TestPlatform(time, TestNas.backend(time))).also { devices += it }
+    val device = TestDevice(app, File(temp.root, "telefono-${devices.size}"), TestPlatform(time, backend)).also { devices += it }
     device.graph.start()
     device.graph.foundFamily()
     val rig = BackupRig(
@@ -247,6 +248,40 @@ class VideoSenzaPosizioneAppTest {
     // "Annulla" senza sapere quale giro: si chiude quello aperto.
     runs.cancel()
     assertThat(runs.resumeActive()).isNull()
+  }
+
+  // --- Revisione 8, punto 2: ogni file diverso del telefono ha la sua copia -------------------------------------------------------------
+
+  /** Tre copie della stessa foto, modificate una per una fra un backup e l'altro: sul NAS vanno tutte, e solo allora la foto e' "al sicuro". */
+  @Test
+  fun treCopieModificateVannoTutteSulNas() = runBlocking<Unit> {
+    val rig = safeRig()
+    val taken = time.now() - 50 * 24 * HOUR
+    val files = (2L..4L).associateWith { BackupRig.jpeg(tone = 60) }
+    files.forEach { (id, bytes) -> BackupRig.photo(rig.store, id, bytes, taken, name = "IMG_7 ($id).jpg") }
+    rig.readPhone()
+    assertThat(checkNotNull(rig.round()).last?.done).isEqualTo(1)
+    rig.backup.await { it is BackupStatus.UpToDate }
+    val media = mediaOfRow(rig, 2)
+    assertThat(mediaOfRow(rig, 4)).isEqualTo(media)
+
+    val edits = files.keys.associateWith { BackupRig.jpeg(tone = 70 + 20 * it.toInt()) }
+    edits.forEach { (id, bytes) ->
+      BackupRig.photo(rig.store, id, bytes, taken + id * HOUR, name = "IMG_7 ($id).jpg")
+      rig.readPhone()
+    }
+    assertThat(status(rig, media)).isEqualTo(SafetyStatus.NO_NAS_COPY)
+    var rounds = 0
+    while (status(rig, media) != SafetyStatus.SAFE && rounds++ < 6) rig.round()
+
+    val saved = filesUnder(backend, TestNas.ADMIN_USER, "Backup").plus(filesUnder(backend, TestNas.ADMIN_USER, "Versioni"))
+      .map { backend.bytes(TestNas.ADMIN_USER, it)!!.toList() }
+    edits.values.forEach { assertThat(saved).contains(it.toList()) }
+    assertThat(saved).contains(files.getValue(2).toList())
+    assertThat(status(rig, media)).isEqualTo(SafetyStatus.SAFE)
+    // Adesso, e solo adesso, i tre file si possono togliere dal telefono.
+    val batch = checkNotNull(rig.backup.fiveB.freeSpace.nextBatch(rig.verify(setOf(media))))
+    assertThat(batch.items.map { it.phone.mediaStoreId }).containsExactly(2L, 3L, 4L)
   }
 
   private companion object {

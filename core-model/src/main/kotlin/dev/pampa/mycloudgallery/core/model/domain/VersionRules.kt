@@ -127,11 +127,14 @@ object VersionRules {
   fun restoreOriginal(media: Media): VersionPlan = plan(media, null, emptyList(), media.originalVersion.id)
 
   /**
-   * Le versioni intermedie (E-E1): ne' l'originale ne' la corrente. Il piano le dichiara opzionali;
-   * eliminarle e' una scelta dell'utente, mai automatica.
+   * Le versioni intermedie (E-E1): ne' l'originale ne' la corrente ne' un file che e' ancora sul telefono
+   * ([SafetyRules.protectedVersions]). Il piano le dichiara opzionali; eliminarle e' una scelta dell'utente,
+   * mai automatica.
    */
-  fun intermediateVersions(media: Media): List<MediaVersion> =
-    media.versions.filter { it.kind != VersionKind.ORIGINAL && it.id != media.currentVersionId }
+  fun intermediateVersions(media: Media): List<MediaVersion> {
+    val kept = SafetyRules.protectedVersions(media)
+    return media.versions.filter { it.id !in kept }
+  }
 
   /**
    * Quali fasi rifare quando la corrente passa da [from] a [to]. Se tra le due ci sono solo correzioni

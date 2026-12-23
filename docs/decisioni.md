@@ -19657,6 +19657,13 @@ conferma vecchia ne' una copia del NAS che la stessa pulizia manda nel cestino. 
 quella dei byte nuovi: a meta' della nostra scrittura ogni byte e' il nuovo o il vecchio **allo stesso posto**, e solo quello si rimette. Ogni altro contenuto non
 si tocca e la copia di sicurezza resta. Un diario lasciato dalla 1.1.0 non ha i byte nuovi: non si tocca niente.
 
+**10. Ogni file diverso del telefono ha la sua copia** (revisione 8, punto 2; `SafetyRules.protectedVersions`, `BackupQueries.candidates`). Tre copie della stessa
+foto modificate una per una: contavano solo l'originale e l'ultima, le altre restavano solo sul telefono e la foto diceva «al sicuro». Adesso si protegge ogni
+versione che e' ancora un file del telefono: il backup la mette in `Versioni/` (il motore lo sapeva gia' fare) e il segno arriva quando ci sono tutte. Nessuna
+migrazione. I segni vecchi si rifanno una volta sola, solo per quelle foto e partendo dalle modifiche (`recheckPhoneVersions`), non da tutta la libreria.
+«Elimina le intermedie» non propone una versione che e' ancora un file del telefono. E' la parte sulle versioni di `ee67a9dc5`, non il resto di quel commit.
+«Libera spazio» non toglieva quel file nemmeno prima: ha sempre voluto la copia verificata proprio della versione che toglie.
+
 **Lasciato com'era.** Una copia del NAS sparita o cambiata di timbro la registra la scansione del NAS, non la rilettura. Il cestino manuale con l'avviso e
 «Ovunque» non rileggono: li' la persona sceglie di eliminare anche senza una copia.
 

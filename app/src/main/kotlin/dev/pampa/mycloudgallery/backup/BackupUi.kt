@@ -98,7 +98,6 @@ class CatalogPhoneFolders(
       "SELECT l.volume, l.relative_path, COUNT(DISTINCT m.media_id), COALESCE(SUM(l.size), 0) FROM media_location l " +
         "JOIN media_version v ON v.version_id = l.version_id JOIN media m ON m.media_id = v.media_id " +
         "WHERE l.location_type = 'phone' AND l.state = 'present' AND l.volume IS NOT NULL AND l.relative_path IS NOT NULL " +
-        "AND (l.version_id = m.current_version_id OR v.kind = 'original') " +
         "AND EXISTS (SELECT 1 FROM media_store_cursor c WHERE c.volume = l.volume AND c.ms_version = l.media_store_version) " +
         "GROUP BY l.volume, l.relative_path ORDER BY COUNT(*) DESC, l.volume, l.relative_path",
     ).use { c ->

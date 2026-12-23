@@ -18,8 +18,11 @@ import dev.pampa.mycloudgallery.core.model.Fixtures.stamp
 import dev.pampa.mycloudgallery.core.model.LocationId
 import dev.pampa.mycloudgallery.core.model.LocationState
 import dev.pampa.mycloudgallery.core.model.Media
+import dev.pampa.mycloudgallery.core.model.MediaVersion
 import dev.pampa.mycloudgallery.core.model.Presence
 import dev.pampa.mycloudgallery.core.model.SafetyStatus
+import dev.pampa.mycloudgallery.core.model.VersionId
+import dev.pampa.mycloudgallery.core.model.VersionKind
 import org.junit.Test
 
 class SafetyRulesTest {
@@ -200,5 +203,26 @@ class SafetyRulesTest {
     assertThat(SafetyRules.ownerForNewMedia(nas("a.jpg", share = "alessio"), ME, AREAS)).isEqualTo(ME)
     assertThat(SafetyRules.ownerForNewMedia(nas("a.jpg", share = "NAS"), ME, AREAS)).isNull()
     assertThat(SafetyRules.ownerForNewMedia(nas("a.jpg", share = "musica"), ME, AREAS)).isNull()
+  }
+
+  /** 1.1.1 (revisione 8, punto 2): ogni file del telefono va protetto, anche la modifica che non e' ne' l'originale ne' l'ultima. */
+  @Test
+  fun unaModificaDiMezzoAncoraSulTelefonoSiProtegge() {
+    val v1 = original(full(1))
+    val v2 = MediaVersion(VersionId.random(), VersionKind.EDITED, v1.id, full(2), T0 + 1)
+    val v3 = MediaVersion(VersionId.random(), VersionKind.EDITED, v1.id, full(3), T0 + 2)
+    fun with(state: LocationState) = media(
+      listOf(v1, v2, v3),
+      listOf(
+        located(1, v1, phone("a.jpg", 10)), located(2, v2, phone("a (1).jpg", 11), state), located(3, v3, phone("a (2).jpg", 12)),
+        located(4, v1, nas("Versioni/a.jpg"), verifiedAt = T0), located(5, v3, nas("Backup/a.jpg"), verifiedAt = T0),
+      ),
+      current = v3.id,
+    )
+    for (state in listOf(LocationState.PRESENT, LocationState.UNAVAILABLE)) assertThat(status(with(state))).isEqualTo(SafetyStatus.NO_NAS_COPY)
+    assertThat(VersionRules.intermediateVersions(with(LocationState.PRESENT))).isEmpty()
+    // Tolta dal telefono dalla persona: torna un'intermedia, che non blocca niente.
+    assertThat(status(with(LocationState.ABSENT))).isEqualTo(SafetyStatus.SAFE)
+    assertThat(VersionRules.intermediateVersions(with(LocationState.ABSENT)).map { it.id }).containsExactly(v2.id)
   }
 }

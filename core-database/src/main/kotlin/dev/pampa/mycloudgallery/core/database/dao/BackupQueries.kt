@@ -70,10 +70,10 @@ object BackupQueries {
   /**
    * I candidati del backup (`MediaCatalog.backupCandidates`): una pagina per `sort_time` decrescente, dall'indice
    * (`backup_todo`, `sort_time`, `media_id`): si scorrono **solo** i candidati, mai l'intera libreria, e non si ordina in memoria.
-   * Per ogni media si sceglie la prima riga del telefono (la piu' vecchia per identita') di una versione da proteggere
-   * (originale o corrente) che sia **presente**, con un `_ID` valido per la versione attuale del MediaStore (E-P22), in una
-   * sorgente scelta e senza una copia privata verificata della versione, o la cui rilettura non e' riuscita (`MediaCatalog.markPhoneCopy`: si rilegge).
-   * Null se non ci sono sorgenti.
+   * Per ogni media si sceglie la prima riga del telefono (la piu' vecchia per identita') che sia **presente**, con un `_ID` valido per
+   * la versione attuale del MediaStore (E-P22), in una sorgente scelta e senza una copia privata verificata della sua versione, o la cui
+   * rilettura non e' riuscita (`MediaCatalog.markPhoneCopy`: si rilegge). **Qualunque** versione, non solo l'originale e la corrente: ogni
+   * file del telefono va protetto (`SafetyRules.protectedVersions`). Null se non ci sono sorgenti.
    */
   fun candidates(
     me: String,
@@ -95,7 +95,7 @@ object BackupQueries {
         "(md.taken_at_utc IS NULL OR md.taken_confidence = 'estimated') AS date_estimated " +
         "FROM media m JOIN media_location l ON l.location_id = (" +
         "SELECT MIN(l2.location_id) FROM media_version v2 CROSS JOIN media_location l2 ON l2.version_id = v2.version_id " +
-        "WHERE v2.media_id = m.media_id AND (v2.version_id = m.current_version_id OR v2.kind = 'original') " +
+        "WHERE v2.media_id = m.media_id " +
         "AND +l2.location_type = 'phone' AND +l2.state = 'present' AND l2.media_store_id IS NOT NULL " +
         "AND EXISTS (SELECT 1 FROM media_store_cursor c WHERE c.volume = l2.volume AND c.ms_version = l2.media_store_version) ",
     )
@@ -172,6 +172,15 @@ object BackupQueries {
     )
   }
 
+  /**
+   * 1.1.1, una volta sola (`MediaCatalog.recheckPhoneVersions`): i media segnati "al sicuro" con una versione ne' originale ne' corrente che e' ancora
+   * un file del telefono, che la regola di prima non guardava. Si parte dalle modifiche (l'indice di `parent_version_id`), non da tutta la libreria.
+   */
+  const val MIDDLE_VERSIONS_ON_PHONE_SQL: String =
+    "SELECT v.media_id FROM media_version v CROSS JOIN media m ON m.media_id = v.media_id " +
+      "WHERE v.parent_version_id > '' AND v.version_id != m.current_version_id AND v.kind != 'original' AND +m.safety = 'safe' " +
+      "AND EXISTS (SELECT 1 FROM media_location l WHERE l.version_id = v.version_id AND l.location_type = 'phone' AND l.state != 'absent')"
+
   /** Le assenze storiche servono alla sicurezza, mai a promettere un caricamento. */
   private fun actionableSource(filter: SourceFilter, args: MutableList<Any?>): String {
     val media = filter.mediaClause("am", args)
@@ -180,8 +189,7 @@ object BackupQueries {
       "JOIN media am ON am.media_id = av.media_id " +
       "JOIN media_location live ON live.version_id = av.version_id " +
       "JOIN media_store_cursor cursor ON cursor.volume = live.volume AND cursor.ms_version = live.media_store_version " +
-      "WHERE (av.version_id = am.current_version_id OR av.kind = 'original') " +
-      "AND live.location_type = 'phone' AND live.state = 'present' AND live.media_store_id IS NOT NULL " +
+      "WHERE live.location_type = 'phone' AND live.state = 'present' AND live.media_store_id IS NOT NULL " +
       "AND ($media OR $folders)))"
   }
 
@@ -278,7 +286,8 @@ object BackupQueries {
       "SELECT l.location_id AS location_id, m.media_id AS media_id, l.version_id AS version_id, l.share_name AS share_name, " +
         "l.nas_path AS nas_path, l.size AS size, l.modified_at AS modified_at, l.file_id AS file_id, v.full_hash AS full_hash, " +
         "l.verified_at AS verified_at, v.quick_hash AS quick_hash, m.local_day AS local_day " +
-        "FROM media m JOIN media_version v ON v.media_id = m.media_id AND (v.version_id = m.current_version_id OR v.kind = 'original') " +
+        "FROM media m JOIN media_version v ON v.media_id = m.media_id AND (v.version_id = m.current_version_id OR v.kind = 'original' " +
+        "OR EXISTS (SELECT 1 FROM media_location f WHERE f.version_id = v.version_id AND f.location_type = 'phone' AND f.state != 'absent')) " +
         "JOIN media_location l ON l.location_id = (SELECT MIN(c.location_id) FROM media_location c " +
         "JOIN nas_share cs ON cs.account_id = c.account_id AND cs.share_key = c.share_key " +
         "WHERE c.version_id = v.version_id AND c.location_type = 'nas' AND c.state = 'present' AND cs.area = 'common') " +

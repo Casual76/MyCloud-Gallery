@@ -18,7 +18,9 @@ Come si scrive (per chi prepara una versione):
 - I video si salvano sul NAS sempre interi, con il loro luogo. Se manca il permesso aspettano, e l'app lo dice.
 
 ### Sicurezza
-- Prima di togliere una foto o un video dal telefono, l'app rilegge il file e controlla che la copia sul NAS sia uguale. Se non lo è, il file resta.
+- «Libera spazio» e la pulizia dei doppioni identici rileggono il file prima di toglierlo dal telefono. Se la copia che resta non è uguale, il file non si tocca.
+- «Annulla» vale subito, e se cambi scelta conta solo l'ultima.
+- Se l'app trova una copia sul NAS diversa dal file del telefono, non la segna più «al sicuro».
 
 ### Da sapere
 - Se Android chiede l'accesso alla posizione di foto e video, tocca «Consenti». I video già salvati senza il luogo restano sul telefono.

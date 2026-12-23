@@ -19627,10 +19627,38 @@ o senza permesso: resta. Il diario di «Libera spazio» lo ricorda con una riga 
 
 **4. I video gia' salvati senza il luogo NON si completano qui.** Servirebbero una versione nuova nel catalogo, due motori e il foglio delle versioni (sul
 ramo della versione grande: `d802892ba`, `711a98ea1`, `024fcddc2`, circa 400 righe di codice). Qui restano sul telefono e «Libera spazio» dice perche'
-(«Diversi dalla copia sul NAS»); la copia sul NAS non si tocca. Finche' nessuno li rilegge, la Libreria li segna ancora «al sicuro». Li completa la versione
-grande, quando li rilegge. Un video in coda la cui impronta completa era gia'
+(«Diversi dalla copia sul NAS»); la copia sul NAS non si tocca. Finche' nessuno li rilegge, la Libreria li segna ancora «al sicuro» (dopo, no: punto 7). Li
+completa la versione grande, quando li rilegge. Un video in coda la cui impronta completa era gia'
 stata presa senza il permesso (raro: doppioni, caricamenti interrotti) resta in coda e sul telefono, com'era nella 1.1.0: non lo si segna con un
 problema, perche' cosi' la versione grande lo trova ancora in coda e lo salva.
+
+**Revisione del 23/12** (due letture indipendenti; i difetti c'erano gia' nella 1.1.0 e portavano allo stesso danno).
+
+**5. L'ultimo sguardo al telefono viene dopo il NAS** (`SafeFreeSpace.finalCheck`). Prima si guardava il telefono e poi si aspettava il NAS, file per file: un
+file salvato in quei secondi entrava lo stesso nella richiesta. Adesso, finite le attese, le righe di **tutto** il lotto si riguardano: chi e' cambiato esce e
+il riepilogo lo conta. Resta fuori dal nostro controllo solo il tempo in cui il dialogo di Android e' aperto.
+
+**6. Vale l'ultima scelta.** «Annulla» chiude il giro nel diario subito: non aspetta la rilettura in corso (`diaryDoor`, un lucchetto tenuto solo per il tempo
+di una scrittura) e funziona anche nella prima tappa, quando la pagina non sa ancora quale giro e' nato. Chi finisce di leggere dopo non lo riapre
+(`SafeFreeSpace.write`). Aprire «Libera spazio» con una selezione **diversa** da quella del giro aperto chiude quel giro (`closeOthers`), anche se era pronto o a
+meta': si perde al piu' una rilettura. Dopo la morte del processo la selezione non si sa: e' la stessa solo se le copie del giro sono proprio quei media. Senza
+selezione la pagina ritrova il giro aperto, che e' l'ultima cosa confermata. La pagina segue un giro solo se e' quello del **suo** piano (`planHash`).
+
+**7. Un file che, riletto, non e' la copia del NAS non e' «al sicuro»** (`MediaCatalog.markPhoneCopy`), ne' lo e' uno che non si e' letto. Si ricorda in
+`nas_copy_mismatch` (c'era gia' dalla v4, con la posizione e il timbro: qui la posizione e' quella del telefono), quindi senza migrazione e anche dopo un riavvio.
+Diverso: in piu' il problema `verify_failed`, cosi' la pagina Backup lo dice e il backup non rilegge il video a ogni giro; «Riprova» lo rilegge. Non letto (manca
+il permesso, un errore): torna candidato e il backup lo ricontrolla da solo. Il segno torna con una rilettura uguale, con una versione nuova salvata, o quando il
+file lascia il telefono. Il messaggio di `verify_failed` prometteva «il backup la rifa'»: non era vero nemmeno prima, adesso dice che cosa fa «Riprova».
+
+**8. I doppioni contano solo su una copia riletta adesso** (`DuplicateBytesProof`): una gemella sul telefono, o la copia privata del NAS (`NasCopyReader`), mai una
+conferma vecchia ne' una copia del NAS che la stessa pulizia manda nel cestino. NAS spento e nessuna gemella buona: il file resta.
+
+**9. Una correzione interrotta non sovrascrive quello che la persona ha fatto dopo** (`MediaStorePhoneMediaRewriter`). Accanto alla copia di prima c'e' anche
+quella dei byte nuovi: a meta' della nostra scrittura ogni byte e' il nuovo o il vecchio **allo stesso posto**, e solo quello si rimette. Ogni altro contenuto non
+si tocca e la copia di sicurezza resta. Un diario lasciato dalla 1.1.0 non ha i byte nuovi: non si tocca niente.
+
+**Lasciato com'era.** Una copia del NAS sparita o cambiata di timbro la registra la scansione del NAS, non la rilettura. Il cestino manuale con l'avviso e
+«Ovunque» non rileggono: li' la persona sceglie di eliminare anche senza una copia.
 
 **Compatibilita'.** Nessuna migrazione, nessuna preferenza nuova, nessun cambio di formato sul NAS. I codici `phone_different` e `phone_not_read` e la riga
 `telefono` del diario sono gli stessi della versione grande. `versionCode` 5: la versione grande dovra' avere almeno 6.

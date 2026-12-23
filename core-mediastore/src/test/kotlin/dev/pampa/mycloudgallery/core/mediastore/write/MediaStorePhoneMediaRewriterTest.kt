@@ -127,7 +127,7 @@ class MediaStorePhoneMediaRewriterTest {
     // Il caso grave: la riga non e' tornata com'era (per quanto la rilettura vede). Il chiamante lo dice all'utente: l'originale e' sul NAS.
     assertThat(result).isEqualTo(RewriteResult.Failed(RewriteCodes.HASH_MISMATCH, restored = false))
     // R9: diario e copia di sicurezza restano per il recupero.
-    assertThat(undoDir.listFiles()!!.map { it.extension }.sorted()).containsExactly("journal", "undo").inOrder()
+    assertThat(undoDir.listFiles()!!.map { it.extension }.sorted()).containsExactly("journal", "new", "undo").inOrder()
     // Al recupero la riga si rilegge pulita: aveva gia' i byte di prima, si toglie tutto.
     assertThat(runBlocking { rewriter.recover() }).isEqualTo(RewriteRecovery(restored = 0, settled = 1, pending = 0))
     assertThat(provider.contentOf(ref.mediaStoreId)!!.toList()).isEqualTo(before.toList())
@@ -215,10 +215,79 @@ class MediaStorePhoneMediaRewriterTest {
     provider.overwrite(ref.mediaStoreId, corrected.copyOf(100) + before.copyOfRange(100, before.size))
     provider.denyWrite = true
     assertThat(runBlocking { rewriter.recover() }).isEqualTo(RewriteRecovery(restored = 0, settled = 0, pending = 1))
-    assertThat(undoDir.listFiles()!!.map { it.extension }.sorted()).containsExactly("journal", "undo").inOrder()
+    assertThat(undoDir.listFiles()!!.map { it.extension }.sorted()).containsExactly("journal", "new", "undo").inOrder()
     provider.denyWrite = false
     assertThat(runBlocking { rewriter.recover() }.restored).isEqualTo(1)
     assertThat(provider.contentOf(ref.mediaStoreId)!!.toList()).isEqualTo(before.toList())
+  }
+
+  // --- 1.1.1, revisione del 23/12: una modifica fatta dopo la riscrittura interrotta ------------------------------------------------------
+
+  /** Una riscrittura lasciata a meta' (diario e copie al loro posto) su una riga che adesso ha i byte [now]. */
+  private fun interruptedWith(now: ByteArray): MediaRef.Phone {
+    val ref = phoneRow()
+    provider.tamperedReads = setOf(provider.reads + 2, provider.reads + 3)
+    assertThat(replace(ref)).isEqualTo(RewriteResult.Failed(RewriteCodes.HASH_MISMATCH, restored = false))
+    provider.tamperedReads = emptySet()
+    provider.overwrite(ref.mediaStoreId, now)
+    return ref
+  }
+
+  private fun assertUntouched(ref: MediaRef.Phone, now: ByteArray) {
+    val undo = undoDir.listFiles()!!.single { it.extension == "undo" }.readBytes()
+    // Due avvii dell'app: la riga resta com'e' e la copia di sicurezza non si perde.
+    repeat(2) {
+      val restarted = MediaStorePhoneMediaRewriter(context, undoDir = undoDir)
+      assertThat(runBlocking { restarted.recover() }).isEqualTo(RewriteRecovery(restored = 0, settled = 0, pending = 1))
+      assertThat(provider.contentOf(ref.mediaStoreId)!!.toList()).isEqualTo(now.toList())
+      assertThat(undoDir.listFiles()!!.single { it.extension == "undo" }.readBytes().toList()).isEqualTo(undo.toList())
+    }
+  }
+
+  @Test
+  fun rev10_unaModificaFattaDopoConUnAltraAppNonSiSovrascrive() {
+    val edited = FakeMediaContent.jpeg(8_200, seed = 41)
+    assertUntouched(interruptedWith(edited), edited)
+  }
+
+  /** La modifica piu' insidiosa: pochi byte cambiati dentro il file nuovo, o dentro quello di prima, alla stessa lunghezza. */
+  @Test
+  fun rev10_ancheUnaModificaPiccolaNonSiSovrascrive() {
+    for (base in listOf(corrected, before)) {
+      val edited = base.copyOf().also { b -> for (i in 3_000 until 3_020) b[i] = (corrected[i] + 1 + (if (before[i] == (corrected[i] + 1).toByte()) 1 else 0)).toByte() }
+      assertUntouched(interruptedWith(edited), edited)
+      undoDir.listFiles()!!.forEach { it.delete() }
+    }
+  }
+
+  /** Il file nuovo era piu' lungo e la scrittura si e' fermata oltre la fine di quello di prima, o prima di accorciare: e' la nostra, si rimette. */
+  @Test
+  fun rev10_laNostraScritturaAMetaSiRiconosceAncheQuandoCambiaLaLunghezza() {
+    val longer = FakeMediaContent.jpeg(20_000, seed = 42)
+    val cases = listOf(
+      longer to longer.copyOf(12_000),
+      longer to longer.copyOf(11_000) + ByteArray(1_000),
+      corrected to corrected + before.copyOfRange(corrected.size, before.size),
+    )
+    for ((fresh, half) in cases) {
+      val ref = phoneRow()
+      provider.tamperedReads = setOf(provider.reads + 2, provider.reads + 3)
+      replace(ref, newFile(fresh))
+      provider.tamperedReads = emptySet()
+      provider.overwrite(ref.mediaStoreId, half)
+      assertThat(runBlocking { rewriter.recover() }).isEqualTo(RewriteRecovery(restored = 1, settled = 0, pending = 0))
+      assertThat(provider.contentOf(ref.mediaStoreId)!!.toList()).isEqualTo(before.toList())
+      assertThat(undoDir.listFiles()!!.toList()).isEmpty()
+    }
+  }
+
+  /** Un diario lasciato dalla 1.1.0 non ha la copia dei byte nuovi: non si sa distinguere, quindi non si tocca. */
+  @Test
+  fun rev10_unDiarioDiPrimaNonSovrascriveNiente() {
+    val edited = FakeMediaContent.jpeg(8_200, seed = 43)
+    val ref = interruptedWith(edited)
+    undoDir.listFiles()!!.single { it.extension == "new" }.delete()
+    assertUntouched(ref, edited)
   }
 
   /**

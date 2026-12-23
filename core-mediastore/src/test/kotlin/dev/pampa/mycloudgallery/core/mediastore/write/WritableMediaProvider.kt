@@ -66,6 +66,9 @@ class WritableMediaProvider : ContentProvider() {
   var tamperedReads: Set<Int> = emptySet()
   private var readCount = 0
 
+  /** Quante letture ci sono state finora. */
+  val reads: Int get() = readCount
+
   /** Chiamato dentro `insert` prima di scegliere il nome: un altro scrittore che arriva per primo (la gara sul nome). */
   var beforeInsert: (() -> Unit)? = null
 

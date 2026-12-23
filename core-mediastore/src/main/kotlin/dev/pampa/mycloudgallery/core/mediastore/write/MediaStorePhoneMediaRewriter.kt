@@ -43,7 +43,8 @@ import kotlinx.coroutines.withContext
  *     [RewriteResult.RowChanged] e niente si scrive (una modifica non ancora salvata, il catalogo in ritardo, un `_ID` riciclato); se la riga ha
  *     gia' i byte nuovi (una riscrittura finita con la risposta persa) e' fatto;
  *  4. **R9: il diario della scrittura** (URI, impronta di prima e nuova) si scrive e si sincronizza accanto alla copia, **prima** di toccare la
- *     riga: se il processo muore durante la scrittura, [recover] all'avvio rimette la riga com'era;
+ *     riga: se il processo muore durante la scrittura, [recover] all'avvio rimette la riga com'era. Accanto c'e' anche una copia dei byte **nuovi**:
+ *     serve a riconoscere la nostra scrittura a meta' da una modifica fatta dopo con un'altra app, che non si tocca;
  *  5. si scrive sul posto (`rw`, senza `t`: mai troncata prima di avere scritto), si accorcia alla lunghezza nuova e si sincronizza;
  *  6. si **rilegge** (di nuovo `setRequireOriginal`) e si confronta con l'atteso;
  *  7. se qualcosa non torna si rimettono i byte di prima, si rileggono e si confrontano con lo SHA-256 di prima: [RewriteResult.Failed] dice
@@ -102,6 +103,7 @@ class MediaStorePhoneMediaRewriter(
     val token = "${System.currentTimeMillis()}-${System.nanoTime()}"
     val undo = File(undoRoot, "$token$UNDO_SUFFIX")
     val journal = File(undoRoot, "$token$JOURNAL_SUFFIX")
+    val fresh = File(undoRoot, "$token$FRESH_SUFFIX")
     var keep = false
     try {
       val before = try {
@@ -127,8 +129,9 @@ class MediaStorePhoneMediaRewriter(
         return RewriteResult.RowChanged
       }
 
-      // 4. R9: il diario prima di toccare la riga.
+      // 4. R9: la copia dei byte nuovi e il diario, prima di toccare la riga.
       try {
+        file.copyTo(fresh, overwrite = true)
         writeJournal(journal, uri, before, expected)
       } catch (e: IOException) {
         return RewriteResult.Failed(if (MediaStorePhoneMediaWriter.isNoSpace(e)) RewriteCodes.PHONE_FULL else RewriteCodes.WRITE_ERROR, restored = true)
@@ -174,14 +177,17 @@ class MediaStorePhoneMediaRewriter(
       if (!keep) {
         journal.delete()
         undo.delete()
+        fresh.delete()
       }
     }
   }
 
   /**
    * R9: i diari rimasti (un processo morto durante la scrittura, un ripristino che non tornava). Per ogni riga: con i byte nuovi o con quelli di
-   * prima e' a posto; sparita, niente da fare; altrimenti la copia di sicurezza (con l'impronta di prima) si rimette e si rilegge. Un permesso
-   * decaduto lascia diario e copia per la volta dopo. Le copie senza diario (morte prima del diario: la riga non e' stata toccata) si tolgono.
+   * prima e' a posto; sparita, niente da fare; rimasta **a meta' della nostra scrittura** ([halfWritten]) la copia di sicurezza (con l'impronta di prima)
+   * si rimette e si rilegge. Con qualunque altro contenuto la riga l'ha cambiata qualcun altro dopo di noi: **non si tocca**, e la copia di sicurezza
+   * resta. Un permesso decaduto lascia diario e copia per la volta dopo. Le copie senza diario (morte prima del diario: la riga non e' stata toccata) si
+   * tolgono.
    */
   private fun recoverLocked(): RewriteRecovery {
     val entries = undoRoot.listFiles() ?: return RewriteRecovery.NONE
@@ -192,12 +198,13 @@ class MediaStorePhoneMediaRewriter(
     val tokens = journals.map { it.name.removeSuffix(JOURNAL_SUFFIX) }.toSet()
     // Copie senza diario e diari a meta' (`.tmp`): niente e' stato scritto sulla riga.
     for (f in entries) {
-      val orphanUndo = f.name.endsWith(UNDO_SUFFIX) && f.name.removeSuffix(UNDO_SUFFIX) !in tokens
-      if (orphanUndo || f.name.endsWith(JOURNAL_SUFFIX + TMP_SUFFIX)) f.delete()
+      val orphan = COPY_SUFFIXES.any { f.name.endsWith(it) && f.name.removeSuffix(it) !in tokens }
+      if (orphan || f.name.endsWith(JOURNAL_SUFFIX + TMP_SUFFIX)) f.delete()
     }
     for (journal in journals) {
       val undo = File(undoRoot, journal.name.removeSuffix(JOURNAL_SUFFIX) + UNDO_SUFFIX)
-      when (recoverOne(journal, undo)) {
+      val fresh = File(undoRoot, journal.name.removeSuffix(JOURNAL_SUFFIX) + FRESH_SUFFIX)
+      when (recoverOne(journal, undo, fresh)) {
         Recovered.RESTORED -> restored++
         Recovered.SETTLED -> settled++
         Recovered.PENDING -> {
@@ -207,6 +214,7 @@ class MediaStorePhoneMediaRewriter(
       }
       journal.delete()
       undo.delete()
+      fresh.delete()
     }
     if (restored + pending > 0) GalleryLog.w(TAG) { "riscritture interrotte: $restored rimesse, $pending ancora da rimettere" }
     return RewriteRecovery(restored, settled, pending)
@@ -214,7 +222,7 @@ class MediaStorePhoneMediaRewriter(
 
   private enum class Recovered { RESTORED, SETTLED, PENDING }
 
-  private fun recoverOne(journal: File, undo: File): Recovered {
+  private fun recoverOne(journal: File, undo: File, fresh: File): Recovered {
     val entry = readJournal(journal) ?: return Recovered.SETTLED
     val readUri = MediaStore.setRequireOriginal(entry.uri)
     val now = try {
@@ -227,6 +235,17 @@ class MediaStorePhoneMediaRewriter(
       return Recovered.PENDING
     }
     if (now == entry.after || now == entry.before) return Recovered.SETTLED
+    // Ne' prima ne' dopo: o e' la nostra scrittura rimasta a meta', o una modifica fatta dopo con un'altra app. La seconda e' della persona.
+    val ours = try {
+      halfWritten(readUri, undo, fresh)
+    } catch (e: Exception) {
+      GalleryLog.d(TAG) { "riga da recuperare non confrontata: ${e.javaClass.simpleName}" }
+      false
+    }
+    if (!ours) {
+      GalleryLog.w(TAG) { "la riga e' cambiata dopo la riscrittura interrotta: non si tocca, la copia di sicurezza resta" }
+      return Recovered.PENDING
+    }
     // A meta': si rimette la copia di sicurezza, solo se e' davvero quella di prima.
     val undoSha = try {
       sha256Of(undo)
@@ -238,6 +257,36 @@ class MediaStorePhoneMediaRewriter(
       return Recovered.SETTLED
     }
     return if (rollBack(entry.uri, readUri, undo, entry.before)) Recovered.RESTORED else Recovered.PENDING
+  }
+
+  /**
+   * La riga ha i byte di **nostra** scrittura interrotta? [writeInPlace] scrive da capo a fondo sopra il file di prima ([undo]) e lo accorcia solo alla fine:
+   * a meta' strada ogni byte e' quello nuovo ([fresh]) o quello di prima **allo stesso posto**, e la lunghezza non e' mai sotto quella di prima. (Se si e' spento
+   * il telefono i blocchi possono essere arrivati sul disco in un altro ordine, e la parte aggiunta puo' essere ancora vuota.) Senza la copia dei byte
+   * nuovi, un diario lasciato da una versione di prima, non si sa: falso.
+   */
+  private fun halfWritten(readUri: Uri, undo: File, fresh: File): Boolean {
+    if (!undo.isFile || !fresh.isFile) return false
+    val oldSize = undo.length()
+    val newSize = fresh.length()
+    val input = resolver.openInputStream(readUri) ?: return false
+    var at = 0L
+    input.buffered(BUFFER).use { row ->
+      undo.inputStream().buffered(BUFFER).use { old ->
+        fresh.inputStream().buffered(BUFFER).use { new ->
+          while (true) {
+            val byte = row.read()
+            if (byte < 0) break
+            val was = old.read()
+            val becomes = new.read()
+            val empty = byte == 0 && was < 0 && becomes >= 0
+            if (byte != was && byte != becomes && !empty) return false
+            at++
+          }
+        }
+      }
+    }
+    return at in oldSize..maxOf(oldSize, newSize)
   }
 
   private class JournalEntry(val uri: Uri, val before: Sha256, val after: Sha256)
@@ -364,6 +413,10 @@ class MediaStorePhoneMediaRewriter(
     /** Le estensioni dei file della cartella: la copia dei byte di prima e il diario della scrittura. */
     const val UNDO_SUFFIX: String = ".undo"
     const val JOURNAL_SUFFIX: String = ".journal"
+
+    /** La copia dei byte nuovi, accanto al diario: solo per riconoscere una scrittura a meta'. */
+    const val FRESH_SUFFIX: String = ".new"
+    private val COPY_SUFFIXES = listOf(UNDO_SUFFIX, FRESH_SUFFIX)
     private const val TMP_SUFFIX = ".tmp"
 
     private const val KEY_URI = "uri"

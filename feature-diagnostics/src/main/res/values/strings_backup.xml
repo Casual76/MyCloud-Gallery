@@ -35,8 +35,8 @@
   <string name="diag_backup_test_only_guide">Il backup vero non è ancora acceso: per ora sul NAS si scrive solo in un’area di prova e le tue foto non si copiano. Restano al sicuro sul telefono.</string>
   <string name="diag_backup_lost_before_backup_title">Backup: foto cancellate prima del backup</string>
   <string name="diag_backup_lost_before_backup_guide">Erano sul telefono ma sono sparite prima di essere salvate. Se le hai tolte da poco le trovi nel cestino di Galleria; se tornano sul telefono il segno si toglie da solo.</string>
-  <string name="diag_backup_verify_failed_title">Backup: copie non integre</string>
-  <string name="diag_backup_verify_failed_guide">Alla rilettura i byte sul NAS non coincidono con l\'originale: la copia non conta come al sicuro. «Riprova» rifà la verifica; se persiste, controlla il disco del NAS.</string>
+  <string name="diag_backup_verify_failed_title">Backup: copie da controllare</string>
+  <string name="diag_backup_verify_failed_guide">Alla rilettura la copia sul NAS non è uguale all\'originale: non conta come al sicuro. Se l\'originale è ancora sul telefono, tienilo lì. «Riprova» rifà la verifica; se capita a tante foto, controlla il disco del NAS.</string>
   <string name="diag_backup_unreadable_title">Backup: file del telefono illeggibili</string>
   <string name="diag_backup_unreadable_guide">Il telefono non riesce a leggere questi file (o sono vuoti): non si caricano e non contano come al sicuro. «Riprova» li rilegge.</string>
   <string name="diag_backup_unexpected_title">Backup: errore inatteso</string>

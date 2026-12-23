@@ -256,7 +256,7 @@ class BackupFooterTest {
   @Test
   fun unProblemaDiUnMediaDiceQuanti() {
     show(LibraryBackupStatus.Problem(code = "verify_failed", count = 3))
-    composeRule.onNodeWithText("3 copie non integre").assertExists()
+    composeRule.onNodeWithText("3 copie da controllare").assertExists()
     show(LibraryBackupStatus.Problem(code = "lost_before_backup", count = 1))
     composeRule.onNodeWithText("1 cancellato prima del backup").assertExists()
   }

@@ -19644,10 +19644,10 @@ di una scrittura) e funziona anche nella prima tappa, quando la pagina non sa an
 meta': si perde al piu' una rilettura. Dopo la morte del processo la selezione non si sa: e' la stessa solo se le copie del giro sono proprio quei media. Senza
 selezione la pagina ritrova il giro aperto, che e' l'ultima cosa confermata. La pagina segue un giro solo se e' quello del **suo** piano (`planHash`).
 
-**7. Un file che, riletto, non e' la copia del NAS non e' «al sicuro»** (`MediaCatalog.markPhoneCopy`), ne' lo e' uno che non si e' letto. Si ricorda in
+**7. Un file che, riletto, non e' la copia del NAS non e' «al sicuro»** (`MediaCatalog.markPhoneCopy`), ne' lo e' uno che non si lascia leggere. Si ricorda in
 `nas_copy_mismatch` (c'era gia' dalla v4, con la posizione e il timbro: qui la posizione e' quella del telefono), quindi senza migrazione e anche dopo un riavvio.
-Diverso: in piu' il problema `verify_failed`, cosi' la pagina Backup lo dice e il backup non rilegge il video a ogni giro; «Riprova» lo rilegge. Non letto (manca
-il permesso, un errore): torna candidato e il backup lo ricontrolla da solo. Il segno torna con una rilettura uguale, con una versione nuova salvata, o quando il
+Diverso: in piu' il problema `verify_failed`, cosi' la pagina Backup lo dice e il backup non rilegge il video a ogni giro; «Riprova» lo rilegge. Non letto
+per un errore: torna candidato e il backup lo ricontrolla da solo (un permesso che manca: punto 12). Il segno torna con una rilettura uguale, con una versione nuova salvata, o quando il
 file lascia il telefono. Il messaggio di `verify_failed` prometteva «il backup la rifa'»: non era vero nemmeno prima, adesso dice che cosa fa «Riprova».
 
 **8. I doppioni contano solo su una copia riletta adesso** (`DuplicateBytesProof`): una gemella sul telefono, o la copia privata del NAS (`NasCopyReader`), mai una
@@ -19672,6 +19672,18 @@ NAS, che per un momento restavano sul file della foto di prima (`NasActionsContr
 un'altra foto (`PhoneOnlyViewModel.bind`). Gia' a posto, perche' portano con se' l'identita' o il piano: nascondi e mostra, sposta e rinomina confermati, ripristina
 originale, correggi e ruota, togli dall'album, condividi, tutte le azioni della selezione, i doppioni, «Eliminati di recente». Lasciato: «Apri in Mappe» prende il
 luogo della foto di adesso (non tocca file).
+
+**12. Un permesso che manca non dice niente della copia a casa** (revisione 17, rilievo 1). Senza la posizione, o con l'accesso solo ad alcune foto, «Libera
+spazio» e i doppioni non possono rileggere il file: resta sul telefono, ma il segno «al sicuro» resta com'e' (`SafeFreeSpace.phoneReason`,
+`DuplicateBytesProof.reads`). Prima se ne andava: 40 foto a posto diventavano zero con un tocco. Il segno se ne va solo per un file letto e diverso, o che non si
+lascia leggere. Le copie sul NAS si rileggono comunque, anche senza il permesso: sono letture in piu', niente altro.
+
+**13. «Copie da controllare»** (revisione 17, rilievo 2) al posto di «Copie non integre»: pagina Backup, Libreria, visore, riepilogo del giorno e Diagnostica dicono di
+tenere l'originale sul telefono. Per un video salvato senza luogo «Riprova» lo ritrova uguale a prima: lo dicono le novita', lo risolve la versione grande.
+
+**Accettato** (revisione 17). Una correzione lasciata a meta' proprio dalla 1.1.0 non si rimette a posto da sola (punto 9): l'originale e' gia' sul NAS e la copia
+di prima resta nell'app. Aprire «Libera spazio» per una foto ferma un controllo di un'altra scelta gia' partito, senza dirlo: e' la scelta sicura del punto 6; dirlo
+vuole uno stato nuovo della pagina e un testo, non due righe, e resta alla versione grande.
 
 **Lasciato com'era.** Una copia del NAS sparita o cambiata di timbro la registra la scansione del NAS, non la rilettura. Il cestino manuale con l'avviso e
 «Ovunque» non rileggono: li' la persona sceglie di eliminare anche senza una copia.

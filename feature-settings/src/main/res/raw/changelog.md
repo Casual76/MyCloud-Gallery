@@ -15,7 +15,7 @@ Come si scrive (per chi prepara una versione):
 - L'app chiede in una volta sola l'accesso a foto e video e al luogo dove li hai ripresi.
 
 ### Correzioni
-- I video si salvano sul NAS sempre interi, con il loro luogo. Se manca il permesso aspettano, e l'app lo dice.
+- I video si salvano sul NAS interi, con il loro luogo. Se manca il permesso aspettano, e l'app lo dice.
 - Se sul telefono hai più copie modificate della stessa foto, ora si salvano tutte sul NAS.
 
 ### Sicurezza
@@ -26,6 +26,8 @@ Come si scrive (per chi prepara una versione):
 
 ### Da sapere
 - Se Android chiede l'accesso alla posizione di foto e video, tocca «Consenti». I video già salvati senza il luogo restano sul telefono.
+- Se nella pagina Backup leggi «copia da controllare» per un video, tieni il video sul telefono: è lui quello completo. Lo salverà intero una prossima versione.
+- Dopo l'aggiornamento qualche foto modificata può tornare «da salvare»: il backup la copia e il segno torna.
 
 ## 1.1.0
 

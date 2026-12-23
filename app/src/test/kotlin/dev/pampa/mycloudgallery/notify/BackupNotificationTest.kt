@@ -100,7 +100,7 @@ class BackupNotificationTest {
     assertThat(body).contains("quota sul NAS")
     assertThat(body).contains("il NAS è pieno")
     assertThat(body).contains("3 foto o video sono stati cancellati dal telefono prima del backup")
-    assertThat(body).contains("2 copie sul NAS non sono integre")
+    assertThat(body).contains("2 copie sul NAS sono da controllare: tieni gli originali sul telefono")
     assertThat(body).contains("Una foto o un video aveva l'unica copia nell'area comune")
     // Una sola notifica al giorno, sul canale dei problemi del NAS, che apre solo l'app.
     assertThat(posted.channelId).isEqualTo(AppNotifications.CHANNEL_NAS)

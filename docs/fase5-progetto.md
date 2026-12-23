@@ -450,7 +450,7 @@ La Fase 5 decide **cosa** si mostra e **quando**; il filone grafico decide **com
 | `WRITES_STOPPED` | Scritture sul NAS ferme | Diagnostica | E-B19 |
 | `TEST_ONLY` | Il backup vero non è ancora acceso (I3, fase I: prima «Backup in prova») | — (lo spegne la chiusura della 5A) | D12 |
 | `LOST_BEFORE_BACKUP` | N foto cancellate prima del backup | Apri il cestino di Galleria | E-B4 |
-| `VERIFY_FAILED` | N copie non integre | Riprova · Diagnostica | E-B18, E-B8 |
+| `VERIFY_FAILED` | N copie da controllare | Riprova · Diagnostica | E-B18, E-B8 |
 | `UNREADABLE` | N file del telefono illeggibili | Riprova · Diagnostica | D15, E-M12 |
 | `COMMON_COPY_LOST` | N foto e video spariti dall'area comune | Recuperalo dal cestino del NAS | E-B13, L44 |
 | `UNEXPECTED` | N foto e video con un errore inatteso | Riprova · Diagnostica | R1 |

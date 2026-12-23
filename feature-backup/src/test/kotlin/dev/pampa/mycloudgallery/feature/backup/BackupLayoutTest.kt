@@ -156,7 +156,7 @@ class BackupLayoutTest : ComposeBackupTallTest() {
     show { BackupPageScreen(state = BackupPageUi(statuses[1], BackupSamples.sources, null, false), actions = pageActions, onBack = {}) }
     // I3: la testata dice il problema con un'intestazione sola (TalkBack ci salta con il gesto delle intestazioni); il perche' e' un tasto a parte,
     // «Perche'», con il suo stato aperto o chiuso. Giro 1 (CS-5): la «i» della galleria dice a TalkBack anche il perche' («Perché. ...»).
-    val merged = composeRule.onAllNodes(hasText("12 copie non integre")).fetchSemanticsNodes()
+    val merged = composeRule.onAllNodes(hasText("12 copie da controllare")).fetchSemanticsNodes()
     assertThat(merged).hasSize(1)
     assertThat(merged.single().config.contains(SemanticsProperties.Heading)).isTrue()
     val why = composeRule.onAllNodes(SemanticsMatcher("perche'") { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.startsWith("Perché") } == true })

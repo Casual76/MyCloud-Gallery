@@ -82,7 +82,7 @@ internal fun backupToneStyle(tone: BackupTone, s: ColorScheme): BackupToneStyle 
  * Il testo di un problema.
  *
  * @property title il messaggio del §2.6.
- * @property titleCount lo stesso messaggio con il numero dei media riguardati ("3 copie non integre"), per i problemi di un media.
+ * @property titleCount lo stesso messaggio con il numero dei media riguardati ("3 copie da controllare"), per i problemi di un media.
  * @property detail una frase che spiega, sotto il messaggio; null se il messaggio dice gia' tutto.
  */
 @Immutable

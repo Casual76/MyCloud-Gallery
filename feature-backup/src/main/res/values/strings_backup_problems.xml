@@ -38,12 +38,12 @@
     <item quantity="other">%1$s foto cancellate prima del backup</item>
   </plurals>
   <string name="backup_problem_lost_before_backup_detail">Erano sul telefono ma sono sparite prima di essere salvate. Se le hai tolte da poco, le trovi nel cestino di Galleria.</string>
-  <string name="backup_problem_verify_failed_title">Copie non integre</string>
+  <string name="backup_problem_verify_failed_title">Copie da controllare</string>
   <plurals name="backup_problem_verify_failed_title_count">
-    <item quantity="one">%1$s copia non integra</item>
-    <item quantity="other">%1$s copie non integre</item>
+    <item quantity="one">%1$s copia da controllare</item>
+    <item quantity="other">%1$s copie da controllare</item>
   </plurals>
-  <string name="backup_problem_verify_failed_detail">La copia sul NAS non coincide con l’originale: non conta come «al sicuro». «Riprova» rifà il controllo.</string>
+  <string name="backup_problem_verify_failed_detail">La copia sul NAS non è uguale all’originale: non conta come «al sicuro». Se foto e video sono ancora sul telefono, tienili lì: sono quelli completi. «Riprova» rifà il controllo.</string>
   <string name="backup_problem_unreadable_title">File del telefono illeggibili</string>
   <plurals name="backup_problem_unreadable_title_count">
     <item quantity="one">%1$s file del telefono illeggibile</item>

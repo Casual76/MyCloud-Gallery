@@ -98,12 +98,12 @@
     <item quantity="other">%1$s cancellati prima del backup</item>
   </plurals>
   <string name="backup_footer_lost_before_backup_detail">Foto o video: apri il cestino di Galleria.</string>
-  <string name="backup_footer_verify_failed_label">Copie non integre</string>
+  <string name="backup_footer_verify_failed_label">Copie da controllare</string>
   <plurals name="backup_footer_verify_failed_label_count">
-    <item quantity="one">%1$s copia non integra</item>
-    <item quantity="other">%1$s copie non integre</item>
+    <item quantity="one">%1$s copia da controllare</item>
+    <item quantity="other">%1$s copie da controllare</item>
   </plurals>
-  <string name="backup_footer_verify_failed_detail">Riprova dalla pagina Backup.</string>
+  <string name="backup_footer_verify_failed_detail">Tieni gli originali sul telefono.</string>
   <string name="backup_footer_common_copy_lost_label">Spariti dall’area comune</string>
   <plurals name="backup_footer_common_copy_lost_label_count">
     <item quantity="one">%1$s sparito dall’area comune</item>

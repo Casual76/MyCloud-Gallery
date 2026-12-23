@@ -47,8 +47,8 @@
     <item quantity="other">%1$d foto o video sono stati cancellati dal telefono prima del backup.</item>
   </plurals>
   <plurals name="notify_summary_backup_not_intact">
-    <item quantity="one">Una copia sul NAS non è integra: controlla in Diagnostica.</item>
-    <item quantity="other">%1$d copie sul NAS non sono integre: controlla in Diagnostica.</item>
+    <item quantity="one">Una copia sul NAS è da controllare: tieni l\'originale sul telefono e apri la pagina Backup.</item>
+    <item quantity="other">%1$d copie sul NAS sono da controllare: tieni gli originali sul telefono e apri la pagina Backup.</item>
   </plurals>
   <plurals name="notify_summary_backup_common_lost">
     <item quantity="one">Una foto o un video aveva l\'unica copia nell\'area comune ed è sparita: cerca nel cestino del NAS.</item>

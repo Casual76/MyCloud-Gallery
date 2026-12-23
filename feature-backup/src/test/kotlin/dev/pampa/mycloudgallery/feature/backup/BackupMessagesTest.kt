@@ -40,7 +40,7 @@ class BackupMessagesTest {
       assertWithMessage("$code: ha il suo messaggio (la riga in BackupProblemTexts)").that(BackupProblemTexts.knows(code)).isTrue()
       assertWithMessage("$code: messaggio").that(context.getString(text.title)).isNotEmpty()
       assertWithMessage("$code: detail").that(text.detail?.let { context.getString(it) }.orEmpty()).isNotEmpty()
-      // Un problema di un media dice anche quanti media riguarda ("3 copie non integre").
+      // Un problema di un media dice anche quanti media riguarda ("3 copie da controllare").
       if (code.marksMedia) {
         assertWithMessage("$code: plurale del numero dei media").that(text.titleCount).isNotNull()
         val one = context.resources.getQuantityString(text.titleCount!!, 1, "1")
@@ -91,7 +91,7 @@ class BackupMessagesTest {
     assertThat(rows.keys).containsExactlyElementsIn(BackupProblemCode.entries.map { it.name })
     for (code in BackupProblemCode.entries) {
       val text = BackupProblemTexts.of(code)
-      // "N copie non integre" nel documento e' "3 copie non integre" con N = 3.
+      // "N copie da controllare" nel documento e' "3 copie da controllare" con N = 3.
       val title = text.titleCount?.let { context.resources.getQuantityString(it, 3, "3") } ?: context.getString(text.title)
       val doc = rows.getValue(code.name).replace("N ", "3 ")
       assertWithMessage("$code: il documento dice «$doc», la schermata «$title»").that(normalized(doc)).startsWith(normalized(title))

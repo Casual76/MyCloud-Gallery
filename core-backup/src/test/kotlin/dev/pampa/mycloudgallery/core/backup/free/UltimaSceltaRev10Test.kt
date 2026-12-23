@@ -8,8 +8,10 @@ import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRun
 import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRunState
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneBytes
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneDenied
+import dev.pampa.mycloudgallery.core.backup.contract.PhoneFile
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneOpen
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneRef
+import dev.pampa.mycloudgallery.core.metadata.contract.MediaBytes
 import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.nas.contract.NasEntry
 import dev.pampa.mycloudgallery.core.nas.contract.NasMediaReader
@@ -17,6 +19,7 @@ import dev.pampa.mycloudgallery.core.nas.contract.NasResult
 import dev.pampa.mycloudgallery.core.nas.contract.Purpose
 import dev.pampa.mycloudgallery.core.nas.testing.NasContent
 import dev.pampa.mycloudgallery.core.trust.nas.SharePath
+import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -259,11 +262,37 @@ class UltimaSceltaRev10Test {
     val video = bench.safe(kind = MediaKind.VIDEO)
     bench.phoneBytes = { real ->
       object : PhoneBytes by real {
-        override suspend fun open(ref: PhoneRef): PhoneOpen = PhoneOpen.Denied(PhoneDenied.MEDIA_LOCATION)
+        override suspend fun open(ref: PhoneRef): PhoneOpen = when (val opened = real.open(ref)) {
+          is PhoneOpen.Opened -> PhoneOpen.Opened(PhoneFile(Broken(opened.file.bytes), opened.file.stamp))
+          else -> opened
+        }
       }
     }
     bench.restart()
     bench.start()
     assertThat(bench.catalog.phoneCopies).containsExactly(video.phoneLocation to null)
+  }
+
+  /** Revisione 17: un permesso che manca non dice niente del file. Non si tocca il segno, e il file resta sul telefono. */
+  @Test
+  fun unPermessoCheMancaNonDiceNienteDelFile() = runTest {
+    bench.safe(kind = MediaKind.VIDEO)
+    bench.safe()
+    for (reason in PhoneDenied.entries) {
+      bench.phoneBytes = { real ->
+        object : PhoneBytes by real {
+          override suspend fun open(ref: PhoneRef): PhoneOpen = PhoneOpen.Denied(reason)
+        }
+      }
+      bench.restart()
+      val run = bench.start()
+      assertThat(run.dropped).containsExactly(FreeSpaceExclusion.PHONE_NOT_READ, 2)
+      assertThat(bench.space.nextBatch(run)).isNull()
+      assertThat(bench.catalog.phoneCopies).isEmpty()
+    }
+  }
+
+  private class Broken(private val real: MediaBytes) : MediaBytes by real {
+    override suspend fun read(range: LongRange): ByteArray = throw IOException("memoria rovinata")
   }
 }

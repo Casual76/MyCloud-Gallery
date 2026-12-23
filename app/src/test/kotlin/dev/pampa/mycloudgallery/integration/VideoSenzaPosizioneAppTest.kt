@@ -211,20 +211,61 @@ class VideoSenzaPosizioneAppTest {
     rig.backup.await { it == BackupStatus.Problem(BackupProblemCode.VERIFY_FAILED, 1) }
   }
 
-  /** Senza il permesso il file non si legge: il segno se ne va, e con il permesso il backup lo ricontrolla da solo e glielo ridà. */
+  /** Un file che il telefono non lascia leggere: il segno se ne va, e quando si legge di nuovo il backup lo ricontrolla da solo e glielo ridà. */
   @Test
   fun unFileNonLettoPerdeIlSegno_eIlBackupGlieloRidaQuandoLoRilegge() = runBlocking<Unit> {
     val rig = safeRig()
     val id = mediaOfRow(rig, 1)
-    location(rig, granted = false)
+    rig.store.failingOpens += 1L
     assertThat(rig.verify(setOf(id)).dropped.mapKeys { it.key.code }).containsExactly("phone_not_read", 1)
     assertThat(status(rig, id)).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
 
-    location(rig, granted = true)
+    rig.store.failingOpens.clear()
     val round = checkNotNull(rig.round()) { "il giro non e' partito" }
     assertThat(round.last?.linked).isEqualTo(1)
     assertThat(status(rig, id)).isEqualTo(SafetyStatus.SAFE)
     rig.backup.await { it is BackupStatus.UpToDate }
+  }
+
+  /** [count] foto vecchie gia' "al sicuro": quella di [safeRig] e le altre. */
+  private suspend fun rigWithSafePhotos(count: Int): Pair<BackupRig, List<MediaId>> {
+    val rig = safeRig()
+    (2L..count).forEach { BackupRig.photo(rig.store, it, BackupRig.jpeg(tone = 31 + it.toInt() * 5), takenAt = time.now() - 60 * 24 * HOUR + it * 60_000) }
+    rig.readPhone()
+    assertThat(checkNotNull(rig.round()).last?.done).isEqualTo(count - 1)
+    rig.backup.await { it is BackupStatus.UpToDate && it.safeCount == count }
+    val all = (1L..count).map { mediaOfRow(rig, it) }
+    assertThat(all.map { status(rig, it) }.toSet()).containsExactly(SafetyStatus.SAFE)
+    return rig to all
+  }
+
+  /** Revisione 17: un permesso che manca non dice niente della copia a casa. Prima un tocco su "Libera spazio" toglieva il segno a tutte. */
+  @Test
+  fun senzaIlPermessoIlSegnoResta_quarantaSuQuaranta() = runBlocking<Unit> {
+    val (rig, all) = rigWithSafePhotos(40)
+    location(rig, granted = false)
+    val run = rig.verify(all.toSet())
+    assertThat(run.dropped.mapKeys { it.key.code }).containsExactly("phone_not_read", 40)
+    assertThat(rig.backup.fiveB.freeSpace.nextBatch(run)).isNull()
+    assertThat(all.count { status(rig, it) == SafetyStatus.SAFE }).isEqualTo(40)
+
+    // Il permesso torna: non c'e' niente da rifare, e "Libera spazio" le propone tutte.
+    location(rig, granted = true)
+    rig.backup.await { it is BackupStatus.UpToDate && it.safeCount == 40 }
+    assertThat(rig.verify(all.toSet()).readyItems).isEqualTo(40)
+  }
+
+  /** Lo stesso con l'accesso solo ad alcune foto: quelle non scelte restano sul telefono, e restano "al sicuro". */
+  @Test
+  fun conLAccessoAdAlcuneFotoIlSegnoResta_dieciSuDieci() = runBlocking<Unit> {
+    val (rig, all) = rigWithSafePhotos(10)
+    rig.store.setSelection(BackupRig.PRIMARY, (1L..5L).toSet())
+    rig.access.set(PhoneAccess(MediaAccess.PARTIAL, true, setOf(BackupRig.PRIMARY)))
+    rig.readPhone()
+    val run = rig.verify(all.toSet())
+    assertThat(run.readyItems).isEqualTo(5)
+    assertThat(run.dropped.mapKeys { it.key.code }).containsExactly("phone_not_read", 5)
+    assertThat(all.count { status(rig, it) == SafetyStatus.SAFE }).isEqualTo(10)
   }
 
   /** Un giro pronto per un file, e poi la scelta di un altro: con il diario vero, la pagina di quello nuovo non ritrova il vecchio. */

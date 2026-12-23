@@ -89,8 +89,9 @@ class DuplicateBytesProof(
     val expected = version.fullHash ?: return false
     return when (val read = reader.read(ref, stamp)) {
       is PhoneReread.Read -> (read.fingerprint.fullHash == expected).also { catalog.markPhoneCopy(location, it) }
-      is PhoneReread.Denied, PhoneReread.Unreadable -> false.also { catalog.markPhoneCopy(location, null) }
-      PhoneReread.Changed, PhoneReread.Gone -> false
+      PhoneReread.Unreadable -> false.also { catalog.markPhoneCopy(location, null) }
+      // Un permesso che manca non dice niente del file: il segno "al sicuro" resta com'e' (revisione 17).
+      is PhoneReread.Denied, PhoneReread.Changed, PhoneReread.Gone -> false
     }
   }
 

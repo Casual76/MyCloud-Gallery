@@ -580,7 +580,8 @@ class SafeFreeSpace(
 
   /**
    * P1 (1.1.1): il file del telefono di [item], riletto adesso, e' quello della versione verificata ([expected])? Null = si'. Altrimenti il
-   * motivo per cui resta sul telefono. Il catalogo lo sa ([FreeSpaceCatalog.markPhoneCopy]): un file diverso o illeggibile non e' "al sicuro".
+   * motivo per cui resta sul telefono. Il catalogo lo sa ([FreeSpaceCatalog.markPhoneCopy]): un file diverso o illeggibile non e' "al sicuro". Un
+   * permesso che manca (o l'accesso solo ad alcune foto) non dice niente del file ne' della sua copia: il segno resta com'e' (revisione 17).
    */
   private suspend fun phoneReason(item: FreeItemRecord, expected: Sha256): FreeSpaceExclusion? {
     val ref = item.phone ?: return FreeSpaceExclusion.NOT_VERIFIED
@@ -593,7 +594,8 @@ class SafeFreeSpace(
       }
       PhoneReread.Changed -> FreeSpaceExclusion.NOT_VERIFIED
       PhoneReread.Gone -> FreeSpaceExclusion.GONE_FROM_PHONE
-      is PhoneReread.Denied, PhoneReread.Unreadable -> {
+      is PhoneReread.Denied -> FreeSpaceExclusion.PHONE_NOT_READ
+      PhoneReread.Unreadable -> {
         catalog.markPhoneCopy(item.phoneLocation, null)
         FreeSpaceExclusion.PHONE_NOT_READ
       }

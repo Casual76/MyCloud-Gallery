@@ -31,6 +31,7 @@ import dev.pampa.mycloudgallery.core.model.NasShare
 import dev.pampa.mycloudgallery.core.model.SafetyStatus
 import dev.pampa.mycloudgallery.core.model.Sha256
 import dev.pampa.mycloudgallery.core.model.domain.Observation
+import java.io.IOException
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -57,7 +58,10 @@ class DuplicateBytesProofRev2112Test {
 
   /** I byte veri di ogni riga, e chi si puo' aprire. */
   private val files = HashMap<Long, ByteArray>()
-  private var denied = false
+  private var denied: PhoneDenied? = null
+
+  /** Un file rovinato: si apre, ma ogni lettura fallisce. */
+  private var broken = false
 
   /** Che cosa succede appena si apre una riga (la rilettura dura minuti: intanto il telefono cambia). */
   private var onOpen: (Long) -> Unit = {}
@@ -66,17 +70,18 @@ class DuplicateBytesProofRev2112Test {
     override suspend fun lookup(ref: PhoneRef): PhoneLookup = files[ref.mediaStoreId]?.let { PhoneLookup.Present(stamp(it)) } ?: PhoneLookup.Gone
 
     override suspend fun open(ref: PhoneRef): PhoneOpen {
-      if (denied) return PhoneOpen.Denied(PhoneDenied.MEDIA_LOCATION)
+      denied?.let { return PhoneOpen.Denied(it) }
       val bytes = files[ref.mediaStoreId] ?: return PhoneOpen.Gone
       onOpen(ref.mediaStoreId)
-      return PhoneOpen.Opened(PhoneFile(Bytes(bytes), stamp(bytes)))
+      return PhoneOpen.Opened(PhoneFile(Bytes(bytes, broken), stamp(bytes)))
     }
   }
 
-  private class Bytes(private val data: ByteArray) : MediaBytes {
+  private class Bytes(private val data: ByteArray, private val broken: Boolean) : MediaBytes {
     override val size: Long get() = data.size.toLong()
 
     override suspend fun read(range: LongRange): ByteArray {
+      if (broken) throw IOException("memoria rovinata")
       val from = range.first.coerceIn(0, size).toInt()
       return data.copyOfRange(from, (range.last + 1).coerceIn(from.toLong(), size).toInt())
     }
@@ -172,7 +177,7 @@ class DuplicateBytesProofRev2112Test {
   fun senzaIlPermessoDellaPosizioneNessunDoppioneSiToglie() = runBlocking<Unit> {
     onPhone(1, "DCIM/Camera/", redacted)
     val copy = onPhone(2, "Download/", redacted)
-    denied = true
+    denied = PhoneDenied.MEDIA_LOCATION
     assertThat(proof.proven(listOf(copy))).isEmpty()
   }
 
@@ -273,6 +278,50 @@ class DuplicateBytesProofRev2112Test {
     assertThat(catalog.mediaSafety(mediaOf(complete))!!.status).isEqualTo(SafetyStatus.SAFE)
     assertThat(proof.proven(listOf(complete))).isEmpty()
     assertThat(catalog.mediaSafety(mediaOf(complete))!!.status).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
+  }
+
+  /**
+   * Revisione 17: un permesso che manca non dice niente del file ne' della copia a casa. Quaranta foto al sicuro, ciascuna con il suo doppione: nessun
+   * file si toglie, e restano tutte e quaranta al sicuro.
+   */
+  @Test
+  fun senzaUnPermessoIlSegnoResta_quarantaSuQuaranta() = runBlocking<Unit> {
+    val copies = (1L..40L).map { n -> safeTwin(n) }
+    suspend fun safe() = copies.count { catalog.mediaSafety(mediaOf(it))!!.status == SafetyStatus.SAFE }
+    assertThat(copies.map { mediaOf(it) }.toSet()).hasSize(40)
+    assertThat(safe()).isEqualTo(40)
+    for (reason in PhoneDenied.entries) {
+      denied = reason
+      assertThat(proof.proven(copies)).isEmpty()
+      assertThat(safe()).isEqualTo(40)
+    }
+    // Il permesso torna: i doppioni si tolgono, senza rifare niente.
+    denied = null
+    assertThat(proof.proven(copies)).hasSize(40)
+  }
+
+  /** Un file che non si lascia leggere non e' "al sicuro", come prima. */
+  @Test
+  fun unFileRovinatoTrovatoDaiDoppioniNonEPiuAlSicuro() = runBlocking<Unit> {
+    val copy = onPhone(1, "DCIM/Camera/", redacted)
+    onNas()
+    broken = true
+    assertThat(proof.proven(listOf(copy))).isEmpty()
+    assertThat(catalog.mediaSafety(mediaOf(copy))!!.status).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
+  }
+
+  /** La foto numero [n], con due file uguali sul telefono e la copia verificata sul NAS: il secondo file e' il doppione da togliere. */
+  private suspend fun safeTwin(n: Long): PhoneTrashRef {
+    val bytes = Random(n).nextBytes(2_000)
+    val print = Fingerprint.ofContent(bytes)
+    val refs = listOf(1_000 + n to "DCIM/Camera/", 2_000 + n to "Download/").map { (id, folder) ->
+      files[id] = bytes
+      val seen = Observation(Location.Phone("external_primary", folder, "IMG_$n.jpg", id, "v1"), stamp(bytes), print, MediaKind.PHOTO, MediaSource.CAMERA)
+      PhoneTrashRef(MediaRef.Phone("external_primary", id, "image/jpeg"), stamp(bytes), "v1", catalog.record(seen).locationId!!, hasTwin = true)
+    }
+    val nas = Observation(Location.Nas(me, "prova", NasPath.of("Backup/S25/IMG_$n.jpg")), FileStamp(print.size, 5_000), print, MediaKind.PHOTO, MediaSource.OTHER)
+    assertThat(catalog.markVerified(catalog.recordAll(listOf(nas), seenAt = 1).single().locationId!!, print.fullHash!!, 1)).isTrue()
+    return refs.last()
   }
 
   @Test

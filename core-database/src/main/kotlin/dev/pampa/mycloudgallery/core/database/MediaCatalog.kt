@@ -963,6 +963,62 @@ class MediaCatalog(
   }
 
   /**
+   * 1.1.1: che cosa ha detto la rilettura completa di un file del **telefono** ([locationId]) di un media che risultava "al sicuro". [same]: vero = i byte
+   * sono quelli della sua versione; falso = sono altri (un video salvato senza il luogo); null = il file non si e' lasciato leggere.
+   *
+   * La copia sul NAS e' ancora quella della versione, ma non e' una copia di **questo** file: il media non e' al sicuro ([phoneDoubted]) finche' una
+   * rilettura non torna, il file non diventa un'altra versione (che avra' la sua copia) o non lascia il telefono. Si ricorda in `nas_copy_mismatch` con il
+   * timbro di adesso, come per una copia del NAS, quindi vale anche dopo un riavvio. Un file diverso porta anche il problema `verify_failed`: la persona lo
+   * vede e il backup non lo rilegge a ogni giro. Uno non letto no: e' di nuovo un candidato e il backup lo ricontrolla da solo.
+   *
+   * Senza una copia privata verificata della versione non c'e' un segno da togliere: niente cambia.
+   */
+  suspend fun markPhoneCopy(locationId: LocationId, same: Boolean?) {
+    // Il caso di tutti i giorni (torna, e nessuno ne aveva dubitato) non apre una scrittura.
+    if (same == true && mismatchDao.get(locationId.value) == null) return
+    write { tx ->
+      val phone = locationDao.get(locationId.value)?.toDomain()?.takeIf { it.isPhone } ?: return@write
+      val id = mediaOf(locationId)
+      if (same == true) {
+        mismatchDao.delete(locationId.value)
+      } else {
+        val claimed = requireMedia(id).locationsOf(phone.versionId).any { it.isNas && it.isPresent && it.verifiedAtMillis != null }
+        if (!claimed) return@write
+        val now = clock()
+        mismatchDao.upsert(NasCopyMismatchEntity(locationId.value, phone.stamp.size, phone.stamp.modifiedAtMillis, now))
+        if (same == false) problemDao.upsert(BackupProblemEntity(id.value, VERIFY_FAILED, marksCell = true, now))
+      }
+      tx.touch(id)
+    }
+  }
+
+  /** Una copia del telefono di [media] che, riletta, non era quella della sua versione (o non si e' letta), e da allora non e' cambiata ([markPhoneCopy]). */
+  private suspend fun phoneDoubted(media: Media): Boolean = media.locations.any { copy ->
+    copy.isPhone && copy.isPresent &&
+      mismatchDao.get(copy.id.value)?.let { it.size == copy.stamp.size && it.modifiedAt == copy.stamp.modifiedAtMillis } == true
+  }
+
+  /**
+   * La riga del telefono [after] ha un timbro nuovo ed e' ancora quella versione ([seen], l'impronta letta adesso, di norma solo testa e coda): il dubbio sui suoi
+   * byte ([markPhoneCopy]) la segue, a meno che si sia letta per intero.
+   */
+  private suspend fun carryDoubt(before: MediaLocation, after: MediaLocation, seen: Fingerprint) {
+    if (!after.isPhone || before.stamp == after.stamp) return
+    val doubt = mismatchDao.get(after.id.value) ?: return
+    if (seen.fullHash != null && seen.fullHash?.hex == versionDao.get(after.versionId.value)?.fullHash) {
+      mismatchDao.delete(after.id.value)
+    } else {
+      mismatchDao.upsert(doubt.copy(size = after.stamp.size, modifiedAt = after.stamp.modifiedAtMillis))
+    }
+  }
+
+  /** Lo stato "al sicuro" di [media]: le regole ([SafetyRules]) e cio' che si sa dei suoi file del telefono ([phoneDoubted]). */
+  private suspend fun safetyOf(media: Media, areas: NasAreaLookup): SafetyReport {
+    val report = SafetyRules.evaluate(media, localAccount, areas)
+    return if (report.isSafe && phoneDoubted(media)) report.copy(status = SafetyStatus.PRIVATE_COPY_UNVERIFIED) else report
+  }
+
+  /**
    * I metadati letti (fase META) o corretti di una versione. [kind], se c'e', e' il tipo definitivo
    * deciso da META (motion photo, RAW, animata: `docs/fase3-progetto.md` §2.2): vale solo se [versionId]
    * e' ancora la versione corrente (una lettura arrivata dopo una modifica non cambia il tipo).
@@ -2013,7 +2069,7 @@ class MediaCatalog(
   suspend fun media(id: MediaId): Media? = resolve(id)?.let { mediaDao.graph(it.value)?.toDomain() }
 
   suspend fun safety(id: MediaId): SafetyReport? =
-    media(id)?.let { SafetyRules.evaluate(it, localAccount, areas()) }
+    media(id)?.let { safetyOf(it, areas()) }
 
   suspend fun workStates(id: MediaId): List<WorkState> = workDao.forMedia(id.value).map { it.toDomain() }
 
@@ -2363,6 +2419,7 @@ class MediaCatalog(
           lastSeenAtMillis = seenAt,
         )
         locationDao.update(after.toEntity())
+        carryDoubt(before, after, observation.fingerprint)
         learnFullHash(tx, before.versionId, observation.fingerprint)
         tx.touch(decision.mediaId)
         if (before.location != after.location || before.state != after.state) tx.refChanged(decision.mediaId)
@@ -2397,6 +2454,7 @@ class MediaCatalog(
           lastSeenAtMillis = seenAt,
         )
         locationDao.update(after.toEntity())
+        carryDoubt(before, after, observation.fingerprint)
         learnFullHash(tx, before.versionId, observation.fingerprint)
         tx.touch(decision.mediaId)
         tx.refChanged(decision.mediaId)
@@ -2486,6 +2544,12 @@ class MediaCatalog(
         ?: location
       advancePhoneObservation(updated.location)
       locationDao.update(updated.toEntity())
+      // Il file del telefono e' un'altra versione: cio' che si sapeva dei suoi byte valeva per quella di prima ([markPhoneCopy]), e il problema con lei: la
+      // versione nuova deve poter andare sul NAS.
+      if (updated.isPhone && before.location(location.id).versionId != updated.versionId && mismatchDao.get(location.id.value) != null) {
+        mismatchDao.delete(location.id.value)
+        if (problemDao.get(before.id.value)?.code == VERIFY_FAILED) problemDao.delete(before.id.value)
+      }
     }
     mediaDao.setCurrentVersion(before.id.value, plan.media.currentVersionId.value, now)
     if (plan.stagesToRedo.isNotEmpty()) {
@@ -2834,7 +2898,7 @@ class MediaCatalog(
     val unreadable = workDao.status(row.mediaId, WorkStage.META.code) == WorkStatus.GAVE_UP.code
     val capture = metadata?.captureTime
     val sortTime = capture?.utcMillis ?: row.sortTime
-    val safety = SafetyRules.evaluate(media, localAccount, areas).status
+    val safety = safetyOf(media, areas).status
     val probableDuplicate = row.groupId?.let { groupKind(tx, it) } == MediaGroupKind.PROBABLE_DUPLICATE.code
     // v4: il problema che il backup ha registrato; vale finche' il media non e' di nuovo al sicuro.
     val problem = problemDao.get(row.mediaId)
@@ -3104,6 +3168,9 @@ class MediaCatalog(
 
     /** Il codice di `BackupProblemCode.LOST_BEFORE_BACKUP` (core-backup, che core-database non vede): la foto e' sparita prima del backup (E-B4). */
     private const val LOST_BEFORE_BACKUP: String = "lost_before_backup"
+
+    /** Il codice di `BackupProblemCode.VERIFY_FAILED`: la copia sul NAS non coincide con l'originale. */
+    private const val VERIFY_FAILED: String = "verify_failed"
 
     private const val MILLIS_PER_SECOND: Long = 1_000L
   }

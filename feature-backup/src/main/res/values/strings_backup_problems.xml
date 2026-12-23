@@ -43,7 +43,7 @@
     <item quantity="one">%1$s copia non integra</item>
     <item quantity="other">%1$s copie non integre</item>
   </plurals>
-  <string name="backup_problem_verify_failed_detail">La copia sul NAS non coincide con l’originale: non conta come «al sicuro» e il backup la rifà.</string>
+  <string name="backup_problem_verify_failed_detail">La copia sul NAS non coincide con l’originale: non conta come «al sicuro». «Riprova» rifà il controllo.</string>
   <string name="backup_problem_unreadable_title">File del telefono illeggibili</string>
   <plurals name="backup_problem_unreadable_title_count">
     <item quantity="one">%1$s file del telefono illeggibile</item>

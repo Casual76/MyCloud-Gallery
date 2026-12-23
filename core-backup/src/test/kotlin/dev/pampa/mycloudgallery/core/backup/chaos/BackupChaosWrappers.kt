@@ -323,6 +323,11 @@ class ChaosCatalog(
   override suspend fun recordFullHash(mediaId: MediaId, versionId: VersionId, sha256: Sha256): HashRecord =
     injector.store(Primitive.CATALOG_RECORD_HASH, incarnation) { inner.recordFullHash(mediaId, versionId, sha256) }
 
+  override suspend fun markPhoneCopy(mediaId: MediaId, versionId: VersionId, phone: PhoneRef, same: Boolean) {
+    incarnation.checkAlive()
+    inner.markPhoneCopy(mediaId, versionId, phone, same)
+  }
+
   override suspend fun attachVerifiedCopies(copies: List<VerifiedCopy>): Int =
     injector.store(Primitive.CATALOG_ATTACH, incarnation) { inner.attachVerifiedCopies(copies) }
 

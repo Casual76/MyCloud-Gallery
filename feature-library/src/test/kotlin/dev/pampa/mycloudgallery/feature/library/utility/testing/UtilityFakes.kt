@@ -311,6 +311,14 @@ class FakeFullHashSwitch(initial: Boolean = false) : FullHashSwitch {
 class FakePhoneCopyCheck(var changed: Set<Long> = emptySet(), var throwing: Boolean = false) : PhoneCopyCheck {
   val asked: MutableList<List<PhoneTrashRef>> = mutableListOf()
 
+  /** Le copie del NAS che la stessa pulizia toglie, a ogni domanda. */
+  val leaving: MutableList<List<NasTrashRef>> = mutableListOf()
+
+  override suspend fun unchanged(copies: List<PhoneTrashRef>, nasLeaving: List<NasTrashRef>): List<PhoneTrashRef> {
+    leaving += nasLeaving
+    return unchanged(copies)
+  }
+
   override suspend fun unchanged(copies: List<PhoneTrashRef>): List<PhoneTrashRef> {
     asked += copies
     check(!throwing) { "MediaStore non letto" }

@@ -71,6 +71,9 @@ object NoCleanupNas : CleanupNasPort {
 fun interface PhoneCopyCheck {
   /** Delle [copies], quelle che sono ancora la stessa riga con lo stesso timbro (dimensione, data di modifica) del piano. Una che non si sa dire non c'e'. */
   suspend fun unchanged(copies: List<PhoneTrashRef>): List<PhoneTrashRef>
+
+  /** Come [unchanged], sapendo che la stessa pulizia manda nel cestino anche le copie del NAS [nasLeaving]: su quelle non si puo' contare. */
+  suspend fun unchanged(copies: List<PhoneTrashRef>, nasLeaving: List<NasTrashRef>): List<PhoneTrashRef> = unchanged(copies)
 }
 
 /** Nessun controllo del telefono: nessuna copia del telefono si manda nel cestino (fallire chiusi). */

@@ -7,6 +7,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceFilter
 import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRun
 import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRunState
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneBytes
+import dev.pampa.mycloudgallery.core.backup.contract.PhoneDenied
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneOpen
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneRef
 import dev.pampa.mycloudgallery.core.model.MediaKind
@@ -29,7 +30,8 @@ import org.junit.Test
 
 /**
  * Revisione del 23/12 sulla 1.1.1: i modi in cui "Libera spazio" poteva ancora togliere il file sbagliato. L'ultimo sguardo al telefono viene dopo tutte le
- * attese sul NAS; "Annulla" chiude il giro subito, anche con una rilettura in corso; un giro di un'altra scelta non si ripresenta.
+ * attese sul NAS; "Annulla" chiude il giro subito, anche con una rilettura in corso; un giro di un'altra scelta non si ripresenta; un file che non e' la
+ * copia del NAS esce da "al sicuro".
  */
 class UltimaSceltaRev10Test {
 
@@ -237,5 +239,31 @@ class UltimaSceltaRev10Test {
     assertThat(bench.space.active()).isNull()
     val batch = checkNotNull(bench.space.nextBatch(ready(b)))
     assertThat(batch.items.map { it.mediaId }).containsExactly(b.id)
+  }
+
+  // --- 3. "Al sicuro" dopo una differenza trovata -------------------------------------------------------------------------------------
+
+  @Test
+  fun ilCatalogoVieneASapereCheCosaHaDettoLaRilettura() = runTest {
+    val different = bench.safe(kind = MediaKind.VIDEO)
+    bench.phone.growSilently(different.phoneId!!, NasContent.of(ByteArray(4_096) { 9 }))
+    val same = bench.safe(kind = MediaKind.VIDEO)
+    bench.start()
+    assertThat(bench.catalog.phoneCopies).containsExactly(different.phoneLocation to false, same.phoneLocation to true)
+    // Il piano dopo non lo propone piu' come cosa da liberare.
+    assertThat(bench.space.plan(FreeSpaceFilter()).items.map { it.mediaId }).containsExactly(same.id)
+  }
+
+  @Test
+  fun ancheUnFileCheNonSiLegge() = runTest {
+    val video = bench.safe(kind = MediaKind.VIDEO)
+    bench.phoneBytes = { real ->
+      object : PhoneBytes by real {
+        override suspend fun open(ref: PhoneRef): PhoneOpen = PhoneOpen.Denied(PhoneDenied.MEDIA_LOCATION)
+      }
+    }
+    bench.restart()
+    bench.start()
+    assertThat(bench.catalog.phoneCopies).containsExactly(video.phoneLocation to null)
   }
 }

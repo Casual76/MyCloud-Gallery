@@ -75,6 +75,12 @@ interface FreeSpaceCatalog {
   suspend fun markVerified(location: LocationId, readBack: Sha256, atMillis: Long): Boolean
 
   /**
+   * L'esito della rilettura completa del file del telefono [location] (1.1.1): [same] vero = e' quello della sua versione, falso = e' un altro, null = non si
+   * e' letto. Se non torna il media esce da "al sicuro" finche' non c'e' una copia fedele, anche dopo un riavvio.
+   */
+  suspend fun markPhoneCopy(location: LocationId, same: Boolean?)
+
+  /**
    * Android ha tolto queste copie del telefono (confermato dal dialogo di sistema, o provato dalla lettura del telefono dopo un esito
    * sconosciuto): la Libreria le mostra subito "solo NAS" (§2.5 punto 7). Il diario ([FreeSpaceDiary]) lo sa gia' prima: questo e' solo un
    * avviso al catalogo, e una chiamata persa non perde niente.

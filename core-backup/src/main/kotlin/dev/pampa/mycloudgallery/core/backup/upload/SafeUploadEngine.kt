@@ -666,9 +666,14 @@ class SafeUploadEngine(
         is PhoneLookup.Denied -> return denied(after.reason)
       }
       when (catalog.recordFullHash(item.mediaId, item.versionId, read.sha256)) {
-        HashRecord.RECORDED, HashRecord.SAME -> Unit
+        HashRecord.RECORDED -> Unit
+        HashRecord.SAME -> catalog.markPhoneCopy(item.mediaId, item.versionId, ref, same = true)
         // I byte letti non sono quelli della versione (o la versione non c'e' piu'): questa versione non si salva da qui.
-        HashRecord.CONFLICT, HashRecord.UNKNOWN_VERSION -> return gone(round, item, lost = false)
+        HashRecord.CONFLICT -> {
+          catalog.markPhoneCopy(item.mediaId, item.versionId, ref, same = false)
+          return gone(round, item, lost = false)
+        }
+        HashRecord.UNKNOWN_VERSION -> return gone(round, item, lost = false)
       }
       read.prepared?.let { keepPrepared(item, it) }
       val hashed = save(item.copy(state = UploadState.HASHED, sha256 = read.sha256, quickHash = read.quickHash))

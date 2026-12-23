@@ -28,6 +28,8 @@ import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.model.NasArea
 import dev.pampa.mycloudgallery.core.model.NasPath
 import dev.pampa.mycloudgallery.core.model.NasShare
+import dev.pampa.mycloudgallery.core.model.SafetyStatus
+import dev.pampa.mycloudgallery.core.model.Sha256
 import dev.pampa.mycloudgallery.core.model.domain.Observation
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
@@ -84,7 +86,21 @@ class DuplicateBytesProofRev2112Test {
 
   private fun stamp(bytes: ByteArray) = FileStamp(bytes.size.toLong(), 1_700_000_000_000L, 7)
 
-  private val proof = DuplicateBytesProof(phone, { catalog })
+  /** I byte veri della copia sul NAS, per percorso; null = il NAS non risponde. */
+  private val disk = HashMap<String, ByteArray>()
+  private var nasUp = true
+  private var nasReads = 0
+  private var onNasRead: () -> Unit = {}
+
+  private val proof = DuplicateBytesProof(
+    phone, { catalog },
+    nasSha = { _, path, _ ->
+      nasReads++
+      onNasRead()
+      disk[path.value]?.takeIf { nasUp }?.let { Sha256.of(it) }
+    },
+    nasNow = { 9L },
+  )
 
   @Before
   fun shares() = runBlocking {
@@ -105,12 +121,14 @@ class DuplicateBytesProofRev2112Test {
     return PhoneTrashRef(MediaRef.Phone("external_primary", id, "video/mp4"), stamp(bytes), "v1", location, hasTwin = twin)
   }
 
-  private suspend fun onNas() {
+  private suspend fun onNas(bytes: ByteArray = redacted): LocationId {
+    disk["Backup/S25/VID.mp4"] = bytes
     val copy: LocationId = catalog.recordAll(
       listOf(Observation(Location.Nas(me, "prova", NasPath.of("Backup/S25/VID.mp4")), FileStamp(print.size, 5_000), print, MediaKind.VIDEO, MediaSource.OTHER)),
       seenAt = 1,
     ).single().locationId!!
     assertThat(catalog.markVerified(copy, print.fullHash!!, 1)).isTrue()
+    return copy
   }
 
   private suspend fun mediaOf(copy: PhoneTrashRef): MediaId = catalog.mediaIdOfLocation(copy.location!!)!!
@@ -185,6 +203,76 @@ class DuplicateBytesProofRev2112Test {
     files[1L] = redacted
     onOpen = { if (it == 3L) files[2L] = redacted + 0 }
     assertThat(proof.proven(listOf(copy, other))).containsExactly(other)
+  }
+
+  // --- Revisione del 23/12: quello che resta si confronta adesso, non si crede a una vecchia conferma ----------------------------------
+
+  /** Due file oggi diversi, e un vecchio "verificata" sul NAS: da solo non basta a dire che una copia resta. */
+  @Test
+  fun unaVecchiaConfermaDelNasNonBasta() = runBlocking<Unit> {
+    val leaving = onPhone(1, "DCIM/Camera/", redacted, twin = true)
+    onPhone(2, "Download/", real)
+    onNas()
+    nasUp = false
+    assertThat(proof.proven(listOf(leaving))).isEmpty()
+
+    // Con il NAS che risponde, la sua copia si rilegge: e' quella giusta, e il doppione esce.
+    nasUp = true
+    assertThat(proof.proven(listOf(leaving))).containsExactly(leaving)
+    assertThat(nasReads).isEqualTo(2)
+  }
+
+  @Test
+  fun seLaCopiaSulNasNonEPiuQuellaNienteSiToglie_eNonEPiuAlSicuro() = runBlocking<Unit> {
+    val only = onPhone(1, "DCIM/Camera/", redacted)
+    onNas(bytes = real)
+    assertThat(catalog.mediaSafety(mediaOf(only))!!.status).isEqualTo(SafetyStatus.SAFE)
+    assertThat(proof.proven(listOf(only))).isEmpty()
+    assertThat(catalog.mediaSafety(mediaOf(only))!!.status).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
+  }
+
+  /** Una gemella buona sul telefono basta: il NAS non si sveglia. */
+  @Test
+  fun conUnaGemellaBuonaSulTelefonoIlNasNonServe() = runBlocking<Unit> {
+    onPhone(1, "DCIM/Camera/", redacted)
+    val copy = onPhone(2, "Download/", redacted.copyOf(), twin = true)
+    onNas()
+    assertThat(proof.proven(listOf(copy))).containsExactly(copy)
+    assertThat(nasReads).isEqualTo(0)
+  }
+
+  /** La stessa pulizia manda nel cestino anche la copia del NAS: su quella non si puo' contare. */
+  @Test
+  fun laCopiaDelNasCheSeNeVaNonContaComeQuellaCheResta() = runBlocking<Unit> {
+    val leaving = onPhone(1, "DCIM/Camera/", redacted, twin = true)
+    onPhone(2, "Download/", real)
+    val nas = onNas()
+    assertThat(proof.proven(listOf(leaving), nasLeaving = setOf(nas))).isEmpty()
+    // "Ovunque" su uno scatto simile: la persona ha scelto di non tenere niente.
+    val shot = PhoneTrashRef(leaving.ref, leaving.stamp, leaving.mediaStoreVersion, leaving.location)
+    files.remove(2L)
+    catalog.markPhoneLocationsVanished(catalog.media(mediaOf(leaving))!!.locations.filter { (it.location as? Location.Phone)?.mediaStoreId == 2L }.map { it.id })
+    assertThat(proof.proven(listOf(shot), nasLeaving = setOf(nas))).containsExactly(shot)
+    assertThat(nasReads).isEqualTo(0)
+  }
+
+  /** Il file da togliere viene salvato di nuovo mentre si rilegge il NAS: l'ultimo sguardo al telefono viene dopo. */
+  @Test
+  fun unFileCambiatoMentreSiRileggeIlNasResta() = runBlocking<Unit> {
+    val copy = onPhone(1, "DCIM/Camera/", redacted)
+    onNas()
+    onNasRead = { files[1L] = redacted + 0 }
+    assertThat(proof.proven(listOf(copy))).isEmpty()
+  }
+
+  /** La rilettura trova un file che non e' quello della copia sul NAS: non si toglie, e non e' piu' "al sicuro". */
+  @Test
+  fun unFileDiversoTrovatoDaiDoppioniNonEPiuAlSicuro() = runBlocking<Unit> {
+    val complete = onPhone(1, "DCIM/Camera/", real)
+    onNas()
+    assertThat(catalog.mediaSafety(mediaOf(complete))!!.status).isEqualTo(SafetyStatus.SAFE)
+    assertThat(proof.proven(listOf(complete))).isEmpty()
+    assertThat(catalog.mediaSafety(mediaOf(complete))!!.status).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
   }
 
   @Test

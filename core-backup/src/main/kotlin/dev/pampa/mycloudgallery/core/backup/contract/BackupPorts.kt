@@ -236,6 +236,12 @@ interface BackupCatalog {
   suspend fun recordFullHash(mediaId: MediaId, versionId: VersionId, sha256: Sha256): HashRecord
 
   /**
+   * 1.1.1: la riga del telefono [phone], riletta qui per intero, e' ([same]) o no quella della versione. Serve ai media usciti da "al sicuro" perche' una
+   * rilettura non era tornata: se torna ci rientrano, se no il problema si dice e il backup non li rilegge a ogni giro. Di serie niente.
+   */
+  suspend fun markPhoneCopy(mediaId: MediaId, versionId: VersionId, phone: PhoneRef, same: Boolean) = Unit
+
+  /**
    * Le copie verificate, **a lotti in una transazione** (un solo cambiamento dell'indice della timeline per lotto, §5.5): il media
    * diventa "al sicuro". Idempotente sulla stessa posizione. Restituisce quante sono state attaccate.
    */

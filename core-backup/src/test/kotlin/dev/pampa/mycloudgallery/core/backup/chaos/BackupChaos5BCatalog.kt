@@ -173,6 +173,13 @@ class ChaosMediaCatalog(
     return false
   }
 
+  /** Un file del telefono che non e' la copia del NAS: il problema toglie il media dai giri, come nel catalogo vero. */
+  override suspend fun markPhoneCopy(location: LocationId, same: Boolean?) {
+    if (same != false) return
+    val id = inner.allMedia().firstOrNull { id -> inner.media(id)?.versions.orEmpty().any { v -> v.phone.any { it.locationId == location } } } ?: return
+    inner.markProblem(id, BackupProblemCode.VERIFY_FAILED)
+  }
+
   override suspend fun freedFromPhone(locations: List<LocationId>) {
     absentPhone += locations
   }

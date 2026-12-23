@@ -28,6 +28,9 @@ class InMemoryFreeSpaceCatalog : FreeSpaceCatalog {
   /** Le chiamate di [markVerified] con il loro esito (posizione, vero/falso). */
   val verifications: MutableList<Pair<LocationId, Boolean>> = java.util.Collections.synchronizedList(ArrayList())
 
+  /** Le riletture dei file del telefono ([markPhoneCopy]): posizione, vero/falso, null = non letto. */
+  val phoneCopies: MutableList<Pair<LocationId, Boolean?>> = java.util.Collections.synchronizedList(ArrayList())
+
   /** Le copie del telefono che Android ha tolto, nell'ordine in cui il catalogo le ha sapute. */
   val freed: MutableList<LocationId> = java.util.Collections.synchronizedList(ArrayList())
 
@@ -88,6 +91,12 @@ class InMemoryFreeSpaceCatalog : FreeSpaceCatalog {
     byId[fm.id] = FreeSpaceMedia(updated, fm.localDay, fm.sortTime, fm.problem, fm.mime)
     verifications += location to ok
     ok
+  }
+
+  /** Come il catalogo vero: un file diverso porta il problema della copia non integra (fuori dai piani); non letto, il media si puo' riprovare. */
+  override suspend fun markPhoneCopy(location: LocationId, same: Boolean?) {
+    phoneCopies += location to same
+    if (same == false) byId.values.firstOrNull { m -> m.media.locations.any { it.id == location } }?.let { setProblem(it.id, BackupProblemCode.VERIFY_FAILED) }
   }
 
   override suspend fun phoneRowOf(mediaId: MediaId, versionId: VersionId, stale: PhoneRef): PhoneRowNow? = phoneRows[versionId]

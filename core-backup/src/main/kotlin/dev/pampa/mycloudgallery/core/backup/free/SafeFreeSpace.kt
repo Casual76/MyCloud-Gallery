@@ -580,16 +580,23 @@ class SafeFreeSpace(
 
   /**
    * P1 (1.1.1): il file del telefono di [item], riletto adesso, e' quello della versione verificata ([expected])? Null = si'. Altrimenti il
-   * motivo per cui resta sul telefono.
+   * motivo per cui resta sul telefono. Il catalogo lo sa ([FreeSpaceCatalog.markPhoneCopy]): un file diverso o illeggibile non e' "al sicuro".
    */
   private suspend fun phoneReason(item: FreeItemRecord, expected: Sha256): FreeSpaceExclusion? {
     val ref = item.phone ?: return FreeSpaceExclusion.NOT_VERIFIED
     val stamp = item.phoneStamp ?: return FreeSpaceExclusion.NOT_VERIFIED
     return when (val read = phoneReader.read(ref, stamp)) {
-      is PhoneReread.Read -> if (read.fingerprint.fullHash == expected) null else FreeSpaceExclusion.PHONE_DIFFERENT
+      is PhoneReread.Read -> {
+        val same = read.fingerprint.fullHash == expected
+        catalog.markPhoneCopy(item.phoneLocation, same)
+        if (same) null else FreeSpaceExclusion.PHONE_DIFFERENT
+      }
       PhoneReread.Changed -> FreeSpaceExclusion.NOT_VERIFIED
       PhoneReread.Gone -> FreeSpaceExclusion.GONE_FROM_PHONE
-      is PhoneReread.Denied, PhoneReread.Unreadable -> FreeSpaceExclusion.PHONE_NOT_READ
+      is PhoneReread.Denied, PhoneReread.Unreadable -> {
+        catalog.markPhoneCopy(item.phoneLocation, null)
+        FreeSpaceExclusion.PHONE_NOT_READ
+      }
     }
   }
 

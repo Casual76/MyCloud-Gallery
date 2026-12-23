@@ -72,7 +72,8 @@ object BackupQueries {
    * (`backup_todo`, `sort_time`, `media_id`): si scorrono **solo** i candidati, mai l'intera libreria, e non si ordina in memoria.
    * Per ogni media si sceglie la prima riga del telefono (la piu' vecchia per identita') di una versione da proteggere
    * (originale o corrente) che sia **presente**, con un `_ID` valido per la versione attuale del MediaStore (E-P22), in una
-   * sorgente scelta e senza una copia privata verificata della versione. Null se non ci sono sorgenti.
+   * sorgente scelta e senza una copia privata verificata della versione, o la cui rilettura non e' riuscita (`MediaCatalog.markPhoneCopy`: si rilegge).
+   * Null se non ci sono sorgenti.
    */
   fun candidates(
     me: String,
@@ -102,9 +103,10 @@ object BackupQueries {
     val folders = filter.folderClause("l2", args)
     sql.append("AND ($media OR $folders) ")
     sql.append(
-      "AND NOT EXISTS (SELECT 1 FROM media_location n JOIN nas_share s ON s.account_id = n.account_id AND s.share_key = n.share_key " +
+      "AND (NOT EXISTS (SELECT 1 FROM media_location n JOIN nas_share s ON s.account_id = n.account_id AND s.share_key = n.share_key " +
         "WHERE n.version_id = v2.version_id AND +n.location_type = 'nas' AND +n.state = 'present' AND +n.verified_at IS NOT NULL " +
-        "AND v2.full_hash IS NOT NULL AND +n.account_id = ? AND s.area = 'private')) " +
+        "AND v2.full_hash IS NOT NULL AND +n.account_id = ? AND s.area = 'private') " +
+        "OR EXISTS (SELECT 1 FROM nas_copy_mismatch x WHERE x.location_id = l2.location_id AND x.size = l2.size AND x.modified_at = l2.modified_at))) " +
         "JOIN media_version v ON v.version_id = l.version_id LEFT JOIN version_metadata md ON md.version_id = v.version_id " +
         "WHERE m.backup_todo = 1 AND m.kind ${if (kind == CatalogBackupKind.VIDEOS) "= 'video'" else "!= 'video'"} ",
     )

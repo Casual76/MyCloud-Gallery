@@ -119,6 +119,13 @@ class CatalogBackupCatalog(
       FullHashRecord.UNKNOWN_VERSION -> HashRecord.UNKNOWN_VERSION
     }
 
+  override suspend fun markPhoneCopy(mediaId: MediaId, versionId: VersionId, phone: PhoneRef, same: Boolean) {
+    val row = catalog.media(mediaId)?.locationsOf(versionId)?.firstOrNull { copy ->
+      (copy.location as? Location.Phone)?.let { it.mediaStoreId == phone.mediaStoreId && it.volume == phone.volume } == true
+    } ?: return
+    catalog.markPhoneCopy(row.id, same)
+  }
+
   override suspend fun attachVerifiedCopies(copies: List<VerifiedCopy>): Int {
     if (copies.isEmpty()) return 0
     val owner = account() ?: return 0

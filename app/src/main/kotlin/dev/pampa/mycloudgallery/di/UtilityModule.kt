@@ -22,6 +22,7 @@ import dev.pampa.mycloudgallery.feature.library.utility.FullHashSwitch
 import dev.pampa.mycloudgallery.feature.library.utility.NoCleanupNas
 import dev.pampa.mycloudgallery.feature.library.utility.NoFullHashSwitch
 import dev.pampa.mycloudgallery.feature.library.utility.PhoneCopyCheck
+import dev.pampa.mycloudgallery.core.backup.safety.NasCopyReader
 import dev.pampa.mycloudgallery.gallery.GalleryGraph
 import dev.pampa.mycloudgallery.graph.AppGraph
 import dev.pampa.mycloudgallery.utility.AppAlbumMembership
@@ -93,16 +94,22 @@ object UtilityModule {
   /**
    * R18: la riga del MediaStore di ogni copia del telefono si rilegge prima del dialogo di sistema (stesso `_ID`, stesso timbro). La porta del telefono
    * e' quella del backup (righe e permessi del MediaStore) senza la recinzione di debug, che riguarda solo cio' che il backup carica. Poi i byte si
-   * rileggono per intero (`DuplicateBytesProof`): solo un doppione vero esce dal telefono.
+   * rileggono per intero (`DuplicateBytesProof`): solo un doppione vero esce dal telefono, e solo se quello che resta (sul telefono o sul NAS) e' riletto
+   * adesso anche lui.
    */
   @Provides
   @Singleton
-  fun phoneCopyCheck(gallery: GalleryGraph): PhoneCopyCheck {
+  fun phoneCopyCheck(gallery: GalleryGraph, graph: AppGraph): PhoneCopyCheck {
     val phone = MediaStorePhoneBytes(
       rows = { gallery.coreOrNull?.phone?.rows },
       access = { gallery.coreOrNull?.phone?.access?.state?.value ?: PhoneAccess.NONE },
     )
-    return MediaStorePhoneCopyCheck(phone, DuplicateBytesProof(phone, { gallery.coreIfReady()?.catalog })::proven)
+    val proof = DuplicateBytesProof(
+      phone, { gallery.coreIfReady()?.catalog },
+      nasSha = { share, path, stamp -> NasCopyReader(graph.session.mediaReader()).sha256(share, path, stamp) },
+      nasNow = { graph.nasClock.nowMillisOrNull() },
+    )
+    return MediaStorePhoneCopyCheck(phone, proof::proven)
   }
 
   @Provides fun identicalDuplicates(utility: UtilityGraph): IdenticalDuplicates = utility.identicalDuplicates

@@ -9,6 +9,8 @@ import dev.pampa.mycloudgallery.core.backup.contract.BackupKind
 import dev.pampa.mycloudgallery.core.backup.contract.BackupProblemCode
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStatus
 import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceFilter
+import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRun
+import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceRunState
 import dev.pampa.mycloudgallery.core.backup.contract.RunStop
 import dev.pampa.mycloudgallery.core.backup.testing.TestConfirmations
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
@@ -20,6 +22,9 @@ import dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaIntents
 import dev.pampa.mycloudgallery.core.mediastore.testing.FakePhoneMediaRewriter
 import dev.pampa.mycloudgallery.core.metadata.write.WrittenCheck
 import dev.pampa.mycloudgallery.core.metadata.write.WrittenFileCheck
+import dev.pampa.mycloudgallery.core.model.Location
+import dev.pampa.mycloudgallery.core.model.MediaId
+import dev.pampa.mycloudgallery.core.model.SafetyStatus
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.flow.first
@@ -84,8 +89,7 @@ class VideoSenzaPosizioneAppTest {
     return rig
   }
 
-  private fun video(rig: BackupRig, id: Long): MediaStoreRow {
-    val bytes = FakeMediaContent.mp4(9_000, seed = id)
+  private fun video(rig: BackupRig, id: Long, bytes: ByteArray = FakeMediaContent.mp4(9_000, seed = id)): MediaStoreRow {
     val taken = time.now() - HOUR
     return rig.store.put(
       MediaStoreRow(
@@ -153,6 +157,96 @@ class VideoSenzaPosizioneAppTest {
 
     assertThat(run.dropped.mapKeys { it.key.code }).containsExactly("phone_not_read", 1)
     assertThat(free.nextBatch(run)).isNull()
+  }
+
+  // --- Revisione del 23/12: il segno "al sicuro" e l'ultima scelta, sull'app intera ----------------------------------------------------
+
+  /** Un video gia' "al sicuro" di cui il NAS ha un'altra copia: lo stato della 1.1.0 dopo un salvataggio senza il permesso. */
+  private suspend fun rigWithDifferentVideo(): Pair<BackupRig, MediaId> {
+    val rig = safeRig()
+    val saved = FakeMediaContent.mp4(300_000, seed = 2)
+    val row = video(rig, id = 2, bytes = saved)
+    rig.readPhone()
+    assertThat(checkNotNull(rig.round(BackupKind.VIDEOS)).last?.done).isEqualTo(1)
+    rig.backup.await { it is BackupStatus.UpToDate }
+    val id = mediaOfRow(rig, 2)
+    // I byte veri sono altri, ma solo nel mezzo: testa, coda, dimensione e data sono quelle di prima, e il catalogo non se ne accorge.
+    rig.store.put(row, saved.copyOf().also { b -> for (i in 150_000 until 150_018) b[i] = (b[i] + 1).toByte() })
+    rig.readPhone()
+    assertThat(status(rig, id)).isEqualTo(SafetyStatus.SAFE)
+    return rig to id
+  }
+
+  private suspend fun mediaOfRow(rig: BackupRig, rowId: Long): MediaId {
+    val catalog = rig.gallery.core().catalog
+    return catalog.phoneMedia(null, 100).map { it.mediaId }.single { id ->
+      catalog.media(id)!!.locations.any { (it.location as? Location.Phone)?.mediaStoreId == rowId && it.isPresent }
+    }
+  }
+
+  private suspend fun status(rig: BackupRig, id: MediaId): SafetyStatus = rig.gallery.core().catalog.mediaSafety(id)!!.status
+
+  private suspend fun BackupRig.verify(ids: Set<MediaId>): FreeSpaceRun {
+    val free = backup.fiveB.freeSpace
+    val plan = free.plan(FreeSpaceFilter(selection = ids, excludeRecentDays = 0), true)
+    return free.verify(plan, TestConfirmations.confirm(plan, backup.clock.monotonicMs()), 5.minutes)
+  }
+
+  @Test
+  fun unVideoDiversoDallaCopiaSulNasPerdeIlSegno_eNessunGiroGlieloRida() = runBlocking<Unit> {
+    val (rig, id) = rigWithDifferentVideo()
+    assertThat(rig.verify(setOf(id)).dropped.mapKeys { it.key.code }).containsExactly("phone_different", 1)
+    assertThat(status(rig, id)).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
+    // La pagina Backup non dice piu' «Al sicuro»: dice che una copia non coincide.
+    rig.backup.await { it == BackupStatus.Problem(BackupProblemCode.VERIFY_FAILED, 1) }
+
+    // Il backup e la lettura del telefono non lo rimettono al sicuro; neanche "Riprova", che rilegge il file e lo ritrova diverso.
+    rig.readPhone()
+    rig.round(BackupKind.VIDEOS)
+    assertThat(status(rig, id)).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
+    assertThat(rig.backup.retryProblems()).isTrue()
+    rig.round(BackupKind.VIDEOS)
+    assertThat(status(rig, id)).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
+    rig.backup.await { it == BackupStatus.Problem(BackupProblemCode.VERIFY_FAILED, 1) }
+  }
+
+  /** Senza il permesso il file non si legge: il segno se ne va, e con il permesso il backup lo ricontrolla da solo e glielo ridà. */
+  @Test
+  fun unFileNonLettoPerdeIlSegno_eIlBackupGlieloRidaQuandoLoRilegge() = runBlocking<Unit> {
+    val rig = safeRig()
+    val id = mediaOfRow(rig, 1)
+    location(rig, granted = false)
+    assertThat(rig.verify(setOf(id)).dropped.mapKeys { it.key.code }).containsExactly("phone_not_read", 1)
+    assertThat(status(rig, id)).isEqualTo(SafetyStatus.PRIVATE_COPY_UNVERIFIED)
+
+    location(rig, granted = true)
+    val round = checkNotNull(rig.round()) { "il giro non e' partito" }
+    assertThat(round.last?.linked).isEqualTo(1)
+    assertThat(status(rig, id)).isEqualTo(SafetyStatus.SAFE)
+    rig.backup.await { it is BackupStatus.UpToDate }
+  }
+
+  /** Un giro pronto per un file, e poi la scelta di un altro: con il diario vero, la pagina di quello nuovo non ritrova il vecchio. */
+  @Test
+  fun unaSceltaNuovaChiudeIlGiroProntoDiUnAltra() = runBlocking<Unit> {
+    val rig = safeRig()
+    video(rig, id = 2)
+    rig.readPhone()
+    rig.round(BackupKind.VIDEOS)
+    val photo = mediaOfRow(rig, 1)
+    val video = mediaOfRow(rig, 2)
+    val free = rig.backup.fiveB.freeSpace
+    val runs = rig.backup.fiveB.freeRuns
+    val ready = rig.verify(setOf(video))
+    assertThat(ready.state).isEqualTo(FreeSpaceRunState.READY)
+
+    assertThat(runs.resumeActive(setOf(photo))).isNull()
+    assertThat(free.nextBatch(ready)).isNull()
+    val batch = checkNotNull(free.nextBatch(rig.verify(setOf(photo))))
+    assertThat(batch.items.map { it.mediaId }).containsExactly(photo)
+    // "Annulla" senza sapere quale giro: si chiude quello aperto.
+    runs.cancel()
+    assertThat(runs.resumeActive()).isNull()
   }
 
   private companion object {

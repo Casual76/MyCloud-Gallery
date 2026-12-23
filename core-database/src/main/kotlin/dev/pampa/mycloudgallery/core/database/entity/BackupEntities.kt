@@ -161,6 +161,8 @@ data class BackupProblemEntity(
  * verificate ([dev.pampa.mycloudgallery.core.database.dao.BackupQueries.unverified]) non la rilegge a ogni giro; se il timbro cambia
  * (il file e' stato rifatto) la riga non vale piu' e la copia torna da verificare. Una riga per posizione; segue la posizione
  * (con cascata: se la posizione sparisce, sparisce anche la riga). La scrive e la toglie `MediaCatalog.markVerified`.
+ *
+ * 1.1.1: anche una copia del **telefono** che, riletta, non era quella della sua versione o non si e' letta (`MediaCatalog.markPhoneCopy`).
  */
 @Entity(
   tableName = "nas_copy_mismatch",

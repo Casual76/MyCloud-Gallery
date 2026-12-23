@@ -171,6 +171,11 @@ class ChaosFreeCatalog(
       inner.markVerified(location, readBack, atMillis).also { ok -> probe?.invoke(location, ok) }
     }
 
+  override suspend fun markPhoneCopy(location: LocationId, same: Boolean?) {
+    incarnation.checkAlive()
+    inner.markPhoneCopy(location, same)
+  }
+
   override suspend fun freedFromPhone(locations: List<LocationId>) {
     injector.store(Primitive.FREE_FREED, incarnation) { inner.freedFromPhone(locations) }
   }

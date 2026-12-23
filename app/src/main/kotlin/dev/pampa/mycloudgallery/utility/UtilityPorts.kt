@@ -8,6 +8,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.PhoneLookup
 import dev.pampa.mycloudgallery.core.backup.contract.PhoneRef
 import dev.pampa.mycloudgallery.core.library.duplicates.NasTrashRef
 import dev.pampa.mycloudgallery.core.library.duplicates.PhoneTrashRef
+import dev.pampa.mycloudgallery.core.model.LocationId
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.NasStamp
 import dev.pampa.mycloudgallery.core.nasops.contract.ConfirmationIssuer
@@ -103,9 +104,11 @@ class OperationsCleanupNas(private val operations: NasOperations, private val mo
  */
 class MediaStorePhoneCopyCheck(
   private val phone: PhoneBytes,
-  private val proven: suspend (List<PhoneTrashRef>) -> List<PhoneTrashRef>,
+  private val proven: suspend (List<PhoneTrashRef>, Set<LocationId>) -> List<PhoneTrashRef>,
 ) : PhoneCopyCheck {
-  override suspend fun unchanged(copies: List<PhoneTrashRef>): List<PhoneTrashRef> = proven(
+  override suspend fun unchanged(copies: List<PhoneTrashRef>): List<PhoneTrashRef> = unchanged(copies, emptyList())
+
+  override suspend fun unchanged(copies: List<PhoneTrashRef>, nasLeaving: List<NasTrashRef>): List<PhoneTrashRef> = proven(
     copies.filter { copy ->
       val now = try {
         phone.lookup(PhoneRef(copy.ref.volume, copy.ref.mediaStoreId, copy.mediaStoreVersion))
@@ -116,6 +119,7 @@ class MediaStorePhoneCopyCheck(
       }
       now is PhoneLookup.Present && now.stamp.looksUnchangedFrom(copy.stamp)
     },
+    nasLeaving.mapNotNullTo(HashSet()) { it.location },
   )
 }
 

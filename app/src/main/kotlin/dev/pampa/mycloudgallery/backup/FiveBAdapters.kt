@@ -222,6 +222,8 @@ class CatalogFreeSpaceCatalog(private val catalog: MediaCatalog, private val bac
   override suspend fun markVerified(location: LocationId, readBack: Sha256, atMillis: Long): Boolean =
     catalog.markVerified(location, readBack, atMillis)
 
+  override suspend fun markPhoneCopy(location: LocationId, same: Boolean?) = catalog.markPhoneCopy(location, same)
+
   override suspend fun freedFromPhone(locations: List<LocationId>) {
     if (locations.isNotEmpty()) catalog.markPhoneLocationsVanished(locations)
   }

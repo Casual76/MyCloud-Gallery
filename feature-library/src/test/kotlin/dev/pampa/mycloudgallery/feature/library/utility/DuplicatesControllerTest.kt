@@ -666,6 +666,8 @@ class DuplicatesControllerTest {
 
     assertThat(request).isNull()
     assertThat(check.asked.single().map { it.ref.mediaStoreId }).containsExactly(11L)
+    // Chi ricontrolla sa quali copie del NAS se ne vanno con la stessa pulizia: su quelle non puo' contare.
+    assertThat(check.leaving.single().map { it.location }).containsExactlyElementsIn(nas.calls.single().first.map { it.location })
     assertThat(system.trashRequests).isEmpty()
     // Il NAS e' partito lo stesso, e la pagina dice che una parte del telefono non e' stata toccata.
     assertThat(nas.calls).hasSize(1)

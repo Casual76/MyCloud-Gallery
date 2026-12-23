@@ -442,7 +442,7 @@ class DuplicatesController(
         publishIdentical(scanning = mutable.value.identical.scanning, failed = false)
       }
       // R18: le copie del telefono sono ancora quelle del piano (stessa riga, stesso timbro)? Una sovrascritta dopo la lettura non e' piu' un doppione.
-      val phone = if (plan.phone.isEmpty()) emptyList() else checkedPhone(plan.phone)
+      val phone = if (plan.phone.isEmpty()) emptyList() else checkedPhone(plan.phone, plan.nas)
       if (phone == null) {
         // La persona ha chiuso il foglio: il telefono resta com'era. Le copie del NAS, se c'erano, sono gia' partite, e l'avviso lo dice.
         mutable.update {
@@ -515,10 +515,10 @@ class DuplicatesController(
   private var checkJob: Job? = null
 
   /** [unchangedPhone] con il foglio ancora aperto che lo dice. Null se la persona l'ha chiuso ([dismissSheet]). */
-  private suspend fun checkedPhone(copies: List<PhoneTrashRef>): List<PhoneTrashRef>? {
+  private suspend fun checkedPhone(copies: List<PhoneTrashRef>, nasLeaving: List<NasTrashRef>): List<PhoneTrashRef>? {
     if (mutable.value.sheet == null) return null
     mutable.update { it.copy(checking = true) }
-    val job = scope.async { unchangedPhone(copies) }
+    val job = scope.async { unchangedPhone(copies, nasLeaving) }
     checkJob = job
     return try {
       job.await()
@@ -533,8 +533,8 @@ class DuplicatesController(
   }
 
   /** Le copie del telefono che la riga del MediaStore dice ancora quelle del piano. Se non si sa, nessuna: fallire chiusi. */
-  private suspend fun unchangedPhone(copies: List<PhoneTrashRef>): List<PhoneTrashRef> = try {
-    phoneCheck.unchanged(copies)
+  private suspend fun unchangedPhone(copies: List<PhoneTrashRef>, nasLeaving: List<NasTrashRef>): List<PhoneTrashRef> = try {
+    phoneCheck.unchanged(copies, nasLeaving)
   } catch (e: CancellationException) {
     throw e
   } catch (_: Exception) {

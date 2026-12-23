@@ -264,6 +264,8 @@ internal class DyingFreeSpaceCatalog(private val inner: InMemoryFreeSpaceCatalog
   override suspend fun markVerified(location: LocationId, readBack: Sha256, atMillis: Long): Boolean =
     death.around { inner.markVerified(location, readBack, atMillis) }
 
+  override suspend fun markPhoneCopy(location: LocationId, same: Boolean?) = death.around { inner.markPhoneCopy(location, same) }
+
   override suspend fun freedFromPhone(locations: List<LocationId>) = death.around { inner.freedFromPhone(locations) }
 }
 

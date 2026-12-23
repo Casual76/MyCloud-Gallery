@@ -83,7 +83,9 @@ fun MyCloudGalleryTheme(
     // movimento non partono, il pannello delle info scatta) e i componenti dell'engine. `FluidTheme` non lo installa da solo: prima il valore restava quello di serie
     // (`durationScale = 1f`) e `reducedMotion` non era mai vero. Si legge la scala dal contesto della composizione (come Compose per le sue animazioni).
     FluidMotionPolicyProvider {
-      GalleryAccessibilityScope(prefs = accessibility, content = content)
+      GalleryHaptics(enabled = settings.hapticsEnabled) {
+        GalleryAccessibilityScope(prefs = accessibility, content = content)
+      }
     }
   }
 }

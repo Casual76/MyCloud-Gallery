@@ -19681,6 +19681,12 @@ lascia leggere. Le copie sul NAS si rileggono comunque, anche senza il permesso:
 **13. «Copie da controllare»** (revisione 17, rilievo 2) al posto di «Copie non integre»: pagina Backup, Libreria, visore, riepilogo del giorno e Diagnostica dicono di
 tenere l'originale sul telefono. Per un video salvato senza luogo «Riprova» lo ritrova uguale a prima: lo dicono le novita', lo risolve la versione grande.
 
+**14. Le vibrazioni su Android 11** (23/12, trovato preparando la prova sull'emulatore; MG-43 dell'engine). `LOW_TICK` (8) esiste da Android 12, ma un vibratore di
+Android 11 che sa comporre dice di si' a qualunque numero, e la composizione chiude l'app: gia' al primo avvio, anche nella 1.1.0. Il submodule non si tocca: su
+Android 11, e solo li', il tema mette un motore che quella primitiva non la chiede (`GalleryHaptics`), e quegli eventi vanno al tocco del sistema. Visto cadere solo
+sull'emulatore, non su un telefono vero. E' l'unica correzione della 1.1.1 che non riguarda i file: c'e' perche' un'app che si chiude appena aperta non salva niente.
+Si toglie quando l'engine porta la sua.
+
 **Accettato** (revisione 17). Una correzione lasciata a meta' proprio dalla 1.1.0 non si rimette a posto da sola (punto 9): l'originale e' gia' sul NAS e la copia
 di prima resta nell'app. Aprire «Libera spazio» per una foto ferma un controllo di un'altra scelta gia' partito, senza dirlo: e' la scelta sicura del punto 6; dirlo
 vuole uno stato nuovo della pagina e un testo, non due righe, e resta alla versione grande.

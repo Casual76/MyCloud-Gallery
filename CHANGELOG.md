@@ -17,6 +17,7 @@ Come si scrive (per chi prepara una versione):
 ### Correzioni
 - I video si salvano sul NAS interi, con il loro luogo. Se manca il permesso aspettano, e l'app lo dice.
 - Se sul telefono hai più copie modificate della stessa foto, ora si salvano tutte sul NAS.
+- Con Android 11, su certi telefoni, l'app poteva chiudersi appena aperta. È corretto.
 
 ### Sicurezza
 - «Libera spazio» e la pulizia dei doppioni identici rileggono il file prima di toglierlo dal telefono. Se la copia che resta non è uguale, il file non si tocca.

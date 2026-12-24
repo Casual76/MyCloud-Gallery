@@ -46,7 +46,6 @@ import dev.pampa.mycloudgallery.core.database.MediaCatalog
 import dev.pampa.mycloudgallery.core.library.contract.LibraryBackupStatus
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneAccess
-import dev.pampa.mycloudgallery.core.metadata.contract.SourceClassifier
 import dev.pampa.mycloudgallery.core.nasmedia.contract.NasScanStatus
 import dev.pampa.mycloudgallery.core.nasmedia.contract.OwnChanges
 import dev.pampa.mycloudgallery.core.model.AccountId
@@ -54,7 +53,6 @@ import dev.pampa.mycloudgallery.core.model.NasArea
 import dev.pampa.mycloudgallery.core.model.Location
 import dev.pampa.mycloudgallery.core.model.LocationState
 import dev.pampa.mycloudgallery.core.model.MediaId
-import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.nas.contract.NasBrowser
 import dev.pampa.mycloudgallery.core.nas.contract.NasResult
 import dev.pampa.mycloudgallery.core.nas.contract.ShareAccess
@@ -734,7 +732,8 @@ class BackupGraph(
       }
       return SafeguardStart.STARTED
     }
-    if (here.none { it.isPhone }) return SafeguardStart.UNAVAILABLE
+    // Sul telefono con una versione qualunque: puo' mancare a casa anche una che non e' quella corrente.
+    if (media.locations.none { it.isPhone && it.state == LocationState.PRESENT }) return SafeguardStart.UNAVAILABLE
     if (!awaitsBackup(id)) return SafeguardStart.NOT_IN_SOURCES
     // Il primo backup lo avvia l'utente dalla pagina (cartella del dispositivo, D7): da qui non si sceglie.
     if (settings.deviceFolder.value == null) return SafeguardStart.UNAVAILABLE
@@ -746,12 +745,9 @@ class BackupGraph(
   suspend fun awaitsBackup(id: MediaId): Boolean =
     (parts?.catalog ?: catalogProvider())?.awaitsBackup(id, CatalogBackupCatalog.catalogSources(settings.sources.value)) == true
 
-  /** Un file in questa cartella del telefono e' fra quelli che il backup salva (Doppioni). */
-  fun chosenFolder(volume: String, path: String): Boolean = when (SourceClassifier.folderOwner(path)) {
-    MediaSource.CAMERA -> BackupSource.Camera in settings.sources.value
-    MediaSource.SCREENSHOT -> BackupSource.Screenshots in settings.sources.value
-    else -> false
-  } || BackupSource.Folder(volume, path.ifEmpty { "/" }) in settings.sources.value
+  /** Un file in questa cartella del telefono e' fra quelli che il backup salva (Doppioni): il percorso cosi' com'e', con la regola della query (`CatalogSource.holds`). */
+  fun chosenFolder(volume: String, path: String): Boolean =
+    CatalogBackupCatalog.catalogSources(settings.sources.value).any { it.holds(path) } || BackupSource.Folder(volume, path.ifEmpty { "/" }) in settings.sources.value
 
   /** D24 (P14): file in arrivo in coda nel diario (aperti). Una query, mai il NAS. */
   suspend fun hasOpenIncoming(): Boolean = withContext(Dispatchers.IO) {

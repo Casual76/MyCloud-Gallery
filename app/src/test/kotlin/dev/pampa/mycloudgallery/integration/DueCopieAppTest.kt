@@ -333,6 +333,16 @@ class DueCopieAppTest {
     assertThat(checkNotNull(rig.backup.total.value)).isEqualTo(SafetyCounts.ZERO.copy(safe = 1, noNasCopy = 1))
   }
 
+  @Test
+  fun iDoppioniGuardanoIlPercorsoComeLaDomandaDelBackup() = runBlocking<Unit> {
+    // Sulla scheda la cartella comincia con uno spazio: il backup non la salva, e resta la copia della Fotocamera anche se e' la piu' recente (controllo 26).
+    val name = "IMG-20251010-WA0001.jpg"
+    val rig = open { photo(1, CAMERA, name); onCard(4, " $CAMERA", name, delta = -88_000) }
+    val duplicates = duplicates(rig)
+    val plan = duplicates.plan(duplicates.scan().cleanable)
+    assertThat(plan.phone.map { it.ref.volume }).containsExactly(CARD)
+  }
+
   // --- La coda e' cio' che un giro prenderebbe (controllo 24) ------------------------------------------------------------------------------------
 
   @Test
@@ -368,6 +378,20 @@ class DueCopieAppTest {
     assertThat(atHome().map { backend.bytes(TestNas.ADMIN_USER, it)!!.toList() }).containsExactly(photo.toList())
     assertThat(waiting(rig)).isEqualTo(0 to 0L)
     assertThat(rig.backup.safeguard(only(rig))).isEqualTo(SafeguardStart.NOT_IN_SOURCES)
+  }
+
+  @Test
+  fun ilTastoSalvaLOriginaleAncheSeLaModificaNonCEPiu() = runBlocking<Unit> {
+    val rig = open { photo(1, CAMERA); photo(2, COPY) }
+    rig.store.rewrite(BackupRig.PRIMARY, 2, BackupRig.jpeg(tone = 94, width = 721), taken + 97_000)
+    rig.readPhone()
+    rig.store.remove(BackupRig.PRIMARY, 2)
+    rig.readPhone()
+    // La versione corrente e' quella modificata, che non c'e' piu'; l'originale nella Fotocamera e' ancora da salvare (controllo 26).
+    assertThat(waiting(rig)).isEqualTo(1 to photo.size.toLong())
+    assertThat(rig.backup.safeguard(only(rig))).isEqualTo(SafeguardStart.STARTED)
+    rig.round()
+    assertThat(atHome().map { backend.bytes(TestNas.ADMIN_USER, it)!!.toList() }).containsExactly(photo.toList())
   }
 
   private fun folder(path: String) = BackupSource.Folder(BackupRig.PRIMARY, path)

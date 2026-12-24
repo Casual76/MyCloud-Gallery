@@ -273,6 +273,7 @@ class AlbumCatalog internal constructor(private val database: GalleryDatabase, p
       modifiedAt = row.modifiedAt,
       verifiedAt = row.verifiedAt,
       state = enumByCode<LocationState>(row.state),
+      volume = row.volume,
     )
   }
 

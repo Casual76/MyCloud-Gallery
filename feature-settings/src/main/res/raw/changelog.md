@@ -12,16 +12,16 @@ Come si scrive (per chi prepara una versione):
 ## 1.1.2
 
 ### Novità
-- Quando sul telefono c'è due volte la stessa foto, la pulizia dei doppioni identici ti propone di tenere quella in una cartella che il backup salva.
+- Quando controlli i doppioni, l'app dà la precedenza alla copia in una cartella scelta per il backup. Prima di eliminare, controlla quale copia rimane.
 
 ### Correzioni
-- Se la stessa foto o lo stesso video stava anche in un'altra cartella, il backup poteva saltare l'originale della Fotocamera. Ora lo salva, e recupera da solo quelli saltati prima.
+- Se la stessa foto o lo stesso video era in più cartelle, il backup poteva saltare la copia della Fotocamera. Ora controlla anche dove si trova il file.
 
 ### Sicurezza
 - L'app non dice più «Al sicuro» se una di queste foto non è ancora sul NAS.
 
 ### Da sapere
-- Dopo l'aggiornamento la pagina Backup può contare foto e video in più da salvare: sono quelli saltati prima, e partono da soli.
+- Dopo l'aggiornamento potresti vedere più foto e video in attesa. Se sono ancora sul telefono, il backup riprova da solo quando lo consentono le tue impostazioni.
 - Scegliendo la Fotocamera si salvano anche le foto ricevute che hai spostato lì.
 
 ## 1.1.1

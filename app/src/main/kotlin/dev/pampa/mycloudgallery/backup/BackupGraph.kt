@@ -734,24 +734,24 @@ class BackupGraph(
       }
       return SafeguardStart.STARTED
     }
-    val phone = here.mapNotNull { it.location as? Location.Phone }.ifEmpty { return SafeguardStart.UNAVAILABLE }
-    if (!chosenType(media.source) && phone.none { chosenFolder(it.volume, it.relativePath) }) return SafeguardStart.NOT_IN_SOURCES
+    if (here.none { it.isPhone }) return SafeguardStart.UNAVAILABLE
+    if (!awaitsBackup(id)) return SafeguardStart.NOT_IN_SOURCES
     // Il primo backup lo avvia l'utente dalla pagina (cartella del dispositivo, D7): da qui non si sceglie.
     if (settings.deviceFolder.value == null) return SafeguardStart.UNAVAILABLE
     inputs.jobs.userInitiated(BackupTrigger.USER_NOW, confirmed = false)
     return SafeguardStart.STARTED
   }
 
-  /** La fotocamera o gli screenshot sono fra le sorgenti scelte; falso per gli altri tipi, che il backup sceglie solo per cartella. */
-  fun chosenType(type: MediaSource?): Boolean = when (type) {
+  /** Il backup ha ancora un file di questa foto da mandare a casa: la condizione dei candidati (`BackupQueries`), non un'altra scritta qui. */
+  suspend fun awaitsBackup(id: MediaId): Boolean =
+    (parts?.catalog ?: catalogProvider())?.awaitsBackup(id, CatalogBackupCatalog.catalogSources(settings.sources.value)) == true
+
+  /** Un file in questa cartella del telefono e' fra quelli che il backup salva (Doppioni). */
+  fun chosenFolder(volume: String, path: String): Boolean = when (SourceClassifier.folderOwner(path)) {
     MediaSource.CAMERA -> BackupSource.Camera in settings.sources.value
     MediaSource.SCREENSHOT -> BackupSource.Screenshots in settings.sources.value
     else -> false
-  }
-
-  /** Un file in questa cartella del telefono si salva, come per la domanda dei candidati (`BackupQueries.candidates`). [volume] null = su un volume qualunque. */
-  fun chosenFolder(volume: String?, path: String): Boolean = chosenType(SourceClassifier.folderOwner(path)) ||
-    settings.sources.value.sources.any { it is BackupSource.Folder && it.relativePath == path.ifEmpty { "/" } && (volume == null || it.volume == volume) }
+  } || BackupSource.Folder(volume, path.ifEmpty { "/" }) in settings.sources.value
 
   /** D24 (P14): file in arrivo in coda nel diario (aperti). Una query, mai il NAS. */
   suspend fun hasOpenIncoming(): Boolean = withContext(Dispatchers.IO) {
@@ -910,6 +910,10 @@ class BackupGraph(
   /** Una riga per sorgente (§1.5 `SourceStatus`). */
   val sources: StateFlow<List<SourceStatus>> = sourcesFlow.asStateFlow()
 
+  /** I conteggi di tutte le sorgenti insieme, gli stessi dello stato: l'anello della pagina. */
+  private val totalFlow = MutableStateFlow<SafetyCounts?>(null)
+  val total: StateFlow<SafetyCounts?> = totalFlow.asStateFlow()
+
   /** Lettura esplicita per la Diagnostica; le righe per album non si calcolano mentre nessuno le osserva. */
   suspend fun sourceSnapshot(): List<SourceStatus> = sourceRowsLock.withLock {
     if (stopped.get()) return@withLock emptyList()
@@ -1048,6 +1052,7 @@ class BackupGraph(
     val counts = if (catalog != null && !sources.isEmpty) catalog.safetyCounts(sources) else SafetyCounts.ZERO
 
     val status = composeStatus(sources, share, access, counts)
+    totalFlow.value = counts
     statusFlow.value = status
     if (sourcesFlow.subscriptionCount.value > 0) sourceSnapshot()
     // IN-7: i file ricevuti che non si sono caricati lo dicono anche qui (una query sull'indice di `state`, mai il NAS).

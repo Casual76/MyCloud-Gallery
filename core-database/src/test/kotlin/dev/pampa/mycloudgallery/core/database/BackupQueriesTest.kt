@@ -29,13 +29,13 @@ class BackupQueriesTest : CatalogTestBase() {
   @Test
   fun albumProblemCountsStartFromProblemsInsteadOfScanningTheWholeLibrary() = runBlocking<Unit> {
     bulk(2_000) { Spec(presence = "phone_only", safety = "no_nas_copy", todo = true, phone = true, privateCopy = false, verifiedAt = null) }
-    val sources = setOf(CatalogSource.Folder("external_primary", "DCIM/Camera/"))
-    val query = checkNotNull(BackupQueries.problemsByCode("alessio", sources))
-    val plan = planOf(query)
-    assertThat(plan).contains("SCAN p")
-    assertThat(plan).contains("SEARCH m")
-    assertThat(plan.indexOf("SCAN p")).isLessThan(plan.indexOf("SEARCH m"))
-    assertThat(catalog.safetyCounts(sources).problems).isEmpty()
+    val album = CatalogSource.Folder("external_primary", "DCIM/Camera/")
+    // Controllo 24: con la fotocamera e un album si preparava l'elenco di tutte le foto anche senza nessun problema (con 129 album quasi due secondi).
+    for (sources in listOf(setOf(album), setOf(CatalogSource.Camera), setOf(CatalogSource.Camera, album))) {
+      val plan = planOf(checkNotNull(BackupQueries.problemsByCode("alessio", sources)))
+      assertWithMessage(plan).that(plan).startsWith("SCAN p | SEARCH m USING INDEX sqlite_autoindex_media_1 (media_id=?)")
+      assertThat(catalog.safetyCounts(sources).problems).isEmpty()
+    }
   }
 
   /** Cosa scrivere per un media delle prove in massa. */

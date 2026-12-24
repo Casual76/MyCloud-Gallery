@@ -61,6 +61,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.BackupSetupStep
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStatus
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSummary
 import dev.pampa.mycloudgallery.core.backup.contract.BackupTrigger
+import dev.pampa.mycloudgallery.core.backup.contract.SafetyCounts
 import dev.pampa.mycloudgallery.core.backup.contract.SourceStatus
 import dev.pampa.mycloudgallery.core.backup.contract.StopBy
 import dev.pampa.mycloudgallery.core.backup.contract.WaitReason
@@ -150,8 +151,10 @@ internal class SafeShare(val safe: Int, val total: Int) {
   companion object {
     private const val FullPercent = 100
 
-    /** Le sorgenti attive; senza sorgenti, «Tutto al sicuro» vale il suo conteggio. */
-    fun of(status: BackupStatus, sources: List<SourceStatus>): SafeShare {
+    /** Le foto delle sorgenti scelte, una volta sola ([all]); finche' non si sa, la somma delle righe attive. Senza sorgenti, «Tutto al sicuro» vale il suo conteggio. */
+    fun of(status: BackupStatus, sources: List<SourceStatus>, all: SafetyCounts? = null): SafeShare {
+      val media = all?.let { it.safe + it.unverified + it.onlyCommonCopy + it.noNasCopy } ?: 0
+      if (all != null && media > 0) return SafeShare(all.safe, media)
       val active = sources.filter { it.active }
       val total = active.sumOf { it.media }
       if (total == 0 && status is BackupStatus.UpToDate) return SafeShare(status.safeCount, status.safeCount + status.onlyCommonCopy)

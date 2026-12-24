@@ -1256,6 +1256,12 @@ class MediaCatalog(
   suspend fun queuedBytes(sources: Set<CatalogSource>): Long =
     BackupQueries.queuedBytes(localAccount.value, sources)?.let { backupQueryDao.total(it) } ?: 0L
 
+  /** Un file del telefono di [id] sta in una delle [sources] e la sua versione non ha ancora una copia verificata: la condizione dei candidati, per una foto. */
+  suspend fun awaitsBackup(id: MediaId, sources: Set<CatalogSource>): Boolean {
+    val media = resolve(id) ?: return false
+    return BackupQueries.awaitsBackup(localAccount.value, media.value, sources)?.let { backupQueryDao.total(it) > 0 } == true
+  }
+
   /**
    * D8 (`BackupCatalog.privateCopies`): le copie dell'area privata [share] **del proprietario** (l'account del dispositivo) con la
    * stessa [size] (e lo stesso `qh1`, se noto) in **qualunque cartella**, anche i vecchi backup fatti con altri strumenti (§2.11).

@@ -209,7 +209,7 @@ object AlbumQueries {
    */
   const val DUPLICATE_COPIES_SQL: String =
     "SELECT l.location_id AS location_id, l.version_id AS version_id, v.media_id AS media_id, l.location_type AS location_type, " +
-      "l.share_name AS share_name, l.nas_path AS nas_path, l.relative_path AS relative_path, l.display_name AS display_name, " +
+      "l.share_name AS share_name, l.nas_path AS nas_path, l.volume AS volume, l.relative_path AS relative_path, l.display_name AS display_name, " +
       "l.size AS size, l.modified_at AS modified_at, l.verified_at AS verified_at, l.state AS state, v.full_hash AS full_hash, " +
       "s.area AS area FROM media_location l JOIN media_version v ON v.version_id = l.version_id " +
       "JOIN media m ON m.media_id = v.media_id LEFT JOIN media_personal p ON p.media_id = m.media_id " +

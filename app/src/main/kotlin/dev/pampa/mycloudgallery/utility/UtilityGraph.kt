@@ -48,7 +48,7 @@ import kotlinx.coroutines.sync.withLock
  *   spento, e la manutenzione non tocca niente (DP-5: prima "non pronto" valeva "spento" e ritirava dalla coda le righe `FULL_HASH` chieste dall'utente).
  * @param sharedAlbums i media attestati dagli album condivisi (DP-2): le loro copie dell'area comune non si propongono mai per l'eliminazione.
  * @param database serve ai gemelli del NAS (DP-1, `NasTwins`).
- * @param backedUp un file del telefono (cartella e nome) che il backup salva: fra copie uguali si tiene quello.
+ * @param backedUp un file del telefono (volume, cartella e nome) che il backup salva: fra copie uguali si tiene quello.
  * @param account l'account NAS del dispositivo (DP-1): solo le sue copie sul NAS contano; senza, i file uguali fra cartelle non si cercano.
  */
 class UtilityGraph(
@@ -62,7 +62,7 @@ class UtilityGraph(
   private val sharedAlbums: AlbumMembership = AlbumMembership { emptySet() },
   private val database: GalleryDatabase? = null,
   private val account: () -> AccountId? = { null },
-  private val backedUp: (path: String) -> Boolean = { false },
+  private val backedUp: (volume: String, path: String) -> Boolean = { _, _ -> false },
 ) {
   private val lock = Mutex()
   private var identicalOn: CatalogIdenticalDuplicates? = null

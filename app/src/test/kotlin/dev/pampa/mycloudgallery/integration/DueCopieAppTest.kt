@@ -12,11 +12,14 @@ import dev.pampa.mycloudgallery.core.backup.contract.FreeSpaceFilter
 import dev.pampa.mycloudgallery.core.backup.contract.MediaBackupState
 import dev.pampa.mycloudgallery.core.backup.contract.NotOnNasReason
 import dev.pampa.mycloudgallery.core.backup.contract.SafeguardStart
+import dev.pampa.mycloudgallery.core.backup.contract.SafetyCounts
 import dev.pampa.mycloudgallery.core.backup.contract.SourceStatus
 import dev.pampa.mycloudgallery.core.library.contract.LibraryBackupStatus
 import dev.pampa.mycloudgallery.core.library.contract.LibraryFilter
 import dev.pampa.mycloudgallery.core.library.duplicates.CatalogIdenticalDuplicates
+import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaStoreRow
+import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneAccess
 import dev.pampa.mycloudgallery.core.mediastore.contract.RowType
 import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.nas.testing.InMemorySmbBackend
@@ -90,6 +93,33 @@ class DueCopieAppTest {
   )
 
   private fun atHome(): List<String> = filesUnder(backend, TestNas.ADMIN_USER, "Backup").filter { "/." !in it }
+
+  /** Una copia sulla microSD, modificata per ultima dopo [delta] ms: stesse cartelle della memoria interna, un altro volume. */
+  private fun BackupRig.onCard(id: Long, folder: String, name: String = "IMG_1.jpg", delta: Long) {
+    store.addVolume(CARD)
+    access.set(PhoneAccess(MediaAccess.FULL, mediaLocation = true, volumes = setOf(BackupRig.PRIMARY, CARD)))
+    store.put(
+      MediaStoreRow(
+        volume = CARD, id = id, type = RowType.IMAGE, displayName = name, relativePath = folder, mime = "image/jpeg",
+        size = photo.size.toLong(), dateModifiedMs = taken + delta, dateTakenMs = taken,
+      ),
+      photo,
+    )
+  }
+
+  /** I Doppioni come li lega l'app (`UtilityModule`). */
+  private suspend fun duplicates(rig: BackupRig): CatalogIdenticalDuplicates {
+    withTimeout(Attese.TETTO) { rig.gallery.repository.view(LibraryFilter.ALL).first { it.size >= 1 } }
+    val catalog = checkNotNull(rig.gallery.coreIfReady()).catalog
+    return CatalogIdenticalDuplicates(catalog, rig.gallery.visibleMedia, backedUp = { volume, path -> rig.backup.chosenFolder(volume, path.substringBeforeLast('/') + "/") })
+  }
+
+  /** Quante foto aspettano e quanti byte, come li dice la pagina. */
+  private suspend fun waiting(rig: BackupRig): Pair<Int, Long?> {
+    val catalog = checkNotNull(rig.backup.catalogOrNull())
+    val sources = rig.backup.settings.sources.value
+    return catalog.safetyCounts(sources).noNasCopy to catalog.queuedBytes(sources)
+  }
 
   /** L'unico media del catalogo: due copie degli stessi byte sono una foto sola. */
   private fun only(rig: BackupRig): MediaId = rig.gallery.database.openHelper.readableDatabase.query("SELECT media_id FROM media").use { c ->
@@ -248,15 +278,96 @@ class DueCopieAppTest {
   @Test
   fun iDoppioniTengonoLaCopiaCheIlBackupSalva() = runBlocking<Unit> {
     val rig = open { photo(1, CAMERA); photo(2, COPY) }
-    withTimeout(Attese.TETTO) { rig.gallery.repository.view(LibraryFilter.ALL).first { it.size >= 1 } }
     assertThat(rig.backup.fiveB.freeSpace.plan(FreeSpaceFilter(excludeRecentDays = 0), false).itemCount).isEqualTo(0)
 
-    val catalog = checkNotNull(rig.gallery.coreIfReady()).catalog
-    val scan = CatalogIdenticalDuplicates(catalog, rig.gallery.visibleMedia, backedUp = { rig.backup.chosenFolder(null, it.substringBeforeLast('/') + "/") }).scan()
+    val scan = duplicates(rig).scan()
 
     val proposal = scan.cleanable.single()
     assertThat(proposal.keep?.path).isEqualTo(CAMERA + "IMG_1.jpg")
     assertThat(proposal.remove.map { it.path }).containsExactly(COPY + "IMG_1.jpg")
+  }
+
+  /** Controllo 24, P1: la stessa cartella esiste anche sulla microSD, e quella non e' scelta. Contava solo il percorso. */
+  @Test
+  fun iDoppioniNonScambianoLaMicroSdPerLaMemoriaInterna() = runBlocking<Unit> {
+    // Nessuna delle due e' scelta: resta la piu' vecchia, come sempre.
+    val rig = open(setOf(folder(COPY))) { photo(1, "Pictures/Originali/", "originale.jpg"); onCard(4, COPY, "duplicato.jpg", delta = 88_000) }
+    val proposal = duplicates(rig).scan().cleanable.single()
+    assertThat(proposal.group.copies.any { it.inBackupSource }).isFalse()
+    assertThat(proposal.keep?.path).isEqualTo("Pictures/Originali/originale.jpg")
+  }
+
+  @Test
+  fun iDoppioniTengonoLaCopiaSceltaAncheSeQuellaSullaMicroSdHaLoStessoPercorso() = runBlocking<Unit> {
+    val rig = open(setOf(folder(COPY))) { photo(1, COPY); onCard(4, COPY, delta = -60_000) }
+    val duplicates = duplicates(rig)
+    val plan = duplicates.plan(duplicates.scan().cleanable)
+    assertThat(plan.phone.map { it.ref.volume }).containsExactly(CARD)
+  }
+
+  // --- L'anello conta le foto, non le righe (controllo 24) -----------------------------------------------------------------------------------------
+
+  @Test
+  fun unaFotoInDueRigheContaUnaVoltaNellAnello() = runBlocking<Unit> {
+    val rig = open(setOf(BackupSource.Camera, BackupSource.Screenshots)) { photo(1, CAMERA); photo(2, "Pictures/Screenshots/"); photo(3, COPY) }
+    withTimeout(Attese.TETTO) { rig.backup.status.first { it is BackupStatus.Waiting } }
+    assertThat(checkNotNull(rig.backup.total.value).noNasCopy).isEqualTo(1)
+    rig.round()
+    withTimeout(Attese.TETTO) { rig.backup.status.first { it is BackupStatus.UpToDate } }
+    assertThat(checkNotNull(rig.backup.total.value)).isEqualTo(SafetyCounts.ZERO.copy(safe = 1))
+  }
+
+  @Test
+  fun unaFotoInCodaCheNessunaRigaContaRestaNellAnello() = runBlocking<Unit> {
+    val rig = open(setOf(BackupSource.Camera, folder(COPY))) { photo(1, CAMERA) }
+    saved(rig)
+    // Un'altra foto, letta prima nell'album scelto; poi la copia dell'album se ne va e resta quella della Fotocamera.
+    val second = BackupRig.jpeg(tone = 70)
+    BackupRig.photo(rig.store, 22, second, taken, COPY, "ultima.jpg")
+    BackupRig.photo(rig.store, 11, second, taken, CAMERA, "ultima.jpg")
+    rig.readPhone()
+    rig.store.remove(BackupRig.PRIMARY, 22)
+    rig.readPhone()
+    // Non «Al sicuro»; quale altro stato dipende dall'orologio della prova, fermo a mesi fa.
+    withTimeout(Attese.TETTO) { rig.backup.status.first { it !is BackupStatus.UpToDate } }
+    assertThat(checkNotNull(rig.backup.total.value)).isEqualTo(SafetyCounts.ZERO.copy(safe = 1, noNasCopy = 1))
+  }
+
+  // --- La coda e' cio' che un giro prenderebbe (controllo 24) ------------------------------------------------------------------------------------
+
+  @Test
+  fun modificataNellaFotocameraESalvataNonLasciaNienteInCoda() = runBlocking<Unit> {
+    val rig = open { photo(1, CAMERA); photo(2, COPY) }
+    val edited = BackupRig.jpeg(tone = 115, width = 660)
+    rig.store.rewrite(BackupRig.PRIMARY, 1, edited, taken + 80_000)
+    rig.readPhone()
+    assertThat(waiting(rig)).isEqualTo(1 to edited.size.toLong())
+
+    repeat(2) { rig.round() }
+
+    assertThat(atHome().map { backend.bytes(TestNas.ADMIN_USER, it)!!.toList() }).containsExactly(edited.toList())
+    // Fuori resta la foto di prima della modifica, in una cartella non scelta: un giro non la prende, e la coda non la promette.
+    assertThat(waiting(rig)).isEqualTo(0 to 0L)
+    withTimeout(Attese.TETTO) { rig.backup.status.first { it is BackupStatus.UpToDate } }
+    assertThat(panel(rig)).isEqualTo(MediaBackupState.NotOnNas(NotOnNasReason.SOURCE_OFF))
+  }
+
+  @Test
+  fun modificataFuoriDallaFotocameraContaSoloLOriginale() = runBlocking<Unit> {
+    val rig = open { photo(1, CAMERA); photo(2, COPY) }
+    rig.store.rewrite(BackupRig.PRIMARY, 2, BackupRig.jpeg(tone = 95, width = 690), taken + 80_000)
+    rig.readPhone()
+    assertThat(waiting(rig)).isEqualTo(1 to photo.size.toLong())
+    withTimeout(Attese.TETTO) { rig.backup.status.first { it is BackupStatus.Waiting } }
+    // Il pannello e il tasto dicono la stessa cosa: c'e' ancora un file da mandare.
+    assertThat(panel(rig)).isInstanceOf(MediaBackupState.Queued::class.java)
+    assertThat(rig.backup.safeguard(only(rig))).isEqualTo(SafeguardStart.STARTED)
+
+    repeat(2) { rig.round() }
+
+    assertThat(atHome().map { backend.bytes(TestNas.ADMIN_USER, it)!!.toList() }).containsExactly(photo.toList())
+    assertThat(waiting(rig)).isEqualTo(0 to 0L)
+    assertThat(rig.backup.safeguard(only(rig))).isEqualTo(SafeguardStart.NOT_IN_SOURCES)
   }
 
   private fun folder(path: String) = BackupSource.Folder(BackupRig.PRIMARY, path)
@@ -265,5 +376,6 @@ class DueCopieAppTest {
     const val DAY = 24L * 3_600_000L
     const val CAMERA = "DCIM/Camera/"
     const val COPY = "Pictures/Copie/"
+    const val CARD = "1a2b-3c4d"
   }
 }

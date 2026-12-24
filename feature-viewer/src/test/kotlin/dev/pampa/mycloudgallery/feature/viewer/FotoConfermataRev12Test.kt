@@ -127,8 +127,8 @@ class FotoConfermataRev12Test : ViewerTestBase() {
     fixture.items.publish(fixture.without(setOf(fixture.idAt(4))))
     composeRule.waitForIdle()
 
-    composeRule.onNode(hasText("Elimina dal telefono") and hasClickAction()).performClick()
-    composeRule.waitForIdle()
+    // Il foglio era di quella foto: si chiude con lei (banco del 24/12).
+    composeRule.onNode(hasText("Elimina dal telefono") and hasClickAction()).assertDoesNotExist()
     assertThat(intents.trashRequests).isEmpty()
   }
 

@@ -93,6 +93,32 @@ class FotoCheSiVedeRev20Test : ViewerTestBase() {
     assertThat(intents.trashRequests.flatMap { it.first }).doesNotContain(phone(4))
   }
 
+  /**
+   * A ogni istante dello scorrimento, anche prima che la foto nuova passi la meta' dello schermo (trovato sul banco il 24/12: dito alzato e subito «Elimina», la pagina era
+   * ancora la prima, il foglio si apriva e la foto cambiava sotto). Se alla fine si conferma, va nel cestino la foto che si vede.
+   */
+  @Test
+  fun aOgniIstanteDelloScorrimento_vaNelCestinoSoloLaFotoCheSiVede() {
+    show(fixture.request(startIndex = 4), services())
+    val wrong = ArrayList<String>()
+    listOf(0L, 16L, 32L, 48L, 64L, 96L, 128L, 192L, 256L, 320L, 384L, 448L).forEachIndexed { step, after ->
+      intents.trashRequests.clear()
+      composeRule.mainClock.autoAdvance = false
+      composeRule.onNodeWithTag(ViewerTags.Pager).performTouchInput { swipeRight(startX = width * 0.35f, endX = width * 0.65f, durationMillis = 100) }
+      composeRule.mainClock.advanceTimeBy(after)
+      composeRule.onNodeWithContentDescription("Elimina dal telefono").performClick()
+      settle()
+      val seen = 5 + step
+      check(shows("${seen + 1} di 50")) { "dopo $after ms non si vede la ${seen + 1}" }
+      val confirm = hasText("Elimina dal telefono") and hasClickAction()
+      if (composeRule.onAllNodes(confirm).fetchSemanticsNodes().isNotEmpty()) composeRule.onNode(confirm).performClick()
+      composeRule.waitForIdle()
+      val asked = intents.trashRequests.flatMap { it.first }
+      if (asked.any { it != phone(seen) }) wrong += "$after ms: si vede ${phone(seen).mediaStoreId}, nel cestino ${asked.map { it.mediaStoreId }}"
+    }
+    assertThat(wrong).isEmpty()
+  }
+
   /** Ferma la foto, il tasto fa il suo: si elimina la sesta. */
   @Test
   fun fermaLaFoto_siEliminaLaSesta() {

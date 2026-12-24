@@ -673,6 +673,11 @@ internal class ViewerController(
     sheet = ViewerSheet.Delete
   }
 
+  /** Si guarda [id]: un foglio "Elimina" ancora aperto per un'altra foto si chiude. */
+  fun closeDeleteOfAnother(id: MediaId) {
+    if (sheet == ViewerSheet.Delete && deleting?.id != id) sheet = null
+  }
+
   /** [photo] e' ancora la foto confermata, con la stessa copia sul telefono? Se no non si elimina niente e lo si dice. */
   fun stillConfirmed(photo: ConfirmedPhoto): Boolean =
     photo.matches(photoNow(photo.id)).also { if (!it) state.message = ViewerMessage.DeleteStopped }

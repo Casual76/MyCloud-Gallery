@@ -589,7 +589,9 @@ private fun ViewerHost(
         showsCurrent = {
           val shown = latestView
           val page = pager.currentPage
-          page in 0 until shown.size && shown.snapshot.idAt(shown.snapshotIndex(page)) == state.currentId
+          // Ferma davvero: con il dito appena alzato la pagina e' ancora la prima, ma sta gia' andando sull'altra.
+          !pager.isScrollInProgress && abs(pager.currentPageOffsetFraction) < PAGE_AT_REST &&
+            page in 0 until shown.size && shown.snapshot.idAt(shown.snapshotIndex(page)) == state.currentId
         },
       )
     }
@@ -829,8 +831,8 @@ private fun ViewerOverlays(
   sidePanel: Boolean,
   panelPx: Float,
   menuState: GalleryViewerMenuState,
-  // 1.1.1 (revisione 20): scorrendo, la foto nuova e' gia' a schermo ma per circa 370 ms «quella di adesso» e' ancora quella di prima (segue `settledPage`), e il foglio
-  // "Elimina" terrebbe quella. Finche' non sono la stessa il tocco non fa niente: meglio rifarlo che mettere nel cestino la foto sbagliata.
+  // 1.1.1 (revisione 20, e il banco del 24/12): mentre si scorre «quella di adesso» e' ancora la foto di prima (segue `settledPage`), e il foglio "Elimina" terrebbe quella.
+  // Finche' la pagina non e' ferma sulla foto di adesso il tocco non fa niente: meglio rifarlo che mettere nel cestino la foto sbagliata.
   showsCurrent: () -> Boolean,
 ) {
   val state = controller.state
@@ -846,6 +848,9 @@ private fun ViewerOverlays(
   // K1 (GS-1): le voci del menu ⋮ sono della foto per cui si sono composte. Se la foto cambia con il menu aperto (un'eliminazione da un altro dispositivo, un
   // tocco sulla griglia affiancata, qualunque altra via), il menu si chiude invece di restare sopra la foto nuova.
   LaunchedEffect(currentId) { menuState.close() }
+  // 1.1.1 (banco del 24/12): il foglio "Elimina dal telefono" e' della foto per cui si e' aperto. Se la foto cambia sotto di lui si chiude, come quello con la copia a casa:
+  // chi legge vede sempre la foto di cui si parla.
+  LaunchedEffect(currentId) { controller.closeDeleteOfAnother(currentId) }
   val snapshot = view.snapshot
   val currentIndex = snapshot.indexOf(currentId)
   val currentKind = controller.kindOf(currentId)
@@ -1446,6 +1451,9 @@ private val MessageTopInset: Dp = 64.dp
 private const val MessageMillis = 3200L
 private const val MILLI = 1000f
 private const val INFO_CLOSED = 0.02f
+
+/** Sotto questa frazione di pagina il pager e' fermo. */
+private const val PAGE_AT_REST = 0.01f
 private const val INFO_BACK_END = 0.55f
 /** Il pannello informazioni del telefono cresce fino a qui sotto la barra di stato: la barra in alto resta raggiungibile (H2). */
 private val PanelTopReserve: Dp = 64.dp

@@ -19690,7 +19690,9 @@ Si toglie quando l'engine porta la sua.
 **15. Si elimina la foto che si vede** (revisione 20, rilievo 2). Scorrendo, la foto nuova e' a schermo ma per circa 370 ms «quella di adesso» e' ancora quella di
 prima. La 1.1.0 prendeva la foto alla conferma, quando era gia' quella giusta; il punto 11 la fissa al tocco, e in quel momento era la precedente: per una foto solo
 sul telefono, confermando, nel cestino andava lei. Adesso «Elimina» non fa niente finche' la foto a schermo e quella di adesso non sono la stessa. Con la copia a casa
-il foglio si chiudeva gia' da solo quando la foto cambiava. Prova: `FotoCheSiVedeRev20Test`. La versione grande lo corregge alla radice, per tutti i gesti.
+il foglio si chiudeva gia' da solo quando la foto cambiava. **Il banco del 24/12 ha trovato il resto:** con il dito appena alzato la pagina e' ancora la prima, il tocco
+passava, il foglio si apriva e la foto cambiava sotto. Adesso il tocco vale solo a pagina ferma, e un foglio «Elimina dal telefono» si chiude se la foto cambia. Prova:
+`FotoCheSiVedeRev20Test`, a ogni istante dello scorrimento. La versione grande lo corregge alla radice, per tutti i gesti.
 
 **Accettato** (revisione 17). Una correzione lasciata a meta' proprio dalla 1.1.0 non si rimette a posto da sola (punto 9): l'originale e' gia' sul NAS e la copia
 di prima resta nell'app. Aprire «Libera spazio» per una foto ferma un controllo di un'altra scelta gia' partito, senza dirlo: e' la scelta sicura del punto 6; dirlo

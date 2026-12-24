@@ -19629,7 +19629,7 @@ non sono dichiarate risolte da questa release.
 
 ---
 
-## 1.1.1: i video senza luogo non fanno piu' perdere niente (22 dicembre 2026, IN PREPARAZIONE, non pubblicata)
+## 1.1.1: i video senza luogo non fanno piu' perdere niente (22 dicembre 2026, pubblicata il 24 dicembre)
 
 La 1.1.0 pubblica (`v1.1.0`, engine 3.0.4) con le sole correzioni che evitano di perdere dati dei video. Vengono dal ramo della versione grande (revisione del
 21/12, commit `f2fb93599`, `a5936fb8c`, `2d1c819bf`, `618f8caec`, `b78527e50`, `f6fabcc92`, `ca0edb9ad`), ridotte a cio' che serve.
@@ -19736,3 +19736,34 @@ chiusura dell'app. Con un errore nella configurazione la 1.1.0 si chiude (vibraz
 con `dfb9412e1`, che cambia solo la foto aperta, e' rifatto un controllo breve. **Non provati:** telefono vero, Samsung, NAS vero, versione firmata.
 **Resta aperto, gia' nella 1.1.0:** se Android chiude l'app durante la prima configurazione, dopo l'accesso al NAS, il passo 12 non riparte con «Riprova»
 (`FamilyFoundation.kt`, chiede l'ora al NAS prima di collegarsi). Si corregge nella versione grande.
+
+### Stabile pubblicata: 1.1.1, canale stable (24 dicembre 2026)
+
+**Artefatto.** Pubblicazione decisa dall'utente il 24/12. Sorgenti nel commit `a5c48c44f4b9a53d6b7443906d5470b24a5a8af2` (tag `v1.1.1`), engine fermo a 3.0.4.
+`versionCode` 5, 109.783.981 byte, SHA-256 `f5c5af32aea663c443ae7f8e313e76f07d4ce3253529f457c8f17a67da893419`, stesso certificato `pampa.jks` della 1.1.0. Release
+[1.1.1](https://github.com/Casual76/MyCloud-Gallery/releases/tag/stable-mycloud-gallery-v1.1.1), asset `mycloud-gallery-1.1.1.apk`. Una sola build, in una cartella
+di lavoro nuova sul tag: `verifyReleaseManifest` e `assembleRelease`, `--max-workers=2`, JDK 21 di Android Studio come per la 1.1.0, 22 minuti; R8 riuscito al primo
+giro con i 4 GiB di `gradle.properties`, nessuna impronta mancante. Il publisher porta alla 1.1.1 sia Stabile sia Beta; la 1.1.0 entra nello storico.
+
+**Controlli sul file, tutti verdi.** Con le funzioni di `tools/release`: chiavi del manifest, albero e tag, engine-doctor, `versions.txt`; firme v1, v2 e v3 e
+certificato documentato; non debuggable, non profileable; permessi e componenti dell'elenco chiuso; nessun resto di debug, di misura o di prova; nove librerie arm64
+allineate a 16 KB; novita' dentro l'APK uguali a `CHANGELOG.md`. In piu' i 18 controlli sul file compilato di `check.ps1`, comprese le quattro recinzioni. Anteprima del
+publisher letta prima di pubblicare. Dopo: `verifica-elenco.ps1` verde sul download pubblico, peso e SHA-256 identici; release, elenco e indice riletti.
+
+**Confronto con la build della VM** (commit `dfb9412e1`: fino al tag cambiano solo testi). `AndroidManifest.xml` identico. I tre dex hanno impronte diverse ma gli stessi
+numeri di classi, metodi, campi e testi. I testi sono tutti uguali tranne uno per dex, `r8-map-id-...`, l'impronta della mappa di R8: messa quella della VM al posto della
+nostra, le tre impronte dei testi coincidono. E' un identificativo della build, quindi per la regola data prima di pubblicare si poteva procedere. Resta una differenza
+non spiegata: `classes.dex` pesa 140 byte in meno di quello della VM, a parita' di testi (gli altri due pesano uguale). I due JDK 21 non sono la stessa versione: e'
+una causa possibile, non provata.
+
+**Prova sull'emulatore** (Android 15, app arm64 tradotta, sessione usa e getta). La 1.1.0 pubblica si apre; la 1.1.1 firmata si installa sopra e si apre due volte, la seconda
+a freddo: nessuna chiusura, nessun errore di database, `gallery.db` resta alla versione 7 e integro. L'app non era configurata: si e' vista solo la pagina «Benvenuto». Al
+primissimo avvio la **1.1.0** ha avuto un ANR (16 secondi per aprirsi, emulatore molto carico); la 1.1.1 no, ma si apriva su un emulatore gia' avviato e non e' un confronto.
+
+**Non provati:** un telefono vero, un Samsung, il NAS vero, Android 11 con la versione firmata; backup e «Libera spazio» su questo APK (visti solo con la versione di
+prova, stesso codice: punto 16). **ECCEZIONE DICHIARATA:** il passo 3 di `release.ps1` (`check.ps1 -Bench -BenchStrict` con l'S25) non e' stato eseguito, come per la 1.1.0;
+nessuno script cambiato. Prove automatiche e lint completo non rifatti sul PC: la build ha eseguito il solo lint essenziale di release.
+
+**Chi ha la beta privata 1.2.0-beta.01 non deve installare la 1.1.1.** Ha lo stesso `versionCode` 5 ma un database piu' nuovo (8 contro 7): installata sopra, l'app non si
+aprirebbe piu'. Ne' l'app ne' il Pampa Store la propongono, perche' il nome 1.2.0-beta.01 viene dopo; sceglierla a mano nello Store chiede prima di disinstallare, e si
+perdono i dati dell'app. La prossima versione pubblicata deve avere `versionCode` almeno 6.

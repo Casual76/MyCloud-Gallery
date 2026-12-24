@@ -586,6 +586,11 @@ private fun ViewerHost(
         sidePanel = sidePanel,
         panelPx = panelPx,
         menuState = menuState,
+        showsCurrent = {
+          val shown = latestView
+          val page = pager.currentPage
+          page in 0 until shown.size && shown.snapshot.idAt(shown.snapshotIndex(page)) == state.currentId
+        },
       )
     }
   }
@@ -824,6 +829,9 @@ private fun ViewerOverlays(
   sidePanel: Boolean,
   panelPx: Float,
   menuState: GalleryViewerMenuState,
+  // 1.1.1 (revisione 20): scorrendo, la foto nuova e' gia' a schermo ma per circa 370 ms «quella di adesso» e' ancora quella di prima (segue `settledPage`), e il foglio
+  // "Elimina" terrebbe quella. Finche' non sono la stessa il tocco non fa niente: meglio rifarlo che mettere nel cestino la foto sbagliata.
+  showsCurrent: () -> Boolean,
 ) {
   val state = controller.state
   val info = controller.info
@@ -940,7 +948,9 @@ private fun ViewerOverlays(
     onShare = { if (backupController != null && backupController.capabilities.share) backupController.share() else controller.share() },
     onCopy = { controller.copy(copyLabel) },
     onDelete = {
-      if (phoneAndNas) {
+      if (!showsCurrent()) {
+        // Si sta ancora fermando: niente.
+      } else if (phoneAndNas) {
         controller.holdForDelete()
         nasController?.requestDelete()
       } else {
@@ -955,8 +965,10 @@ private fun ViewerOverlays(
       resources,
       NasActionCapabilities.of(nasTarget),
       NasActionHandlers(onMove = nasController::requestMove, onRename = nasController::requestRename, onDelete = {
-        controller.holdForDelete()
-        nasController.requestDelete()
+        if (showsCurrent()) {
+          controller.holdForDelete()
+          nasController.requestDelete()
+        }
       }),
     )
   } else {

@@ -19687,6 +19687,11 @@ Android 11, e solo li', il tema mette un motore che quella primitiva non la chie
 sull'emulatore, non su un telefono vero. E' l'unica correzione della 1.1.1 che non riguarda i file: c'e' perche' un'app che si chiude appena aperta non salva niente.
 Si toglie quando l'engine porta la sua.
 
+**15. Si elimina la foto che si vede** (revisione 20, rilievo 2). Scorrendo, la foto nuova e' a schermo ma per circa 370 ms «quella di adesso» e' ancora quella di
+prima. La 1.1.0 prendeva la foto alla conferma, quando era gia' quella giusta; il punto 11 la fissa al tocco, e in quel momento era la precedente: per una foto solo
+sul telefono, confermando, nel cestino andava lei. Adesso «Elimina» non fa niente finche' la foto a schermo e quella di adesso non sono la stessa. Con la copia a casa
+il foglio si chiudeva gia' da solo quando la foto cambiava. Prova: `FotoCheSiVedeRev20Test`. La versione grande lo corregge alla radice, per tutti i gesti.
+
 **Accettato** (revisione 17). Una correzione lasciata a meta' proprio dalla 1.1.0 non si rimette a posto da sola (punto 9): l'originale e' gia' sul NAS e la copia
 di prima resta nell'app. Aprire «Libera spazio» per una foto ferma un controllo di un'altra scelta gia' partito, senza dirlo: e' la scelta sicura del punto 6; dirlo
 vuole uno stato nuovo della pagina e un testo, non due righe, e resta alla versione grande.

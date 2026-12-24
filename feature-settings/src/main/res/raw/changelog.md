@@ -9,6 +9,21 @@ Come si scrive (per chi prepara una versione):
 - sotto ogni titolo, frasi corte che cominciano con `- `. Niente sigle, niente parole da tecnici: le legge tutta la famiglia;
 - la copia che sta dentro l'app è `feature-settings/src/main/res/raw/changelog.md` e deve essere uguale a questo file (un test lo controlla).
 
+## 1.1.2
+
+### Novità
+- Quando sul telefono c'è due volte la stessa foto, la pulizia dei doppioni identici ti propone di tenere quella in una cartella che il backup salva.
+
+### Correzioni
+- Se la stessa foto o lo stesso video stava anche in un'altra cartella, il backup poteva saltare l'originale della Fotocamera. Ora lo salva, e recupera da solo quelli saltati prima.
+
+### Sicurezza
+- L'app non dice più «Al sicuro» se una di queste foto non è ancora sul NAS.
+
+### Da sapere
+- Dopo l'aggiornamento la pagina Backup può contare foto e video in più da salvare: sono quelli saltati prima, e partono da soli.
+- Scegliendo la Fotocamera si salvano anche le foto ricevute che hai spostato lì.
+
 ## 1.1.1
 
 ### Novità

@@ -99,6 +99,7 @@ object NoIdenticalDuplicates : IdenticalDuplicates {
  * @param sharedAlbums i media attestati dagli album condivisi (DP-2): una copia dell'area comune di un media che un album condiviso mostra e' un elemento
  *   dell'album **anche se il file sta fuori da `Album condivisi/`** (un riferimento, E-SH11; una cartella adottata, E-SH16). Se non risponde, ogni copia
  *   dell'area comune vale come elemento di un album: fallire chiusi.
+ * @param backedUp un file del telefono con questo percorso (cartella e nome) sta in una cartella scelta per il backup: fra copie uguali resta lui.
  * @param twins DP-1: chi porta i file uguali fra cartelle del NAS a essere un media con due copie; null = i doppioni del NAS nascono solo come prima.
  */
 class CatalogIdenticalDuplicates(
@@ -108,6 +109,7 @@ class CatalogIdenticalDuplicates(
   private val maxGroups: Int = MAX_GROUPS,
   private val sharedAlbums: AlbumMembership = AlbumMembership { emptySet() },
   private val twins: NasTwins? = null,
+  private val backedUp: (path: String) -> Boolean = { false },
 ) : IdenticalDuplicates {
 
   override suspend fun scan(): IdenticalScan {
@@ -322,6 +324,7 @@ class CatalogIdenticalDuplicates(
     backupFolder = if (area == CopyArea.MY_PRIVATE) IdenticalCleanup.backupFolderOf(path) else null,
     inSharedAlbum = area == CopyArea.COMMON && (sharedMedia || IdenticalCleanup.isInSharedAlbumFolder(path, sharedAlbumsRoot)),
     guardian = area == CopyArea.MY_PRIVATE && IdenticalCleanup.isGuardianCopy(path),
+    inBackupSource = area == CopyArea.PHONE && backedUp(path),
   )
 
   private companion object {

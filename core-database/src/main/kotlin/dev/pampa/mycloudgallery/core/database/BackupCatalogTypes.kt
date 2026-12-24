@@ -13,6 +13,7 @@ import dev.pampa.mycloudgallery.core.model.NasStamp
 import dev.pampa.mycloudgallery.core.model.QuickHash
 import dev.pampa.mycloudgallery.core.model.SafetyStatus
 import dev.pampa.mycloudgallery.core.model.Sha256
+import dev.pampa.mycloudgallery.core.model.SourceFolders
 import dev.pampa.mycloudgallery.core.model.StableCode
 import dev.pampa.mycloudgallery.core.model.VersionId
 import dev.pampa.mycloudgallery.core.model.VersionKind
@@ -30,9 +31,19 @@ import dev.pampa.mycloudgallery.core.model.VersionKind
  * MediaStore lo scrive** (`Pictures/Telegram/`, confronto esatto).
  */
 sealed interface CatalogSource {
-  data object Camera : CatalogSource
+  /** Per una sorgente scelta per tipo, le sue cartelle del telefono ([SourceFolders]): conta anche un file che adesso sta li', qualunque sia il tipo del media. */
+  val typeFolders: List<String> get() = emptyList()
 
-  data object Screenshots : CatalogSource
+  /** La riga del telefono con il percorso [path] sta in una di quelle cartelle. */
+  fun holds(path: String?): Boolean = path != null && typeFolders.any { path.startsWith(it, ignoreCase = true) }
+
+  data object Camera : CatalogSource {
+    override val typeFolders: List<String> get() = SourceFolders.CAMERA
+  }
+
+  data object Screenshots : CatalogSource {
+    override val typeFolders: List<String> get() = SourceFolders.SCREENSHOTS + SourceFolders.SCREEN_RECORDINGS
+  }
 
   class Folder(val volume: String, val relativePath: String) : CatalogSource {
     init {

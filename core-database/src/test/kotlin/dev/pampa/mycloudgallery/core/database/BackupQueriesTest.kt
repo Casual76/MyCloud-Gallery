@@ -276,6 +276,42 @@ class BackupQueriesTest : CatalogTestBase() {
     assertThat(millis).isLessThan(1_500)
   }
 
+  /**
+   * Una copia in una cartella non scelta letta prima di quella della fotocamera: il media e' di un altro tipo, e contano le cartelle in cui sta. Su 100 mila
+   * media, 60 mila sul telefono: i conteggi leggono solo le righe del telefono, dall'indice, e la pagina dei candidati resta sul suo.
+   */
+  @Test
+  fun doveStannoIFileContaAncheConCentomilaMedia() = runBlocking<Unit> {
+    bulk(100_000) { i ->
+      when {
+        // Le righe di `bulk`: una ogni tre in `DCIM/Camera/`, una in `Pictures/Screenshots/`, una in `Pictures/Telegram/`.
+        i % 10 >= 6 -> Spec(source = "other", presence = "nas_only", safety = "safe", todo = false, phone = false, privateCopy = true, verifiedAt = T0)
+        i % 100 == 0 -> Spec(source = "other", presence = "phone_only", safety = "no_nas_copy", todo = true, phone = true, privateCopy = false, verifiedAt = null)
+        else -> Spec(source = listOf("camera", "screenshot", "other")[i % 3], presence = "phone_and_nas", safety = "safe", todo = false, phone = true, privateCopy = true, verifiedAt = T0)
+      }
+    }
+    val sources = setOf(CatalogSource.Camera, CatalogSource.Folder("external_primary", "Pictures/MyCloud Gallery/Ritagli/"))
+    val inCamera = (0 until 100_000 step 100).count { it % 3 == 0 }
+    val counts = BackupQueries.safetyByStatus("alessio", sources)!!
+    val candidates = BackupQueries.candidates("alessio", sources, CatalogBackupKind.PHOTOS, null, 500)!!
+    println("Piano di safetyByStatus: ${planOf(counts)}")
+    println("Piano di backupCandidates: ${planOf(candidates)}")
+    assertThat(planOf(counts)).contains("SEARCH l USING INDEX index_media_location_volume_media_store_id (volume>?)")
+    assertThat(planOf(counts)).doesNotContain("SCAN l")
+    assertThat(planOf(candidates)).contains("index_media_backup_todo_sort_time_media_id")
+    assertThat(planOf(candidates)).doesNotContain("SCAN")
+    assertThat(planOf(candidates)).doesNotContain("TEMP B-TREE")
+    var best = Long.MAX_VALUE
+    repeat(5) {
+      val started = System.nanoTime()
+      assertThat(catalog.safetyCounts(sources).noNasCopy).isEqualTo(inCamera)
+      best = minOf(best, (System.nanoTime() - started) / 1_000_000)
+    }
+    println("safetyCounts con le cartelle su 100.000 media: $best ms")
+    assertThat(best).isLessThan(1_500)
+    assertThat(page(null, CatalogBackupKind.PHOTOS, "altro tipo, nella fotocamera", sources)).hasSize(inCamera)
+  }
+
   // --- Le verifiche e la deduplica ----------------------------------------------------------------------------------------------------
 
   @Test

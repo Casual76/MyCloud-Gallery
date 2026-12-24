@@ -190,8 +190,8 @@ class BackupMediaProbe(private val database: GalleryDatabase) {
   /** L'elemento aperto del diario di un media: stato, byte gia' sul NAS e dimensione. */
   class OpenItem(val state: String, val resumeAt: Long, val size: Long)
 
-  /** Da dove viene il media sul telefono: il codice della sorgente e la cartella. */
-  class Origin(val source: String, val volume: String?, val relativePath: String?)
+  /** Da dove viene il media sul telefono: il codice della sorgente e tutte le cartelle in cui sta (volume e percorso). */
+  class Origin(val source: String, val folders: List<Pair<String, String>>)
 
   suspend fun openItem(id: MediaId): OpenItem? = withContext(Dispatchers.IO) {
     runCatching {
@@ -206,9 +206,9 @@ class BackupMediaProbe(private val database: GalleryDatabase) {
     runCatching {
       database.openHelper.readableDatabase.query(
         "SELECT m.source, l.volume, l.relative_path FROM media m JOIN media_version v ON v.media_id = m.media_id " +
-          "JOIN media_location l ON l.version_id = v.version_id WHERE m.media_id = ? AND l.location_type = 'phone' AND l.state = 'present' LIMIT 1",
+          "JOIN media_location l ON l.version_id = v.version_id WHERE m.media_id = ? AND l.location_type = 'phone' AND l.state = 'present'",
         arrayOf<Any?>(id.value),
-      ).use { c -> if (c.moveToFirst()) Origin(c.getString(0), c.getString(1), c.getString(2)) else null }
+      ).use { c -> if (c.moveToFirst()) Origin(c.getString(0), buildList { do { add(c.getString(1).orEmpty() to c.getString(2).orEmpty()) } while (c.moveToNext()) }) else null }
     }.getOrNull()
   }
 }
@@ -264,15 +264,9 @@ class AppMediaBackupStates(private val backup: BackupGraph, private val probe: B
     }
   }
 
-  private fun chosen(origin: BackupProbeOrigin): Boolean {
-    val sources = backup.settings.sources.value
-    return when {
-      origin.source == MediaSource.CAMERA.code && BackupSource.Camera in sources -> true
-      origin.source == MediaSource.SCREENSHOT.code && BackupSource.Screenshots in sources -> true
-      origin.volume != null && origin.relativePath != null && BackupSource.Folder(origin.volume, origin.relativePath) in sources -> true
-      else -> false
-    }
-  }
+  /** Come il piano: per il tipo del media, o per **una qualunque** delle cartelle in cui sta adesso. */
+  private fun chosen(origin: BackupProbeOrigin): Boolean =
+    backup.chosenType(MediaSource.entries.firstOrNull { it.code == origin.source }) || origin.folders.any { (volume, path) -> backup.chosenFolder(volume, path) }
 }
 
 private typealias BackupProbeOrigin = BackupMediaProbe.Origin

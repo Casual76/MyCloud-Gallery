@@ -1206,7 +1206,8 @@ class MediaCatalog(
       ?: when {
         source == MediaSource.CAMERA.code && CatalogSource.Camera in sources -> CatalogSource.Camera
         source == MediaSource.SCREENSHOT.code && CatalogSource.Screenshots in sources -> CatalogSource.Screenshots
-        else -> sources.first()
+        // Il tipo e' quello della prima copia letta: la riga e' qui per la cartella in cui sta il file.
+        else -> sources.firstOrNull { it.holds(relativePath) } ?: sources.first()
       }
     return CatalogBackupCandidate(
       mediaId = MediaId(mediaId),
@@ -1233,7 +1234,7 @@ class MediaCatalog(
    * fotocamera e degli screenshot della pagina Backup, dove la cartella scelta vince sul tipo come nel piano (O-2). Prima uno screenshot dentro
    * una cartella scelta si contava due volte, nella riga Screenshot e in quella della cartella.
    */
-  suspend fun safetyCounts(sources: Set<CatalogSource>, outside: Set<CatalogSource.Folder> = emptySet()): CatalogSafetyCounts {
+  suspend fun safetyCounts(sources: Set<CatalogSource>, outside: Set<CatalogSource> = emptySet()): CatalogSafetyCounts {
     val me = localAccount.value
     val byStatus = BackupQueries.safetyByStatus(me, sources, outside)?.let { backupQueryDao.statusCounts(it) }?.associate { it.status to it.count }
       ?: return CatalogSafetyCounts.ZERO

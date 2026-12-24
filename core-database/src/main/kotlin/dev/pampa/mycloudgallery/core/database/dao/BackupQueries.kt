@@ -31,6 +31,9 @@ object BackupQueries {
       if (CatalogSource.Screenshots in sources) add(MediaSource.SCREENSHOT.code)
     }
     val folders: List<CatalogSource.Folder> = sources.filterIsInstance<CatalogSource.Folder>().distinct()
+
+    /** Le cartelle della fotocamera e degli screenshot, se scelti: conta anche dove sta il file, non solo il tipo del media (che e' della prima copia letta). */
+    private val typeFolders: List<String> = sources.flatMap { it.typeFolders }.distinct()
     val isEmpty: Boolean get() = mediaSources.isEmpty() && folders.isEmpty()
 
     /** `m.source IN (...)`, o `0` se nessuna sorgente e' per `MediaSource`. */
@@ -40,8 +43,15 @@ object BackupQueries {
       return "$m.source IN (${mediaSources.joinToString(",") { "?" }})"
     }
 
-    /** `(l.volume = ? AND l.relative_path = ?) OR ...`, o `0`. */
+    /** La riga [l] del telefono sta in una cartella scelta o in una di quelle dei tipi scelti ([typeFolders]; `LIKE` non distingue le maiuscole), o `0`. */
     fun folderClause(l: String, args: MutableList<Any?>, indexed: Boolean = false): String {
+      val chosen = chosenClause(l, args, indexed)
+      args.addAll(typeFolders.map { "$it%" })
+      return if (typeFolders.isEmpty()) chosen else typeFolders.joinToString(" OR ", "($chosen OR ", ")") { "$l.relative_path LIKE ?" }
+    }
+
+    /** `(l.volume = ? AND l.relative_path = ?) OR ...`, o `0`. */
+    fun chosenClause(l: String, args: MutableList<Any?>, indexed: Boolean): String {
       if (folders.isEmpty()) return "0"
       // Una query puo' ripetere la selezione due volte e aggiungere le cartelle escluse.
       // Oltre 128 cartelle usiamo un solo parametro, anche su SQLite con limite 999.
@@ -126,7 +136,7 @@ object BackupQueries {
    * I conteggi per stato di sicurezza dei media propri delle sorgenti (`MediaCatalog.safetyCounts`). Null se non ci sono sorgenti. Con [outside]
    * non conta i media che hanno una posizione del telefono in una di quelle cartelle ([inSources]).
    */
-  fun safetyByStatus(me: String, sources: Collection<CatalogSource>, outside: Collection<CatalogSource.Folder> = emptyList()): SupportSQLiteQuery? {
+  fun safetyByStatus(me: String, sources: Collection<CatalogSource>, outside: Collection<CatalogSource> = emptyList()): SupportSQLiteQuery? {
     val filter = SourceFilter(sources)
     if (filter.isEmpty) return null
     val args = ArrayList<Any?>()
@@ -158,7 +168,7 @@ object BackupQueries {
   }
 
   /** I problemi del backup per codice dei media propri delle sorgenti (`MediaCatalog.safetyCounts`). Null se non ci sono sorgenti. */
-  fun problemsByCode(me: String, sources: Collection<CatalogSource>, outside: Collection<CatalogSource.Folder> = emptyList()): SupportSQLiteQuery? {
+  fun problemsByCode(me: String, sources: Collection<CatalogSource>, outside: Collection<CatalogSource> = emptyList()): SupportSQLiteQuery? {
     val filter = SourceFilter(sources)
     if (filter.isEmpty) return null
     val args = ArrayList<Any?>()
@@ -194,9 +204,9 @@ object BackupQueries {
   }
 
   /**
-   * Il media appartiene a una sorgente: per `MediaSource`, o con una posizione del telefono in una delle cartelle. Con [outside] (le cartelle
-   * scelte, per le righe della fotocamera e degli screenshot della pagina Backup) **non** ci appartiene un media con una posizione del telefono
-   * in una di quelle cartelle: la cartella scelta vince sul tipo (O-2, come il piano), e ogni media sta in una riga sola.
+   * Il media appartiene a una sorgente: per `MediaSource`, o con una posizione del telefono in una delle cartelle, comprese quelle della fotocamera e
+   * degli screenshot. Con [outside] (le altre sorgenti scelte, per le righe della fotocamera e degli screenshot della pagina Backup) **non** ci appartiene
+   * un media dell'altro tipo, ne' uno con una posizione del telefono in una cartella scelta: quella vince sul tipo (O-2, come il piano).
    *
    * Pacchetto F (12/11, prove sul campo): per `MediaSource` solo i media che **questo telefono ha avuto** ([ON_THIS_PHONE], la regola del
    * guardiano D2), come gia' per le cartelle. Il tipo si decide anche dal nome del file, e la lettura del NAS lo decide per i file del NAS: i vecchi
@@ -204,19 +214,19 @@ object BackupQueries {
    * "in coda" per sempre, e media rimasti senza posizioni dopo la deduplica: sul telefono dell'utente, con ogni probabilita', i 1.340 "da salvare"
    * contro 503 "in coda"). La riga e l'anello non arrivavano mai al 100%.
    */
-  private fun inSources(filter: SourceFilter, args: MutableList<Any?>, outside: Collection<CatalogSource.Folder> = emptyList()): String {
-    val media = filter.mediaClause("m", args).let { if (it == "0") it else "($it AND m.media_id IN ($PHONE_MEDIA_IDS))" }
-    val belongs = if (filter.folders.isEmpty()) {
-      "($media)"
-    } else {
-      val folders = filter.folderClause("l", args, indexed = true)
-      "($media OR m.media_id IN (SELECT v.media_id FROM media_version v JOIN media_location l ON l.version_id = v.version_id " +
-        "WHERE l.location_type = 'phone' AND $folders))"
-    }
+  private fun inSources(filter: SourceFilter, args: MutableList<Any?>, outside: Collection<CatalogSource> = emptyList()): String {
+    val media = filter.mediaClause("sm", args)
+    val folders = filter.folderClause("l", args)
+    val uploaded = filter.mediaClause("bm", args)
+    // Una lettura sola delle righe del telefono, dall'indice del volume, poi per chiave.
+    val belongs = "m.media_id IN (SELECT v.media_id FROM media_location l CROSS JOIN media_version v ON v.version_id = l.version_id " +
+      "CROSS JOIN media sm ON sm.media_id = v.media_id WHERE l.location_type = 'phone' AND l.volume > '' AND ($media OR $folders) " +
+      "UNION SELECT pb.media_id FROM backup_item pb JOIN media bm ON bm.media_id = pb.media_id WHERE pb.kind = 'new_copy' AND $uploaded)"
     val excluded = SourceFilter(outside)
-    if (excluded.folders.isEmpty()) return belongs
-    val chosen = excluded.folderClause("x", args, indexed = true)
-    return "($belongs AND m.media_id NOT IN (SELECT xv.media_id FROM media_version xv JOIN media_location x ON x.version_id = xv.version_id " +
+    if (excluded.isEmpty) return belongs
+    val otherType = excluded.mediaClause("m", args)
+    val chosen = excluded.chosenClause("x", args, indexed = true)
+    return "($belongs AND NOT $otherType AND m.media_id NOT IN (SELECT xv.media_id FROM media_version xv JOIN media_location x ON x.version_id = xv.version_id " +
       "WHERE x.location_type = 'phone' AND $chosen))"
   }
 
@@ -308,11 +318,6 @@ object BackupQueries {
     "(EXISTS (SELECT 1 FROM media_version pv JOIN media_location pl ON pl.version_id = pv.version_id " +
       "WHERE pv.media_id = m.media_id AND pl.location_type = 'phone') " +
       "OR EXISTS (SELECT 1 FROM backup_item pb WHERE pb.media_id = m.media_id AND pb.kind = 'new_copy'))"
-
-  /** La stessa appartenenza, materializzata una volta per i conteggi anziche' ricercata per ogni media della libreria. */
-  private const val PHONE_MEDIA_IDS: String =
-    "SELECT pv.media_id FROM media_version pv JOIN media_location pl ON pl.version_id = pv.version_id WHERE pl.location_type = 'phone' " +
-      "UNION SELECT pb.media_id FROM backup_item pb WHERE pb.kind = 'new_copy' AND pb.media_id IS NOT NULL"
 
   private const val FORMER_PHONE_MEDIA: String = "AND $ON_THIS_PHONE "
 

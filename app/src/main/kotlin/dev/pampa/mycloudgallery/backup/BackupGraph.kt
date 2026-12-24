@@ -46,6 +46,7 @@ import dev.pampa.mycloudgallery.core.database.MediaCatalog
 import dev.pampa.mycloudgallery.core.library.contract.LibraryBackupStatus
 import dev.pampa.mycloudgallery.core.mediastore.contract.MediaAccess
 import dev.pampa.mycloudgallery.core.mediastore.contract.PhoneAccess
+import dev.pampa.mycloudgallery.core.metadata.contract.SourceClassifier
 import dev.pampa.mycloudgallery.core.nasmedia.contract.NasScanStatus
 import dev.pampa.mycloudgallery.core.nasmedia.contract.OwnChanges
 import dev.pampa.mycloudgallery.core.model.AccountId
@@ -733,19 +734,24 @@ class BackupGraph(
       }
       return SafeguardStart.STARTED
     }
-    val phone = here.firstNotNullOfOrNull { it.location as? Location.Phone } ?: return SafeguardStart.UNAVAILABLE
-    val sources = settings.sources.value
-    val inSources = when {
-      media.source == MediaSource.CAMERA && BackupSource.Camera in sources -> true
-      media.source == MediaSource.SCREENSHOT && BackupSource.Screenshots in sources -> true
-      else -> BackupSource.Folder(phone.volume, phone.relativePath.ifEmpty { "/" }) in sources
-    }
-    if (!inSources) return SafeguardStart.NOT_IN_SOURCES
+    val phone = here.mapNotNull { it.location as? Location.Phone }.ifEmpty { return SafeguardStart.UNAVAILABLE }
+    if (!chosenType(media.source) && phone.none { chosenFolder(it.volume, it.relativePath) }) return SafeguardStart.NOT_IN_SOURCES
     // Il primo backup lo avvia l'utente dalla pagina (cartella del dispositivo, D7): da qui non si sceglie.
     if (settings.deviceFolder.value == null) return SafeguardStart.UNAVAILABLE
     inputs.jobs.userInitiated(BackupTrigger.USER_NOW, confirmed = false)
     return SafeguardStart.STARTED
   }
+
+  /** La fotocamera o gli screenshot sono fra le sorgenti scelte; falso per gli altri tipi, che il backup sceglie solo per cartella. */
+  fun chosenType(type: MediaSource?): Boolean = when (type) {
+    MediaSource.CAMERA -> BackupSource.Camera in settings.sources.value
+    MediaSource.SCREENSHOT -> BackupSource.Screenshots in settings.sources.value
+    else -> false
+  }
+
+  /** Un file in questa cartella del telefono si salva, come per la domanda dei candidati (`BackupQueries.candidates`). [volume] null = su un volume qualunque. */
+  fun chosenFolder(volume: String?, path: String): Boolean = chosenType(SourceClassifier.folderOwner(path)) ||
+    settings.sources.value.sources.any { it is BackupSource.Folder && it.relativePath == path.ifEmpty { "/" } && (volume == null || it.volume == volume) }
 
   /** D24 (P14): file in arrivo in coda nel diario (aperti). Una query, mai il NAS. */
   suspend fun hasOpenIncoming(): Boolean = withContext(Dispatchers.IO) {
@@ -1305,13 +1311,12 @@ class BackupGraph(
     all += BackupSource.Screenshots
     all += chosen.sources
     // Le cartelle scelte vincono sul tipo (O-2, come il piano): uno screenshot dentro una cartella scelta sta nella riga della cartella, non anche
-    // in quella degli screenshot. Prima compariva due volte nella pagina.
-    val folders = BackupSources(chosen.sources.filterIsInstanceTo(LinkedHashSet<BackupSource.Folder>()))
+    // in quella degli screenshot. Prima compariva due volte nella pagina. Lo stesso per uno screenshot nella cartella della fotocamera.
     return all.map { source ->
       val counts = if (source is BackupSource.Folder) {
         catalog.safetyCounts(BackupSources(setOf(source)))
       } else {
-        catalog.safetyCounts(BackupSources(setOf(source)), outside = folders)
+        catalog.safetyCounts(BackupSources(setOf(source)), outside = BackupSources(chosen.sources - source))
       }
       // T-1: la riga conta cio' che si puo' ancora salvare o e' al sicuro; i persi restano nei problemi (la pagina li dice a parte, una volta).
       SourceStatus(

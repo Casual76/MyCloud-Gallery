@@ -21,7 +21,7 @@ Come si scrive (per chi prepara una versione):
 - L'app non dice più «Al sicuro» se una di queste foto non è ancora sul NAS.
 
 ### Da sapere
-- Dopo l'aggiornamento potresti vedere più foto e video in attesa. Se sono ancora sul telefono, il backup riprova da solo quando lo consentono le tue impostazioni.
+- Dopo l'aggiornamento potresti vedere più foto e video in attesa. Se sono ancora sul telefono, il backup riprova da solo quando lo consentono le tue impostazioni. Per salvarli subito, tocca «Fai ora» nella pagina Backup.
 - Scegliendo la Fotocamera si salvano anche le foto ricevute che hai spostato lì.
 
 ## 1.1.1

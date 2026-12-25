@@ -4,7 +4,7 @@
     "name": "MyCloud Gallery",
     "description": "Le foto del telefono e del NAS di casa in un posto solo, con backup, ricerca e album.",
     "packageName": "dev.pampa.mycloudgallery",
-    "iconUrl": "",
+    "iconUrl": "https://raw.githubusercontent.com/Casual76/MyCloud-Gallery/main/store/icon.png?v=8539b7d7",
     "category": "General",
     "developer": "Pampa",
     "screenshots": [],

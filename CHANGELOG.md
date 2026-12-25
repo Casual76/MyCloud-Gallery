@@ -16,6 +16,7 @@ Come si scrive (per chi prepara una versione):
 
 ### Correzioni
 - Se la stessa foto o lo stesso video era in più cartelle, il backup poteva saltare la copia della Fotocamera. Ora controlla anche dove si trova il file.
+- La prima volta che salvava un'impostazione l'app poteva chiudersi, o non vederla fino al riavvio. È corretto.
 
 ### Sicurezza
 - L'app non dice più «Al sicuro» se una di queste foto non è ancora sul NAS.

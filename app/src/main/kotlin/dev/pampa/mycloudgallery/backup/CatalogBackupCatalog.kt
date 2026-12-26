@@ -84,7 +84,7 @@ class CatalogBackupCatalog(
   override suspend fun safetyCounts(sources: BackupSources, outside: BackupSources): SafetyCounts {
     val chosen = catalogSources(sources)
     if (chosen.isEmpty()) return SafetyCounts.ZERO
-    val counts = catalog.safetyCounts(chosen, catalogSources(outside).filterIsInstanceTo(LinkedHashSet<CatalogSource.Folder>()))
+    val counts = catalog.safetyCounts(chosen, catalogSources(outside))
     val problems = HashMap<BackupProblemCode, Int>()
     for ((code, n) in counts.problems) problemOf(code)?.let { problems.merge(it, n, Int::plus) }
     return SafetyCounts(counts.safe, counts.unverified, counts.onlyCommonCopy, counts.noNasCopy, counts.lost, problems)

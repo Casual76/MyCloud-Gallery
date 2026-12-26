@@ -83,6 +83,7 @@ object UtilityModule {
       // DP-1: i file uguali fra cartelle del NAS dell'account di questo dispositivo.
       database = gallery.database,
       account = { gallery.parts.nas?.account?.invoke()?.let(AccountId::of) },
+      backedUp = { volume, path -> gallery.backup?.chosenFolder(volume, path.substringBeforeLast('/', "") + "/") == true },
     )
 
   /** I media del mio catalogo che attestano un elemento vivo di un album condiviso (E-U3). */

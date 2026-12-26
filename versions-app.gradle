@@ -41,6 +41,10 @@ ext.appVersions = [
   // Lavori in background. 2.11.2 e' l'ultima che compila contro android-36: la 2.12 chiede un
   // compileSdk piu' alto di quello dell'engine.
   work                   : '2.11.2',
+  // DataStore: sopra la 1.1.1 dell'engine. Fino alla 1.1.2 una lettura che cade durante la PRIMA scrittura di un file lancia FileNotFoundException (corretto
+  // dalla 1.1.3): dove nessuno la prende l'app si chiude, altrove si resta coi valori di partenza fino al riavvio. Lo prova `PrimaScritturaTest`.
+  // Tutti gli archivi passano da `appDeps.datastorePreferences`; quelli dell'engine salgono da soli, perche' nell'app vince la versione piu' alta.
+  datastore              : '1.1.7',
 
   // kotlinx. Le coroutines dell'engine sono la 1.8.1; Gradle prende comunque la piu' alta del grafo
   // (Room e WorkManager ne portano di piu' nuove), quindi le dichiariamo noi allo stesso livello.
@@ -164,7 +168,7 @@ ext.appDeps = [
   roomTesting              : "androidx.room:room-testing:${appVersions.room}",
 
   // --- DataStore, WorkManager, Navigation, Lifecycle (versioni dell'engine dove ci sono) --------------
-  datastorePreferences     : "androidx.datastore:datastore-preferences:${engine.datastore}",
+  datastorePreferences     : "androidx.datastore:datastore-preferences:${appVersions.datastore}",
   workRuntimeKtx           : "androidx.work:work-runtime-ktx:${appVersions.work}",
   workTesting              : "androidx.work:work-testing:${appVersions.work}",
   navigationCompose        : "androidx.navigation:navigation-compose:${engine.navigation}",

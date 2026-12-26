@@ -6,6 +6,7 @@ import dev.pampa.mycloudgallery.core.model.MediaId
 import dev.pampa.mycloudgallery.core.model.MediaKind
 import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.model.MediaTrait
+import dev.pampa.mycloudgallery.core.model.SourceFolders
 import java.util.Locale
 
 // Sorgente, tratti e gruppi (docs/fase3-progetto.md §2.2, tabelle "Classificazione" e "Gruppi").
@@ -39,8 +40,8 @@ object SourceClassifier {
   private val WHATSAPP_MEDIA_FOLDERS = listOf("whatsapp images", "whatsapp video", "whatsapp animated gifs",
     "whatsapp business images", "whatsapp business video", "whatsapp business animated gifs")
   private val WHATSAPP_NAME = Regex("""^(?:img|vid)-\d{8}-wa\d+""")
-  private val SCREEN_RECORDING_FOLDERS = listOf("dcim/screen recordings/", "movies/screen recordings/", "pictures/screen recordings/", "dcim/screenrecorder/", "movies/screenrecorder/")
-  private val SCREENSHOT_FOLDERS = listOf("dcim/screenshots/", "pictures/screenshots/")
+  private val SCREEN_RECORDING_FOLDERS = SourceFolders.SCREEN_RECORDINGS
+  private val SCREENSHOT_FOLDERS = SourceFolders.SCREENSHOTS
   private val QUICK_SHARE_FOLDERS = listOf("download/quick share/", "download/nearby share/")
 
   @Suppress("UNUSED_PARAMETER")
@@ -73,7 +74,7 @@ object SourceClassifier {
     }
 
     if (QUICK_SHARE_FOLDERS.any { path.startsWith(it) }) return Classified(MediaSource.QUICK_SHARE, emptySet())
-    if (path.startsWith("dcim/camera/")) return Classified(MediaSource.CAMERA, emptySet())
+    if (SourceFolders.CAMERA.any { path.startsWith(it) }) return Classified(MediaSource.CAMERA, emptySet())
     return Classified(MediaSource.OTHER, emptySet())
   }
 
@@ -87,7 +88,7 @@ object SourceClassifier {
     val path = normalize(relativePath)
     return when {
       SCREENSHOT_FOLDERS.any { path.startsWith(it) } || SCREEN_RECORDING_FOLDERS.any { path.startsWith(it) } -> MediaSource.SCREENSHOT
-      path.startsWith("dcim/camera/") -> MediaSource.CAMERA
+      SourceFolders.CAMERA.any { path.startsWith(it) } -> MediaSource.CAMERA
       else -> null
     }
   }

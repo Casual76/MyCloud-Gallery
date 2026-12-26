@@ -16,6 +16,9 @@ internal enum class LibraryLicense(@StringRes val shortName: Int, @StringRes val
   /** Fase 9 (P13): MapLibre Native Android e le sue librerie dei gesti. */
   BSD_2(R.string.about_license_bsd2, R.string.about_license_bsd2_full, R.string.about_license_bsd2_url),
 
+  /** Protocol Buffers, che DataStore porta con se' (`datastore-preferences-external-protobuf`). */
+  BSD_3(R.string.about_license_bsd3, R.string.about_license_bsd3_full, R.string.about_license_bsd3_url),
+
   /**
    * Adozione del Fluid Engine 3.0 (03/11): la licenza **dell'app**. L'engine 3.0 porta codice GPL-3.0 di LibrePods (i pulsanti
    * e le pagine), quindi l'app intera si distribuisce sotto GPL-3.0, con i sorgenti a chi riceve l'APK (file `LICENSE` alla radice).
@@ -91,8 +94,16 @@ internal val ABOUT_LIBRARIES: List<AboutLibrary> = listOf(
   AboutLibrary(
     name = "DataStore",
     author = "The Android Open Source Project",
-    detail = "preferenze, versione 1.1.1",
+    detail = "preferenze, versione 1.1.7",
     license = LibraryLicense.APACHE_2,
+    versionKey = "datastore",
+    version = "1.1.7",
+  ),
+  AboutLibrary(
+    name = "Protocol Buffers",
+    author = "Copyright 2008 Google Inc.",
+    detail = "il formato delle preferenze, dentro DataStore",
+    license = LibraryLicense.BSD_3,
   ),
   AboutLibrary(
     name = "AndroidX ExifInterface",

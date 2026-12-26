@@ -51,6 +51,8 @@ internal data class BackupPageUi(
   val received: ReceivedCounts = ReceivedCounts.NONE,
   val live: dev.pampa.mycloudgallery.core.backup.contract.BackupLive = dev.pampa.mycloudgallery.core.backup.contract.BackupLive.EMPTY,
   val sourcesLoading: Boolean = false,
+  /** I conteggi di tutte le sorgenti insieme ([BackupOverview.total]). */
+  val total: dev.pampa.mycloudgallery.core.backup.contract.SafetyCounts? = null,
 )
 
 @HiltViewModel
@@ -79,7 +81,7 @@ class BackupPageViewModel @Inject constructor(
 
   private val base: Flow<BackupPageUi> = combine(port.status, port.sources, folder, sheet, pending) { status, sources, deviceFolder, open, open5b ->
     BackupPageUi(status = status, sources = sources, deviceFolder = deviceFolder, sheetOpen = open, pendingTasks = open5b.size)
-  }
+  }.combine(port.total) { ui, total -> ui.copy(total = total) }
 
   internal val state: StateFlow<BackupPageUi> = combine(base, receivedItems, port.live, chosen, settingsLoaded) { ui, arrived, live, sources, loaded ->
     ui.copy(received = ReceivedCounts.of(arrived), live = live, sourcesLoading = !loaded || (ui.sources.isEmpty() && !sources.isEmpty))
@@ -87,7 +89,7 @@ class BackupPageViewModel @Inject constructor(
     scope = viewModelScope,
     started = SharingStarted.WhileSubscribed(StopTimeoutMillis),
     initialValue = BackupPageUi(port.status.value, port.sources.value, folder.value, sheet.value, pending.value.size, ReceivedCounts.of(receivedItems.value),
-      sourcesLoading = !settingsLoaded.value || (port.sources.value.isEmpty() && !chosen.value.isEmpty)),
+      sourcesLoading = !settingsLoaded.value || (port.sources.value.isEmpty() && !chosen.value.isEmpty), total = port.total.value),
   )
 
   /** Il riepilogo del primo backup (§2.11): il foglio si apre da un tocco, o da solo quando si arriva dalla rotta `backup/first`. */

@@ -56,6 +56,7 @@ class DuplicateRow(
   @ColumnInfo(name = "location_type") val locationType: String,
   @ColumnInfo(name = "share_name") val shareName: String?,
   @ColumnInfo(name = "nas_path") val nasPath: String?,
+  @ColumnInfo(name = "volume") val volume: String?,
   @ColumnInfo(name = "relative_path") val relativePath: String?,
   @ColumnInfo(name = "display_name") val displayName: String?,
   @ColumnInfo(name = "size") val size: Long,

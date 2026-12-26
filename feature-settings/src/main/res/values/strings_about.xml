@@ -59,6 +59,9 @@
   <string name="about_license_bsd2">BSD 2-Clause</string>
   <string name="about_license_bsd2_full">Licenza BSD a 2 clausole</string>
   <string name="about_license_bsd2_url">https://opensource.org/license/bsd-2-clause</string>
+  <string name="about_license_bsd3">BSD 3-Clause</string>
+  <string name="about_license_bsd3_full">Licenza BSD a 3 clausole</string>
+  <string name="about_license_bsd3_url">https://opensource.org/license/bsd-3-clause</string>
   <string name="about_license_gpl3">GPL-3.0</string>
   <string name="about_license_gpl3_full">GNU General Public License, versione 3</string>
   <string name="about_license_gpl3_url">https://www.gnu.org/licenses/gpl-3.0.html</string>

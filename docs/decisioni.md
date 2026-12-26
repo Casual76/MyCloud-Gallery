@@ -19767,3 +19767,13 @@ nessuno script cambiato. Prove automatiche e lint completo non rifatti sul PC: l
 **Chi ha la beta privata 1.2.0-beta.01 non deve installare la 1.1.1.** Ha lo stesso `versionCode` 5 ma un database piu' nuovo (8 contro 7): installata sopra, l'app non si
 aprirebbe piu'. Ne' l'app ne' il Pampa Store la propongono, perche' il nome 1.2.0-beta.01 viene dopo; sceglierla a mano nello Store chiede prima di disinstallare, e si
 perdono i dati dell'app. La prossima versione pubblicata deve avere `versionCode` almeno 6.
+
+## 1.1.2: DataStore 1.1.7 sopra l'engine (25/12/2026)
+
+- **Difetto, anche nelle 1.1.0 e 1.1.1 pubbliche.** Fino a DataStore 1.1.2, chi legge un archivio mentre lo si scrive per la prima volta puo' prendere `FileNotFoundException` da
+  `OkioStorage.readData`: il file non c'era quando l'ha aperto e c'e' quando controlla. Regole, consumi e account si leggono senza una rete (`RuleSettings.current`,
+  `TrafficLedger.currentUsage`, `NasAccountStore.current`): li' l'app si chiude. Dove l'errore si prende con `catch { emit(...) }` il flusso finisce: valgono i valori di partenza fino
+  al riavvio, e per il blocco dell'app vale «bloccato». Riprodotto fuori dall'app: una prima scrittura su tre con sei lettori insieme; con la 1.1.7 nessuna su 3000.
+- **Scelta.** `datastore` 1.1.7 in `versions-app.gradle`: l'engine resta a 3.0.4 e i suoi archivi salgono con l'app, che prende la versione piu' alta. Il formato dei file non cambia.
+  Impronte in `gradle/verification-metadata.xml`, confrontate con Google Maven. Nuova la riga di Protocol Buffers (BSD a 3 clausole) nelle licenze.
+- **Prova:** `PrimaScritturaTest`. Va tenuta anche quando l'engine alzera' la sua.

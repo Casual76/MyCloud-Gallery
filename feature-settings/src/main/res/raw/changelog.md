@@ -9,6 +9,22 @@ Come si scrive (per chi prepara una versione):
 - sotto ogni titolo, frasi corte che cominciano con `- `. Niente sigle, niente parole da tecnici: le legge tutta la famiglia;
 - la copia che sta dentro l'app è `feature-settings/src/main/res/raw/changelog.md` e deve essere uguale a questo file (un test lo controlla).
 
+## 1.1.2
+
+### Novità
+- Quando controlli i doppioni, l'app dà la precedenza alla copia in una cartella scelta per il backup. Prima di eliminare, controlla quale copia rimane.
+
+### Correzioni
+- Se la stessa foto o lo stesso video era in più cartelle, il backup poteva saltare la copia della Fotocamera. Ora controlla anche dove si trova il file.
+- La prima volta che salvava un'impostazione l'app poteva chiudersi, o non vederla fino al riavvio. È corretto.
+
+### Sicurezza
+- L'app non dice più «Al sicuro» se una di queste foto non è ancora sul NAS.
+
+### Da sapere
+- Dopo l'aggiornamento potresti vedere più foto e video in attesa. Se sono ancora sul telefono, il backup riprova da solo quando lo consentono le tue impostazioni. Per salvarli subito, tocca «Fai ora» nella pagina Backup.
+- Scegliendo la Fotocamera si salvano anche le foto ricevute che hai spostato lì.
+
 ## 1.1.1
 
 ### Novità

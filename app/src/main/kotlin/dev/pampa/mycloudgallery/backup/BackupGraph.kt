@@ -53,7 +53,6 @@ import dev.pampa.mycloudgallery.core.model.NasArea
 import dev.pampa.mycloudgallery.core.model.Location
 import dev.pampa.mycloudgallery.core.model.LocationState
 import dev.pampa.mycloudgallery.core.model.MediaId
-import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.nas.contract.NasBrowser
 import dev.pampa.mycloudgallery.core.nas.contract.NasResult
 import dev.pampa.mycloudgallery.core.nas.contract.ShareAccess
@@ -733,19 +732,22 @@ class BackupGraph(
       }
       return SafeguardStart.STARTED
     }
-    val phone = here.firstNotNullOfOrNull { it.location as? Location.Phone } ?: return SafeguardStart.UNAVAILABLE
-    val sources = settings.sources.value
-    val inSources = when {
-      media.source == MediaSource.CAMERA && BackupSource.Camera in sources -> true
-      media.source == MediaSource.SCREENSHOT && BackupSource.Screenshots in sources -> true
-      else -> BackupSource.Folder(phone.volume, phone.relativePath.ifEmpty { "/" }) in sources
-    }
-    if (!inSources) return SafeguardStart.NOT_IN_SOURCES
+    // Sul telefono con una versione qualunque: puo' mancare a casa anche una che non e' quella corrente.
+    if (media.locations.none { it.isPhone && it.state == LocationState.PRESENT }) return SafeguardStart.UNAVAILABLE
+    if (!awaitsBackup(id)) return SafeguardStart.NOT_IN_SOURCES
     // Il primo backup lo avvia l'utente dalla pagina (cartella del dispositivo, D7): da qui non si sceglie.
     if (settings.deviceFolder.value == null) return SafeguardStart.UNAVAILABLE
     inputs.jobs.userInitiated(BackupTrigger.USER_NOW, confirmed = false)
     return SafeguardStart.STARTED
   }
+
+  /** Il backup ha ancora un file di questa foto da mandare a casa: la condizione dei candidati (`BackupQueries`), non un'altra scritta qui. */
+  suspend fun awaitsBackup(id: MediaId): Boolean =
+    (parts?.catalog ?: catalogProvider())?.awaitsBackup(id, CatalogBackupCatalog.catalogSources(settings.sources.value)) == true
+
+  /** Un file in questa cartella del telefono e' fra quelli che il backup salva (Doppioni): il percorso cosi' com'e', con la regola della query (`CatalogSource.holds`). */
+  fun chosenFolder(volume: String, path: String): Boolean =
+    CatalogBackupCatalog.catalogSources(settings.sources.value).any { it.holds(path) } || BackupSource.Folder(volume, path.ifEmpty { "/" }) in settings.sources.value
 
   /** D24 (P14): file in arrivo in coda nel diario (aperti). Una query, mai il NAS. */
   suspend fun hasOpenIncoming(): Boolean = withContext(Dispatchers.IO) {
@@ -904,6 +906,10 @@ class BackupGraph(
   /** Una riga per sorgente (§1.5 `SourceStatus`). */
   val sources: StateFlow<List<SourceStatus>> = sourcesFlow.asStateFlow()
 
+  /** I conteggi di tutte le sorgenti insieme, gli stessi dello stato: l'anello della pagina. */
+  private val totalFlow = MutableStateFlow<SafetyCounts?>(null)
+  val total: StateFlow<SafetyCounts?> = totalFlow.asStateFlow()
+
   /** Lettura esplicita per la Diagnostica; le righe per album non si calcolano mentre nessuno le osserva. */
   suspend fun sourceSnapshot(): List<SourceStatus> = sourceRowsLock.withLock {
     if (stopped.get()) return@withLock emptyList()
@@ -1042,6 +1048,7 @@ class BackupGraph(
     val counts = if (catalog != null && !sources.isEmpty) catalog.safetyCounts(sources) else SafetyCounts.ZERO
 
     val status = composeStatus(sources, share, access, counts)
+    totalFlow.value = counts
     statusFlow.value = status
     if (sourcesFlow.subscriptionCount.value > 0) sourceSnapshot()
     // IN-7: i file ricevuti che non si sono caricati lo dicono anche qui (una query sull'indice di `state`, mai il NAS).
@@ -1305,13 +1312,12 @@ class BackupGraph(
     all += BackupSource.Screenshots
     all += chosen.sources
     // Le cartelle scelte vincono sul tipo (O-2, come il piano): uno screenshot dentro una cartella scelta sta nella riga della cartella, non anche
-    // in quella degli screenshot. Prima compariva due volte nella pagina.
-    val folders = BackupSources(chosen.sources.filterIsInstanceTo(LinkedHashSet<BackupSource.Folder>()))
+    // in quella degli screenshot. Prima compariva due volte nella pagina. Lo stesso per uno screenshot nella cartella della fotocamera.
     return all.map { source ->
       val counts = if (source is BackupSource.Folder) {
         catalog.safetyCounts(BackupSources(setOf(source)))
       } else {
-        catalog.safetyCounts(BackupSources(setOf(source)), outside = folders)
+        catalog.safetyCounts(BackupSources(setOf(source)), outside = BackupSources(chosen.sources - source))
       }
       // T-1: la riga conta cio' che si puo' ancora salvare o e' al sicuro; i persi restano nei problemi (la pagina li dice a parte, una volta).
       SourceStatus(

@@ -12,7 +12,8 @@ import dev.pampa.mycloudgallery.core.model.LocationId
  *  1. la copia privata **verificata** ("al sicuro");
  *  2. la copia in un **album condiviso**;
  *  3. la copia nella **cartella di backup** del dispositivo (`Backup/<dispositivo>/`);
- *  4. la **piu' vecchia** (poi l'identita' della posizione, per avere una sola risposta).
+ *  4. sul telefono, la copia in una **cartella che il backup salva**;
+ *  5. la **piu' vecchia** (poi l'identita' della posizione, per avere una sola risposta).
  * Il primo criterio decide per primo: E-U2, se l'unica copia verificata sta nella cartella che l'ordine avrebbe proposto per l'eliminazione, si
  * tiene quella e si propone di eliminare l'altra.
  *
@@ -34,6 +35,7 @@ object IdenticalCleanup {
     { if (it.isSafeCopy) 0 else 1 },
     { if (it.inSharedAlbum) 0 else 1 },
     { if (it.backupFolder != null) 0 else 1 },
+    { if (it.inBackupSource) 0 else 1 },
     { it.modifiedAt },
     { it.location.value },
   )

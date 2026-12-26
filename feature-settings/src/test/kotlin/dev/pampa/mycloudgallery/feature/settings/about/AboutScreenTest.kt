@@ -113,7 +113,7 @@ class AboutScreenTest {
     // Dall'albero `releaseRuntimeClasspath`: AndroidX, Kotlin/kotlinx, Hilt/Dagger, Room, smbj con le sue dipendenze
     // (bcprov, mbassador, asn-one, slf4j), ZXing, CameraX, Media3, telephoto.
     for (family in listOf(
-      "AndroidX", "Jetpack Compose", "Room", "WorkManager", "DataStore", "ExifInterface", "Media3", "CameraX", "Kotlin", "kotlinx",
+      "AndroidX", "Jetpack Compose", "Room", "WorkManager", "DataStore", "Protocol Buffers", "ExifInterface", "Media3", "CameraX", "Kotlin", "kotlinx",
       "Dagger e Hilt", "Guava", "smbj", "asn-one", "Bouncy Castle", "mbassador", "SLF4J", "Okio", "ZXing", "telephoto", "Poko",
     )) {
       assertWithMessage("manca $family").that(names.any { it.contains(family) }).isTrue()
@@ -156,7 +156,7 @@ class AboutScreenTest {
     }
     // Le dipendenze di runtime fissate dall'app (non i test, non i plugin di build) compaiono con la loro versione.
     val text = ABOUT_LIBRARIES.joinToString("\n") { "${it.name} ${it.subtitle}" }
-    for (key in listOf("hilt", "androidxHilt", "room", "work", "coroutines", "serializationJson", "biometric", "smbj", "zxing", "camerax", "exifinterface", "media3", "telephoto", "profileInstaller")) {
+    for (key in listOf("hilt", "androidxHilt", "room", "datastore", "work", "coroutines", "serializationJson", "biometric", "smbj", "zxing", "camerax", "exifinterface", "media3", "telephoto", "profileInstaller")) {
       val version = pinned[key]
       assertWithMessage("manca la chiave $key in versions-app.gradle").that(version).isNotNull()
       assertWithMessage("la pagina non scrive $key $version").that(text).contains(version!!)

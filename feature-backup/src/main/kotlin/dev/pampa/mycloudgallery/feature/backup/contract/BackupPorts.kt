@@ -3,10 +3,12 @@ package dev.pampa.mycloudgallery.feature.backup.contract
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSource
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStatus
 import dev.pampa.mycloudgallery.core.backup.contract.DeviceFolder
+import dev.pampa.mycloudgallery.core.backup.contract.SafetyCounts
 import dev.pampa.mycloudgallery.core.backup.contract.SourceStatus
 import dev.pampa.mycloudgallery.core.imaging.contract.ThumbnailLoader
 import dev.pampa.mycloudgallery.core.library.contract.ViewerItems
 import dev.pampa.mycloudgallery.core.model.MediaId
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 // Fase 5A (docs/fase5-progetto.md §1.5, §2.1, §2.6, D7, D30; riga P5 del §4.4): le PORTE che le schermate di feature-backup leggono e
@@ -30,6 +32,13 @@ interface BackupOverview {
 
   /** Una riga per sorgente, nell'ordine in cui si mostrano (fotocamera e screenshot per prime, poi le cartelle aggiuntive). */
   val sources: StateFlow<List<SourceStatus>>
+
+  /** Le foto e i video di tutte le sorgenti scelte, ognuno **una volta** (una riga conta anche cio' che sta in un'altra): l'anello. Null = non si sa ancora. */
+  val total: StateFlow<SafetyCounts?> get() = NoTotal
+
+  private companion object {
+    val NoTotal: StateFlow<SafetyCounts?> = MutableStateFlow(null)
+  }
 }
 
 /**

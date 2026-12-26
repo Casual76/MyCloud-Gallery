@@ -99,6 +99,7 @@ object NoIdenticalDuplicates : IdenticalDuplicates {
  * @param sharedAlbums i media attestati dagli album condivisi (DP-2): una copia dell'area comune di un media che un album condiviso mostra e' un elemento
  *   dell'album **anche se il file sta fuori da `Album condivisi/`** (un riferimento, E-SH11; una cartella adottata, E-SH16). Se non risponde, ogni copia
  *   dell'area comune vale come elemento di un album: fallire chiusi.
+ * @param backedUp un file del telefono con questo volume e percorso (cartella e nome) sta in una cartella scelta per il backup: fra copie uguali resta lui.
  * @param twins DP-1: chi porta i file uguali fra cartelle del NAS a essere un media con due copie; null = i doppioni del NAS nascono solo come prima.
  */
 class CatalogIdenticalDuplicates(
@@ -108,6 +109,7 @@ class CatalogIdenticalDuplicates(
   private val maxGroups: Int = MAX_GROUPS,
   private val sharedAlbums: AlbumMembership = AlbumMembership { emptySet() },
   private val twins: NasTwins? = null,
+  private val backedUp: (volume: String, path: String) -> Boolean = { _, _ -> false },
 ) : IdenticalDuplicates {
 
   override suspend fun scan(): IdenticalScan {
@@ -272,7 +274,7 @@ class CatalogIdenticalDuplicates(
         CopyPlace.COMMON -> CopyArea.COMMON
         CopyPlace.OTHERS -> CopyArea.OTHERS
       }
-      identCopy(copy.location, area, copy.share, copy.path, copy.size, copy.modifiedAt, copy.verifiedAt, members.has(group.media))
+      identCopy(copy.location, area, copy.share, copy.path, copy.size, copy.modifiedAt, copy.verifiedAt, members.has(group.media), copy.volume)
     }
     return IdenticalGroup(
       media = group.media,
@@ -290,7 +292,7 @@ class CatalogIdenticalDuplicates(
     val media = located.location
     return when (val where = media.location) {
       is Location.Phone ->
-        identCopy(media.id, CopyArea.PHONE, null, where.relativePath + where.displayName, media.stamp.size, media.stamp.modifiedAtMillis, media.verifiedAtMillis, sharedMedia)
+        identCopy(media.id, CopyArea.PHONE, null, where.relativePath + where.displayName, media.stamp.size, media.stamp.modifiedAtMillis, media.verifiedAtMillis, sharedMedia, where.volume)
       is Location.Nas -> {
         val area = when (located.area) {
           NasArea.PRIVATE -> CopyArea.MY_PRIVATE
@@ -311,6 +313,7 @@ class CatalogIdenticalDuplicates(
     modifiedAt: Long,
     verifiedAt: Long?,
     sharedMedia: Boolean,
+    volume: String? = null,
   ): IdentCopy = IdentCopy(
     location = location,
     area = area,
@@ -322,6 +325,7 @@ class CatalogIdenticalDuplicates(
     backupFolder = if (area == CopyArea.MY_PRIVATE) IdenticalCleanup.backupFolderOf(path) else null,
     inSharedAlbum = area == CopyArea.COMMON && (sharedMedia || IdenticalCleanup.isInSharedAlbumFolder(path, sharedAlbumsRoot)),
     guardian = area == CopyArea.MY_PRIVATE && IdenticalCleanup.isGuardianCopy(path),
+    inBackupSource = area == CopyArea.PHONE && volume != null && backedUp(volume, path),
   )
 
   private companion object {

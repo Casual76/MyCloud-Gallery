@@ -20,6 +20,7 @@ import dev.pampa.mycloudgallery.core.backup.contract.BackupSetupStep
 import dev.pampa.mycloudgallery.core.backup.contract.BackupStatus
 import dev.pampa.mycloudgallery.core.backup.contract.BackupSummary
 import dev.pampa.mycloudgallery.core.backup.contract.BackupTrigger
+import dev.pampa.mycloudgallery.core.backup.contract.SafetyCounts
 import dev.pampa.mycloudgallery.core.backup.contract.SourceStatus
 import dev.pampa.mycloudgallery.core.backup.contract.StopBy
 import dev.pampa.mycloudgallery.core.backup.contract.WaitReason
@@ -64,6 +65,16 @@ class BackupPageScreenTest : ComposeBackupTest() {
     assertThat(share.total).isEqualTo(10)
     assertThat(share.percent).isEqualTo(70)
     assertThat(SafeShare.of(status.copy(safeCount = 0), emptyList()).percent).isEqualTo(0)
+  }
+
+  /** Controllo 24: la somma delle righe diceva 100% con una foto in coda che nessuna riga contava, e contava due volte quella in due righe. */
+  @Test
+  fun theRingCountsEachPhotoOnce() {
+    val row = SourceStatus(BackupSource.Camera, true, media = 1, safe = 1, queued = 0, problems = emptyMap())
+    val waiting = BackupStatus.Waiting(1, 1_000, WaitReason.NEXT_RUN)
+    assertThat(SafeShare.of(waiting, listOf(row), SafetyCounts.ZERO.copy(safe = 1, noNasCopy = 1)).percent).isEqualTo(50)
+    val twice = SafeShare.of(BackupStatus.UpToDate(1, null), listOf(row, row.copy(source = BackupSource.Screenshots)), SafetyCounts.ZERO.copy(safe = 1))
+    assertThat(listOf(twice.safe, twice.total)).isEqualTo(listOf(1, 1))
   }
 
   private val actions = RecordingBackupActions()

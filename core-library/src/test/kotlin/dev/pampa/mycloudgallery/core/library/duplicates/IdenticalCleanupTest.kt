@@ -26,6 +26,7 @@ class IdenticalCleanupTest {
     album: Boolean = false,
     id: Long = next++,
     guardian: Boolean = path.startsWith("Backup/Area comune/"),
+    inBackupSource: Boolean = false,
   ): IdentCopy = IdentCopy(
     location = LocationId(id),
     area = area,
@@ -37,6 +38,7 @@ class IdenticalCleanupTest {
     backupFolder = if (area == CopyArea.MY_PRIVATE) IdenticalCleanup.backupFolderOf(path) else null,
     inSharedAlbum = album,
     guardian = guardian,
+    inBackupSource = inBackupSource,
   )
 
   private fun group(vararg copies: IdentCopy, hash: Sha256? = this.hash, part: CopyPart = CopyPart.NAS): IdenticalGroup =
@@ -65,6 +67,17 @@ class IdenticalCleanupTest {
 
     assertThat(proposal.keep).isSameInstanceAs(inAlbum)
     assertThat(proposal.remove).containsExactly(plain)
+  }
+
+  /** Con la stessa data (o una copia con la data piu' vecchia) si toglieva quella della Fotocamera, e restava una copia che il backup non salva. */
+  @Test
+  fun sulTelefonoSiTieneLaCopiaCheIlBackupSalva() {
+    val outside = copy(area = CopyArea.PHONE, path = "Pictures/Copie/x.jpg", modifiedAt = 1)
+    val camera = copy(area = CopyArea.PHONE, path = "DCIM/Camera/x.jpg", modifiedAt = 9_000, inBackupSource = true)
+    val proposal = IdenticalCleanup.propose(group(outside, camera, part = CopyPart.PHONE))
+
+    assertThat(proposal.keep).isSameInstanceAs(camera)
+    assertThat(proposal.remove).containsExactly(outside)
   }
 
   @Test

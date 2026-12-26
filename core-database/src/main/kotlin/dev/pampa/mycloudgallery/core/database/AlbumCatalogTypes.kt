@@ -161,6 +161,8 @@ data class DuplicateCopy(
   val modifiedAt: Long,
   val verifiedAt: Long?,
   val state: LocationState,
+  /** Il volume di una copia del telefono: la memoria interna e una microSD hanno le stesse cartelle. */
+  val volume: String? = null,
 ) {
   override fun toString(): String = "DuplicateCopy(${place.code})"
 }

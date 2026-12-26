@@ -16,7 +16,6 @@ import dev.pampa.mycloudgallery.core.common.log.GalleryLog
 import dev.pampa.mycloudgallery.core.database.GalleryDatabase
 import dev.pampa.mycloudgallery.core.metadata.contract.SourceClassifier
 import dev.pampa.mycloudgallery.core.model.MediaId
-import dev.pampa.mycloudgallery.core.model.MediaSource
 import dev.pampa.mycloudgallery.core.model.SafetyStatus
 import dev.pampa.mycloudgallery.core.nas.contract.NasError
 import dev.pampa.mycloudgallery.core.nas.contract.NasResult
@@ -64,6 +63,7 @@ import kotlinx.coroutines.withContext
 class AppBackupOverview(backup: BackupGraph) : BackupOverview, BackupEntryStatus {
   override val status: StateFlow<BackupStatus> = backup.status
   override val sources: StateFlow<List<SourceStatus>> = backup.sources
+  override val total: StateFlow<dev.pampa.mycloudgallery.core.backup.contract.SafetyCounts?> = backup.total
   override val live = backup.live
 }
 
@@ -190,25 +190,12 @@ class BackupMediaProbe(private val database: GalleryDatabase) {
   /** L'elemento aperto del diario di un media: stato, byte gia' sul NAS e dimensione. */
   class OpenItem(val state: String, val resumeAt: Long, val size: Long)
 
-  /** Da dove viene il media sul telefono: il codice della sorgente e la cartella. */
-  class Origin(val source: String, val volume: String?, val relativePath: String?)
-
   suspend fun openItem(id: MediaId): OpenItem? = withContext(Dispatchers.IO) {
     runCatching {
       database.openHelper.readableDatabase.query(
         "SELECT state, resume_at, size FROM backup_item WHERE media_id = ? AND is_open = 1 ORDER BY item_id DESC LIMIT 1",
         arrayOf<Any?>(id.value),
       ).use { c -> if (c.moveToFirst()) OpenItem(c.getString(0), c.getLong(1), c.getLong(2)) else null }
-    }.getOrNull()
-  }
-
-  suspend fun originOf(id: MediaId): Origin? = withContext(Dispatchers.IO) {
-    runCatching {
-      database.openHelper.readableDatabase.query(
-        "SELECT m.source, l.volume, l.relative_path FROM media m JOIN media_version v ON v.media_id = m.media_id " +
-          "JOIN media_location l ON l.version_id = v.version_id WHERE m.media_id = ? AND l.location_type = 'phone' AND l.state = 'present' LIMIT 1",
-        arrayOf<Any?>(id.value),
-      ).use { c -> if (c.moveToFirst()) Origin(c.getString(0), c.getString(1), c.getString(2)) else null }
     }.getOrNull()
   }
 }
@@ -250,8 +237,7 @@ class AppMediaBackupStates(private val backup: BackupGraph, private val probe: B
   private suspend fun pending(id: MediaId): MediaBackupState {
     val status = backup.status.value
     if (status is BackupStatus.TestOnly || status is BackupStatus.NotConfigured) return MediaBackupState.NotOnNas(NotOnNasReason.BACKUP_OFF)
-    val origin = probe.originOf(id)
-    if (origin != null && !chosen(origin)) return MediaBackupState.NotOnNas(NotOnNasReason.SOURCE_OFF)
+    if (!backup.awaitsBackup(id)) return MediaBackupState.NotOnNas(NotOnNasReason.SOURCE_OFF)
     if (backup.settings.deviceFolder.value == null) return MediaBackupState.NotOnNas(NotOnNasReason.NOT_YET)
     val reason = (status as? BackupStatus.Waiting)?.reason
     val running = status is BackupStatus.Running
@@ -263,19 +249,7 @@ class AppMediaBackupStates(private val backup: BackupGraph, private val probe: B
       else -> MediaBackupState.Queued(reason)
     }
   }
-
-  private fun chosen(origin: BackupProbeOrigin): Boolean {
-    val sources = backup.settings.sources.value
-    return when {
-      origin.source == MediaSource.CAMERA.code && BackupSource.Camera in sources -> true
-      origin.source == MediaSource.SCREENSHOT.code && BackupSource.Screenshots in sources -> true
-      origin.volume != null && origin.relativePath != null && BackupSource.Folder(origin.volume, origin.relativePath) in sources -> true
-      else -> false
-    }
-  }
 }
-
-private typealias BackupProbeOrigin = BackupMediaProbe.Origin
 
 /** Una conferma da chiedere all'utente prima di far partire un lavoro sui dati mobili o in roaming (proposta 10). */
 class BackupPrompt(val message: String, internal val trigger: BackupTrigger) {

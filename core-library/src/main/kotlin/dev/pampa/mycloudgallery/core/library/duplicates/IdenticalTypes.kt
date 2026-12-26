@@ -56,6 +56,8 @@ class IdentCopy(
   val backupFolder: String?,
   val inSharedAlbum: Boolean,
   val guardian: Boolean = false,
+  /** Una copia del telefono in una cartella che il backup salva: togliendola, quella che resta puo' non arrivare mai a casa. */
+  val inBackupSource: Boolean = false,
 ) {
   /** La copia e' nell'area privata, riletta e verificata: quella che rende il media "al sicuro" (D8). */
   val isSafeCopy: Boolean get() = area == CopyArea.MY_PRIVATE && verifiedAt != null

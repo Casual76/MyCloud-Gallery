@@ -82,3 +82,14 @@ enum class MediaSource(override val code: String) : StableCode {
   /** Quanto dice: [OTHER] non dice nulla e in un'unione cede a qualunque sorgente piu' precisa. */
   val isSpecific: Boolean get() = this != OTHER
 }
+
+/**
+ * Le cartelle del telefono della fotocamera e degli screenshot, in minuscolo e con quelle che ci stanno dentro. Le guardano chi classifica
+ * (`SourceClassifier`) e il backup: un file che adesso sta qui si salva, qualunque copia degli stessi byte si sia letta per prima.
+ */
+object SourceFolders {
+  val CAMERA: List<String> = listOf("dcim/camera/")
+  val SCREENSHOTS: List<String> = listOf("dcim/screenshots/", "pictures/screenshots/")
+  val SCREEN_RECORDINGS: List<String> =
+    listOf("dcim/screen recordings/", "movies/screen recordings/", "pictures/screen recordings/", "dcim/screenrecorder/", "movies/screenrecorder/")
+}

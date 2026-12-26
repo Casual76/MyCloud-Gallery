@@ -19777,3 +19777,31 @@ perdono i dati dell'app. La prossima versione pubblicata deve avere `versionCode
 - **Scelta.** `datastore` 1.1.7 in `versions-app.gradle`: l'engine resta a 3.0.4 e i suoi archivi salgono con l'app, che prende la versione piu' alta. Il formato dei file non cambia.
   Impronte in `gradle/verification-metadata.xml`, confrontate con Google Maven. Nuova la riga di Protocol Buffers (BSD a 3 clausole) nelle licenze.
 - **Prova:** `PrimaScritturaTest`. Va tenuta anche quando l'engine alzera' la sua.
+
+### Stabile pubblicata: 1.1.2, canale stable (26 dicembre 2026)
+
+**Che cosa corregge.** Il backup saltava una foto o un video della Fotocamera se gli stessi byte stavano anche in una cartella non scelta, letta per prima, e la pagina diceva
+«Al sicuro». Ora contano le cartelle in cui stanno i file adesso: la regola sta nella domanda del backup, senza cambiare lo schema ne' riscrivere la provenienza. La stessa
+regola vale per i Doppioni. In piu', la chiusura alla prima impostazione salvata (DataStore 1.1.7, qui sopra).
+
+**Artefatto.** Pubblicazione decisa dall'utente il 26/12. Sorgenti nel commit `3921fa21ef236f0241f03235bffe4542421f137b` (tag `v1.1.2`), engine fermo a 3.0.4. `versionCode` 6,
+109.751.994 byte, SHA-256 `953ddf2b6f65351fe516109ae61e633d629816e3dd50015793adf5d6f039d028`, stesso certificato `pampa.jks`. Release
+[1.1.2](https://github.com/Casual76/MyCloud-Gallery/releases/tag/stable-mycloud-gallery-v1.1.2), asset `mycloud-gallery-1.1.2.apk`. Il publisher porta alla 1.1.2 sia Stabile
+sia Beta; la 1.1.1 entra nello storico.
+
+**Controlli sul file, tutti verdi.** I 15 su firma, certificato, manifest, permessi, librerie e novita', e i 18 di `check.ps1` sul file compilato, comprese le quattro recinzioni.
+Anteprima del publisher letta prima. Dopo: download pubblico con peso e SHA-256 identici, `verifica-elenco.ps1` verde.
+
+**Confronto con la build della VM.** I tre dex, i due `baseline.prof*` e `pg_map_id` (`6ee429c4a5452699ccecc55993879b20d9a8834e086e30c0c294f27d2eb52b8b`) sono uguali. Cambiano solo
+la firma e gli a capo di Windows in sei file di testo: cinque licenze e le novita'. Il primo confronto non tornava, con una classe in meno sul PC (`LibraryDiagnostics`, della pagina
+Diagnostica): la build della VM era fatta sopra un'altra. **Regola:** il file di confronto si costruisce in una copia nuova, con `--no-build-cache --rerun-tasks`.
+
+**Prove.** Sull'emulatore del PC la 1.1.1 pubblica si aggiorna alla 1.1.2 firmata, che si apre due volte senza cadute e con l'archivio integro; l'app non era collegata a un NAS.
+Sull'emulatore della VM, con un NAS finto, l'aggiornamento e il backup sono stati provati con la versione di prova dello stesso codice. Prove automatiche sulla VM: le cadute erano
+gia' nella 1.1.1 pubblicata, oppure dipendono dal carico della macchina o da una gara dentro la prova, non dal codice della 1.1.2.
+
+**Non provati:** un telefono vero, un Samsung, il NAS vero. **ECCEZIONE DICHIARATA:** come per la 1.1.1, il passo 3 di `release.ps1` (misure con l'S25) non e' stato eseguito, e prove
+automatiche e lint completo non sono rifatti sul PC.
+
+**Chi ha la beta privata 1.2.0-beta.01 non deve installare a mano la 1.1.2.** Ha `versionCode` 5 e un database piu' nuovo (8 contro 7): Android la installerebbe, ma l'app non si
+aprirebbe piu'. I dati restano dove sono. L'app non la propone, perche' il nome 1.2.0-beta.01 viene dopo.

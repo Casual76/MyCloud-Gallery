@@ -15,15 +15,24 @@
       "ref": "main"
     },
     "beta": {
-      "version": "1.1.1",
-      "releaseDate": "2026-12-24",
-      "changelog": "Novità:\n- L'app chiede in una volta sola l'accesso a foto e video e al luogo dove li hai ripresi.\n\nCorrezioni:\n- I video si salvano sul NAS interi, con il loro luogo. Se manca il permesso aspettano, e l'app lo dice.\n- Se sul telefono hai più copie modificate della stessa foto, ora si salvano tutte sul NAS.\n- Con Android 11, su certi telefoni, l'app poteva chiudersi all'improvviso. È corretto.\n\nSicurezza:\n- «Libera spazio» e la pulizia dei doppioni identici rileggono il file prima di toglierlo dal telefono. Se la copia che resta non è uguale, il file non si tocca.\n- «Annulla» vale subito, e se cambi scelta conta solo l'ultima.\n- Nel cestino va sempre la foto che hai confermato, anche se intanto scorri a un'altra.\n- Se l'app trova una copia sul NAS diversa dal file del telefono, non la segna più «al sicuro».\n\nDa sapere:\n- Se Android chiede l'accesso alla posizione di foto e video, tocca «Consenti». I video già salvati senza il luogo restano sul telefono.\n- Se nella pagina Backup leggi «copia da controllare» per un video, tieni il video sul telefono: è lui quello completo. Lo salverà intero una prossima versione.\n- Dopo l'aggiornamento qualche foto modificata può tornare «da salvare»: il backup la copia e il segno torna.",
-      "releaseTag": "stable-mycloud-gallery-v1.1.1",
-      "apkAsset": "mycloud-gallery-1.1.1.apk",
-      "sizeBytes": 109783981,
-      "sha256": "f5c5af32aea663c443ae7f8e313e76f07d4ce3253529f457c8f17a67da893419"
+      "version": "1.1.2",
+      "releaseDate": "2026-12-26",
+      "changelog": "Novità:\n- Quando controlli i doppioni, l'app dà la precedenza alla copia in una cartella scelta per il backup. Prima di eliminare, controlla quale copia rimane.\n\nCorrezioni:\n- Se la stessa foto o lo stesso video era in più cartelle, il backup poteva saltare la copia della Fotocamera. Ora controlla anche dove si trova il file.\n- La prima volta che salvava un'impostazione l'app poteva chiudersi, o non vederla fino al riavvio. È corretto.\n\nSicurezza:\n- L'app non dice più «Al sicuro» se una di queste foto non è ancora sul NAS.\n\nDa sapere:\n- Dopo l'aggiornamento potresti vedere più foto e video in attesa. Se sono ancora sul telefono, il backup riprova da solo quando lo consentono le tue impostazioni. Per salvarli subito, tocca «Fai ora» nella pagina Backup.\n- Scegliendo la Fotocamera si salvano anche le foto ricevute che hai spostato lì.",
+      "releaseTag": "stable-mycloud-gallery-v1.1.2",
+      "apkAsset": "mycloud-gallery-1.1.2.apk",
+      "sizeBytes": 109751994,
+      "sha256": "953ddf2b6f65351fe516109ae61e633d629816e3dd50015793adf5d6f039d028"
     },
     "history": [
+      {
+        "version": "1.1.1",
+        "releaseDate": "2026-12-24",
+        "changelog": "Novità:\n- L'app chiede in una volta sola l'accesso a foto e video e al luogo dove li hai ripresi.\n\nCorrezioni:\n- I video si salvano sul NAS interi, con il loro luogo. Se manca il permesso aspettano, e l'app lo dice.\n- Se sul telefono hai più copie modificate della stessa foto, ora si salvano tutte sul NAS.\n- Con Android 11, su certi telefoni, l'app poteva chiudersi all'improvviso. È corretto.\n\nSicurezza:\n- «Libera spazio» e la pulizia dei doppioni identici rileggono il file prima di toglierlo dal telefono. Se la copia che resta non è uguale, il file non si tocca.\n- «Annulla» vale subito, e se cambi scelta conta solo l'ultima.\n- Nel cestino va sempre la foto che hai confermato, anche se intanto scorri a un'altra.\n- Se l'app trova una copia sul NAS diversa dal file del telefono, non la segna più «al sicuro».\n\nDa sapere:\n- Se Android chiede l'accesso alla posizione di foto e video, tocca «Consenti». I video già salvati senza il luogo restano sul telefono.\n- Se nella pagina Backup leggi «copia da controllare» per un video, tieni il video sul telefono: è lui quello completo. Lo salverà intero una prossima versione.\n- Dopo l'aggiornamento qualche foto modificata può tornare «da salvare»: il backup la copia e il segno torna.",
+        "releaseTag": "stable-mycloud-gallery-v1.1.1",
+        "apkAsset": "mycloud-gallery-1.1.1.apk",
+        "sizeBytes": 109783981,
+        "sha256": "f5c5af32aea663c443ae7f8e313e76f07d4ce3253529f457c8f17a67da893419"
+      },
       {
         "version": "1.1.0",
         "releaseDate": "2026-11-15",
@@ -62,13 +71,13 @@
       }
     ],
     "stable": {
-      "version": "1.1.1",
-      "releaseDate": "2026-12-24",
-      "changelog": "Novità:\n- L'app chiede in una volta sola l'accesso a foto e video e al luogo dove li hai ripresi.\n\nCorrezioni:\n- I video si salvano sul NAS interi, con il loro luogo. Se manca il permesso aspettano, e l'app lo dice.\n- Se sul telefono hai più copie modificate della stessa foto, ora si salvano tutte sul NAS.\n- Con Android 11, su certi telefoni, l'app poteva chiudersi all'improvviso. È corretto.\n\nSicurezza:\n- «Libera spazio» e la pulizia dei doppioni identici rileggono il file prima di toglierlo dal telefono. Se la copia che resta non è uguale, il file non si tocca.\n- «Annulla» vale subito, e se cambi scelta conta solo l'ultima.\n- Nel cestino va sempre la foto che hai confermato, anche se intanto scorri a un'altra.\n- Se l'app trova una copia sul NAS diversa dal file del telefono, non la segna più «al sicuro».\n\nDa sapere:\n- Se Android chiede l'accesso alla posizione di foto e video, tocca «Consenti». I video già salvati senza il luogo restano sul telefono.\n- Se nella pagina Backup leggi «copia da controllare» per un video, tieni il video sul telefono: è lui quello completo. Lo salverà intero una prossima versione.\n- Dopo l'aggiornamento qualche foto modificata può tornare «da salvare»: il backup la copia e il segno torna.",
-      "releaseTag": "stable-mycloud-gallery-v1.1.1",
-      "apkAsset": "mycloud-gallery-1.1.1.apk",
-      "sizeBytes": 109783981,
-      "sha256": "f5c5af32aea663c443ae7f8e313e76f07d4ce3253529f457c8f17a67da893419"
+      "version": "1.1.2",
+      "releaseDate": "2026-12-26",
+      "changelog": "Novità:\n- Quando controlli i doppioni, l'app dà la precedenza alla copia in una cartella scelta per il backup. Prima di eliminare, controlla quale copia rimane.\n\nCorrezioni:\n- Se la stessa foto o lo stesso video era in più cartelle, il backup poteva saltare la copia della Fotocamera. Ora controlla anche dove si trova il file.\n- La prima volta che salvava un'impostazione l'app poteva chiudersi, o non vederla fino al riavvio. È corretto.\n\nSicurezza:\n- L'app non dice più «Al sicuro» se una di queste foto non è ancora sul NAS.\n\nDa sapere:\n- Dopo l'aggiornamento potresti vedere più foto e video in attesa. Se sono ancora sul telefono, il backup riprova da solo quando lo consentono le tue impostazioni. Per salvarli subito, tocca «Fai ora» nella pagina Backup.\n- Scegliendo la Fotocamera si salvano anche le foto ricevute che hai spostato lì.",
+      "releaseTag": "stable-mycloud-gallery-v1.1.2",
+      "apkAsset": "mycloud-gallery-1.1.2.apk",
+      "sizeBytes": 109751994,
+      "sha256": "953ddf2b6f65351fe516109ae61e633d629816e3dd50015793adf5d6f039d028"
     }
   }
 }
